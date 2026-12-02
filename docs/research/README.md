@@ -24,6 +24,7 @@ Host-side research, against `05dc1b5` (1.4.0), 2026-12-02 (design spec, section 
 | Priority | Issue | Report | Recommendation |
 | --- | --- | --- | --- |
 | Research | [#40](https://github.com/Ink01101011/ex-workflow/issues/40) | [Versioned team configurations](versioned-team-configurations.md) | Host-side versioned contract and identity; reuse Experimentation and `compareRuns`; no core change |
+| Research | [#50](https://github.com/Ink01101011/ex-workflow/issues/50) | [Trace-driven conditional procedures](trace-driven-procedures.md) | Host-side loop on existing records (`compareRuns`, Experimentation SHA, evidence, agreements); no engine change; real pilot pending |
 
 Both reports cover implementation/test/documentation fit, transitions, roles,
 artifacts, stop conditions, an end-to-end example, evaluation criteria and a
