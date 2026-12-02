@@ -10,10 +10,20 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const argv = process.argv.slice(2);
-const outAt = argv.indexOf("--out");
-const out = outAt === -1 ? join(root, "test", "fixtures", "compat") : resolve(argv[outAt + 1] ?? "");
-const only = argv.filter((a, i) => a !== "--out" && i !== outAt + 1);
+const USAGE = "node scripts/gen-compat-fixtures.mjs [--out <dir>] [version ...]";
+let outArg;
+const only = [];
+for (let argv = process.argv.slice(2), i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === "--out") {
+    const dir = argv[++i];
+    if (outArg !== undefined || dir === undefined || dir.startsWith("--"))
+      throw new Error(`--out takes one directory, once; usage: ${USAGE}`);
+    outArg = dir;
+  } else if (a.startsWith("--")) throw new Error(`unknown option ${a}; usage: ${USAGE}`);
+  else only.push(a);
+}
+const out = outArg === undefined ? join(root, "test", "fixtures", "compat") : resolve(outArg);
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
 // 0.5.0-stage was never published to npm (versions: 0.1.0 .. 0.4.0, 0.6.0), so it has no fixture.
@@ -119,9 +129,11 @@ const CEREMONIES = {
 };
 
 // Scrum, Kanban and Waterfall are driven past the first ceremony (#30) so a fixture carries what a real
-// project file does: accounting, evidence, a blocker, lessons, an agreement, a closed iteration, and for
-// Waterfall a baseline, a traceability.computed event and a gate decision still pending.
+// project file does: accounting, evidence and lessons in all three; a blocker in Scrum and Kanban; an
+// agreement wherever that version adopts lessons; a closed sprint in Scrum; and for Waterfall a baseline,
+// a traceability.computed event and a gate decision still pending.
 // Each step runs on every published version unless a `since` comment says otherwise.
+// The `-stage` suffix is ignored: every stage release is the only release of its number.
 const atLeast = (version, min) => {
   const n = (v) => v.split("-")[0].split(".").map(Number);
   const [a, b] = [n(version), n(min)];
@@ -151,7 +163,7 @@ const DEEP = {
       "scrum-master",
     );
     // a second sprint left open with its item dispatched
-    // a carried item is re-estimated before it is planned again; `reestimate` exists since 0.6.0
+    // a carried item is re-estimated before it is planned again; `reestimate` exists since 0.6.0-stage
     ceremony(
       "refine",
       atLeast(version, "0.6.0")
@@ -224,19 +236,29 @@ function run(cmd, args, cwd) {
   return r.stdout;
 }
 const writeJson = (file, v) => writeFileSync(file, JSON.stringify(v, null, 2));
+// temp directories are removed on exit, a failed step included
+const temps = [];
+const temp = (name) => {
+  const dir = mkdtempSync(join(tmpdir(), `exwf-gen-${name}-`));
+  temps.push(dir);
+  return dir;
+};
+process.on("exit", () => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
 const unknown = only.filter((v) => !Object.hasOwn(VERSIONS, v));
 if (unknown.length > 0)
   throw new Error(`unknown version ${unknown.join(", ")}; known: ${Object.keys(VERSIONS).join(", ")}`);
+if (outArg !== undefined && Object.hasOwn(VERSIONS, outArg))
+  throw new Error(`--out ${outArg} names a version, not a directory; usage: ${USAGE}`);
 
 for (const [version, methodologies] of Object.entries(VERSIONS)) {
   if (only.length > 0 && !only.includes(version)) continue;
-  const tool = mkdtempSync(join(tmpdir(), `exwf-gen-${version}-`));
+  const tool = temp(version);
   writeJson(join(tool, "package.json"), { name: "gen", version: "0.0.0", private: true });
   run(npm, ["install", "--no-save", "--no-audit", "--no-fund", `ex-workflow@${version}`], tool);
   const bin = join(tool, "node_modules", "ex-workflow", "dist", "cli", "bin.cjs");
   for (const m of methodologies) {
-    const dir = mkdtempSync(join(tmpdir(), `exwf-gen-${version}-${m}-`));
+    const dir = temp(`${version}-${m}`);
     const exwf = (...args) => JSON.parse(run(process.execPath, [bin, ...args], dir));
     /** Writes one input file and returns its name. */
     const json = (name, value) => {
@@ -294,7 +316,5 @@ for (const [version, methodologies] of Object.entries(VERSIONS)) {
     const roles = join(dir, ".workflow", "roles");
     if (existsSync(roles)) cpSync(roles, join(dest, "roles"), { recursive: true });
     console.log(`${version}/${m}${existsSync(roles) ? ` (+${readdirSync(roles).length} roles)` : ""}`);
-    rmSync(dir, { recursive: true, force: true });
   }
-  rmSync(tool, { recursive: true, force: true });
 }
