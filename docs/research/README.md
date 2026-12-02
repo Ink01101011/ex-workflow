@@ -19,6 +19,13 @@ P2 reports, against `75e2af5` (1.1.1), 2026-11-03. Research only; nothing implem
 | P2 — Strong interest | [#35](https://github.com/Ink01101011/ex-workflow/issues/35) | [Risk-adaptive autonomy](risk-adaptive-autonomy.md) | Composable gate policy: requirement resolved from a risk assessment, stricter only |
 | P2 — Strong interest | [#36](https://github.com/Ink01101011/ex-workflow/issues/36) | [Context-grounded planning](context-grounded-planning.md) | Composable entry policy plus a stale-context rule driven by host `repo.changed` |
 
+Host-side research, against `05dc1b5` (1.4.0), 2026-12-02 (design spec, section 29). Research only; nothing under `src/` changes, no real model was run, and each example prints synthetic numbers.
+
+| Priority | Issue | Report | Recommendation |
+| --- | --- | --- | --- |
+| Research | [#40](https://github.com/Ink01101011/ex-workflow/issues/40) | [Versioned team configurations](versioned-team-configurations.md) | Host-side versioned contract and identity; reuse Experimentation and `compareRuns`; no core change |
+| Research | [#50](https://github.com/Ink01101011/ex-workflow/issues/50) | [Trace-driven conditional procedures](trace-driven-procedures.md) | Host-side loop on existing records (`compareRuns`, Experimentation SHA, evidence, agreements); no engine change; real pilot pending |
+
 Both reports cover implementation/test/documentation fit, transitions, roles,
 artifacts, stop conditions, an end-to-end example, evaluation criteria and a
 standalone-versus-composition decision. No new methodology name, CLI command,

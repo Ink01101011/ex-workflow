@@ -37,7 +37,7 @@
             "stage": "building",
             "status": "in_progress"
           },
-          "at": "2026-11-06T06:40:50.808Z",
+          "at": "2026-12-02T02:34:47.255Z",
           "by": "builder"
         }
       ],
@@ -185,7 +185,7 @@
         "turns": 0,
         "wallclockMs": 0
       },
-      "startedAt": "2026-11-06T06:40:50.742Z",
+      "startedAt": "2026-12-02T02:34:47.184Z",
       "committed": ["A1", "A2"],
       "carryover": []
     }
@@ -193,7 +193,7 @@
   "events": [
     {
       "seq": 1,
-      "at": "2026-11-06T06:40:50.644Z",
+      "at": "2026-12-02T02:34:47.076Z",
       "type": "state.created",
       "by": "system",
       "payload": {
@@ -202,7 +202,7 @@
     },
     {
       "seq": 2,
-      "at": "2026-11-06T06:40:50.675Z",
+      "at": "2026-12-02T02:34:47.114Z",
       "type": "item.added",
       "by": "human",
       "payload": {
@@ -217,7 +217,7 @@
     },
     {
       "seq": 3,
-      "at": "2026-11-06T06:40:50.708Z",
+      "at": "2026-12-02T02:34:47.148Z",
       "type": "item.added",
       "by": "human",
       "payload": {
@@ -232,7 +232,7 @@
     },
     {
       "seq": 4,
-      "at": "2026-11-06T06:40:50.742Z",
+      "at": "2026-12-02T02:34:47.184Z",
       "type": "experimentation.frozen",
       "by": "coordinator",
       "payload": {
@@ -251,12 +251,12 @@
           }
         ],
         "by": "coordinator",
-        "now": "2026-11-06T06:40:50.742Z"
+        "now": "2026-12-02T02:34:47.184Z"
       }
     },
     {
       "seq": 5,
-      "at": "2026-11-06T06:40:50.776Z",
+      "at": "2026-12-02T02:34:47.219Z",
       "type": "experimentation.provisioned",
       "by": "coordinator",
       "payload": {
@@ -265,12 +265,12 @@
         "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "isolated": true,
         "by": "coordinator",
-        "now": "2026-11-06T06:40:50.776Z"
+        "now": "2026-12-02T02:34:47.219Z"
       }
     },
     {
       "seq": 6,
-      "at": "2026-11-06T06:40:50.808Z",
+      "at": "2026-12-02T02:34:47.255Z",
       "type": "item.transition",
       "by": "builder",
       "payload": {
@@ -287,13 +287,13 @@
     },
     {
       "seq": 7,
-      "at": "2026-11-06T06:40:50.808Z",
+      "at": "2026-12-02T02:34:47.255Z",
       "type": "experimentation.started",
       "by": "builder",
       "payload": {
         "candidate": "A1",
         "by": "builder",
-        "now": "2026-11-06T06:40:50.808Z"
+        "now": "2026-12-02T02:34:47.255Z"
       }
     }
   ],

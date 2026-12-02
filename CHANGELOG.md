@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.1 (2026-12-02)
+
+Milestone 1.4.1: the compatibility fixtures become projects in flight (#30), and two research issues get their reports and synthetic examples (#40, #50). Nothing under `src/` changes except the `VERSION` string. The decisions and the reproduction are in the design spec, section 29.
+
+- Compatibility fixtures (#30): `scripts/gen-compat-fixtures.mjs` drives the published CLI of every release (0.1.0-stage to 1.4.0) through `next` and `complete`, a blocked item, a retrospective and, for Waterfall, a gate approval (baseline) and a design `gateReview` that writes `traceability.computed` and leaves the decision pending. A Scrum, Kanban or Waterfall fixture now holds 23 to 50 events with accounting, evidence and lessons; Scrum and Kanban fixtures carry an open or cleared blocker, and every fixture has an adopted agreement except Kanban before 1.0.0, which could not adopt lessons. Before, every fixture held 3 to 7 events and none of those records.
+- Compatibility test (#30): `test/compat.test.ts` gains one test per Scrum, Kanban and Waterfall fixture (30). Each asserts the records and continues the loaded state with today's engine: Scrum completes the dispatched item, Kanban clears the blocker and pulls the card again, Waterfall approves the pending gate and takes a second baseline. Every fixture loaded and continued without a change to the loader or the reducers.
+- Generator (#30): `node scripts/gen-compat-fixtures.mjs [--out <dir>] [version ...]` regenerates only the named versions, or writes outside the repository; an unknown version or option and a missing `--out` directory are refused. Run `pnpm format` after it; the fixtures are never edited by hand.
+- Research (#40): `docs/research/versioned-team-configurations.md` audits Experimentation and `compareRuns` for versioned AI team configurations (status: proposed) and recommends a host-side contract with no core change. `scripts/example-team-configurations.ts` carries three synthetic configuration identities through existing fields and ranks nine runs with `compareRuns`.
+- Research (#50): `docs/research/trace-driven-procedures.md` reconfirms that the engine has no producer of conditional procedures from traces (status: proposed) and maps the artifacts to existing records. `scripts/example-conditional-procedures.ts` is a synthetic pilot of the mechanics: replay-only diagnosis, held-out validation with `compareRuns` and `mustPass`, one revision promoted, one rejected, a rollback through agreement replacement.
+- Both research examples use made-up numbers and a deterministic stand-in where a model would be called. No real model, agent or harness was run, and nothing about cost or benefit was measured.
+
+Compatibility: no code change. `state.json` unchanged (no new field), and a `.workflow/state.json` written by any earlier release loads unchanged (`test/compat.test.ts` replays the fixtures through 1.4.0; 1.4.1 has the same code as 1.4.0 and gets no fixture of its own). Schema documents: unchanged (ten). Event kinds: unchanged (71). Exports: unchanged (`test/api-surface.json` has no diff). CLI: unchanged. Error codes: unchanged. Runtime dependencies: unchanged (`ex-flow`, `exsorted`). No behaviour change. `VERSION` is `"1.4.1"`.
+
 ## 1.4.0 (2026-11-09)
 
 Owner follow-ups of 1.3.0: three independence holes closed, each failing closed (a check that passed in 1.3 may refuse in 1.4, never the reverse): a worker self-attesting `context-grounded` (#47), a gate approved by an earlier author (#48), and a later snapshot dropping a required claim (#49). The decisions, the reproductions and the release-gate rows are in the design spec, section 28. The owner chose a minor release for these tightenings; the migration for each is below.

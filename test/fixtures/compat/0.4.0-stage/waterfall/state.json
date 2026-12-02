@@ -143,11 +143,68 @@
       "weight": 3,
       "priority": 5,
       "phase": "requirements",
-      "stage": "work",
-      "status": "todo",
-      "evidence": [],
+      "stage": "done",
+      "status": "done",
+      "evidence": [
+        {
+          "kind": "srs",
+          "ref": "A1/srs",
+          "by": "business-analyst",
+          "at": "2026-12-02T02:34:31.587Z"
+        }
+      ],
       "blockers": [],
-      "transitions": []
+      "transitions": [
+        {
+          "from": {
+            "stage": "work",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "work",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T02:34:31.551Z",
+          "by": "business-analyst"
+        },
+        {
+          "from": {
+            "stage": "work",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "review",
+            "status": "review"
+          },
+          "at": "2026-12-02T02:34:31.587Z",
+          "by": "business-analyst"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "review"
+          },
+          "to": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T02:34:31.655Z",
+          "by": "qa"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "done",
+            "status": "done"
+          },
+          "at": "2026-12-02T02:34:31.695Z",
+          "by": "qa"
+        }
+      ],
+      "role": "qa"
     },
     "A2": {
       "type": "task",
@@ -157,11 +214,224 @@
       "title": "second item",
       "priority": 1,
       "phase": "requirements",
-      "stage": "work",
-      "status": "todo",
-      "evidence": [],
+      "stage": "done",
+      "status": "done",
+      "evidence": [
+        {
+          "kind": "srs",
+          "ref": "A2/srs",
+          "by": "business-analyst",
+          "at": "2026-12-02T02:34:31.621Z"
+        }
+      ],
       "blockers": [],
-      "transitions": []
+      "transitions": [
+        {
+          "from": {
+            "stage": "work",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "work",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T02:34:31.551Z",
+          "by": "business-analyst"
+        },
+        {
+          "from": {
+            "stage": "work",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "review",
+            "status": "review"
+          },
+          "at": "2026-12-02T02:34:31.621Z",
+          "by": "business-analyst"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "review"
+          },
+          "to": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T02:34:31.655Z",
+          "by": "qa"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "done",
+            "status": "done"
+          },
+          "at": "2026-12-02T02:34:31.732Z",
+          "by": "qa"
+        }
+      ],
+      "role": "qa"
+    },
+    "D1": {
+      "type": "task",
+      "acceptance": [],
+      "dependsOn": [],
+      "id": "D1",
+      "title": "first design",
+      "phase": "design",
+      "weight": 1,
+      "traces": ["A1"],
+      "stage": "done",
+      "status": "done",
+      "evidence": [
+        {
+          "kind": "design-doc",
+          "ref": "D1/design-doc",
+          "by": "architect",
+          "at": "2026-12-02T02:34:32.126Z"
+        },
+        {
+          "kind": "interface-spec",
+          "ref": "D1/interface-spec",
+          "by": "architect",
+          "at": "2026-12-02T02:34:32.126Z"
+        }
+      ],
+      "blockers": [],
+      "transitions": [
+        {
+          "from": {
+            "stage": "work",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "work",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T02:34:32.048Z",
+          "by": "architect"
+        },
+        {
+          "from": {
+            "stage": "work",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "review",
+            "status": "review"
+          },
+          "at": "2026-12-02T02:34:32.126Z",
+          "by": "architect"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "review"
+          },
+          "to": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T02:34:32.162Z",
+          "by": "qa"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "done",
+            "status": "done"
+          },
+          "at": "2026-12-02T02:34:32.238Z",
+          "by": "qa"
+        }
+      ],
+      "role": "qa"
+    },
+    "D2": {
+      "type": "task",
+      "acceptance": [],
+      "dependsOn": [],
+      "id": "D2",
+      "title": "second design",
+      "phase": "design",
+      "weight": 1,
+      "traces": ["A2"],
+      "stage": "done",
+      "status": "done",
+      "evidence": [
+        {
+          "kind": "design-doc",
+          "ref": "D2/design-doc",
+          "by": "architect",
+          "at": "2026-12-02T02:34:32.087Z"
+        },
+        {
+          "kind": "interface-spec",
+          "ref": "D2/interface-spec",
+          "by": "architect",
+          "at": "2026-12-02T02:34:32.087Z"
+        }
+      ],
+      "blockers": [],
+      "transitions": [
+        {
+          "from": {
+            "stage": "work",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "work",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T02:34:32.048Z",
+          "by": "architect"
+        },
+        {
+          "from": {
+            "stage": "work",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "review",
+            "status": "review"
+          },
+          "at": "2026-12-02T02:34:32.087Z",
+          "by": "architect"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "review"
+          },
+          "to": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T02:34:32.162Z",
+          "by": "qa"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "done",
+            "status": "done"
+          },
+          "at": "2026-12-02T02:34:32.200Z",
+          "by": "qa"
+        }
+      ],
+      "role": "qa"
     }
   },
   "stages": [
@@ -272,11 +542,40 @@
       "do_not": ["do not deploy an unbaselined verification phase"]
     }
   },
-  "iterations": [],
+  "iterations": [
+    {
+      "id": "requirements#1",
+      "goal": "Requirements",
+      "budget": {},
+      "spent": {
+        "tokens": 4000,
+        "turns": 4,
+        "wallclockMs": 4000
+      },
+      "startedAt": "2026-12-02T02:34:31.517Z",
+      "committed": ["A1", "A2"],
+      "carryover": [],
+      "endedAt": "2026-12-02T02:34:31.868Z",
+      "outcome": "completed"
+    },
+    {
+      "id": "design#1",
+      "goal": "Design",
+      "budget": {},
+      "spent": {
+        "tokens": 4000,
+        "turns": 4,
+        "wallclockMs": 4000
+      },
+      "startedAt": "2026-12-02T02:34:32.009Z",
+      "committed": ["D1", "D2"],
+      "carryover": []
+    }
+  ],
   "events": [
     {
       "seq": 1,
-      "at": "2026-10-23T17:52:24.733Z",
+      "at": "2026-12-02T02:34:31.417Z",
       "type": "state.created",
       "by": "system",
       "payload": {
@@ -285,7 +584,7 @@
     },
     {
       "seq": 2,
-      "at": "2026-10-23T17:52:24.763Z",
+      "at": "2026-12-02T02:34:31.452Z",
       "type": "item.added",
       "by": "human",
       "payload": {
@@ -300,7 +599,7 @@
     },
     {
       "seq": 3,
-      "at": "2026-10-23T17:52:24.792Z",
+      "at": "2026-12-02T02:34:31.485Z",
       "type": "item.added",
       "by": "human",
       "payload": {
@@ -312,10 +611,1343 @@
         "phase": "requirements",
         "parent": null
       }
+    },
+    {
+      "seq": 4,
+      "at": "2026-12-02T02:34:31.517Z",
+      "type": "phase.opened",
+      "by": "project-manager",
+      "payload": {
+        "phase": "requirements",
+        "version": 1,
+        "items": ["A1", "A2"],
+        "budget": {}
+      }
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-02T02:34:31.551Z",
+      "type": "item.transition",
+      "by": "business-analyst",
+      "payload": {
+        "id": "A1",
+        "from": {
+          "stage": "work",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "work",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-02T02:34:31.551Z",
+      "type": "item.transition",
+      "by": "business-analyst",
+      "payload": {
+        "id": "A2",
+        "from": {
+          "stage": "work",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "work",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 7,
+      "at": "2026-12-02T02:34:31.551Z",
+      "type": "planner.resolved",
+      "by": "planner",
+      "payload": {
+        "dispatched": ["A1", "A2"],
+        "reason": null,
+        "skipped": [],
+        "metrics": {
+          "schedulerMode": "level",
+          "rounds": 1,
+          "emittedNodes": 2,
+          "deferredNodes": 0,
+          "maxReadyQueueSize": 2,
+          "constraintHits": {
+            "concurrencyCap": 0,
+            "resourceCaps": 0
+          }
+        }
+      }
+    },
+    {
+      "seq": 8,
+      "at": "2026-12-02T02:34:31.587Z",
+      "type": "item.evidence",
+      "by": "business-analyst",
+      "payload": {
+        "id": "A1",
+        "kind": "srs",
+        "ref": "A1/srs"
+      }
+    },
+    {
+      "seq": 9,
+      "at": "2026-12-02T02:34:31.587Z",
+      "type": "lesson.raised",
+      "by": "business-analyst",
+      "payload": {
+        "id": "L1",
+        "from": "business-analyst",
+        "item": "A1",
+        "scope": "spec"
+      }
+    },
+    {
+      "seq": 10,
+      "at": "2026-12-02T02:34:31.587Z",
+      "type": "item.transition",
+      "by": "business-analyst",
+      "payload": {
+        "id": "A1",
+        "from": {
+          "stage": "work",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "review",
+          "status": "review"
+        }
+      }
+    },
+    {
+      "seq": 11,
+      "at": "2026-12-02T02:34:31.587Z",
+      "type": "item.completed",
+      "by": "business-analyst",
+      "payload": {
+        "id": "A1",
+        "role": "business-analyst",
+        "verdict": "done",
+        "produced": [
+          {
+            "kind": "srs",
+            "ref": "A1/srs"
+          }
+        ],
+        "notes": "A1 by business-analyst",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 12,
+      "at": "2026-12-02T02:34:31.621Z",
+      "type": "item.evidence",
+      "by": "business-analyst",
+      "payload": {
+        "id": "A2",
+        "kind": "srs",
+        "ref": "A2/srs"
+      }
+    },
+    {
+      "seq": 13,
+      "at": "2026-12-02T02:34:31.621Z",
+      "type": "item.transition",
+      "by": "business-analyst",
+      "payload": {
+        "id": "A2",
+        "from": {
+          "stage": "work",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "review",
+          "status": "review"
+        }
+      }
+    },
+    {
+      "seq": 14,
+      "at": "2026-12-02T02:34:31.621Z",
+      "type": "item.completed",
+      "by": "business-analyst",
+      "payload": {
+        "id": "A2",
+        "role": "business-analyst",
+        "verdict": "done",
+        "produced": [
+          {
+            "kind": "srs",
+            "ref": "A2/srs"
+          }
+        ],
+        "notes": "A2 by business-analyst",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 15,
+      "at": "2026-12-02T02:34:31.655Z",
+      "type": "item.transition",
+      "by": "qa",
+      "payload": {
+        "id": "A1",
+        "from": {
+          "stage": "review",
+          "status": "review"
+        },
+        "to": {
+          "stage": "review",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 16,
+      "at": "2026-12-02T02:34:31.655Z",
+      "type": "item.transition",
+      "by": "qa",
+      "payload": {
+        "id": "A2",
+        "from": {
+          "stage": "review",
+          "status": "review"
+        },
+        "to": {
+          "stage": "review",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 17,
+      "at": "2026-12-02T02:34:31.655Z",
+      "type": "planner.resolved",
+      "by": "planner",
+      "payload": {
+        "dispatched": ["A1", "A2"],
+        "reason": null,
+        "skipped": [],
+        "metrics": {
+          "schedulerMode": "level",
+          "rounds": 1,
+          "emittedNodes": 2,
+          "deferredNodes": 0,
+          "maxReadyQueueSize": 2,
+          "constraintHits": {
+            "concurrencyCap": 0,
+            "resourceCaps": 0
+          }
+        }
+      }
+    },
+    {
+      "seq": 18,
+      "at": "2026-12-02T02:34:31.695Z",
+      "type": "item.transition",
+      "by": "qa",
+      "payload": {
+        "id": "A1",
+        "from": {
+          "stage": "review",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "done",
+          "status": "done"
+        }
+      }
+    },
+    {
+      "seq": 19,
+      "at": "2026-12-02T02:34:31.695Z",
+      "type": "item.completed",
+      "by": "qa",
+      "payload": {
+        "id": "A1",
+        "role": "qa",
+        "verdict": "done",
+        "produced": [],
+        "notes": "A1 by qa",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 20,
+      "at": "2026-12-02T02:34:31.732Z",
+      "type": "item.transition",
+      "by": "qa",
+      "payload": {
+        "id": "A2",
+        "from": {
+          "stage": "review",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "done",
+          "status": "done"
+        }
+      }
+    },
+    {
+      "seq": 21,
+      "at": "2026-12-02T02:34:31.732Z",
+      "type": "item.completed",
+      "by": "qa",
+      "payload": {
+        "id": "A2",
+        "role": "qa",
+        "verdict": "done",
+        "produced": [],
+        "notes": "A2 by qa",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 22,
+      "at": "2026-12-02T02:34:31.801Z",
+      "type": "pending.raised",
+      "by": "system",
+      "payload": {
+        "id": "p1",
+        "kind": "gate",
+        "item": null,
+        "gate": "requirements-gate"
+      }
+    },
+    {
+      "seq": 23,
+      "at": "2026-12-02T02:34:31.801Z",
+      "type": "phase.gate-pending",
+      "by": "project-manager",
+      "payload": {
+        "phase": "requirements",
+        "gate": "requirements-gate",
+        "by": "project-manager",
+        "pending": "p1"
+      }
+    },
+    {
+      "seq": 24,
+      "at": "2026-12-02T02:34:31.868Z",
+      "type": "pending.decided",
+      "by": "human",
+      "payload": {
+        "id": "p1",
+        "decision": "approve",
+        "note": "srs ok",
+        "item": null,
+        "gate": "requirements-gate"
+      }
+    },
+    {
+      "seq": 25,
+      "at": "2026-12-02T02:34:31.868Z",
+      "type": "phase.baselined",
+      "by": "human",
+      "payload": {
+        "phase": "requirements",
+        "version": 1,
+        "approvedBy": ["project-manager", "human"],
+        "items": ["A1", "A2"]
+      }
+    },
+    {
+      "seq": 26,
+      "at": "2026-12-02T02:34:31.902Z",
+      "type": "phase.retrospective",
+      "by": "project-manager",
+      "payload": {
+        "phase": null,
+        "lessons": ["L2"],
+        "adopted": ["L1"],
+        "dismissed": [],
+        "agreements": ["acceptance names the evidence it expects"]
+      }
+    },
+    {
+      "seq": 27,
+      "at": "2026-12-02T02:34:31.937Z",
+      "type": "item.added",
+      "by": "architect",
+      "payload": {
+        "id": "D1",
+        "type": "task",
+        "stage": "work",
+        "weight": 1,
+        "priority": null,
+        "phase": "design",
+        "parent": null
+      }
+    },
+    {
+      "seq": 28,
+      "at": "2026-12-02T02:34:31.972Z",
+      "type": "item.added",
+      "by": "architect",
+      "payload": {
+        "id": "D2",
+        "type": "task",
+        "stage": "work",
+        "weight": 1,
+        "priority": null,
+        "phase": "design",
+        "parent": null
+      }
+    },
+    {
+      "seq": 29,
+      "at": "2026-12-02T02:34:32.009Z",
+      "type": "phase.opened",
+      "by": "project-manager",
+      "payload": {
+        "phase": "design",
+        "version": 1,
+        "items": ["D1", "D2"],
+        "budget": {}
+      }
+    },
+    {
+      "seq": 30,
+      "at": "2026-12-02T02:34:32.048Z",
+      "type": "item.transition",
+      "by": "architect",
+      "payload": {
+        "id": "D2",
+        "from": {
+          "stage": "work",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "work",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 31,
+      "at": "2026-12-02T02:34:32.048Z",
+      "type": "item.transition",
+      "by": "architect",
+      "payload": {
+        "id": "D1",
+        "from": {
+          "stage": "work",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "work",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 32,
+      "at": "2026-12-02T02:34:32.048Z",
+      "type": "planner.resolved",
+      "by": "planner",
+      "payload": {
+        "dispatched": ["D2", "D1"],
+        "reason": null,
+        "skipped": [],
+        "metrics": {
+          "schedulerMode": "level",
+          "rounds": 1,
+          "emittedNodes": 2,
+          "deferredNodes": 0,
+          "maxReadyQueueSize": 2,
+          "constraintHits": {
+            "concurrencyCap": 0,
+            "resourceCaps": 0
+          }
+        }
+      }
+    },
+    {
+      "seq": 33,
+      "at": "2026-12-02T02:34:32.087Z",
+      "type": "item.evidence",
+      "by": "architect",
+      "payload": {
+        "id": "D2",
+        "kind": "design-doc",
+        "ref": "D2/design-doc"
+      }
+    },
+    {
+      "seq": 34,
+      "at": "2026-12-02T02:34:32.087Z",
+      "type": "item.evidence",
+      "by": "architect",
+      "payload": {
+        "id": "D2",
+        "kind": "interface-spec",
+        "ref": "D2/interface-spec"
+      }
+    },
+    {
+      "seq": 35,
+      "at": "2026-12-02T02:34:32.087Z",
+      "type": "item.transition",
+      "by": "architect",
+      "payload": {
+        "id": "D2",
+        "from": {
+          "stage": "work",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "review",
+          "status": "review"
+        }
+      }
+    },
+    {
+      "seq": 36,
+      "at": "2026-12-02T02:34:32.087Z",
+      "type": "item.completed",
+      "by": "architect",
+      "payload": {
+        "id": "D2",
+        "role": "architect",
+        "verdict": "done",
+        "produced": [
+          {
+            "kind": "design-doc",
+            "ref": "D2/design-doc"
+          },
+          {
+            "kind": "interface-spec",
+            "ref": "D2/interface-spec"
+          }
+        ],
+        "notes": "D2 by architect",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 37,
+      "at": "2026-12-02T02:34:32.126Z",
+      "type": "item.evidence",
+      "by": "architect",
+      "payload": {
+        "id": "D1",
+        "kind": "design-doc",
+        "ref": "D1/design-doc"
+      }
+    },
+    {
+      "seq": 38,
+      "at": "2026-12-02T02:34:32.126Z",
+      "type": "item.evidence",
+      "by": "architect",
+      "payload": {
+        "id": "D1",
+        "kind": "interface-spec",
+        "ref": "D1/interface-spec"
+      }
+    },
+    {
+      "seq": 39,
+      "at": "2026-12-02T02:34:32.126Z",
+      "type": "item.transition",
+      "by": "architect",
+      "payload": {
+        "id": "D1",
+        "from": {
+          "stage": "work",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "review",
+          "status": "review"
+        }
+      }
+    },
+    {
+      "seq": 40,
+      "at": "2026-12-02T02:34:32.126Z",
+      "type": "item.completed",
+      "by": "architect",
+      "payload": {
+        "id": "D1",
+        "role": "architect",
+        "verdict": "done",
+        "produced": [
+          {
+            "kind": "design-doc",
+            "ref": "D1/design-doc"
+          },
+          {
+            "kind": "interface-spec",
+            "ref": "D1/interface-spec"
+          }
+        ],
+        "notes": "D1 by architect",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 41,
+      "at": "2026-12-02T02:34:32.162Z",
+      "type": "item.transition",
+      "by": "qa",
+      "payload": {
+        "id": "D2",
+        "from": {
+          "stage": "review",
+          "status": "review"
+        },
+        "to": {
+          "stage": "review",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 42,
+      "at": "2026-12-02T02:34:32.162Z",
+      "type": "item.transition",
+      "by": "qa",
+      "payload": {
+        "id": "D1",
+        "from": {
+          "stage": "review",
+          "status": "review"
+        },
+        "to": {
+          "stage": "review",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 43,
+      "at": "2026-12-02T02:34:32.162Z",
+      "type": "planner.resolved",
+      "by": "planner",
+      "payload": {
+        "dispatched": ["D2", "D1"],
+        "reason": null,
+        "skipped": [],
+        "metrics": {
+          "schedulerMode": "level",
+          "rounds": 1,
+          "emittedNodes": 2,
+          "deferredNodes": 0,
+          "maxReadyQueueSize": 2,
+          "constraintHits": {
+            "concurrencyCap": 0,
+            "resourceCaps": 0
+          }
+        }
+      }
+    },
+    {
+      "seq": 44,
+      "at": "2026-12-02T02:34:32.200Z",
+      "type": "item.transition",
+      "by": "qa",
+      "payload": {
+        "id": "D2",
+        "from": {
+          "stage": "review",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "done",
+          "status": "done"
+        }
+      }
+    },
+    {
+      "seq": 45,
+      "at": "2026-12-02T02:34:32.200Z",
+      "type": "item.completed",
+      "by": "qa",
+      "payload": {
+        "id": "D2",
+        "role": "qa",
+        "verdict": "done",
+        "produced": [],
+        "notes": "D2 by qa",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 46,
+      "at": "2026-12-02T02:34:32.238Z",
+      "type": "item.transition",
+      "by": "qa",
+      "payload": {
+        "id": "D1",
+        "from": {
+          "stage": "review",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "done",
+          "status": "done"
+        }
+      }
+    },
+    {
+      "seq": 47,
+      "at": "2026-12-02T02:34:32.238Z",
+      "type": "item.completed",
+      "by": "qa",
+      "payload": {
+        "id": "D1",
+        "role": "qa",
+        "verdict": "done",
+        "produced": [],
+        "notes": "D1 by qa",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 48,
+      "at": "2026-12-02T02:34:32.312Z",
+      "type": "traceability.computed",
+      "by": "project-manager",
+      "payload": {
+        "phase": "design",
+        "from": "requirements",
+        "to": ["design", "verification"],
+        "coverage": {
+          "traced": 0,
+          "total": 2
+        },
+        "missing": [
+          {
+            "item": "A1",
+            "phases": ["verification"]
+          },
+          {
+            "item": "A2",
+            "phases": ["verification"]
+          }
+        ],
+        "rows": [
+          {
+            "item": "A1",
+            "links": {
+              "design": ["D1"],
+              "verification": []
+            }
+          },
+          {
+            "item": "A2",
+            "links": {
+              "design": ["D2"],
+              "verification": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 49,
+      "at": "2026-12-02T02:34:32.312Z",
+      "type": "pending.raised",
+      "by": "system",
+      "payload": {
+        "id": "p2",
+        "kind": "gate",
+        "item": null,
+        "gate": "design-gate"
+      }
+    },
+    {
+      "seq": 50,
+      "at": "2026-12-02T02:34:32.312Z",
+      "type": "phase.gate-pending",
+      "by": "project-manager",
+      "payload": {
+        "phase": "design",
+        "gate": "design-gate",
+        "by": "project-manager",
+        "pending": "p2"
+      }
     }
   ],
-  "accounting": [],
-  "pending": [],
-  "lessons": [],
-  "agreements": []
+  "accounting": [
+    {
+      "item": "A1",
+      "role": "business-analyst",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-02T02:34:30.587Z",
+      "endedAt": "2026-12-02T02:34:31.587Z"
+    },
+    {
+      "item": "A2",
+      "role": "business-analyst",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-02T02:34:30.621Z",
+      "endedAt": "2026-12-02T02:34:31.621Z"
+    },
+    {
+      "item": "A1",
+      "role": "qa",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-02T02:34:30.695Z",
+      "endedAt": "2026-12-02T02:34:31.695Z"
+    },
+    {
+      "item": "A2",
+      "role": "qa",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-02T02:34:30.732Z",
+      "endedAt": "2026-12-02T02:34:31.732Z"
+    },
+    {
+      "item": "D2",
+      "role": "architect",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-02T02:34:31.087Z",
+      "endedAt": "2026-12-02T02:34:32.087Z"
+    },
+    {
+      "item": "D1",
+      "role": "architect",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-02T02:34:31.126Z",
+      "endedAt": "2026-12-02T02:34:32.126Z"
+    },
+    {
+      "item": "D2",
+      "role": "qa",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-02T02:34:31.200Z",
+      "endedAt": "2026-12-02T02:34:32.200Z"
+    },
+    {
+      "item": "D1",
+      "role": "qa",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-02T02:34:31.238Z",
+      "endedAt": "2026-12-02T02:34:32.238Z"
+    }
+  ],
+  "pending": [
+    {
+      "kind": "gate",
+      "gate": "design-gate",
+      "question": "Approve gate \"design-gate\" and baseline phase \"Design\"?",
+      "id": "p2",
+      "raisedAt": "2026-12-02T02:34:32.312Z"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "L1",
+      "at": "2026-12-02T02:34:31.587Z",
+      "text": "acceptance did not name the evidence",
+      "scope": "spec",
+      "status": "adopted",
+      "from": "business-analyst",
+      "item": "A1",
+      "suggestedChange": {
+        "kind": "agreement",
+        "text": "acceptance names the evidence it expects"
+      }
+    },
+    {
+      "id": "L2",
+      "at": "2026-12-02T02:34:31.902Z",
+      "text": "ask for credentials before the work starts",
+      "scope": "memory",
+      "status": "adopted",
+      "from": "project-manager"
+    }
+  ],
+  "agreements": ["acceptance names the evidence it expects"],
+  "phases": [
+    {
+      "id": "requirements",
+      "name": "Requirements",
+      "deliverables": ["srs"],
+      "gate": {
+        "id": "requirements-gate",
+        "requires": [
+          "human",
+          {
+            "capability": "approve-gate"
+          }
+        ],
+        "evidence": [],
+        "onFail": {
+          "action": "block"
+        }
+      },
+      "status": "baselined"
+    },
+    {
+      "id": "design",
+      "name": "Design",
+      "deliverables": ["design-doc", "interface-spec"],
+      "gate": {
+        "id": "design-gate",
+        "requires": [
+          "human",
+          {
+            "capability": "approve-gate"
+          }
+        ],
+        "evidence": [],
+        "onFail": {
+          "action": "block"
+        }
+      },
+      "status": "open"
+    },
+    {
+      "id": "implementation",
+      "name": "Implementation",
+      "deliverables": ["code-baseline"],
+      "gate": {
+        "id": "implementation-gate",
+        "requires": [
+          "human",
+          {
+            "capability": "approve-gate"
+          }
+        ],
+        "evidence": [],
+        "onFail": {
+          "action": "block"
+        }
+      },
+      "status": "pending",
+      "budget": {
+        "tokens": 5000
+      }
+    },
+    {
+      "id": "verification",
+      "name": "Verification",
+      "deliverables": ["test-report", "traceability-matrix"],
+      "gate": {
+        "id": "verification-gate",
+        "requires": [
+          "human",
+          {
+            "capability": "approve-gate"
+          }
+        ],
+        "evidence": [],
+        "onFail": {
+          "action": "block"
+        }
+      },
+      "status": "pending"
+    },
+    {
+      "id": "deployment",
+      "name": "Deployment",
+      "deliverables": ["release-notes", "deployment-record"],
+      "gate": {
+        "id": "deployment-gate",
+        "requires": [
+          "human",
+          {
+            "capability": "approve-gate"
+          }
+        ],
+        "evidence": [],
+        "onFail": {
+          "action": "block"
+        }
+      },
+      "status": "pending"
+    },
+    {
+      "id": "maintenance",
+      "name": "Maintenance",
+      "deliverables": ["change-log"],
+      "gate": {
+        "id": "maintenance-gate",
+        "requires": [
+          "human",
+          {
+            "capability": "approve-gate"
+          }
+        ],
+        "evidence": [],
+        "onFail": {
+          "action": "block"
+        }
+      },
+      "status": "pending"
+    }
+  ],
+  "baseline": {
+    "phase": "requirements",
+    "version": 1,
+    "at": "2026-12-02T02:34:31.868Z",
+    "approvedBy": ["project-manager", "human"],
+    "itemSnapshot": {
+      "A1": {
+        "type": "task",
+        "acceptance": ["it works"],
+        "dependsOn": [],
+        "id": "A1",
+        "title": "first item",
+        "weight": 3,
+        "priority": 5,
+        "phase": "requirements",
+        "stage": "done",
+        "status": "done",
+        "evidence": [
+          {
+            "kind": "srs",
+            "ref": "A1/srs",
+            "by": "business-analyst",
+            "at": "2026-12-02T02:34:31.587Z"
+          }
+        ],
+        "blockers": [],
+        "transitions": [
+          {
+            "from": {
+              "stage": "work",
+              "status": "todo"
+            },
+            "to": {
+              "stage": "work",
+              "status": "in_progress"
+            },
+            "at": "2026-12-02T02:34:31.551Z",
+            "by": "business-analyst"
+          },
+          {
+            "from": {
+              "stage": "work",
+              "status": "in_progress"
+            },
+            "to": {
+              "stage": "review",
+              "status": "review"
+            },
+            "at": "2026-12-02T02:34:31.587Z",
+            "by": "business-analyst"
+          },
+          {
+            "from": {
+              "stage": "review",
+              "status": "review"
+            },
+            "to": {
+              "stage": "review",
+              "status": "in_progress"
+            },
+            "at": "2026-12-02T02:34:31.655Z",
+            "by": "qa"
+          },
+          {
+            "from": {
+              "stage": "review",
+              "status": "in_progress"
+            },
+            "to": {
+              "stage": "done",
+              "status": "done"
+            },
+            "at": "2026-12-02T02:34:31.695Z",
+            "by": "qa"
+          }
+        ],
+        "role": "qa"
+      },
+      "A2": {
+        "type": "task",
+        "acceptance": ["it is documented"],
+        "dependsOn": [],
+        "id": "A2",
+        "title": "second item",
+        "priority": 1,
+        "phase": "requirements",
+        "stage": "done",
+        "status": "done",
+        "evidence": [
+          {
+            "kind": "srs",
+            "ref": "A2/srs",
+            "by": "business-analyst",
+            "at": "2026-12-02T02:34:31.621Z"
+          }
+        ],
+        "blockers": [],
+        "transitions": [
+          {
+            "from": {
+              "stage": "work",
+              "status": "todo"
+            },
+            "to": {
+              "stage": "work",
+              "status": "in_progress"
+            },
+            "at": "2026-12-02T02:34:31.551Z",
+            "by": "business-analyst"
+          },
+          {
+            "from": {
+              "stage": "work",
+              "status": "in_progress"
+            },
+            "to": {
+              "stage": "review",
+              "status": "review"
+            },
+            "at": "2026-12-02T02:34:31.621Z",
+            "by": "business-analyst"
+          },
+          {
+            "from": {
+              "stage": "review",
+              "status": "review"
+            },
+            "to": {
+              "stage": "review",
+              "status": "in_progress"
+            },
+            "at": "2026-12-02T02:34:31.655Z",
+            "by": "qa"
+          },
+          {
+            "from": {
+              "stage": "review",
+              "status": "in_progress"
+            },
+            "to": {
+              "stage": "done",
+              "status": "done"
+            },
+            "at": "2026-12-02T02:34:31.732Z",
+            "by": "qa"
+          }
+        ],
+        "role": "qa"
+      }
+    }
+  },
+  "baselines": [
+    {
+      "phase": "requirements",
+      "version": 1,
+      "at": "2026-12-02T02:34:31.868Z",
+      "approvedBy": ["project-manager", "human"],
+      "itemSnapshot": {
+        "A1": {
+          "type": "task",
+          "acceptance": ["it works"],
+          "dependsOn": [],
+          "id": "A1",
+          "title": "first item",
+          "weight": 3,
+          "priority": 5,
+          "phase": "requirements",
+          "stage": "done",
+          "status": "done",
+          "evidence": [
+            {
+              "kind": "srs",
+              "ref": "A1/srs",
+              "by": "business-analyst",
+              "at": "2026-12-02T02:34:31.587Z"
+            }
+          ],
+          "blockers": [],
+          "transitions": [
+            {
+              "from": {
+                "stage": "work",
+                "status": "todo"
+              },
+              "to": {
+                "stage": "work",
+                "status": "in_progress"
+              },
+              "at": "2026-12-02T02:34:31.551Z",
+              "by": "business-analyst"
+            },
+            {
+              "from": {
+                "stage": "work",
+                "status": "in_progress"
+              },
+              "to": {
+                "stage": "review",
+                "status": "review"
+              },
+              "at": "2026-12-02T02:34:31.587Z",
+              "by": "business-analyst"
+            },
+            {
+              "from": {
+                "stage": "review",
+                "status": "review"
+              },
+              "to": {
+                "stage": "review",
+                "status": "in_progress"
+              },
+              "at": "2026-12-02T02:34:31.655Z",
+              "by": "qa"
+            },
+            {
+              "from": {
+                "stage": "review",
+                "status": "in_progress"
+              },
+              "to": {
+                "stage": "done",
+                "status": "done"
+              },
+              "at": "2026-12-02T02:34:31.695Z",
+              "by": "qa"
+            }
+          ],
+          "role": "qa"
+        },
+        "A2": {
+          "type": "task",
+          "acceptance": ["it is documented"],
+          "dependsOn": [],
+          "id": "A2",
+          "title": "second item",
+          "priority": 1,
+          "phase": "requirements",
+          "stage": "done",
+          "status": "done",
+          "evidence": [
+            {
+              "kind": "srs",
+              "ref": "A2/srs",
+              "by": "business-analyst",
+              "at": "2026-12-02T02:34:31.621Z"
+            }
+          ],
+          "blockers": [],
+          "transitions": [
+            {
+              "from": {
+                "stage": "work",
+                "status": "todo"
+              },
+              "to": {
+                "stage": "work",
+                "status": "in_progress"
+              },
+              "at": "2026-12-02T02:34:31.551Z",
+              "by": "business-analyst"
+            },
+            {
+              "from": {
+                "stage": "work",
+                "status": "in_progress"
+              },
+              "to": {
+                "stage": "review",
+                "status": "review"
+              },
+              "at": "2026-12-02T02:34:31.621Z",
+              "by": "business-analyst"
+            },
+            {
+              "from": {
+                "stage": "review",
+                "status": "review"
+              },
+              "to": {
+                "stage": "review",
+                "status": "in_progress"
+              },
+              "at": "2026-12-02T02:34:31.655Z",
+              "by": "qa"
+            },
+            {
+              "from": {
+                "stage": "review",
+                "status": "in_progress"
+              },
+              "to": {
+                "stage": "done",
+                "status": "done"
+              },
+              "at": "2026-12-02T02:34:31.732Z",
+              "by": "qa"
+            }
+          ],
+          "role": "qa"
+        }
+      }
+    }
+  ]
 }
