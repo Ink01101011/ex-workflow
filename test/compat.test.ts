@@ -84,9 +84,9 @@ for (const version of versions) {
 // Depth (#30, design spec section 29): a Scrum, Kanban or Waterfall fixture is a project in flight, written
 // by the published CLI through completions, a blocker, a retrospective and, for Waterfall, a gate decision
 // and a traceability gate. Each one is then continued with today's engine.
+const numbers = (v: string) => v.split("-")[0]!.split(".").map(Number);
 const atLeast = (version: string, min: string): boolean => {
-  const n = (v: string) => v.split("-")[0]!.split(".").map(Number);
-  const [a, b] = [n(version), n(min)];
+  const [a, b] = [numbers(version), numbers(min)];
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! > b[i]!;
   return true;
 };
@@ -95,8 +95,12 @@ const has = (s: WorkflowState, ...types: string[]) => {
   const seen = kinds(s);
   for (const t of types) assert.ok(seen.has(t), `the fixture has no ${t} event`);
 };
+/** One minute after the fixture's last event: the continuation never runs before the state it continues. */
+const after = (s: WorkflowState) =>
+  new Date(Date.parse(s.events[s.events.length - 1]!.at) + 60_000).toISOString();
 const DEPTH: Record<string, (s: WorkflowState, m: Methodology, version: string) => void> = {
   scrum(s, m) {
+    const now = after(s);
     has(s, "item.completed", "blocker.raised", "blocker.cleared", "sprint.closed", "retro");
     assert.equal(s.iterations.length, 2);
     assert.deepEqual(s.iterations[0]!.carryover, ["A2"]);
@@ -126,10 +130,10 @@ const DEPTH: Record<string, (s: WorkflowState, m: Methodology, version: string) 
         tokensIn: 600,
         tokensOut: 400,
         durationMs: 1000,
-        startedAt: T_NOW,
-        endedAt: T_NOW,
+        startedAt: now,
+        endedAt: now,
       },
-      T_NOW,
+      now,
     ).state;
     assert.equal(done.items["A2"]!.stage, "review");
     assert.equal(done.accounting.length, s.accounting.length + 1);
@@ -149,9 +153,10 @@ const DEPTH: Record<string, (s: WorkflowState, m: Methodology, version: string) 
     assert.equal(blocked.status, "blocked");
     const open = blocked.blockers.filter((b) => b.clearedAt === undefined);
     assert.equal(open.length, 1);
-    const cleared = clearBlocker(s, "A2", open[0]!.id, "service-delivery-manager", T_NOW);
+    const now = after(s);
+    const cleared = clearBlocker(s, "A2", open[0]!.id, "service-delivery-manager", now);
     assert.deepEqual(
-      next(cleared, m, { max: 1, now: T_NOW }).briefs.map((b) => b.item.id),
+      next(cleared, m, { max: 1, now }).briefs.map((b) => b.item.id),
       ["A2"],
     );
   },
@@ -169,7 +174,7 @@ const DEPTH: Record<string, (s: WorkflowState, m: Methodology, version: string) 
       s.pending.map((p) => [p.kind, p.gate]),
       [["gate", "design-gate"]],
     );
-    const approved = decide(s, s.pending[0]!.id, "approve", "human", "design ok", T_NOW, m);
+    const approved = decide(s, s.pending[0]!.id, "approve", "human", "design ok", after(s), m);
     assert.deepEqual(approved.pending, []);
     assert.deepEqual(
       (approved.baselines ?? []).map((b) => b.phase),
