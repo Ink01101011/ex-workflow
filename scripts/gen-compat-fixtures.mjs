@@ -17,7 +17,7 @@ const only = argv.filter((a, i) => a !== "--out" && i !== outAt + 1);
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
 // 0.5.0-stage was never published to npm (versions: 0.1.0 .. 0.4.0, 0.6.0), so it has no fixture.
-// 1.0.1 is a documentation release with the same code as 1.0.0, so it has none either.
+// 1.0.1 and 1.4.1 are releases with the same code as 1.0.0 and 1.4.0, so they have none either.
 // version -> methodologies it ships (scrum 0.1.0, kanban 0.2.0, waterfall 0.3.0, investigation and experimentation 1.1.0)
 const VERSIONS = {
   "0.1.0-stage": ["scrum"],
