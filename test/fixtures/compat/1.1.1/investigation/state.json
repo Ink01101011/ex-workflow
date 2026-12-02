@@ -117,7 +117,7 @@
         "turns": 0,
         "wallclockMs": 0
       },
-      "startedAt": "2026-10-30T04:04:26.256Z",
+      "startedAt": "2026-12-02T02:34:41.564Z",
       "committed": ["CACHE-run-1"],
       "carryover": []
     }
@@ -125,7 +125,7 @@
   "events": [
     {
       "seq": 1,
-      "at": "2026-10-30T04:04:26.222Z",
+      "at": "2026-12-02T02:34:41.528Z",
       "type": "state.created",
       "by": "system",
       "payload": {
@@ -134,7 +134,7 @@
     },
     {
       "seq": 2,
-      "at": "2026-10-30T04:04:26.256Z",
+      "at": "2026-12-02T02:34:41.564Z",
       "type": "item.added",
       "by": "investigator",
       "payload": {
@@ -149,7 +149,7 @@
     },
     {
       "seq": 3,
-      "at": "2026-10-30T04:04:26.256Z",
+      "at": "2026-12-02T02:34:41.564Z",
       "type": "investigation.intake",
       "by": "investigator",
       "payload": {
@@ -162,7 +162,7 @@
     },
     {
       "seq": 4,
-      "at": "2026-10-30T04:04:26.286Z",
+      "at": "2026-12-02T02:34:41.599Z",
       "type": "investigation.hypotheses",
       "by": "investigator",
       "payload": {
@@ -186,7 +186,7 @@
     },
     {
       "seq": 5,
-      "at": "2026-10-30T04:04:26.317Z",
+      "at": "2026-12-02T02:34:41.634Z",
       "type": "item.added",
       "by": "investigator",
       "payload": {
@@ -201,7 +201,7 @@
     },
     {
       "seq": 6,
-      "at": "2026-10-30T04:04:26.317Z",
+      "at": "2026-12-02T02:34:41.634Z",
       "type": "investigation.preregister",
       "by": "investigator",
       "payload": {

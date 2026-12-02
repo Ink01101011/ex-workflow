@@ -1,13 +1,19 @@
-// Regenerates test/fixtures/compat/<version>/<methodology>/ with the published CLI of every stage release.
-// Needs the npm registry (network); the fixtures themselves are committed. Run: node scripts/gen-compat-fixtures.mjs
+// Regenerates test/fixtures/compat/<version>/<methodology>/ with the published CLI of every release.
+// Needs the npm registry (network); the fixtures themselves are committed.
+// Run: node scripts/gen-compat-fixtures.mjs [--out <dir>] [version ...]
+// With no version every release is regenerated; --out writes somewhere else (to inspect a run before committing it).
+// Then run `pnpm format`: the committed files carry oxfmt's JSON whitespace, nothing else is edited by hand.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const out = join(root, "test", "fixtures", "compat");
+const argv = process.argv.slice(2);
+const outAt = argv.indexOf("--out");
+const out = outAt === -1 ? join(root, "test", "fixtures", "compat") : resolve(argv[outAt + 1] ?? "");
+const only = argv.filter((a, i) => a !== "--out" && i !== outAt + 1);
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
 // 0.5.0-stage was never published to npm (versions: 0.1.0 .. 0.4.0, 0.6.0), so it has no fixture.
@@ -112,6 +118,100 @@ const CEREMONIES = {
   experimentation: { by: "coordinator", steps: EXPERIMENTATION, items: true },
 };
 
+// Scrum, Kanban and Waterfall are driven past the first ceremony (#30) so a fixture carries what a real
+// project file does: accounting, evidence, a blocker, lessons, an agreement, a closed iteration, and for
+// Waterfall a baseline, a traceability.computed event and a gate decision still pending.
+// Each step runs on every published version unless a `since` comment says otherwise.
+const atLeast = (version, min) => {
+  const n = (v) => v.split("-")[0].split(".").map(Number);
+  const [a, b] = [n(version), n(min)];
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return true;
+};
+const AGREEMENT = { kind: "agreement", text: "acceptance names the evidence it expects" };
+const HANDOFF_LESSON = { text: "acceptance did not name the evidence", scope: "spec" };
+const RETRO_LESSON = { text: "ask for credentials before the work starts", scope: "memory" };
+const DEEP = {
+  scrum({ exwf, ceremony, work, json, version }) {
+    exwf("edit", "A2", json("weight", { weight: 2 }), "--by", "product-owner");
+    ceremony("plan", { goal: "customers can pay", items: ["A1", "A2"] }, "scrum-master");
+    // A1: work then review, raising a lesson; A2: blocked, so it is carried over
+    work((b, n) =>
+      b.item.id === "A2"
+        ? { verdict: "blocked", notes: "payment sandbox credentials missing", produced: [] }
+        : n === 1
+          ? { lessons: [HANDOFF_LESSON] }
+          : {},
+    );
+    ceremony("daily", {}, "scrum-master");
+    ceremony("review", { accepted: true, goalMet: false }, "human");
+    ceremony(
+      "retro",
+      { lessons: [RETRO_LESSON], adopt: [{ id: "L1", suggestedChange: AGREEMENT }] },
+      "scrum-master",
+    );
+    // a second sprint left open with its item dispatched
+    // a carried item is re-estimated before it is planned again; `reestimate` exists since 0.6.0
+    ceremony(
+      "refine",
+      atLeast(version, "0.6.0")
+        ? { reestimate: ["A2"] }
+        : { items: [{ id: "A2", patch: { weight: 3 } }] },
+      "product-owner",
+    );
+    ceremony("plan", { goal: "the carried item ships", items: ["A2"] }, "scrum-master");
+    exwf("next");
+  },
+  kanban({ ceremony, work, version }) {
+    ceremony("replenishment", { items: ["A1", "A2"] }, "service-request-manager");
+    work((b, n) =>
+      b.item.id === "A2"
+        ? { verdict: "blocked", notes: "payment sandbox credentials missing", produced: [] }
+        : n === 1
+          ? { lessons: [HANDOFF_LESSON] }
+          : {},
+    );
+    ceremony("operations-review", {}, "service-delivery-manager");
+    // since 1.0.0 (#27): the review records and adopts lessons; before it only tunes the board
+    ceremony(
+      "service-delivery-review",
+      atLeast(version, "1.0.0")
+        ? {
+            wip: { dev: 2 },
+            lessons: [RETRO_LESSON],
+            adopt: [{ id: "L1", suggestedChange: AGREEMENT }],
+          }
+        : { wip: { dev: 2 } },
+      "service-delivery-manager",
+    );
+    ceremony("delivery-planning", { items: ["A1"] }, "service-delivery-manager");
+  },
+  waterfall({ exwf, ceremony, work, json }) {
+    const kinds = (...ks) => (b, n) => ({
+      produced: n === 1 ? ks.map((kind) => ({ kind, ref: `${b.item.id}/${kind}` })) : [],
+      ...(n === 1 && b.item.id === "A1" ? { lessons: [HANDOFF_LESSON] } : {}),
+    });
+    ceremony("kickoff", { phase: "requirements" }, "project-manager");
+    work(kinds("srs"));
+    ceremony("gateReview", { phase: "requirements" }, "project-manager");
+    // the human approval baselines the phase
+    exwf("decide", exwf("pending").pending[0].id, "approve", "--by", "human", "--note", "srs ok");
+    ceremony(
+      "phaseRetrospective",
+      { lessons: [RETRO_LESSON], adopt: [{ id: "L1", suggestedChange: AGREEMENT }] },
+      "project-manager",
+    );
+    // design traces every requirement, so its gate computes the matrix; the decision stays pending
+    [
+      { id: "D1", title: "first design", phase: "design", weight: 1, traces: ["A1"] },
+      { id: "D2", title: "second design", phase: "design", weight: 1, traces: ["A2"] },
+    ].forEach((item) => exwf("add", json(item.id, item), "--by", "architect"));
+    ceremony("kickoff", { phase: "design" }, "project-manager");
+    work(kinds("design-doc", "interface-spec"));
+    ceremony("gateReview", { phase: "design" }, "project-manager");
+  },
+};
+
 function run(cmd, args, cwd) {
   const r = spawnSync(cmd, args, {
     cwd,
@@ -125,14 +225,55 @@ function run(cmd, args, cwd) {
 }
 const writeJson = (file, v) => writeFileSync(file, JSON.stringify(v, null, 2));
 
+const unknown = only.filter((v) => !Object.hasOwn(VERSIONS, v));
+if (unknown.length > 0)
+  throw new Error(`unknown version ${unknown.join(", ")}; known: ${Object.keys(VERSIONS).join(", ")}`);
+
 for (const [version, methodologies] of Object.entries(VERSIONS)) {
+  if (only.length > 0 && !only.includes(version)) continue;
   const tool = mkdtempSync(join(tmpdir(), `exwf-gen-${version}-`));
   writeJson(join(tool, "package.json"), { name: "gen", version: "0.0.0", private: true });
   run(npm, ["install", "--no-save", "--no-audit", "--no-fund", `ex-workflow@${version}`], tool);
   const bin = join(tool, "node_modules", "ex-workflow", "dist", "cli", "bin.cjs");
   for (const m of methodologies) {
     const dir = mkdtempSync(join(tmpdir(), `exwf-gen-${version}-${m}-`));
-    const exwf = (...args) => run(process.execPath, [bin, ...args], dir);
+    const exwf = (...args) => JSON.parse(run(process.execPath, [bin, ...args], dir));
+    /** Writes one input file and returns its name. */
+    const json = (name, value) => {
+      writeJson(join(dir, `${name}.json`), value);
+      return `${name}.json`;
+    };
+    let seq = 0;
+    const ceremony = (name, input, by) =>
+      exwf("ceremony", name, json(`deep${seq++}-${name}`, input), "--by", by);
+    /** next → complete until nothing is dispatched; `over(brief, attempt)` adds to the handoff. */
+    const work = (over) => {
+      const attempts = {};
+      for (let round = 0; round < 10; round++) {
+        const { briefs } = exwf("next");
+        if (briefs.length === 0) return;
+        for (const b of briefs) {
+          const id = b.item.id;
+          const role = typeof b.role === "string" ? b.role : b.role.id;
+          attempts[id] = (attempts[id] ?? 0) + 1;
+          const handoff = {
+            item: id,
+            role,
+            produced: [{ kind: "test-output", ref: `ci/${id}` }],
+            notes: `${id} by ${role}`,
+            do_not: [],
+            open_questions: [],
+            ...over(b, attempts[id]),
+          };
+          exwf(
+            ...["complete", id, json(`handoff-${id}-${attempts[id]}`, handoff)],
+            ...["--tokens-in", "600", "--tokens-out", "400", "--duration-ms", "1000"],
+            ...["--model", "small-worker"],
+          );
+        }
+      }
+      throw new Error(`${version}/${m}: work did not settle in 10 rounds`);
+    };
     writeJson(join(dir, "config.json"), CONFIGS[m]);
     exwf("init", m, "--config", "config.json");
     const flow = CEREMONIES[m];
@@ -141,10 +282,7 @@ for (const [version, methodologies] of Object.entries(VERSIONS)) {
         writeJson(join(dir, `item${i}.json`), m === "waterfall" ? { ...item, phase: "requirements" } : item);
         exwf("add", `item${i}.json`);
       });
-    if (m === "scrum") {
-      writeJson(join(dir, "plan.json"), { goal: "customers can pay", items: ["A1"] });
-      exwf("ceremony", "plan", "plan.json", "--by", "scrum-master");
-    }
+    DEEP[m]?.({ exwf, ceremony, work, json, version });
     (flow?.steps ?? []).forEach(([name, input, by], i) => {
       writeJson(join(dir, `ceremony${i}.json`), input);
       exwf("ceremony", name, `ceremony${i}.json`, "--by", by ?? flow.by);

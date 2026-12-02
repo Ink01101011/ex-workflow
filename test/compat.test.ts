@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadState, saveState, statePath, WORKFLOW_DIR } from "../src/adapters/file.ts";
-import { next } from "../src/index.ts";
+import { clearBlocker, complete, decide, next, openIteration } from "../src/index.ts";
 import { experimentation } from "../src/methodologies/experimentation/index.ts";
 import { investigation } from "../src/methodologies/investigation/index.ts";
 import { kanban } from "../src/methodologies/kanban/index.ts";
 import { scrum } from "../src/methodologies/scrum/index.ts";
 import { waterfall } from "../src/methodologies/waterfall/index.ts";
-import type { Methodology } from "../src/index.ts";
+import type { Methodology, WorkflowState } from "../src/index.ts";
 import { readExt } from "../src/interface/ext.ts";
 
 const T_NOW = "2026-11-03T00:00:00.000Z";
@@ -74,6 +74,126 @@ for (const version of versions) {
         } finally {
           await rm(out, { recursive: true, force: true });
         }
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+// Depth (#30, design spec section 29): a Scrum, Kanban or Waterfall fixture is a project in flight, written
+// by the published CLI through completions, a blocker, a retrospective and, for Waterfall, a gate decision
+// and a traceability gate. Each one is then continued with today's engine.
+const atLeast = (version: string, min: string): boolean => {
+  const n = (v: string) => v.split("-")[0]!.split(".").map(Number);
+  const [a, b] = [n(version), n(min)];
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! > b[i]!;
+  return true;
+};
+const kinds = (s: WorkflowState) => new Set(s.events.map((e) => e.type));
+const has = (s: WorkflowState, ...types: string[]) => {
+  const seen = kinds(s);
+  for (const t of types) assert.ok(seen.has(t), `the fixture has no ${t} event`);
+};
+const DEPTH: Record<string, (s: WorkflowState, m: Methodology, version: string) => void> = {
+  scrum(s, m) {
+    has(s, "item.completed", "blocker.raised", "blocker.cleared", "sprint.closed", "retro");
+    assert.equal(s.iterations.length, 2);
+    assert.deepEqual(s.iterations[0]!.carryover, ["A2"]);
+    assert.equal(openIteration(s)?.id, s.iterations[1]!.id, "the second sprint is open");
+    assert.deepEqual(s.agreements, ["acceptance names the evidence it expects"]);
+    assert.deepEqual(
+      s.lessons.map((l) => l.status),
+      ["adopted", "adopted"],
+    );
+    // the dispatched item of the open sprint completes under today's rules
+    assert.equal(s.items["A2"]!.status, "in_progress");
+    const done = complete(
+      s,
+      m,
+      {
+        item: "A2",
+        role: "developer",
+        produced: [{ kind: "test-output", ref: "ci/A2" }],
+        notes: "A2 built",
+        do_not: [],
+        open_questions: [],
+      },
+      {
+        item: "A2",
+        role: "developer",
+        model: "small-worker",
+        tokensIn: 600,
+        tokensOut: 400,
+        durationMs: 1000,
+        startedAt: T_NOW,
+        endedAt: T_NOW,
+      },
+      T_NOW,
+    ).state;
+    assert.equal(done.items["A2"]!.stage, "review");
+    assert.equal(done.accounting.length, s.accounting.length + 1);
+  },
+  kanban(s, m, version) {
+    has(s, "item.completed", "blocker.raised", "cadence.service-delivery-review");
+    // lessons are adopted by the review since 1.0.0 (#27); an older state keeps the lesson raised
+    const adopts = atLeast(version, "1.0.0");
+    assert.deepEqual(
+      s.lessons.map((l) => l.status),
+      adopts ? ["adopted", "adopted"] : ["raised"],
+    );
+    assert.deepEqual(s.agreements, adopts ? ["acceptance names the evidence it expects"] : []);
+    assert.equal(s.items["A1"]!.status, "done");
+    // the open blocker clears and the card is pulled again
+    const blocked = s.items["A2"]!;
+    assert.equal(blocked.status, "blocked");
+    const open = blocked.blockers.filter((b) => b.clearedAt === undefined);
+    assert.equal(open.length, 1);
+    const cleared = clearBlocker(s, "A2", open[0]!.id, "service-delivery-manager", T_NOW);
+    assert.deepEqual(
+      next(cleared, m, { max: 1, now: T_NOW }).briefs.map((b) => b.item.id),
+      ["A2"],
+    );
+  },
+  waterfall(s, m) {
+    has(s, "item.completed", "phase.baselined", "pending.decided", "phase.retrospective");
+    has(s, "traceability.computed", "phase.gate-pending");
+    assert.deepEqual(s.agreements, ["acceptance names the evidence it expects"]);
+    assert.deepEqual(
+      (s.baselines ?? []).map((b) => [b.phase, b.version]),
+      [["requirements", 1]],
+    );
+    assert.equal(s.baseline?.phase, "requirements");
+    // the design gate decision is still pending; approving it today baselines the phase
+    assert.deepEqual(
+      s.pending.map((p) => [p.kind, p.gate]),
+      [["gate", "design-gate"]],
+    );
+    const approved = decide(s, s.pending[0]!.id, "approve", "human", "design ok", T_NOW, m);
+    assert.deepEqual(approved.pending, []);
+    assert.deepEqual(
+      (approved.baselines ?? []).map((b) => b.phase),
+      ["requirements", "design"],
+    );
+  },
+};
+for (const version of versions) {
+  for (const name of await dirs(path.join(FIXTURES, version))) {
+    const depth = DEPTH[name];
+    if (!depth) continue;
+    test(`${version}/${name}: the fixture is a project in flight and continues`, async () => {
+      const root = await mkdtemp(path.join(tmpdir(), "exwf-depth-"));
+      try {
+        const wf = path.join(root, WORKFLOW_DIR);
+        await mkdir(wf, { recursive: true });
+        await cp(path.join(FIXTURES, version, name), wf, { recursive: true });
+        const state = await loadState(root);
+        assert.ok(state.accounting.length >= 3, "at least three accounting lines");
+        assert.ok(
+          Object.values(state.items).some((i) => i.evidence.length > 0),
+          "an item carries evidence",
+        );
+        depth(state, METHODOLOGIES[name]!(), version);
       } finally {
         await rm(root, { recursive: true, force: true });
       }
