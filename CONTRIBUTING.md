@@ -66,6 +66,8 @@ The conventions below are what the 1.0.0 release (Phase 7, design spec §23) est
 
 The README has no Install section; the npm page carries the install command and the supported version. The README does not carry roadmaps, status history, publishing notes or the reasoning behind a limitation; the spec and the CHANGELOG do.
 
+**Pictures** live in `docs/img/` with the JSON spec they are built from; a picture is rebuilt from its spec, never edited. A chart needs a data file in the repository and names it in its footer; a diagram carries no numbers. Each has a dark and a light PNG inside `<picture>`, alt text and a sentence beside it that says the same thing. URLs are absolute (`raw.githubusercontent.com`), because npm renders no relative path: `main` in the README, the release tag in the CHANGELOG.
+
 **CHANGELOG** has one entry per release, `## X.Y.Z (YYYY-MM-DD)`, newest first:
 
 - an opening line naming the theme, the issues and the spec section;
