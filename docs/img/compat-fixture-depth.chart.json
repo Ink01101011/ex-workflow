@@ -1,0 +1,34 @@
+{
+  "title": [
+    "Same 11 releases. Same 40 state files.",
+    "Replayed history: 177 events become 1,108."
+  ],
+  "unit": "events in the compatibility fixtures",
+  "bars": [
+    {
+      "label": "1.4.0",
+      "value": 177,
+      "role": "before",
+      "cost": "257 kB of fixtures",
+      "note": "stops after\nsetup"
+    },
+    {
+      "label": "1.4.1",
+      "value": 1108,
+      "display": "1,108",
+      "role": "after",
+      "cost": "895 kB of fixtures"
+    }
+  ],
+  "alt": "Bar chart: the 40 compatibility fixtures hold 177 events in 1.4.0 and 1,108 events in 1.4.1; the fixture files grow from 257 kB to 895 kB.",
+  "setup": "ex-workflow test suite · 40 state files from 11 published releases",
+  "measured": "2026-12-02",
+  "source": "docs/img/compat-fixture-depth.data.json",
+  "accent": "#3FB56B",
+  "accent_light": "#1B7A40",
+  "font": "Helvetica Neue",
+  "wordmark": [
+    "ex-",
+    "workflow"
+  ]
+}

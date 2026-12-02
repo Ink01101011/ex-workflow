@@ -1,0 +1,139 @@
+{
+  "width": 1200,
+  "background": "#0D1117",
+  "panels": [
+    {
+      "id": "host",
+      "x": 20,
+      "y": 20,
+      "w": 300,
+      "h": 170,
+      "theme": "slate",
+      "title": "Your host",
+      "icon": "code",
+      "style": "columns",
+      "items": [
+        {
+          "label": "add items",
+          "icon": "clipboard"
+        },
+        {
+          "label": "run ceremonies",
+          "icon": "users"
+        }
+      ]
+    },
+    {
+      "id": "engine",
+      "x": 450,
+      "y": 20,
+      "w": 300,
+      "h": 170,
+      "theme": "green",
+      "title": "ex-workflow",
+      "subtitle": "decides what may move",
+      "icon": "gear",
+      "style": "solid"
+    },
+    {
+      "id": "agents",
+      "x": 880,
+      "y": 20,
+      "w": 300,
+      "h": 170,
+      "theme": "blue",
+      "title": "Your agents",
+      "icon": "cpu",
+      "style": "columns",
+      "items": [
+        {
+          "label": "any model",
+          "icon": "brain"
+        },
+        {
+          "label": "do the work",
+          "icon": "wrench"
+        }
+      ]
+    },
+    {
+      "id": "human",
+      "x": 20,
+      "y": 290,
+      "w": 300,
+      "h": 170,
+      "theme": "orange",
+      "title": "A human",
+      "icon": "user",
+      "style": "columns",
+      "items": [
+        {
+          "label": "approves gates",
+          "icon": "shield"
+        }
+      ]
+    },
+    {
+      "id": "state",
+      "x": 450,
+      "y": 290,
+      "w": 300,
+      "h": 170,
+      "theme": "teal",
+      "title": "State",
+      "icon": "database",
+      "style": "columns",
+      "items": [
+        {
+          "label": "plain JSON",
+          "icon": "file"
+        },
+        {
+          "label": "event history",
+          "icon": "clock"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "host",
+      "to": "engine",
+      "label": "next()",
+      "theme": "green"
+    },
+    {
+      "from": "engine",
+      "to": "agents",
+      "label": "brief",
+      "fromOffset": 0.3,
+      "toOffset": 0.3,
+      "theme": "green"
+    },
+    {
+      "from": "agents",
+      "to": "engine",
+      "label": "handoff",
+      "fromOffset": 0.7,
+      "toOffset": 0.7,
+      "theme": "green"
+    },
+    {
+      "from": "engine",
+      "to": "state",
+      "label": "records",
+      "theme": "green"
+    },
+    {
+      "from": "engine",
+      "to": "human",
+      "label": "pending",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "fromOffset": 0.15,
+      "toOffset": 0.5,
+      "midY": 240,
+      "theme": "green"
+    }
+  ]
+}

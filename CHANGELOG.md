@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.4.2 (2026-12-02)
+
+Documentation release: pictures for the README and for the 1.4.1 compatibility work (#30). No issue; the decisions are in the design spec, section 30.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Ink01101011/ex-workflow/v1.4.2/docs/img/compat-fixture-depth-light.png">
+  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/v1.4.2/docs/img/compat-fixture-depth.png" alt="Bar chart: the 40 compatibility fixtures hold 177 events in 1.4.0 and 1,108 events in 1.4.1; the fixture files grow from 257 kB to 895 kB." width="100%">
+</picture>
+
+**State files from every earlier release are now tested as projects in flight: the 40 compatibility fixtures hold 1,108 events, up from 177.**
+
+- In plain words: a project file written by any earlier version is tested to open and to keep working in this one, not only to open. The count is over the 40 state files written by the published CLIs of 11 releases; the cost is 895 kB of fixtures in the repository, up from 257 kB, and nothing in the installed package.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Ink01101011/ex-workflow/v1.4.2/docs/img/compat-fixtures-light.png">
+  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/v1.4.2/docs/img/compat-fixtures.png" alt="Before and after flow: a compatibility fixture used to stop after init, adding items and a first ceremony, and the test checked that the old state loads. Now the fixtures also hold completed work, a blocked item, lessons and a pending gate, and the test loads the old state and continues it with today's engine." width="100%">
+</picture>
+
+- README: a map of a run at the top (host, engine, agents, state, the human who approves gates) and the before and after flow of a compatibility fixture under Compatibility and versioning. The Scrum, Kanban and Waterfall fixtures hold completed work and lessons; the blocked item is in Scrum and Kanban, the pending gate in Waterfall only; the Investigation and Experimentation fixtures are unchanged.
+- Measurement: `docs/img/compat-fixture-depth.data.json` holds the counts (events, accounting records, bytes) at `05dc1b5` (1.4.0) and at `v1.4.1`, measured 2026-12-02. Not measured: anything about runtime, package size or the research of #40 and #50, which get no picture.
+- Pictures are built from the specs beside them in `docs/img/` (`*.chart.json` with the `readme-showcase` chart builder, the other `*.json` with the `infographic-diagram` builder); CONTRIBUTING section 7 says how.
+
+Compatibility: no code, schema, CLI or `state.json` change. Exports and event kinds unchanged. `VERSION` is `"1.4.2"`. A `.workflow/state.json` written by any earlier release loads unchanged.
+
 ## 1.4.1 (2026-12-02)
 
 Milestone 1.4.1: the compatibility fixtures become projects in flight (#30), and two research issues get their reports and synthetic examples (#40, #50). Nothing under `src/` changes except the `VERSION` string. The decisions and the reproduction are in the design spec, section 29.
