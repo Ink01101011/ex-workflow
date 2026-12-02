@@ -1,0 +1,9 @@
+{
+  "note": "Counts over test/fixtures/compat/<version>/<methodology>/state.json: the sum of events[] and accounting[] lengths and of the file sizes. 'before' is the tree at 05dc1b5 (1.4.0), 'after' the tree at v1.4.1. Fixtures are written by the published CLI of each release (scripts/gen-compat-fixtures.mjs).",
+  "measured": "2026-12-02",
+  "setup": "40 state files, written by the published CLIs of 11 releases (0.1.0-stage to 1.4.0)",
+  "rows": [
+    { "tree": "05dc1b5", "files": 40, "events": 177, "accounting": 0, "bytes": 257497, "eventsPerFixture": { "scrum": 5, "kanban": 3, "waterfall": 3, "investigation": 6, "experimentation": 7 } },
+    { "tree": "v1.4.1", "files": 40, "events": 1108, "accounting": 135, "bytes": 895337, "eventsPerFixture": { "scrum": 33, "kanban": 23, "waterfall": 50, "investigation": 6, "experimentation": 7 } }
+  ]
+}

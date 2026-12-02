@@ -1,0 +1,94 @@
+{
+  "width": 1200,
+  "background": "#FFFFFF",
+  "panels": [
+    {
+      "id": "before",
+      "x": 20,
+      "y": 20,
+      "w": 1160,
+      "h": 196,
+      "theme": "slate",
+      "title": "Before: a fixture stopped after setup",
+      "icon": "file",
+      "flow": true,
+      "footer": "test: the old state loads",
+      "items": [
+        {
+          "id": "a",
+          "label": "init",
+          "icon": "terminal"
+        },
+        {
+          "id": "b",
+          "label": "add items",
+          "icon": "clipboard"
+        },
+        {
+          "id": "c",
+          "label": "first\nceremony",
+          "icon": "users"
+        },
+        {
+          "id": "d",
+          "label": "saved state",
+          "icon": "database"
+        }
+      ]
+    },
+    {
+      "id": "after",
+      "x": 20,
+      "y": 256,
+      "w": 1160,
+      "h": 196,
+      "theme": "green",
+      "title": "Now: a fixture is a project in flight",
+      "icon": "refresh",
+      "flow": true,
+      "footer": "test: the old state loads, then today's engine continues it",
+      "items": [
+        {
+          "id": "a",
+          "label": "init",
+          "icon": "terminal"
+        },
+        {
+          "id": "b",
+          "label": "add items",
+          "icon": "clipboard"
+        },
+        {
+          "id": "c",
+          "label": "work done",
+          "icon": "check",
+          "style": "solid"
+        },
+        {
+          "id": "d",
+          "label": "blocked item",
+          "icon": "lock",
+          "style": "solid"
+        },
+        {
+          "id": "e",
+          "label": "lessons",
+          "icon": "message",
+          "style": "solid"
+        },
+        {
+          "id": "f",
+          "label": "gate pending",
+          "icon": "shield",
+          "style": "solid"
+        },
+        {
+          "id": "g",
+          "label": "saved state",
+          "icon": "database"
+        }
+      ]
+    }
+  ],
+  "edges": []
+}

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="Bar chart: the 40 compatibility fixtures hold 177 events in 1.4.0 and 1,108 events in 1.4.1; the fixture files grow from 257 kB to 895 kB.">
+<defs>
+<filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G"/></filter>
+<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<pattern id="hatch-after" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)"><line x1="0" y1="0" x2="0" y2="12" stroke="#3FB56B" stroke-width="4"/></pattern>
+<pattern id="hatch-before" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)"><line x1="0" y1="0" x2="0" y2="12" stroke="#6B7280" stroke-width="4"/></pattern>
+<pattern id="hatch-other" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)"><line x1="0" y1="0" x2="0" y2="12" stroke="#E6EDF3" stroke-width="4"/></pattern>
+<radialGradient id="bgGlow" cx="50%" cy="60%" r="55%"><stop offset="0" stop-color="#3FB56B" stop-opacity="0.10"/><stop offset="1" stop-color="#3FB56B" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1200" height="675" fill="#0D1117"/>
+<rect width="1200" height="675" fill="url(#bgGlow)"/>
+<g font-family="'Helvetica Neue', 'Patrick Hand', 'Caveat', cursive">
+<text x="60" y="78" font-size="40" font-weight="700" fill="#E6EDF3">Same 11 releases. Same 40 state files.</text>
+<text x="60" y="128" font-size="40" font-weight="700" fill="#3FB56B" filter="url(#glow)">Replayed history: 177 events become 1,108.</text>
+<g filter="url(#rough)" stroke-linecap="round">
+<line x1="140" y1="540" x2="1120" y2="540" stroke="#E6EDF3" stroke-width="3"/>
+<line x1="140" y1="540" x2="140" y2="215" stroke="#E6EDF3" stroke-width="3"/>
+<rect x="310" y="490" width="150" height="50" fill="url(#hatch-before)" stroke="#6B7280" stroke-width="4"/>
+<rect x="800" y="230" width="150" height="310" fill="url(#hatch-after)" stroke="#3FB56B" stroke-width="4"/>
+</g>
+<text x="118" y="236" font-size="18" fill="#8B949E" text-anchor="end">1108</text>
+<text x="118" y="546" font-size="18" fill="#8B949E" text-anchor="end">0</text>
+<text transform="translate(70 385) rotate(-90)" font-size="18" fill="#8B949E" text-anchor="middle">events in the compatibility fixtures</text>
+<text x="385" y="476" font-size="26" font-weight="700" fill="#8B949E" text-anchor="middle">177</text>
+<text x="385" y="576" font-size="22" fill="#C9D1D9" text-anchor="middle">1.4.0</text>
+<text x="385" y="600" font-size="15" fill="#8B949E" text-anchor="middle">257 kB of fixtures</text>
+<text x="385" y="380" font-size="21" fill="#C9D1D9" text-anchor="middle">stops after</text>
+<text x="385" y="406" font-size="21" fill="#C9D1D9" text-anchor="middle">setup</text>
+<path d="M 381 416 C 373 426, 393 432, 385 444" fill="none" stroke="#C9D1D9" stroke-width="2.5"/>
+<path d="M 377 435 L 385 446 L 394 436" fill="none" stroke="#C9D1D9" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="875" y="212" font-size="48" font-weight="700" fill="#3FB56B" text-anchor="middle" filter="url(#glow)">1,108</text>
+<text x="875" y="576" font-size="22" fill="#3FB56B" text-anchor="middle">1.4.1</text>
+<text x="875" y="600" font-size="15" fill="#8B949E" text-anchor="middle">895 kB of fixtures</text>
+</g>
+<text x="60" y="652" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#6E7681">ex-workflow test suite · 40 state files from 11 published releases · 2026-12-02 · docs/img/compat-fixture-depth.data.json</text>
+<text x="1140" y="652" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800" fill="#E6EDF3" text-anchor="end">ex-<tspan fill="#3FB56B">workflow</tspan></text>
+</svg>
