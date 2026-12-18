@@ -149,6 +149,7 @@ test("every rejection code of the contract has at least one fixture", () => {
     "duplicate-usage",
     "unsupported-transition",
     "grant-denied",
+    "unknown-key",
   ])
     assert.ok(seen.has(code), code);
 });

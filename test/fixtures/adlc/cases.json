@@ -625,6 +625,256 @@
         "ok": false,
         "codes": ["unknown-schema"]
       }
+    },
+    {
+      "name": "report: succeeded with empty evidence is rejected",
+      "check": "report",
+      "set": {
+        "/report/evidence": []
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "report: succeeded with failed evidence is rejected",
+      "check": "report",
+      "set": {
+        "/report/evidence/0/result": "failed"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "report: succeeded with inconclusive evidence is rejected",
+      "check": "report",
+      "set": {
+        "/report/evidence/0/result": "inconclusive"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "report: failed with mixed evidence is accepted",
+      "check": "report",
+      "set": {
+        "/report/result": "failed",
+        "/report/evidence": [
+          {
+            "kind": "test-run",
+            "ref": "ci/run/1",
+            "by": "host-1",
+            "at": "2026-12-18T00:10:00.000Z",
+            "attemptId": "a-1",
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "result": "succeeded",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            },
+            "verifier": {
+              "actor": "verifier-2",
+              "role": "qa",
+              "hostId": "host-1"
+            }
+          },
+          {
+            "kind": "test-run",
+            "ref": "ci/run/2",
+            "by": "host-1",
+            "at": "2026-12-18T00:10:00.000Z",
+            "attemptId": "a-1",
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "result": "failed",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            },
+            "verifier": {
+              "actor": "verifier-2",
+              "role": "qa",
+              "hostId": "host-1"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "state": "completed"
+      }
+    },
+    {
+      "name": "report: failed with no evidence is accepted",
+      "check": "report",
+      "set": {
+        "/report/result": "failed",
+        "/report/evidence": []
+      },
+      "expect": {
+        "ok": true,
+        "state": "completed"
+      }
+    },
+    {
+      "name": "report: inconclusive with no evidence is accepted",
+      "check": "report",
+      "set": {
+        "/report/result": "inconclusive",
+        "/report/evidence": []
+      },
+      "expect": {
+        "ok": true,
+        "state": "completed"
+      }
+    },
+    {
+      "name": "report: missing expected commit and digest is rejected",
+      "check": "report",
+      "remove": ["/context/expected"],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: null report is rejected, not thrown",
+      "check": "report",
+      "set": {
+        "/report": null
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: empty-object report is rejected, not thrown",
+      "check": "report",
+      "set": {
+        "/report": {}
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-schema"]
+      }
+    },
+    {
+      "name": "malformed: null grant is denied, not thrown",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant": null
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "malformed: null request is denied, not thrown",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request": null
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "malformed: now is not a strict UTC instant",
+      "check": "grant",
+      "now": "2026-12-18",
+      "consumed": [],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "malformed: empty grant identity fields are denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/resource": "",
+        "/grant/actor": ""
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "ledger: reconcile of an unknown key is rejected",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "reconcile",
+          "key": "run-1/d-1/a-1",
+          "usage": {
+            "kind": "actual",
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "durationMs": 1000,
+            "model": "model-x",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-key"]
+      }
+    },
+    {
+      "name": "ledger: release of an unknown key is rejected",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "release",
+          "key": "run-1/d-1/a-1"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-key"]
+      }
+    },
+    {
+      "name": "grant not yet valid is denied",
+      "check": "grant",
+      "now": "2026-12-17T23:59:59.000Z",
+      "consumed": [],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "attempt-use grant is reusable within its attempt",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": ["g-1"],
+      "set": {
+        "/grant/use": "attempt"
+      },
+      "expect": {
+        "ok": true
+      }
     }
   ]
 }
