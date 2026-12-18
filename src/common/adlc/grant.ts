@@ -7,6 +7,8 @@ import type {
   Timestamp,
 } from "./types.ts";
 
+const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+const USES = ["once", "attempt"];
 const REF_KEYS = ["runId", "dispatchId", "itemId", "attemptId"] as const;
 
 /**
@@ -21,43 +23,58 @@ export function checkGrant(
   consumed: readonly string[],
 ): Checked<AuthorizationGrant> {
   const denied: Rejection[] = [];
-  for (const k of ["resource", "action", "actor", "workflowRevision"] as const)
-    if (grant[k] !== request[k])
-      denied.push(
-        rejection(
-          "grant-denied",
-          `/${k}`,
-          `grant "${grant.grantId}" is for ${k} ${JSON.stringify(grant[k])}, not ${JSON.stringify(request[k])}`,
-        ),
+  const deny = (path: string, why: string) => denied.push(rejection("grant-denied", path, why));
+  const id = nonEmpty(grant?.grantId) ? grant.grantId : "(no id)";
+  const instant = (v: unknown): number => {
+    if (typeof v !== "string" || !UTC_INSTANT.test(v)) return NaN;
+    return Date.parse(v);
+  };
+  const g = (grant ?? {}) as Partial<AuthorizationGrant>;
+  const q = (request ?? {}) as Partial<AuthorizationRequest>;
+  if (!nonEmpty(g.grantId)) deny("/grantId", "grant has no id (malformed grant)");
+  for (const k of ["resource", "action", "actor", "workflowRevision"] as const) {
+    if (!nonEmpty(g[k]) || !nonEmpty(q[k]))
+      deny(`/${k}`, `grant "${id}" or request has a missing or empty ${k} (malformed)`);
+    else if (g[k] !== q[k])
+      deny(
+        `/${k}`,
+        `grant "${id}" is for ${k} ${JSON.stringify(g[k])}, not ${JSON.stringify(q[k])}`,
       );
-  for (const k of REF_KEYS)
-    if (grant.attempt[k] !== request.attempt[k])
-      denied.push(
-        rejection(
-          "grant-denied",
-          `/attempt/${k}`,
-          `grant "${grant.grantId}" belongs to ${k} "${grant.attempt[k]}", not "${request.attempt[k]}"`,
-        ),
-      );
-  if (now < grant.issuedAt)
-    denied.push(
-      rejection(
-        "grant-denied",
-        "/issuedAt",
-        `grant "${grant.grantId}" is not valid before ${grant.issuedAt}`,
-      ),
-    );
-  if (now >= grant.expiresAt)
-    denied.push(
-      rejection(
-        "grant-denied",
-        "/expiresAt",
-        `grant "${grant.grantId}" expired at ${grant.expiresAt}`,
-      ),
-    );
-  if (grant.use === "once" && consumed.includes(grant.grantId))
-    denied.push(
-      rejection("grant-denied", "/grantId", `grant "${grant.grantId}" was already used (replay)`),
-    );
+  }
+  const ga = isObject(g.attempt) ? g.attempt : undefined;
+  const qa = isObject(q.attempt) ? q.attempt : undefined;
+  if (!ga || !qa) deny("/attempt", `grant "${id}" or request has no attempt (malformed)`);
+  else
+    for (const k of REF_KEYS) {
+      if (!nonEmpty(ga[k]) || !nonEmpty(qa[k]))
+        deny(`/attempt/${k}`, `grant "${id}" or request has a missing or empty ${k} (malformed)`);
+      else if (ga[k] !== qa[k])
+        deny(`/attempt/${k}`, `grant "${id}" belongs to ${k} "${ga[k]}", not "${qa[k]}"`);
+    }
+  const t = instant(now);
+  const from = instant(g.issuedAt);
+  const to = instant(g.expiresAt);
+  if (Number.isNaN(t)) deny("/now", "the current time is not a strict UTC instant (malformed)");
+  if (Number.isNaN(from))
+    deny("/issuedAt", `grant "${id}" has a malformed issuedAt (not a strict UTC instant)`);
+  if (Number.isNaN(to))
+    deny("/expiresAt", `grant "${id}" has a malformed expiresAt (not a strict UTC instant)`);
+  if (!Number.isNaN(from) && !Number.isNaN(to) && from >= to)
+    deny("/expiresAt", `grant "${id}" expires at or before it is issued (malformed)`);
+  if (!Number.isNaN(t) && !Number.isNaN(from) && t < from)
+    deny("/issuedAt", `grant "${id}" is not valid before ${g.issuedAt}`);
+  if (!Number.isNaN(t) && !Number.isNaN(to) && t >= to)
+    deny("/expiresAt", `grant "${id}" expired at ${g.expiresAt}`);
+  if (typeof g.use !== "string" || !USES.includes(g.use))
+    deny("/use", `grant "${id}" has a missing or unknown use (malformed)`);
+  else if (g.use === "once" && consumed.includes(id))
+    deny("/grantId", `grant "${id}" was already used (replay)`);
   return denied.length ? refuse(denied) : accept(grant);
+}
+
+function nonEmpty(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0;
+}
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null;
 }
