@@ -31,15 +31,51 @@ const SCHEMA_DIR = path.join(ROOT, "src", "schema");
 /** R19: a relative import of a contract file must resolve inside one of these roots. */
 const ALLOWED_ROOTS = [ADLC_DIR, SCHEMA_DIR];
 /**
- * Named single files outside the roots that contract files already import (current tree):
- * - src/common/independence.ts: a leaf module (no imports), used at runtime by report.ts; scanned.
- * - src/core/types.ts: type-only imports in types.ts and usage.ts (erased at runtime); not scanned,
- *   since it imports core records. Moving these types into the contract is a coordinator decision.
+ * Named edges outside the roots that the current tree uses, scoped to one importing file and to the
+ * import forms it may use. Nothing else gets an allowance.
+ * - report.ts -> src/common/independence.ts: any form (a leaf module, used at runtime).
+ * - types.ts, usage.ts -> src/core/types.ts: type-only forms only (erased at runtime). Moving these
+ *   types into the contract is a coordinator decision.
  */
-const ALLOWED_FILES = [
-  path.join(ROOT, "src", "common", "independence.ts"),
-  path.join(ROOT, "src", "core", "types.ts"),
+const SRC = path.join(ROOT, "src");
+const ALLOWANCES: ReadonlyArray<{ from: string; to: string; typeOnly: boolean }> = [
+  {
+    from: path.join(ADLC_DIR, "report.ts"),
+    to: path.join(SRC, "common", "independence.ts"),
+    typeOnly: false,
+  },
+  { from: path.join(ADLC_DIR, "types.ts"), to: path.join(SRC, "core", "types.ts"), typeOnly: true },
+  { from: path.join(ADLC_DIR, "usage.ts"), to: path.join(SRC, "core", "types.ts"), typeOnly: true },
 ];
+
+/** True when the import/export/type node carries only type-level bindings (no runtime edge). */
+function isTypeOnlyEdge(n: ts.Node): boolean {
+  if (ts.isImportTypeNode(n)) return true;
+  if (ts.isImportDeclaration(n)) {
+    const c = n.importClause;
+    if (!c) return false; // side-effect import
+    if (c.isTypeOnly) return true;
+    if (c.name) return false; // default import is a value
+    const nb = c.namedBindings;
+    return (
+      nb !== undefined &&
+      ts.isNamedImports(nb) &&
+      nb.elements.length > 0 &&
+      nb.elements.every((e) => e.isTypeOnly)
+    );
+  }
+  if (ts.isExportDeclaration(n)) {
+    if (n.isTypeOnly) return true;
+    const ec = n.exportClause; // undefined for `export * from`: a value re-export
+    return (
+      ec !== undefined &&
+      ts.isNamedExports(ec) &&
+      ec.elements.length > 0 &&
+      ec.elements.every((e) => e.isTypeOnly)
+    );
+  }
+  return false;
+}
 
 function walkTs(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -83,29 +119,40 @@ function scan(file: string, text: string): string[] {
   const rel = path.relative(ROOT, file);
   const out: string[] = [];
   const at = (n: ts.Node) => `${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
-  const checkSpec = (spec: string | undefined, n: ts.Node) => {
+  const checkSpec = (spec: string | undefined, n: ts.Node, typeOnly: boolean) => {
     if (spec === undefined) return out.push(`${at(n)} dynamic module specifier (not analysable)`);
     if (!spec.startsWith(".")) return out.push(`${at(n)} imports ${spec}`);
     const target = path.resolve(path.dirname(file), spec);
-    const inside =
-      ALLOWED_FILES.includes(target) ||
-      ALLOWED_ROOTS.some((root) => target === root || target.startsWith(root + path.sep));
-    if (!inside) out.push(`${at(n)} imports ${spec}, which resolves outside the contract roots`);
+    const fileAbs = path.resolve(file);
+    const allowed = ALLOWANCES.some(
+      (a) => a.from === fileAbs && a.to === target && (typeOnly || !a.typeOnly),
+    );
+    const inRoot = ALLOWED_ROOTS.some(
+      (root) => target === root || target.startsWith(root + path.sep),
+    );
+    if (!allowed && !inRoot)
+      out.push(
+        `${at(n)} imports ${spec}, which is outside the contract roots and not allowed here`,
+      );
   };
   const visit = (n: ts.Node): void => {
     // Module edges.
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier)
-      checkSpec(literalText(n.moduleSpecifier), n);
+      checkSpec(literalText(n.moduleSpecifier), n, isTypeOnlyEdge(n));
     else if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference))
-      checkSpec(literalText(n.moduleReference.expression), n);
+      checkSpec(literalText(n.moduleReference.expression), n, false);
     else if (ts.isImportTypeNode(n))
-      checkSpec(ts.isLiteralTypeNode(n.argument) ? literalText(n.argument.literal) : undefined, n);
+      checkSpec(
+        ts.isLiteralTypeNode(n.argument) ? literalText(n.argument.literal) : undefined,
+        n,
+        true,
+      );
     else if (
       ts.isCallExpression(n) &&
       (n.expression.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(n.expression) && n.expression.text === "require"))
     )
-      checkSpec(n.arguments.length === 1 ? literalText(n.arguments[0]) : undefined, n);
+      checkSpec(n.arguments.length === 1 ? literalText(n.arguments[0]) : undefined, n, false);
     // Member and global access.
     else if (ts.isPropertyAccessExpression(n)) {
       const recv = receiverName(n.expression);
@@ -165,6 +212,9 @@ const CONTRACT_FILES = [
 
 /** Scan inline source as if it were the contract file `name` under src/common/adlc. */
 const inline = (source: string, name = "probe.ts") => scan(path.join(ADLC_DIR, name), source);
+/** Scan a file given by its repo-relative path. */
+const scanAt = (rel: string, source: string) => scan(path.join(ROOT, rel), source);
+const CORE_TYPES = "../../core/types.ts";
 
 test("the contract imports only relative modules inside its roots: no package, node: or host import", () => {
   assert.ok(CONTRACT_FILES.length >= 8);
@@ -188,6 +238,46 @@ test("every import form is scanned: static, re-export, type-only, dynamic, requi
   ];
   for (const src of forms) assert.ok(inline(src).length > 0, `not rejected: ${src}`);
   assert.deepEqual(inline('import { a } from "./types.ts";\nexport const x = a;'), []);
+});
+
+test("the core/types.ts allowance is scoped to its file and to type-only import forms", () => {
+  const types = "src/common/adlc/types.ts";
+  const usage = "src/common/adlc/usage.ts";
+  const report = "src/common/adlc/report.ts";
+  const independence = "src/common/independence.ts";
+  // Red: value, side-effect and value re-export forms of core/types.ts, in an allowed file.
+  assert.ok(scanAt(types, `import { Brief } from "${CORE_TYPES}";`).length > 0, "value import");
+  assert.ok(scanAt(usage, `import "${CORE_TYPES}";`).length > 0, "side-effect import");
+  assert.ok(scanAt(usage, `export { Brief } from "${CORE_TYPES}";`).length > 0, "value re-export");
+  assert.ok(scanAt(types, `export * from "${CORE_TYPES}";`).length > 0, "star re-export");
+  assert.ok(
+    scanAt(types, `import { type A, B } from "${CORE_TYPES}";`).length > 0,
+    "mixed specifiers",
+  );
+  assert.ok(
+    scanAt(types, `import x, { type A } from "${CORE_TYPES}";`).length > 0,
+    "default plus type",
+  );
+  // Red: a file with no allowance for core/types.ts, even type-only.
+  assert.ok(
+    scanAt(independence, `import type { Brief } from "${CORE_TYPES}";`).length > 0,
+    "independence",
+  );
+  assert.ok(scanAt(report, `import type { Brief } from "${CORE_TYPES}";`).length > 0, "report.ts");
+  // Green: the scoped, type-only forms.
+  assert.deepEqual(scanAt(types, `import type { Brief } from "${CORE_TYPES}";`), []);
+  assert.deepEqual(scanAt(usage, `import type { Accounting } from "${CORE_TYPES}";`), []);
+  assert.deepEqual(scanAt(types, `import { type Brief } from "${CORE_TYPES}";`), []);
+  assert.deepEqual(scanAt(types, `import type * as C from "${CORE_TYPES}";`), []);
+  assert.deepEqual(scanAt(types, `export type { Brief } from "${CORE_TYPES}";`), []);
+  // Green: report.ts may import its own independence module as a value.
+  assert.deepEqual(
+    scanAt(report, `import { independenceConflicts } from "../independence.ts";`),
+    [],
+  );
+  // Red: report.ts may not import a different file, and independence.ts may not import core/types.
+  assert.ok(scanAt(types, `import { x } from "../independence.ts";`).length > 0, "wrong file");
+  assert.ok(scanAt(independence, `import { x } from "../independence.ts";`).length > 0, "self");
 });
 
 test("a relative import that escapes the contract roots is rejected", () => {
