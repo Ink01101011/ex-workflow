@@ -65,9 +65,12 @@ export function checkGrant(
     deny("/issuedAt", `grant "${id}" is not valid before ${g.issuedAt}`);
   if (!Number.isNaN(t) && !Number.isNaN(to) && t >= to)
     deny("/expiresAt", `grant "${id}" expired at ${g.expiresAt}`);
+  const list: unknown = consumed;
+  const listOk = Array.isArray(list) && list.every((x) => typeof x === "string");
+  if (!listOk) deny("/consumed", "the consumed grant list is not an array of strings (malformed)");
   if (typeof g.use !== "string" || !USES.includes(g.use))
     deny("/use", `grant "${id}" has a missing or unknown use (malformed)`);
-  else if (g.use === "once" && consumed.includes(id))
+  else if (g.use === "once" && listOk && consumed.includes(id))
     deny("/grantId", `grant "${id}" was already used (replay)`);
   return denied.length ? refuse(denied) : accept(grant);
 }

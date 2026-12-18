@@ -56,7 +56,7 @@ interface Case {
   remove?: string[];
   ops?: LedgerStep[];
   now?: string;
-  consumed?: string[];
+  consumed?: unknown;
   offered?: unknown;
   expect: { ok: boolean; codes?: string[]; state?: string; totals?: unknown; version?: number };
 }
@@ -124,7 +124,15 @@ function run(c: Case, b: Base): { result: Checked<unknown>; extra: Record<string
       return { result: { ok: true, value: ledger }, extra: { totals: ledgerTotals(ledger) } };
     }
     case "grant":
-      return { result: checkGrant(b.grant, b.request, c.now!, c.consumed ?? []), extra: {} };
+      return {
+        result: checkGrant(
+          b.grant,
+          b.request,
+          c.now!,
+          ("consumed" in c ? c.consumed : []) as string[],
+        ),
+        extra: {},
+      };
     case "negotiate": {
       const r = negotiateContractVersion("offered" in c ? (c.offered as never) : []);
       return { result: r, extra: r.ok ? { version: r.value } : {} };

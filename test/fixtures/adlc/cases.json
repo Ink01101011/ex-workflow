@@ -1134,6 +1134,52 @@
         "ok": false,
         "codes": ["invalid-shape"]
       }
+    },
+    {
+      "name": "malformed: consumed list is null",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": null,
+      "set": {
+        "/grant/use": "attempt"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "malformed: consumed list is a string",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": "g-1",
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "malformed: consumed list is a number",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": 5,
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "malformed: consumed list holds a non-string",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [1],
+      "set": {
+        "/grant/use": "attempt"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
     }
   ]
 }
