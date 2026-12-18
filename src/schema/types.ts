@@ -10,6 +10,10 @@ export interface JsonSchema {
   required?: string[];
   additionalProperties?: boolean | JsonSchema;
   items?: JsonSchema;
+  /** annotation only (a fixed-length tuple such as `[number, number]`); the validator ignores it */
+  minItems?: number;
+  /** annotation only (a fixed-length tuple such as `[number, number]`); the validator ignores it */
+  maxItems?: number;
   anyOf?: JsonSchema[];
   minimum?: number;
   maximum?: number;
