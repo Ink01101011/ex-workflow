@@ -127,3 +127,197 @@ test("all rejections are listed, not only the first", () => {
   });
   assert.deepEqual(codes(checkReport(many, ctx())), ["wrong-dispatch", "wrong-artifact"]);
 });
+
+// --- fail closed on malformed input (B2-T8F1) ---
+const rejected = (r: Checked<unknown>) => {
+  assert.equal(r.ok, false);
+  return codes(r);
+};
+const bad = (v: unknown) => v as never;
+const noDeadlineDispatch = () => {
+  const d = sampleDispatch();
+  delete d.deadlineAt;
+  return d;
+};
+
+test("a missing or null part of the report or context is a rejection, never a throw", () => {
+  const cases: Array<[string, () => Checked<unknown>]> = [
+    ["report", () => checkReport(bad(undefined), ctx())],
+    ["null report", () => checkReport(bad(null), ctx())],
+    [
+      "identity",
+      () =>
+        checkReport(
+          withReport((x) => ((x as never as Record<string, unknown>).identity = null)),
+          ctx(),
+        ),
+    ],
+    [
+      "usage",
+      () =>
+        checkReport(
+          withReport((x) => ((x as never as Record<string, unknown>).usage = undefined)),
+          ctx(),
+        ),
+    ],
+    [
+      "usage.provenance",
+      () =>
+        checkReport(
+          withReport((x) => ((x.usage as never as Record<string, unknown>).provenance = null)),
+          ctx(),
+        ),
+    ],
+    [
+      "reportedBy",
+      () =>
+        checkReport(
+          withReport((x) => ((x as never as Record<string, unknown>).reportedBy = undefined)),
+          ctx(),
+        ),
+    ],
+    [
+      "evidence",
+      () =>
+        checkReport(
+          withReport((x) => ((x as never as Record<string, unknown>).evidence = undefined)),
+          ctx(),
+        ),
+    ],
+    [
+      "evidence item",
+      () =>
+        checkReport(
+          withReport((x) => ((x.evidence as unknown[])[0] = null)),
+          ctx(),
+        ),
+    ],
+    [
+      "evidence provenance",
+      () =>
+        checkReport(
+          withReport(
+            (x) => ((x.evidence[0] as never as Record<string, unknown>).provenance = undefined),
+          ),
+          ctx(),
+        ),
+    ],
+    ["trustedHosts", () => checkReport(sampleReport(), ctx({ trustedHosts: bad(undefined) }))],
+    ["ctx", () => checkReport(sampleReport(), bad(undefined))],
+    ["dispatch", () => checkReport(sampleReport(), ctx({ dispatch: bad(undefined) }))],
+    ["attempt", () => checkReport(sampleReport(), ctx({ attempt: bad(null) }))],
+  ];
+  for (const [name, run] of cases) {
+    const r = run();
+    assert.equal(r.ok, false, name);
+  }
+});
+
+test("observedAt must be a strict UTC instant inside the attempt's window", () => {
+  for (const v of ["garbage", undefined, "2026-12-18T00:10:00+07:00", "2026-12-18"])
+    assert.ok(
+      rejected(
+        checkReport(
+          withReport((x) => ((x as never as Record<string, unknown>).observedAt = v)),
+          ctx(),
+        ),
+      ).includes("invalid-shape"),
+      String(v),
+    );
+  const before = withReport((x) => (x.observedAt = "2026-12-17T23:59:59.000Z"));
+  assert.deepEqual(rejected(checkReport(before, ctx())), ["stale-evidence"]);
+  const after = withReport((x) => (x.observedAt = "2026-12-18T01:00:00.001Z"));
+  assert.deepEqual(rejected(checkReport(after, ctx())), ["stale-evidence"]);
+  const noDeadline = ctx({ dispatch: noDeadlineDispatch() });
+  assert.equal(
+    checkReport(
+      withReport((x) => (x.observedAt = "2026-12-19T00:00:00.000Z")),
+      noDeadline,
+    ).ok,
+    true,
+  );
+});
+
+test("a missing expectation rejects instead of skipping the artifact and commit checks", () => {
+  assert.ok(
+    rejected(checkReport(sampleReport(), ctx({ expected: bad(undefined) }))).includes(
+      "invalid-shape",
+    ),
+  );
+  assert.ok(rejected(checkReport(sampleReport(), ctx({ expected: {} }))).includes("invalid-shape"));
+  assert.ok(
+    rejected(checkReport(sampleReport(), ctx({ expected: { commit: COMMIT } }))).includes(
+      "invalid-shape",
+    ),
+  );
+});
+
+test("the attempt record must belong to the dispatch", () => {
+  for (const k of ["runId", "dispatchId", "itemId"] as const) {
+    const attempt = sampleAttempt();
+    attempt.ref[k] = "other";
+    assert.ok(rejected(checkReport(sampleReport(), ctx({ attempt }))).includes("wrong-attempt"), k);
+  }
+});
+
+test("empty or missing ids and host ids never compare equal", () => {
+  const blank = withReport((x) => {
+    (x.identity as never as Record<string, unknown>).runId = undefined;
+    (x.reportedBy as never as Record<string, unknown>).hostId = undefined;
+  });
+  const dispatch = sampleDispatch();
+  (dispatch.identity as never as Record<string, unknown>).runId = undefined;
+  assert.equal(checkReport(blank, ctx({ dispatch, trustedHosts: bad([undefined]) })).ok, false);
+  assert.equal(checkReport(sampleReport(), ctx({ trustedHosts: ["", "host-1"] })).ok, false);
+  const emptyHost = withReport((x) => {
+    x.reportedBy.hostId = "";
+    x.usage.provenance = { source: "host", hostId: "" };
+    x.evidence[0]!.provenance = { source: "host", hostId: "" };
+    x.evidence[0]!.verifier = { actor: "v", role: "qa", hostId: "" };
+  });
+  assert.equal(checkReport(emptyHost, ctx({ trustedHosts: [""] })).ok, false);
+});
+
+test("result is one of the declared values and only a completed report carries one", () => {
+  assert.ok(
+    rejected(
+      checkReport(
+        withReport((x) => (x.result = "bogus" as never)),
+        ctx(),
+      ),
+    ).includes("invalid-shape"),
+  );
+  assert.ok(
+    rejected(
+      checkReport(
+        withReport((x) => (x.state = "bogus" as never)),
+        ctx(),
+      ),
+    ).includes("invalid-shape"),
+  );
+  const running = withReport((x) => (x.state = "running"));
+  assert.deepEqual(rejected(checkReport(running, ctx())), ["invalid-shape"]);
+  const crashed = withReport((x) => (x.state = "crashed"));
+  assert.deepEqual(rejected(checkReport(crashed, ctx())), ["invalid-shape"]);
+});
+
+test("a completed report needs evidence that agrees with its result", () => {
+  assert.deepEqual(
+    rejected(
+      checkReport(
+        withReport((x) => (x.evidence = [])),
+        ctx(),
+      ),
+    ),
+    ["invalid-shape"],
+  );
+  const contradict = withReport((x) => (x.evidence[0]!.result = "failed"));
+  assert.deepEqual(rejected(checkReport(contradict, ctx())), ["invalid-shape"]);
+  const failedOk = withReport((x) => {
+    x.result = "failed";
+    x.evidence[0]!.result = "failed";
+  });
+  assert.equal(checkReport(failedOk, ctx()).ok, true);
+  const failedButGreen = withReport((x) => (x.result = "failed"));
+  assert.deepEqual(rejected(checkReport(failedButGreen, ctx())), ["invalid-shape"]);
+});
