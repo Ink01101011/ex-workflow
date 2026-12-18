@@ -1075,6 +1075,65 @@
         "ok": false,
         "codes": ["unknown-schema"]
       }
+    },
+    {
+      "name": "schema: token count is not a whole number",
+      "check": "document",
+      "document": "ExecutionReport",
+      "set": {
+        "/report/usage/tokensIn": 1.5
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "ledger: reconcile with fractional tokens is rejected",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "reserve",
+          "key": "run-1/d-1/a-1",
+          "tokens": 20000,
+          "wallclockMs": 600000
+        },
+        {
+          "op": "reconcile",
+          "key": "run-1/d-1/a-1",
+          "usage": {
+            "kind": "actual",
+            "tokensIn": 1.5,
+            "tokensOut": 800,
+            "durationMs": 1000,
+            "model": "model-x",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "ledger: reserve with fractional tokens is rejected",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "reserve",
+          "key": "run-1/d-1/a-1",
+          "tokens": 1.5,
+          "wallclockMs": 600000
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
     }
   ]
 }

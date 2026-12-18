@@ -2738,7 +2738,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
     additionalProperties: false,
   },
   Count: {
-    type: "number",
+    type: "integer",
     minimum: 0,
   },
   Digest: {

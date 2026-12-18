@@ -84,3 +84,14 @@ test("ledger operations never mutate their input", () => {
   reserve(l, { key: "run-1/d-1/a-2", tokens: 1, wallclockMs: 1 }, T1);
   assert.equal(JSON.stringify(l), before);
 });
+
+test("token counts and reservations are whole numbers", () => {
+  assert.deepEqual(codes(reserve(empty, { key, tokens: 1.5, wallclockMs: 0 }, T0)), [
+    "invalid-shape",
+  ]);
+  assert.deepEqual(codes(reserve(empty, { key, tokens: 1, wallclockMs: 0.5 }, T0)), [
+    "invalid-shape",
+  ]);
+  assert.deepEqual(codes(reconcile(reserved(), key, actual(1.5, 2), T1)), ["invalid-shape"]);
+  assert.deepEqual(codes(reconcile(reserved(), key, actual(1, Number.NaN), T1)), ["invalid-shape"]);
+});

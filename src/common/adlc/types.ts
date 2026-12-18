@@ -25,7 +25,7 @@ export type Timestamp = string;
 export type ContractId = string;
 
 /**
- * A non-negative measured or reserved quantity (tokens, milliseconds).
+ * A non-negative whole measured or reserved quantity (tokens, milliseconds); scripts/gen-schema.mjs emits it as an integer.
  * @minimum 0
  */
 export type Count = number;

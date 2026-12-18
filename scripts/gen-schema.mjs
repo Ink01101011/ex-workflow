@@ -27,6 +27,9 @@ const GROUPS = [
 // root alias -> the definition it references; the alias entry itself is not emitted
 const ALIASES = { WorkflowStateRoot: "WorkflowState" };
 
+// number aliases the generator cannot read an integer constraint for ("basic" jsDoc); emitted as integer
+const INTEGERS = new Set(["Count"]);
+
 function definitionsFor(group) {
   const generator = createGenerator({
     path: group.path,
@@ -41,7 +44,10 @@ function definitionsFor(group) {
   const definitions = {};
   for (const type of group.types) {
     const schema = generator.createSchema(type);
-    for (const [name, def] of Object.entries(schema.definitions ?? {})) {
+    for (const [name, raw] of Object.entries(schema.definitions ?? {})) {
+      if (INTEGERS.has(name) && raw.type !== "number")
+        throw new Error(`${group.path}: ${name} must be a number to become an integer`);
+      const def = INTEGERS.has(name) ? { ...raw, type: "integer" } : raw;
       if (Object.hasOwn(ALIASES, name)) {
         if (def.$ref !== `#/definitions/${ALIASES[name]}`)
           throw new Error(`${group.path}: alias ${name} must reference ${ALIASES[name]}`);

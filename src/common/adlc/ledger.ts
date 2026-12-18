@@ -30,7 +30,7 @@ const lineOf = (ledger: Ledger, key: string): LedgerLine | undefined =>
 const put = (ledger: Ledger, line: LedgerLine): Ledger => ({
   lines: { ...ledger.lines, [line.key]: line },
 });
-const counts = (n: number) => Number.isFinite(n) && n >= 0;
+const counts = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
 /** Holds tokens for an attempt before it runs. A key is reserved once, ever. */
 export function reserve(
