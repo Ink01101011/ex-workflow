@@ -1,0 +1,4 @@
+{
+  "about": "sha256 of JSON.stringify(ADLC_DEFINITIONS) from src/schema/generated.ts; both runtimes compare against it (ex-workflow #60).",
+  "sha256": "450bbbdeb5266934f64f2c116e7ce28b17f15255cf4f8f27d03ddc98042206d1"
+}
