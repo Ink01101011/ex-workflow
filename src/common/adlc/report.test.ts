@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ARTIFACT, COMMIT, T1, sampleAttempt, sampleDispatch, sampleReport } from "./fixtures.ts";
 import { checkReport, type ReportContext } from "./report.ts";
-import type { Checked, ExecutionReport } from "./types.ts";
+import type { Checked, ExecutionReport, RejectionCode } from "./types.ts";
 
 const ctx = (over: Partial<ReportContext> = {}): ReportContext => ({
   dispatch: sampleDispatch(),
@@ -340,4 +340,87 @@ test("only a success claim is constrained by its evidence", () => {
   assert.equal(checkReport(failedNone, ctx()).ok, true);
   const lie = withReport((x) => x.evidence.push({ ...x.evidence[0]!, result: "failed" }));
   assert.deepEqual(rejected(checkReport(lie, ctx())), ["invalid-shape"]);
+});
+
+// --- B2-REVF1: review findings I1, I2, M11 ---
+const patchCtx = (patch: (c: Record<string, any>) => void): ReportContext => {
+  const c = ctx() as unknown as Record<string, any>;
+  patch(c);
+  return c as unknown as ReportContext;
+};
+const patchUsage = (patch: (u: Record<string, unknown>) => void) =>
+  withReport((x) => patch(x.usage as never as Record<string, unknown>));
+const patchDoc = (patch: (r: Record<string, unknown>) => void) =>
+  withReport((x) => patch(x as never as Record<string, unknown>));
+
+test("a malformed attempt state or missing revisions is a rejection, never a throw", () => {
+  const cases: Array<[string, ReportContext]> = [
+    ["revisions deleted", patchCtx((c) => delete c.dispatch.revisions)],
+    ["revisions null", patchCtx((c) => (c.dispatch.revisions = null))],
+    ["inputDigest empty", patchCtx((c) => (c.dispatch.revisions.inputDigest = ""))],
+    ["state deleted", patchCtx((c) => delete c.attempt.state)],
+    ["state bogus", patchCtx((c) => (c.attempt.state = "bogus"))],
+    ["state toString", patchCtx((c) => (c.attempt.state = "toString"))],
+    ["state __proto__", patchCtx((c) => (c.attempt.state = "__proto__"))],
+    ["result bogus", patchCtx((c) => (c.attempt.result = "bogus"))],
+  ];
+  for (const [name, c] of cases)
+    assert.ok(rejected(checkReport(sampleReport(), c)).includes("invalid-shape"), name);
+});
+
+test("malformed usage, kind, version, error and handoff are refused by checkReport alone", () => {
+  const cases: Array<[string, ExecutionReport, RejectionCode]> = [
+    ["usage kind missing", patchUsage((u) => delete u.kind), "invalid-shape"],
+    ["usage kind bogus", patchUsage((u) => (u.kind = "bogus")), "invalid-shape"],
+    ["tokensIn negative", patchUsage((u) => (u.tokensIn = -5)), "invalid-shape"],
+    ["tokensIn NaN", patchUsage((u) => (u.tokensIn = Number.NaN)), "invalid-shape"],
+    ["tokensIn string", patchUsage((u) => (u.tokensIn = "5")), "invalid-shape"],
+    ["tokensOut fractional", patchUsage((u) => (u.tokensOut = 1.5)), "invalid-shape"],
+    ["durationMs missing", patchUsage((u) => delete u.durationMs), "invalid-shape"],
+    ["model missing", patchUsage((u) => delete u.model), "invalid-shape"],
+    [
+      "estimated NaN",
+      patchUsage((u) => Object.assign(u, { kind: "estimated", basis: "x", tokensIn: Number.NaN })),
+      "invalid-shape",
+    ],
+    [
+      "estimated -1",
+      patchUsage((u) => Object.assign(u, { kind: "estimated", basis: "x", tokensOut: -1 })),
+      "invalid-shape",
+    ],
+    ["estimated without basis", patchUsage((u) => (u.kind = "estimated")), "invalid-shape"],
+    [
+      "unknown with figures",
+      patchUsage((u) => Object.assign(u, { kind: "unknown", reason: "lost" })),
+      "invalid-shape",
+    ],
+    ["kind dispatch", patchDoc((r) => (r.kind = "dispatch")), "invalid-shape"],
+    ["contractVersion 99", patchDoc((r) => (r.contractVersion = 99)), "unknown-schema"],
+    ["contractVersion missing", patchDoc((r) => delete r.contractVersion), "unknown-schema"],
+    ["error string", patchDoc((r) => (r.error = "str")), "invalid-shape"],
+    [
+      "error class bogus",
+      patchDoc((r) => (r.error = { class: "x", retryable: true, message: "m" })),
+      "invalid-shape",
+    ],
+    ["handoff number", patchDoc((r) => (r.handoff = 5)), "invalid-shape"],
+    ["handoff null", patchDoc((r) => (r.handoff = null)), "invalid-shape"],
+  ];
+  for (const [name, report, code] of cases)
+    assert.ok(rejected(checkReport(report, ctx())).includes(code), name);
+  // unknown usage without figures stays valid
+  const unknown = patchUsage((u) => {
+    for (const k of ["tokensIn", "tokensOut", "durationMs"]) delete u[k];
+    Object.assign(u, { kind: "unknown", reason: "lost" });
+  });
+  assert.equal(checkReport(unknown, ctx()).ok, true);
+});
+
+test("the report must be for the dispatch's own attempt and reservation", () => {
+  const other = patchCtx((c) => (c.dispatch.identity.attemptId = "a-2"));
+  assert.ok(rejected(checkReport(sampleReport(), other)).includes("wrong-attempt"));
+  const key = patchCtx((c) => (c.dispatch.reservation.key = "run-1/d-1/a-9"));
+  assert.deepEqual(rejected(checkReport(sampleReport(), key)), ["invalid-shape"]);
+  const noKey = patchCtx((c) => delete c.dispatch.reservation);
+  assert.ok(rejected(checkReport(sampleReport(), noKey)).includes("invalid-shape"));
 });

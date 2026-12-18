@@ -98,3 +98,10 @@ test("retry: only after timed-out or crashed, under a new attempt id of the same
     assert.deepEqual(codes(retryAttempt(at(state), "a-2", T1)), ["unsupported-transition"]);
   assert.deepEqual(codes(retryAttempt(at("crashed"), "a-1", T1)), ["wrong-attempt"]);
 });
+
+test("an unknown or inherited state refuses instead of throwing", () => {
+  for (const state of ["bogus", "toString", "__proto__", undefined])
+    assert.deepEqual(codes(transitionAttempt({ ref, state, at: T0 } as never, "running", T1)), [
+      "unsupported-transition",
+    ]);
+});

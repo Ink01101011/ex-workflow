@@ -14,13 +14,16 @@ export function negotiateContractVersion(
   offered: readonly number[],
   supported: readonly number[] = SUPPORTED_CONTRACT_VERSIONS,
 ): Checked<number> {
-  const common = offered.filter((v) => Number.isInteger(v) && supported.includes(v));
+  if (!Array.isArray(offered))
+    return refuse([rejection("unknown-schema", "/", "the peer offered no version list")]);
+  const numbers = offered.filter((v): v is number => typeof v === "number");
+  const common = numbers.filter((v) => Number.isInteger(v) && supported.includes(v));
   if (common.length === 0)
     return refuse([
       rejection(
         "unknown-schema",
         "/",
-        `no common contract version: peer offers [${offered.join(", ")}], engine supports [${supported.join(", ")}]`,
+        `no common contract version: peer offers [${numbers.join(", ")}], engine supports [${supported.join(", ")}]`,
       ),
     ]);
   return accept(Math.max(...common));

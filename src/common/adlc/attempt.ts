@@ -56,7 +56,7 @@ export function transitionAttempt(
   at: Timestamp,
   result?: AttemptResult,
 ): Checked<AttemptRecord> {
-  if (!NEXT[record.state].includes(to))
+  if (!Object.hasOwn(NEXT, record.state) || !NEXT[record.state].includes(to))
     return refuse([
       rejection(
         "unsupported-transition",

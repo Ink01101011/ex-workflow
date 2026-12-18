@@ -1,6 +1,8 @@
 import { independenceConflicts } from "../independence.ts";
 import { transitionAttempt, type AttemptRecord } from "./attempt.ts";
 import { accept, refuse, rejection } from "./checked.ts";
+import { accountingKey } from "./ledger.ts";
+import { checkContractVersion } from "./version.ts";
 import type {
   Checked,
   CommitId,
@@ -34,6 +36,16 @@ const STATES: readonly string[] = [
   "crashed",
 ];
 const RESULTS: readonly string[] = ["succeeded", "failed", "inconclusive"];
+const ERROR_CLASSES: readonly string[] = [
+  "timeout",
+  "cancelled",
+  "crash",
+  "tool-error",
+  "policy-denied",
+  "budget-exhausted",
+  "infrastructure",
+];
+const FIGURES = ["tokensIn", "tokensOut", "durationMs"] as const;
 
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -42,6 +54,25 @@ const instant = (v: unknown): number =>
 
 const trustedHost = (p: Provenance, trusted: readonly string[]) =>
   p.source === "host" && nonEmpty(p.hostId) && trusted.includes(p.hostId);
+
+const figure = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+function usageProblems(usage: Record<string, unknown>, bad: (path: string, why: string) => void) {
+  const kind = usage.kind;
+  if (kind !== "actual" && kind !== "estimated" && kind !== "unknown")
+    return bad("/usage/kind", "the usage kind is missing or unknown (malformed)");
+  if (kind === "unknown") {
+    for (const k of FIGURES)
+      if (usage[k] !== undefined)
+        bad(`/usage/${k}`, "unknown usage carries no figure, not even 0 (malformed)");
+    if (typeof usage.reason !== "string") bad("/usage/reason", "unknown usage has no reason");
+    return;
+  }
+  for (const k of FIGURES)
+    if (!figure(usage[k])) bad(`/usage/${k}`, `${k} is not a non-negative integer (malformed)`);
+  if (!nonEmpty(usage.model)) bad("/usage/model", "usage has no model (malformed)");
+  if (kind === "estimated" && !nonEmpty(usage.basis))
+    bad("/usage/basis", "estimated usage has no basis (malformed)");
+}
 
 /** Every missing, null, empty or malformed part of the report and its context, as `invalid-shape`. */
 function shapeProblems(report: unknown, ctx: unknown): Rejection[] {
@@ -59,6 +90,18 @@ function shapeProblems(report: unknown, ctx: unknown): Rejection[] {
   const aRef = attempt && isObject(attempt.ref) ? attempt.ref : undefined;
   if (!dIdentity) bad("/dispatch", "the dispatch or its identity is missing (malformed)");
   if (!aRef) bad("/attempt", "the attempt or its ref is missing (malformed)");
+  if (dispatch && (!isObject(dispatch.revisions) || !nonEmpty(dispatch.revisions.inputDigest)))
+    bad("/dispatch/revisions", "the dispatch revisions or input digest are missing (malformed)");
+  if (dispatch && (!isObject(dispatch.reservation) || !nonEmpty(dispatch.reservation.key)))
+    bad("/dispatch/reservation", "the dispatch reservation or its key is missing (malformed)");
+  if (attempt && (typeof attempt.state !== "string" || !STATES.includes(attempt.state)))
+    bad("/attempt/state", "the attempt state is missing or unknown (malformed)");
+  if (
+    attempt &&
+    attempt.result !== undefined &&
+    (typeof attempt.result !== "string" || !RESULTS.includes(attempt.result))
+  )
+    bad("/attempt/result", "the attempt result is not a declared value (malformed)");
   if (!Array.isArray(c.trustedHosts) || !c.trustedHosts.every(nonEmpty))
     bad("/trustedHosts", "trustedHosts is missing or has an empty entry (malformed)");
   const exp = isObject(c.expected) ? c.expected : undefined;
@@ -87,6 +130,22 @@ function shapeProblems(report: unknown, ctx: unknown): Rejection[] {
   const usage = isObject(r.usage) ? r.usage : undefined;
   if (!usage || !isObject(usage.provenance))
     bad("/usage", "usage or its provenance is missing (malformed)");
+  else usageProblems(usage, bad);
+  if (r.kind !== "execution-report") bad("/kind", "the document is not an execution report");
+  const version = checkContractVersion(r.contractVersion);
+  if (!version.ok) out.push(...version.rejections);
+  if (r.error !== undefined) {
+    const e = r.error;
+    if (
+      !isObject(e) ||
+      typeof e.class !== "string" ||
+      !ERROR_CLASSES.includes(e.class) ||
+      typeof e.retryable !== "boolean" ||
+      typeof e.message !== "string"
+    )
+      bad("/error", "the error classification is malformed");
+  }
+  if (r.handoff !== undefined && !isObject(r.handoff)) bad("/handoff", "the handoff is malformed");
   if (!nonEmpty(r.inputDigest)) bad("/inputDigest", "the input digest is missing (malformed)");
   for (const k of ["observedAt"] as const)
     if (Number.isNaN(instant(r[k]))) bad(`/${k}`, `${k} is not a strict UTC instant (malformed)`);
@@ -150,6 +209,22 @@ export function checkReport(report: ExecutionReport, ctx: ReportContext): Checke
         "wrong-attempt",
         "/identity/attemptId",
         `attempt "${report.identity.attemptId}" is not the current attempt "${attempt.ref.attemptId}"`,
+      ),
+    );
+  if (dispatch.identity.attemptId !== attempt.ref.attemptId)
+    out.push(
+      rejection(
+        "wrong-attempt",
+        "/attempt/ref/attemptId",
+        `the attempt record is "${attempt.ref.attemptId}", not the dispatch's "${dispatch.identity.attemptId}"`,
+      ),
+    );
+  if (dispatch.reservation.key !== accountingKey(dispatch.identity))
+    out.push(
+      rejection(
+        "invalid-shape",
+        "/dispatch/reservation/key",
+        "the reservation key is not the accounting key of the dispatch's attempt",
       ),
     );
   if (report.inputDigest !== dispatch.revisions.inputDigest)

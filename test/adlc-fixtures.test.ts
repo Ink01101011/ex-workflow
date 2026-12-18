@@ -50,14 +50,14 @@ type LedgerStep =
   | { op: "release"; key: string };
 interface Case {
   name: string;
-  check: "document" | "report" | "ledger" | "grant" | "negotiate";
+  check: "document" | "report" | "report-direct" | "ledger" | "grant" | "negotiate";
   document?: ContractDocumentName;
   set?: Record<string, unknown>;
   remove?: string[];
   ops?: LedgerStep[];
   now?: string;
   consumed?: string[];
-  offered?: number[];
+  offered?: unknown;
   expect: { ok: boolean; codes?: string[]; state?: string; totals?: unknown; version?: number };
 }
 const file = JSON.parse(readFileSync(FILE, "utf8")) as {
@@ -104,6 +104,11 @@ function run(c: Case, b: Base): { result: Checked<unknown>; extra: Record<string
       const r = checkReport(read.value, { dispatch: b.dispatch, attempt: b.attempt, ...b.context });
       return { result: r, extra: r.ok ? { state: r.value.state } : {} };
     }
+    case "report-direct": {
+      // checkReport alone, on the raw document: it must stand without the schema read in front of it
+      const r = checkReport(b.report, { dispatch: b.dispatch, attempt: b.attempt, ...b.context });
+      return { result: r, extra: r.ok ? { state: r.value.state } : {} };
+    }
     case "ledger": {
       let ledger: Ledger = { lines: {} };
       for (const s of c.ops ?? []) {
@@ -121,7 +126,7 @@ function run(c: Case, b: Base): { result: Checked<unknown>; extra: Record<string
     case "grant":
       return { result: checkGrant(b.grant, b.request, c.now!, c.consumed ?? []), extra: {} };
     case "negotiate": {
-      const r = negotiateContractVersion(c.offered ?? []);
+      const r = negotiateContractVersion("offered" in c ? (c.offered as never) : []);
       return { result: r, extra: r.ok ? { version: r.value } : {} };
     }
   }

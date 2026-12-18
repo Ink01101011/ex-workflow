@@ -42,3 +42,18 @@ test("a document version outside the supported list is unknown-schema", () => {
     }
   }
 });
+
+test("a peer offer that is not a list of numbers is unknown-schema, never a throw", () => {
+  for (const offered of [null, undefined, "x", 1, {}, Symbol("v")]) {
+    const r = negotiateContractVersion(offered as never);
+    assert.equal(r.ok, false);
+    if (!r.ok)
+      assert.deepEqual(
+        r.rejections.map((x) => x.code),
+        ["unknown-schema"],
+      );
+  }
+  const r = negotiateContractVersion([Symbol("v"), {}, null] as never);
+  assert.equal(r.ok, false);
+  assert.deepEqual(negotiateContractVersion([Symbol("v"), 1] as never), { ok: true, value: 1 });
+});

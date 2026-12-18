@@ -875,6 +875,206 @@
       "expect": {
         "ok": true
       }
+    },
+    {
+      "name": "malformed: attempt state unknown",
+      "check": "report-direct",
+      "set": {
+        "/attempt/state": "bogus"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: attempt state is an inherited name",
+      "check": "report-direct",
+      "set": {
+        "/attempt/state": "toString"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: attempt state missing",
+      "check": "report-direct",
+      "remove": ["/attempt/state"],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: dispatch revisions missing",
+      "check": "report-direct",
+      "remove": ["/dispatch/revisions"],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: usage kind unknown",
+      "check": "report-direct",
+      "set": {
+        "/report/usage/kind": "bogus"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: usage kind missing",
+      "check": "report-direct",
+      "remove": ["/report/usage/kind"],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: usage tokens negative",
+      "check": "report-direct",
+      "set": {
+        "/report/usage/tokensIn": -5
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: usage tokens fractional",
+      "check": "report-direct",
+      "set": {
+        "/report/usage/tokensOut": 1.5
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: usage tokens not a number",
+      "check": "report-direct",
+      "set": {
+        "/report/usage/tokensIn": "5"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: estimated usage without a basis",
+      "check": "report-direct",
+      "set": {
+        "/report/usage/kind": "estimated"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: unknown usage carries figures",
+      "check": "report-direct",
+      "set": {
+        "/report/usage/kind": "unknown",
+        "/report/usage/reason": "lost"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: report kind is not execution-report",
+      "check": "report-direct",
+      "set": {
+        "/report/kind": "dispatch"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: report contract version unknown",
+      "check": "report-direct",
+      "set": {
+        "/report/contractVersion": 99
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-schema"]
+      }
+    },
+    {
+      "name": "malformed: report error is not a classification",
+      "check": "report-direct",
+      "set": {
+        "/report/error": "str"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "malformed: report handoff is not an object",
+      "check": "report-direct",
+      "set": {
+        "/report/handoff": 5
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "wrong attempt: dispatch envelope is for another attempt",
+      "check": "report-direct",
+      "set": {
+        "/dispatch/identity/attemptId": "a-2"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape", "wrong-attempt"]
+      }
+    },
+    {
+      "name": "malformed: reservation key is not the accounting key",
+      "check": "report-direct",
+      "set": {
+        "/dispatch/reservation/key": "run-1/d-1/a-9"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "negotiation: peer offer is not a list",
+      "check": "negotiate",
+      "offered": "x",
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-schema"]
+      }
+    },
+    {
+      "name": "negotiation: peer offer is null",
+      "check": "negotiate",
+      "offered": null,
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-schema"]
+      }
     }
   ]
 }
