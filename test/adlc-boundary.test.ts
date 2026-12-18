@@ -260,7 +260,9 @@ test("the core/types.ts allowance is scoped to its file and to type-only import 
   );
   // Red: a file with no allowance for core/types.ts, even type-only.
   assert.ok(
-    scanAt(independence, `import type { Brief } from "${CORE_TYPES}";`).length > 0,
+    scanAt(independence, `import type { Brief } from "../core/types.ts";`).some((m) =>
+      m.includes("outside the contract roots"),
+    ),
     "independence",
   );
   assert.ok(scanAt(report, `import type { Brief } from "${CORE_TYPES}";`).length > 0, "report.ts");
@@ -277,7 +279,12 @@ test("the core/types.ts allowance is scoped to its file and to type-only import 
   );
   // Red: report.ts may not import a different file, and independence.ts may not import core/types.
   assert.ok(scanAt(types, `import { x } from "../independence.ts";`).length > 0, "wrong file");
-  assert.ok(scanAt(independence, `import { x } from "../independence.ts";`).length > 0, "self");
+  assert.ok(
+    scanAt(independence, `import { x } from "./independence.ts";`).some((m) =>
+      m.includes("outside the contract roots"),
+    ),
+    "self",
+  );
 });
 
 test("a relative import that escapes the contract roots is rejected", () => {
