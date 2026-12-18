@@ -1,0 +1,630 @@
+{
+  "about": "ADLC B2 shared contract fixtures (ex-workflow #60). Each case applies `set` (JSON pointer -> value) and `remove` to a copy of `base`, runs `check`, and compares the outcome; `codes` is the sorted set of rejection codes. Run by test/adlc-fixtures.test.ts (Node) and, once crabpot #27 lands, by the generated Python core.",
+  "contractVersion": 1,
+  "base": {
+    "dispatch": {
+      "contractVersion": 1,
+      "kind": "dispatch",
+      "identity": {
+        "runId": "run-1",
+        "dispatchId": "d-1",
+        "itemId": "T-1",
+        "attemptId": "a-1",
+        "role": "dev",
+        "actor": "agent-7"
+      },
+      "revisions": {
+        "workflowRevision": "seq:42",
+        "profileRevision": "scrum@1",
+        "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "brief": {
+        "item": {
+          "id": "T-1",
+          "type": "task",
+          "title": "Add the parser",
+          "dependsOn": [],
+          "stage": "build",
+          "status": "in_progress",
+          "role": "dev",
+          "acceptance": ["parses the sample"],
+          "evidence": [],
+          "blockers": [],
+          "transitions": []
+        },
+        "role": {
+          "id": "dev",
+          "name": "Developer",
+          "modelTier": "medium",
+          "capabilities": ["deliver"],
+          "canApprove": [],
+          "inputs": [],
+          "outputs": [],
+          "do_not": []
+        },
+        "modelTier": "medium",
+        "invariants": [],
+        "do_not": [],
+        "acceptance": ["parses the sample"],
+        "upstream": [],
+        "priorHandoffs": [],
+        "relatedBugs": [],
+        "budgetRemaining": {
+          "tokens": 50000
+        }
+      },
+      "reservation": {
+        "key": "run-1/d-1/a-1",
+        "tokens": 20000,
+        "wallclockMs": 600000
+      },
+      "grants": [],
+      "issuedAt": "2026-12-18T00:00:00.000Z",
+      "deadlineAt": "2026-12-18T01:00:00.000Z"
+    },
+    "report": {
+      "contractVersion": 1,
+      "kind": "execution-report",
+      "identity": {
+        "runId": "run-1",
+        "dispatchId": "d-1",
+        "itemId": "T-1",
+        "attemptId": "a-1",
+        "role": "dev",
+        "actor": "agent-7"
+      },
+      "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "reportedBy": {
+        "hostId": "host-1"
+      },
+      "state": "completed",
+      "result": "succeeded",
+      "usage": {
+        "kind": "actual",
+        "tokensIn": 1200,
+        "tokensOut": 800,
+        "durationMs": 540000,
+        "model": "model-x",
+        "provenance": {
+          "source": "host",
+          "hostId": "host-1"
+        }
+      },
+      "startedAt": "2026-12-18T00:00:00.000Z",
+      "endedAt": "2026-12-18T00:10:00.000Z",
+      "observedAt": "2026-12-18T00:10:00.000Z",
+      "evidence": [
+        {
+          "kind": "test-run",
+          "ref": "ci/run/1",
+          "by": "host-1",
+          "at": "2026-12-18T00:10:00.000Z",
+          "attemptId": "a-1",
+          "commit": "0123456789abcdef0123456789abcdef01234567",
+          "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "result": "succeeded",
+          "provenance": {
+            "source": "host",
+            "hostId": "host-1"
+          },
+          "verifier": {
+            "actor": "verifier-2",
+            "role": "qa",
+            "hostId": "host-1"
+          }
+        }
+      ]
+    },
+    "attempt": {
+      "ref": {
+        "runId": "run-1",
+        "dispatchId": "d-1",
+        "itemId": "T-1",
+        "attemptId": "a-1"
+      },
+      "state": "running",
+      "at": "2026-12-18T00:00:00.000Z"
+    },
+    "context": {
+      "trustedHosts": ["host-1"],
+      "expected": {
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "grant": {
+      "grantId": "g-1",
+      "resource": "git:acme/alpha-service#feat-x",
+      "action": "git.push",
+      "actor": "agent-7",
+      "attempt": {
+        "runId": "run-1",
+        "dispatchId": "d-1",
+        "itemId": "T-1",
+        "attemptId": "a-1"
+      },
+      "workflowRevision": "seq:42",
+      "issuedBy": "pending:P3",
+      "issuedAt": "2026-12-18T00:00:00.000Z",
+      "expiresAt": "2026-12-18T01:00:00.000Z",
+      "use": "once"
+    },
+    "request": {
+      "resource": "git:acme/alpha-service#feat-x",
+      "action": "git.push",
+      "actor": "agent-7",
+      "attempt": {
+        "runId": "run-1",
+        "dispatchId": "d-1",
+        "itemId": "T-1",
+        "attemptId": "a-1"
+      },
+      "workflowRevision": "seq:42"
+    }
+  },
+  "cases": [
+    {
+      "name": "valid dispatch document",
+      "check": "document",
+      "document": "DispatchEnvelope",
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "valid execution report document",
+      "check": "document",
+      "document": "ExecutionReport",
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "unknown schema: report contractVersion 2",
+      "check": "document",
+      "document": "ExecutionReport",
+      "set": {
+        "/report/contractVersion": 2
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-schema"]
+      }
+    },
+    {
+      "name": "unknown schema: dispatch contractVersion missing",
+      "check": "document",
+      "document": "DispatchEnvelope",
+      "remove": ["/dispatch/contractVersion"],
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-schema"]
+      }
+    },
+    {
+      "name": "unknown usage carries no token figure, not even 0",
+      "check": "document",
+      "document": "ExecutionReport",
+      "set": {
+        "/report/usage": {
+          "kind": "unknown",
+          "reason": "crash",
+          "tokensIn": 0,
+          "provenance": {
+            "source": "host",
+            "hostId": "host-1"
+          }
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "evidence commit is not an exact commit id",
+      "check": "document",
+      "document": "ExecutionReport",
+      "set": {
+        "/report/evidence/0/commit": "main"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "valid host report completes the attempt",
+      "check": "report",
+      "expect": {
+        "ok": true,
+        "state": "completed"
+      }
+    },
+    {
+      "name": "inconclusive result is a distinct completed outcome",
+      "check": "report",
+      "set": {
+        "/report/result": "inconclusive",
+        "/report/evidence/0/result": "inconclusive"
+      },
+      "expect": {
+        "ok": true,
+        "state": "completed"
+      }
+    },
+    {
+      "name": "wrong dispatch id",
+      "check": "report",
+      "set": {
+        "/report/identity/dispatchId": "d-9"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["wrong-dispatch"]
+      }
+    },
+    {
+      "name": "wrong attempt: superseded attempt reports late",
+      "check": "report",
+      "set": {
+        "/report/identity/attemptId": "a-0",
+        "/report/evidence/0/attemptId": "a-0"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["wrong-attempt"]
+      }
+    },
+    {
+      "name": "forged self-attestation: agent-reported actual usage",
+      "check": "report",
+      "set": {
+        "/report/usage/provenance": {
+          "source": "agent",
+          "actor": "agent-7"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["forged-attestation"]
+      }
+    },
+    {
+      "name": "forged self-attestation: untrusted reporting host",
+      "check": "report",
+      "set": {
+        "/report/reportedBy/hostId": "host-9"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["forged-attestation"]
+      }
+    },
+    {
+      "name": "forged self-attestation: worker verifies its own work",
+      "check": "report",
+      "set": {
+        "/report/evidence/0/verifier/actor": "agent-7"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["forged-attestation"]
+      }
+    },
+    {
+      "name": "wrong artifact",
+      "check": "report",
+      "set": {
+        "/report/evidence/0/artifactDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["wrong-artifact"]
+      }
+    },
+    {
+      "name": "stale evidence: commit before rework",
+      "check": "report",
+      "set": {
+        "/report/evidence/0/commit": "ffffffffffffffffffffffffffffffffffffffff"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["stale-evidence"]
+      }
+    },
+    {
+      "name": "stale evidence: from an earlier attempt",
+      "check": "report",
+      "set": {
+        "/report/evidence/0/attemptId": "a-0"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["stale-evidence"]
+      }
+    },
+    {
+      "name": "unsupported transition: second terminal report",
+      "check": "report",
+      "set": {
+        "/attempt/state": "completed",
+        "/attempt/result": "succeeded"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-transition"]
+      }
+    },
+    {
+      "name": "duplicate usage for one accounting key",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "reserve",
+          "key": "run-1/d-1/a-1",
+          "tokens": 20000,
+          "wallclockMs": 600000
+        },
+        {
+          "op": "reconcile",
+          "key": "run-1/d-1/a-1",
+          "usage": {
+            "kind": "actual",
+            "tokensIn": 1200,
+            "tokensOut": 800,
+            "durationMs": 1000,
+            "model": "model-x",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            }
+          }
+        },
+        {
+          "op": "reconcile",
+          "key": "run-1/d-1/a-1",
+          "usage": {
+            "kind": "actual",
+            "tokensIn": 1200,
+            "tokensOut": 800,
+            "durationMs": 1000,
+            "model": "model-x",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["duplicate-usage"]
+      }
+    },
+    {
+      "name": "duplicate reservation of one accounting key",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "reserve",
+          "key": "run-1/d-1/a-1",
+          "tokens": 20000,
+          "wallclockMs": 600000
+        },
+        {
+          "op": "reserve",
+          "key": "run-1/d-1/a-1",
+          "tokens": 20000,
+          "wallclockMs": 600000
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["duplicate-usage"]
+      }
+    },
+    {
+      "name": "unknown usage charges the reservation and is counted, never 0",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "reserve",
+          "key": "run-1/d-1/a-1",
+          "tokens": 20000,
+          "wallclockMs": 600000
+        },
+        {
+          "op": "reconcile",
+          "key": "run-1/d-1/a-1",
+          "usage": {
+            "kind": "unknown",
+            "reason": "crash",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "held": 0,
+          "charged": 20000,
+          "unknown": 1
+        }
+      }
+    },
+    {
+      "name": "measured zero usage is zero",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "reserve",
+          "key": "run-1/d-1/a-1",
+          "tokens": 20000,
+          "wallclockMs": 600000
+        },
+        {
+          "op": "reconcile",
+          "key": "run-1/d-1/a-1",
+          "usage": {
+            "kind": "actual",
+            "tokensIn": 0,
+            "tokensOut": 0,
+            "durationMs": 1000,
+            "model": "model-x",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "held": 0,
+          "charged": 0,
+          "unknown": 0
+        }
+      }
+    },
+    {
+      "name": "a receipt after a release is still charged",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "reserve",
+          "key": "run-1/d-1/a-1",
+          "tokens": 20000,
+          "wallclockMs": 600000
+        },
+        {
+          "op": "release",
+          "key": "run-1/d-1/a-1"
+        },
+        {
+          "op": "reconcile",
+          "key": "run-1/d-1/a-1",
+          "usage": {
+            "kind": "actual",
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "durationMs": 1000,
+            "model": "model-x",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "held": 0,
+          "charged": 15,
+          "unknown": 0
+        }
+      }
+    },
+    {
+      "name": "release after reconcile is unsupported",
+      "check": "ledger",
+      "ops": [
+        {
+          "op": "reserve",
+          "key": "run-1/d-1/a-1",
+          "tokens": 20000,
+          "wallclockMs": 600000
+        },
+        {
+          "op": "reconcile",
+          "key": "run-1/d-1/a-1",
+          "usage": {
+            "kind": "actual",
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "durationMs": 1000,
+            "model": "model-x",
+            "provenance": {
+              "source": "host",
+              "hostId": "host-1"
+            }
+          }
+        },
+        {
+          "op": "release",
+          "key": "run-1/d-1/a-1"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-transition"]
+      }
+    },
+    {
+      "name": "grant matches its attempt within its window",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "grant expired",
+      "check": "grant",
+      "now": "2026-12-18T01:00:00.000Z",
+      "consumed": [],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant replayed",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": ["g-1"],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant for another attempt",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/attempt/attemptId": "a-2"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "negotiation picks the highest common version",
+      "check": "negotiate",
+      "offered": [2, 1],
+      "expect": {
+        "ok": true,
+        "version": 1
+      }
+    },
+    {
+      "name": "negotiation with no common version",
+      "check": "negotiate",
+      "offered": [2],
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-schema"]
+      }
+    }
+  ]
+}
