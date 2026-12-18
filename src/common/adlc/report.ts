@@ -18,8 +18,8 @@ export interface ReportContext {
   attempt: AttemptRecord;
   /** host ids whose observations count as attestation */
   trustedHosts: readonly string[];
-  /** required: every evidence entry must name exactly this commit and artifact */
-  expected?: { commit?: CommitId; artifactDigest?: Digest };
+  /** every evidence entry must name exactly this commit and artifact */
+  expected: { commit: CommitId; artifactDigest: Digest };
 }
 
 const IDENTITY_KEYS = ["runId", "dispatchId", "itemId", "role", "actor"] as const;
@@ -197,26 +197,23 @@ export function checkReport(report: ExecutionReport, ctx: ReportContext): Checke
         "actual usage must be observed by the reporting trusted host",
       ),
     );
-  if (report.state === "completed" && report.result !== undefined) {
+  // only a success claim is constrained by its evidence; failed and inconclusive reports carry any mix
+  if (report.state === "completed" && report.result === "succeeded") {
     if (report.evidence.length === 0)
       out.push(
         rejection(
           "invalid-shape",
           "/evidence",
-          "a completed report needs at least one evidence item",
+          "a succeeded report needs at least one evidence item",
         ),
       );
     report.evidence.forEach((e, i) => {
-      const contradicts =
-        report.result === "succeeded"
-          ? e.result !== "succeeded"
-          : report.result === "failed" && e.result === "succeeded";
-      if (contradicts)
+      if (e.result !== "succeeded")
         out.push(
           rejection(
             "invalid-shape",
             `/evidence/${i}/result`,
-            `evidence "${e.ref}" is ${e.result}, which contradicts the report's ${report.result}`,
+            `evidence "${e.ref}" is ${e.result}, which contradicts the report's succeeded`,
           ),
         );
     });
@@ -260,15 +257,15 @@ export function checkReport(report: ExecutionReport, ctx: ReportContext): Checke
           `evidence "${e.ref}" is from attempt "${e.attemptId}", not "${report.identity.attemptId}"`,
         ),
       );
-    if (e.commit !== ctx.expected!.commit)
+    if (e.commit !== ctx.expected.commit)
       out.push(
         rejection(
           "stale-evidence",
           `${at}/commit`,
-          `evidence "${e.ref}" is for commit ${e.commit}, not ${ctx.expected!.commit}`,
+          `evidence "${e.ref}" is for commit ${e.commit}, not ${ctx.expected.commit}`,
         ),
       );
-    if (e.artifactDigest !== ctx.expected!.artifactDigest)
+    if (e.artifactDigest !== ctx.expected.artifactDigest)
       out.push(
         rejection(
           "wrong-artifact",

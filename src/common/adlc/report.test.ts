@@ -244,9 +244,11 @@ test("a missing expectation rejects instead of skipping the artifact and commit 
       "invalid-shape",
     ),
   );
-  assert.ok(rejected(checkReport(sampleReport(), ctx({ expected: {} }))).includes("invalid-shape"));
   assert.ok(
-    rejected(checkReport(sampleReport(), ctx({ expected: { commit: COMMIT } }))).includes(
+    rejected(checkReport(sampleReport(), ctx({ expected: bad({}) }))).includes("invalid-shape"),
+  );
+  assert.ok(
+    rejected(checkReport(sampleReport(), ctx({ expected: bad({ commit: COMMIT }) }))).includes(
       "invalid-shape",
     ),
   );
@@ -318,6 +320,24 @@ test("a completed report needs evidence that agrees with its result", () => {
     x.evidence[0]!.result = "failed";
   });
   assert.equal(checkReport(failedOk, ctx()).ok, true);
-  const failedButGreen = withReport((x) => (x.result = "failed"));
-  assert.deepEqual(rejected(checkReport(failedButGreen, ctx())), ["invalid-shape"]);
+});
+
+test("only a success claim is constrained by its evidence", () => {
+  const mixed = withReport((x) => {
+    x.result = "failed";
+    x.evidence.push({ ...x.evidence[0]!, ref: "ci/run/2", result: "failed" });
+  });
+  assert.equal(checkReport(mixed, ctx()).ok, true);
+  const inconclusive = withReport((x) => {
+    x.result = "inconclusive";
+    x.evidence = [];
+  });
+  assert.equal(checkReport(inconclusive, ctx()).ok, true);
+  const failedNone = withReport((x) => {
+    x.result = "failed";
+    x.evidence = [];
+  });
+  assert.equal(checkReport(failedNone, ctx()).ok, true);
+  const lie = withReport((x) => x.evidence.push({ ...x.evidence[0]!, result: "failed" }));
+  assert.deepEqual(rejected(checkReport(lie, ctx())), ["invalid-shape"]);
 });
