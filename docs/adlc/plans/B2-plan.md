@@ -1621,6 +1621,7 @@ export interface ReportContext {
   attempt: AttemptRecord;
   /** host ids whose observations count as attestation */
   trustedHosts: readonly string[];
+  /** SUPERSEDED by R13: `expected` is required and both fields are checked; this plan text is historical */
   /** when set, every evidence entry must name exactly this commit and artifact */
   expected?: { commit?: CommitId; artifactDigest?: Digest };
 }
