@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { sampleDispatch, sampleReport } from "../common/adlc/fixtures.ts";
+import { readContractDocument } from "./adlc.ts";
 import { ADLC_DEFINITIONS } from "./generated.ts";
 import * as schemaEntry from "./index.ts";
 
@@ -28,4 +30,36 @@ test("unknown usage has no token figures in the schema", () => {
 
 test("the public schema entry does not serve the experimental contract", () => {
   assert.ok(!Object.keys(schemaEntry).some((k) => /adlc|dispatch|execution/i.test(k)));
+});
+
+test("valid documents are read", () => {
+  assert.equal(readContractDocument("DispatchEnvelope", sampleDispatch()).ok, true);
+  assert.equal(readContractDocument("ExecutionReport", sampleReport()).ok, true);
+});
+
+test("an unknown contract version is unknown-schema and nothing else is checked", () => {
+  const r = readContractDocument("ExecutionReport", { contractVersion: 2, junk: true });
+  assert.deepEqual(r.ok ? [] : r.rejections.map((x) => [x.code, x.path]), [
+    ["unknown-schema", "/contractVersion"],
+  ]);
+});
+
+test("shape errors are invalid-shape with a JSON pointer", () => {
+  const notObject = readContractDocument("DispatchEnvelope", []);
+  assert.deepEqual(notObject.ok ? [] : notObject.rejections.map((x) => x.code), ["invalid-shape"]);
+  const zeroUnknown = {
+    ...sampleReport(),
+    usage: { kind: "unknown", reason: "x", tokensIn: 0, provenance: { source: "legacy" } },
+  };
+  const r = readContractDocument("ExecutionReport", zeroUnknown);
+  assert.equal(r.ok, false);
+  if (!r.ok) assert.ok(r.rejections.every((x) => x.code === "invalid-shape"));
+  const badDigest = { ...sampleReport(), inputDigest: "md5:abc" };
+  const d = readContractDocument("ExecutionReport", badDigest);
+  assert.deepEqual(d.ok ? [] : d.rejections.map((x) => [x.code, x.path]), [
+    ["invalid-shape", "/inputDigest"],
+  ]);
+  const negative = { ...sampleDispatch(), reservation: { key: "k", tokens: -1, wallclockMs: 0 } };
+  const n = readContractDocument("DispatchEnvelope", negative);
+  assert.deepEqual(n.ok ? [] : n.rejections.map((x) => x.path), ["/reservation/tokens"]);
 });
