@@ -4,7 +4,9 @@ import type { FieldCheck } from "./fields.ts";
 
 // one spelling per path: below the root only these characters, and no dot at the end of a segment
 const SEGMENT = /^[A-Za-z0-9._+@=,][A-Za-z0-9._+@=,-]*$/;
-const PROTECTED = new Set([".git", ".workflow"]);
+/** The folder of a repository or of a state file; `git~1` is a short name of the first on Windows. */
+const protectedPart = (parts: readonly string[]) =>
+  parts.find((p) => /^(?:\.git|\.workflow|git~\d+)$/i.test(p));
 
 /** Segments after the leading `/` or `C:/`; nothing when the text is not absolute. */
 function segments(path: string): string[] | undefined {
@@ -18,19 +20,22 @@ export const absolutePath: FieldCheck = (v) => {
   const parts = segments(v);
   if (!parts) return ` must be an absolute path with "/", got ${JSON.stringify(v)}`;
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f\\]/.test(v))
-    return ` must not hold "\\" or a control character, got ${JSON.stringify(v)}`;
+  if (/[\u0000-\u001f\u007f\\]|\p{Cf}/u.test(v))
+    return ` must not hold "\\", a control or an invisible character, got ${JSON.stringify(v)}`;
   if (parts.some((p) => p === "" || /[. ]$/.test(p)))
     return ` must not hold an empty part, "." or "..", or a part that ends in a dot or a space, got ${JSON.stringify(v)}`;
   return undefined;
 };
 
-/** The root of a job: absolute, and never a top folder of the disk. */
-export const rootPath: FieldCheck = (v) =>
-  absolutePath(v) ??
-  (segments(v as string)!.length < 2
-    ? ` must lie at least two folders deep, got ${JSON.stringify(v)}`
-    : undefined);
+/** The root of a job: absolute, never a top folder of the disk, not inside a repository's own folder. */
+export const rootPath: FieldCheck = (v) => {
+  const problem = absolutePath(v);
+  if (problem !== undefined) return problem;
+  const parts = segments(v as string)!;
+  if (parts.length < 2) return ` must lie at least two folders deep, got ${JSON.stringify(v)}`;
+  const own = protectedPart(parts);
+  return own === undefined ? undefined : ` must not go into "${own}", got ${JSON.stringify(v)}`;
+};
 
 /** Why `path` may not be a workspace below `root`; both have passed their field checks. */
 export function outsideRoot(path: string, root: string): string | undefined {
@@ -39,12 +44,14 @@ export function outsideRoot(path: string, root: string): string | undefined {
   const odd = parts.find((p) => !SEGMENT.test(p));
   if (odd !== undefined)
     return `has the part ${JSON.stringify(odd)}; use letters, digits and . _ + @ = , - below the root`;
-  const own = parts.find((p) => PROTECTED.has(p.toLowerCase()));
+  const own = protectedPart(parts);
   return own === undefined ? undefined : `goes into "${own}"`;
 }
 
-/** The path as it is compared: some file systems do not tell upper from lower case. */
-export const keyOf = (path: string): string => path.toLowerCase();
+/** The path as it is compared: some file systems tell neither case nor the Unicode form apart. */
+export const keyOf = (path: string): string =>
+  // eslint-disable-next-line no-control-regex
+  /^[\u0000-\u007f]*$/.test(path) ? path.toUpperCase() : path.toUpperCase().normalize("NFC");
 
 /** The folders above a compared path, nearest first. */
 export function* above(key: string): Generator<string> {

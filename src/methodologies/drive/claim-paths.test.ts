@@ -28,6 +28,9 @@ test("a wildcard claims the folder it stands in", () => {
   assert.equal(claimedPath("src/**/x.ts"), "src");
   assert.equal(claimedPath("src/a?.ts"), "src");
   assert.equal(claimedPath("*.md"), "");
+  assert.equal(claimedPath("src/{a,b}.ts"), "src");
+  assert.equal(claimedPath("src/@(a|b)/x.ts"), "src");
+  assert.equal(claimedPath("app/(group)/page.ts"), "app/(group)/page.ts");
   // a folder name of some web frameworks, not a wildcard
   assert.equal(claimedPath("app/[id]/page.ts"), "app/[id]/page.ts");
 });
@@ -49,4 +52,25 @@ test("the first clash names both paths", () => {
     theirs: "src",
   });
   assert.equal(firstClash([], ["src"]), undefined);
+});
+
+test("a part with brackets is a name and a pattern", () => {
+  for (const [a, b] of [
+    ["src/[ab].ts", "src/a.ts"],
+    ["src/a.ts", "src/[ab].ts"],
+    ["src/[!a].ts", "src/b.ts"],
+    ["src/x[0-9]", "src/x7/y.ts"],
+    ["src/[ab]/y", "src/[bc]"],
+    ["src/[z-a].ts", "src/q.ts"], // no valid pattern: too much rather than too little
+    ["app/[id]/page.ts", "app/[id]"],
+  ] as const)
+    assert.ok(clash(a, b), `${a} ${b}`);
+  for (const [a, b] of [
+    ["src/[ab].ts", "src/c.ts"],
+    ["src/[ab].ts", "src/a_ts"],
+    ["src/[!a].ts", "src/a.ts"],
+    ["app/[id]/page.ts", "app/users/page.ts"],
+    ["app/[id]/a.ts", "app/[id]/b.ts"],
+  ] as const)
+    assert.ok(!clash(a, b), `${a} ${b}`);
 });

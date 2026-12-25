@@ -2730,6 +2730,9 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   WorkspaceCleanup: {
     type: "object",
     properties: {
+      run: {
+        type: "number",
+      },
       stopped: {
         type: "string",
         enum: ["partial", "released"],
@@ -2741,6 +2744,7 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
         },
       },
     },
+    required: ["run"],
     additionalProperties: false,
   },
   WorkspaceConfig: {

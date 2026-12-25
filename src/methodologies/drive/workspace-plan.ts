@@ -1,12 +1,12 @@
 // What the host may delete, and which declared paths are refused (spec 33.6).
 import { fail } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
-import { lastDispatch } from "../../core/items/requeue.ts";
 import type { Handoff, WorkItem } from "../../core/types.ts";
 import type { DriveContext } from "./hooks.ts";
 import { unitOf } from "./record.ts";
 import type { WorkspaceCleanup, WorkspaceEntry, WorkspaceResult } from "./workspace.ts";
 import { above, keyOf, outsideRoot, within } from "./workspace-paths.ts";
+import { absoluteFolders, foldersOf, MAX_TEXT, onTheWay, placesBelow } from "./workspace-text.ts";
 
 /** One path the host may delete, after its own checks (spec 33.6). */
 export interface Removal extends WorkspaceEntry {
@@ -15,9 +15,19 @@ export interface Removal extends WorkspaceEntry {
 
 export const entriesOf = (ctx: DriveContext, id: string) => unitOf(ctx.drive, id).workspace ?? [];
 
-function cleanupOf(ctx: DriveContext, id: string): WorkspaceCleanup {
+/** How often the item was started; what was recorded about an earlier run no longer counts. */
+export const runsOf = (item: WorkItem): number =>
+  item.transitions.filter((t) => t.to.status === "in_progress" && t.from.status !== "in_progress")
+    .length;
+
+/** What is recorded about the item's latest run, and what is kept from any run. */
+export function cleanupOf(ctx: DriveContext, id: string): WorkspaceCleanup {
+  const run = runsOf(getItem(ctx.state, id));
   const all = ctx.drive.cleanup ?? {};
-  return Object.hasOwn(all, id) ? all[id]! : {};
+  const own = Object.hasOwn(all, id) ? all[id]! : { run };
+  if (own.run === run) return own;
+  const kept = Object.entries(own.results ?? {}).filter(([, r]) => r.outcome === "kept");
+  return { run, ...(kept.length ? { results: Object.fromEntries(kept) } : {}) };
 }
 export const resultOf = (
   ctx: DriveContext,
@@ -42,8 +52,6 @@ export function assertPaths(ctx: DriveContext): void {
       const outside = outsideRoot(path, root);
       if (outside !== undefined)
         refuse(id, path, outside, "declare a path of the unit's own below job.workspace_root");
-      if (repo !== undefined && within(repo, path))
-        refuse(id, path, `holds the job's repository "${repo}"`, "declare a folder of its own");
       const same = seen.get(keyOf(path));
       if (same)
         refuse(id, path, `is already declared by "${same.item}"`, "give each unit its own path");
@@ -62,38 +70,83 @@ export function assertPaths(ctx: DriveContext): void {
         "declare paths that do not hold each other; only a unit's own temp and build paths may lie in its worktree",
       );
     }
-  const disposable = (path: string): Removal | undefined =>
-    [keyOf(path), ...above(keyOf(path))]
-      .map((k) => seen.get(k))
-      .find((e) => (e?.kind === "temp" || e?.kind === "build") && !stays(ctx, e.item, e));
+  if (root === undefined || seen.size === 0) return;
+  const top = foldersOf(root);
+  const worktreesOf = (id: string) =>
+    Object.hasOwn(ctx.state.items, id)
+      ? entriesOf(ctx, id).flatMap((e) => (e.kind === "worktree" ? [foldersOf(e.path)] : []))
+      : [];
+  /** Refuses the entry `holds` accepts when the text may name it or something in it. */
+  const protect = (
+    text: string,
+    what: string,
+    bases: string[][],
+    holds: (e: Removal) => boolean,
+    fix: string,
+  ): void => {
+    if (text.length > MAX_TEXT)
+      fail(
+        "invalid-input",
+        `${what.slice(0, 80)}... has ${text.length} characters: too long to compare with the workspace paths`,
+        `use at most ${MAX_TEXT}`,
+      );
+    for (const place of placesBelow(text, top, bases))
+      for (const dir of onTheWay(place)) {
+        const holder = seen.get(keyOf(root) + dir);
+        if (holder && holds(holder)) refuse(holder.item, holder.path, `holds ${what}`, fix);
+      }
+  };
+  const goes = (e: Removal) => (e.kind === "temp" || e.kind === "build") && !stays(ctx, e.item, e);
+  if (repo !== undefined)
+    protect(
+      repo,
+      `the job's repository "${repo}"`,
+      [],
+      () => true,
+      "declare a folder of its own, or give job.repo as an absolute path",
+    );
+  if (![...seen.values()].some(goes)) return;
+  const home = repo === undefined ? [] : absoluteFolders(repo);
   for (const id of Object.keys(ctx.drive.units)) {
     const brief = unitOf(ctx.drive, id).brief_path;
-    if (brief === undefined) continue;
-    const holder = disposable(brief);
-    if (holder)
-      refuse(holder.item, holder.path, `holds the brief of "${id}"`, "keep briefs out of it");
+    if (brief !== undefined)
+      protect(
+        brief,
+        `the brief of "${id}", "${brief}"`,
+        [...home, ...worktreesOf(id)],
+        goes,
+        "keep briefs out of it",
+      );
   }
   for (const { type, payload } of ctx.state.events) {
     if (type !== "item.completed") continue;
     const { id, produced } = payload as { id: string; produced: Handoff["produced"] };
-    for (const { ref } of produced) {
-      const holder = disposable(ref);
-      if (holder)
-        refuse(
-          holder.item,
-          holder.path,
-          `holds "${ref}", which "${id}" handed off`,
-          "copy it to a path that stays, for example one of kind evidence, and hand that off",
-        );
-    }
+    if (produced.length === 0) continue;
+    const bases = [...home, ...worktreesOf(id)];
+    for (const { ref } of produced)
+      protect(
+        ref,
+        `"${ref}", which "${id}" handed off`,
+        bases,
+        goes,
+        "copy it to a path that stays, for example one of kind evidence, and hand that off",
+      );
   }
 }
+
+/** An open review of the item. */
+export const openReviewOf = (ctx: DriveContext, id: string): string | undefined =>
+  Object.keys(ctx.drive.units).find((r) => {
+    const { status } = getItem(ctx.state, r);
+    return status !== "done" && status !== "dropped" && unitOf(ctx.drive, r).reviews?.includes(id);
+  });
 
 /** May the path go, as far as the item is concerned? What was reported about it is not looked at. */
 export function mayGo(ctx: DriveContext, item: WorkItem, { kind }: WorkspaceEntry): boolean {
   if (kind === "evidence") return false;
-  // an item that never ran has made nothing
-  if (item.status === "done" || item.status === "dropped") return lastDispatch(item) !== undefined;
+  if (item.status === "done" || item.status === "dropped")
+    // an item that never ran has made nothing; a review may still read the worktree
+    return runsOf(item) > 0 && !(kind === "worktree" && openReviewOf(ctx, item.id) !== undefined);
   // the worktree of an unfinished unit may hold its only copy of the work
   if (kind === "worktree") return false;
   const waits = item.status === "todo" || item.status === "review";

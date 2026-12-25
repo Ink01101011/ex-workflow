@@ -6,7 +6,16 @@ import { is, listCheck, mapCheck, recordCheck, type ChecksOf } from "./fields.ts
 import type { DriveCeremony, DriveContext, DriveModule } from "./hooks.ts";
 import { writeDrive } from "./record.ts";
 import { absolutePath, rootPath, within } from "./workspace-paths.ts";
-import { assertPaths, entriesOf, mayGo, removalPlan, resultOf, stays } from "./workspace-plan.ts";
+import {
+  assertPaths,
+  cleanupOf,
+  entriesOf,
+  mayGo,
+  openReviewOf,
+  removalPlan,
+  resultOf,
+  stays,
+} from "./workspace-plan.ts";
 
 export interface WorkspaceEntry {
   /** Absolute, below the job's `workspace_root`, with `/` between its parts. */
@@ -23,9 +32,11 @@ export interface WorkspaceResult {
   reason?: string;
 }
 export interface WorkspaceCleanup {
-  /** Set while the item waits for another run after one that ended this way. */
+  /** The run of the item this is about, counted from 1; 0 before the first. */
+  run: number;
+  /** Set when that run ended this way. */
   stopped?: "partial" | "released";
-  /** By path. A new run forgets what was removed, not what was kept. */
+  /** By path. A later run forgets what was removed, not what was kept. */
   results?: Record<string, WorkspaceResult>;
 }
 /** The module's fields of a unit. */
@@ -72,11 +83,13 @@ function assertResult(ctx: DriveContext, id: string, path: string, r: WorkspaceR
   }
   if (r.bytes === undefined)
     refuse("is removed without its size", 'pass "bytes"; 0 when nothing was there');
-  if (!mayGo(ctx, item, entry))
+  if (!mayGo(ctx, item, entry)) {
+    const review = openReviewOf(ctx, id);
     refuse(
-      `may not be removed: the unit is ${item.status}`,
+      `may not be removed: the unit is ${item.status}${review ? `, its review "${review}" is open` : ""}`,
       "delete only what the current plan lists; keep it, or finish or drop the unit first",
     );
+  }
   if (entriesOf(ctx, id).some((e) => e.path !== path && within(e.path, path) && stays(ctx, id, e)))
     refuse("holds a path that is kept", "report the inner path first");
 }
@@ -106,12 +119,11 @@ const cleanup: DriveCeremony = {
         fail("invalid-input", `"${path}" is reported twice`, "pass one result for each path");
       named.add(path);
       assertResult(now, item, path, result);
-      const all: Record<string, WorkspaceCleanup> = now.drive.cleanup ?? {};
-      const mine = Object.hasOwn(all, item) ? all[item]! : {};
+      const mine = cleanupOf(now, item);
       const drive = {
         ...now.drive,
         cleanup: {
-          ...all,
+          ...now.drive.cleanup,
           [item]: { ...mine, results: { ...mine.results, [path]: result } },
         },
       };
@@ -146,10 +158,14 @@ export const workspace: DriveModule = {
   job: { workspace_root: rootPath } satisfies ChecksOf<WorkspaceJob>,
   record: {
     cleanup: mapCheck(
-      recordCheck({
-        stopped: is.oneOf("partial", "released"),
-        results: mapCheck(recordCheck(RESULT, ["outcome"])),
-      } satisfies ChecksOf<WorkspaceCleanup>),
+      recordCheck(
+        {
+          run: is.whole,
+          stopped: is.oneOf("partial", "released"),
+          results: mapCheck(recordCheck(RESULT, ["outcome"])),
+        } satisfies ChecksOf<WorkspaceCleanup>,
+        ["run"],
+      ),
     ),
   } satisfies ChecksOf<WorkspaceRecord>,
   config: { minFreeDiskBytes: is.count } satisfies ChecksOf<WorkspaceConfig>,
@@ -174,7 +190,8 @@ export const workspace: DriveModule = {
     return entriesOf(ctx, item.id).map((e) => {
       const line = `Your ${e.kind} path: ${e.path}`;
       if (e.kind === "evidence" || stays(ctx, item.id, e)) return `${line} (stays)`;
-      const gone = resultOf(ctx, item.id, e.path)?.outcome === "removed";
+      // of the run before this one, so it is read as it was recorded
+      const gone = ctx.drive.cleanup?.[item.id]?.results?.[e.path]?.outcome === "removed";
       const when = e.kind === "worktree" ? "the unit is finished" : "this run ends";
       return `${line} (may be deleted once ${when}${gone ? "; deleted after an earlier run" : ""})`;
     });
@@ -185,21 +202,19 @@ export const workspace: DriveModule = {
     const all = { ...ctx.drive.cleanup };
     let changed = false;
     for (const { item: id, how } of exits) {
-      const old = Object.hasOwn(all, id) ? all[id]! : undefined;
-      if (!old && entriesOf(ctx, id).length === 0) continue;
+      if (!Object.hasOwn(all, id) && entriesOf(ctx, id).length === 0) continue;
       changed = true;
-      // a drop ends no run, unless the item was moved there out of one
-      const last = getItem(ctx.state, id).transitions.at(-1);
-      const ran = how !== "dropped" || last?.from.status === "in_progress";
-      const results = Object.entries(old?.results ?? {}).filter(
-        ([, r]) => !ran || r.outcome === "kept",
-      );
+      const { run, results } = cleanupOf(ctx, id);
+      // the item may have started again before this call, and even have ended that run
+      const { transitions } = getItem(ctx.state, id);
+      const last = transitions
+        .filter((t) => (t.from.status === "in_progress") !== (t.to.status === "in_progress"))
+        .at(-1);
+      const waits = last?.to.status === "todo" || last?.to.status === "review";
+      const stopped = (how === "partial" || how === "released") && waits ? how : undefined;
       delete all[id];
-      const next: WorkspaceCleanup = {
-        ...(how === "partial" || how === "released" ? { stopped: how } : {}),
-        ...(results.length ? { results: Object.fromEntries(results) } : {}),
-      };
-      if (Object.keys(next).length) all[id] = next;
+      if (stopped || results)
+        all[id] = { run, ...(stopped ? { stopped } : {}), ...(results ? { results } : {}) };
     }
     return changed ? writeDrive(ctx.state, { ...ctx.drive, cleanup: all }) : ctx.state;
   },
