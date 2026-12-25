@@ -55,6 +55,7 @@ function exitsSince(state: DriveWorkflow, after: number): DriveExit[] {
     const p = payload as { id: string; verdict: Verdict; to: { status: string } };
     if (type === "item.completed") out.push({ item: p.id, how: p.verdict, by, at });
     else if (type === "item.released") out.push({ item: p.id, how: "released", by, at });
+    else if (type === "item.answered") out.push({ item: p.id, how: "answered", by, at });
     // every way to drop an item is this transition
     else if (type === "item.transition" && p.to.status === "dropped")
       out.push({ item: p.id, how: "dropped", by, at });

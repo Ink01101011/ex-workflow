@@ -1,6 +1,7 @@
 import { applyAgreement, retireAgreement } from "../../core/agreements.ts";
 import { ZERO_SPENT } from "../../core/budget.ts";
 import { assertId, fail } from "../../core/errors.ts";
+import { answerQuestion } from "../../core/items/answer.ts";
 import { dropWith, type DropInput } from "../../core/items/drop.ts";
 import { getItem } from "../../core/items/record.ts";
 import { releaseItem } from "../../core/items/release.ts";
@@ -189,6 +190,19 @@ export function driveCeremonies(
       });
       return { ...dropped, data: end };
     },
+    /** A person's answer: `by` may be any name, so no role is asked for. */
+    resolve({ state }, input, { by, at }) {
+      checkInput("resolve", { ...input, by }, { item: is.text, text: is.text, by: is.text }, [
+        "item",
+        "text",
+        "by",
+      ]);
+      const answer = { item: input["item"] as string, text: input["text"] as string, by };
+      return {
+        state: answerQuestion(adopt(engine.opened(state)), methodology(), answer, at),
+        data: { item: answer.item },
+      };
+    },
     close(ctx, input, call) {
       checkInput("close", input, { cancel: is.flag, reason: is.text });
       const cancel = input["cancel"] === true;
@@ -214,13 +228,13 @@ export function driveCeremonies(
   const wrap =
     (
       name: string,
-      capability: Capability,
+      capability: Capability | undefined,
       run: (s: DriveWorkflow, input: Input, call: Call) => DriveCeremonyResult,
       /** What core functions ended before is settled first. */
       late = (s: DriveWorkflow, _at: string) => s,
     ): Ceremony<"drive"> =>
     (state, raw) => {
-      requireCap(state, raw.by, capability);
+      if (capability !== undefined) requireCap(state, raw.by, capability);
       const { by, now, ...rest } = raw;
       const call = { by, at: nowOf(now) };
       const input = copied(name, rest);
@@ -257,7 +271,7 @@ export function driveCeremonies(
   for (const [name, run] of Object.entries(inJob))
     out[name] = wrap(
       name,
-      "facilitate",
+      name === "resolve" ? undefined : "facilitate",
       (s, i, c) => run(engine.opened(s), i, c),
       name === "update" ? undefined : late,
     );

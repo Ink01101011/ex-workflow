@@ -49,8 +49,8 @@ export interface DriveHold {
 /** The end of a run, or of the item: one entry per time an item stopped, whoever stopped it. */
 export interface DriveExit {
   item: string;
-  how: Verdict | "released" | "dropped";
-  /** Who ended it: the role that completed, or who released or dropped. */
+  how: Verdict | "released" | "dropped" | "answered";
+  /** Who ended it: the role that completed, or who released, dropped or answered. */
   by: string;
   at: string;
 }
