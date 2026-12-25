@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import * as core from "../src/index.ts";
+import { assertId, drive } from "../src/methodologies/drive/index.ts";
 
 const DRIVE = fileURLToPath(new URL("../src/methodologies/drive/", import.meta.url));
 
@@ -27,4 +29,36 @@ test("ex-workflow/drive loads no file of the import", () => {
       .filter((f) => f.startsWith("import"));
   assert.deepEqual(imports("import.ts").sort(), ["import-input.ts", "import-runs.ts", "import.ts"]);
   assert.deepEqual(imports("index.ts"), []);
+});
+
+test("ex-workflow/drive hands out the id check that open applies", () => {
+  assert.equal(assertId, core.assertId);
+  const m = drive();
+  const T0 = "2026-12-25T00:00:00.000Z";
+  const { state } = core.init({ methodology: m, config: {}, now: T0 });
+  const open = (id: string) =>
+    m.ceremonies["open"]!(state, {
+      by: "planner",
+      now: T0,
+      job: { id: "job1", goal: "g" },
+      units: [{ item: { id, title: id } }],
+    });
+  const code = (f: () => unknown) => {
+    try {
+      f();
+    } catch (e) {
+      return (e as core.WorkflowError).code;
+    }
+    return undefined;
+  };
+  for (const id of ["U-1", "a.b", "../x", "a/b", "CON", "toString", "", "x".repeat(129)])
+    assert.equal(
+      code(() => assertId(id, "unit")),
+      code(() => open(id)),
+      id,
+    );
+  assert.equal(
+    code(() => assertId("../x", "unit")),
+    "invalid-input",
+  );
 });

@@ -170,7 +170,7 @@
       "experimentationStages",
       "validateExperimentationConfig"
     ],
-    "./drive": ["drive", "driveBrief", "validateDriveConfig"],
+    "./drive": ["assertId", "drive", "driveBrief", "validateDriveConfig"],
     "./drive-import": ["importDrive"],
     "./schema": [
       "DRAFT_07",

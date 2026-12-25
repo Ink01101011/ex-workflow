@@ -4,6 +4,7 @@ import type { DriveFacts } from "./hooks.ts";
 import { composeDrive } from "./methodology.ts";
 import { MODULES } from "./modules.ts";
 
+export { assertId } from "../../core/errors.ts";
 export { validateDriveConfig } from "./config.ts";
 export { driveBrief } from "./brief.ts";
 export type { DriveBrief } from "./brief.ts";
