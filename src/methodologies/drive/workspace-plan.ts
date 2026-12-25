@@ -146,9 +146,12 @@ export function openReviewOf(ctx: DriveContext, id: string): string | undefined 
 /** May the path go, as far as the item is concerned? What was reported about it is not looked at. */
 export function mayGo(ctx: DriveContext, item: WorkItem, { kind }: WorkspaceEntry): boolean {
   if (kind === "evidence") return false;
-  if (item.status === "done" || item.status === "dropped")
-    // an item that never ran has made nothing; a review may still read the worktree
-    return runsOf(item) > 0 && !(kind === "worktree" && openReviewOf(ctx, item.id) !== undefined);
+  if (item.status === "done" || item.status === "dropped") {
+    // the host may have prepared the folders of a unit that was then dropped; a worktree is asked
+    // for by a run, and a review may still read it
+    if (kind !== "worktree") return item.status === "dropped" || runsOf(item) > 0;
+    return runsOf(item) > 0 && openReviewOf(ctx, item.id) === undefined;
+  }
   // the worktree of an unfinished unit may hold its only copy of the work
   if (kind === "worktree") return false;
   const waits = item.status === "todo" || item.status === "review";

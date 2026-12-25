@@ -266,10 +266,23 @@ test("the plan lists what a unit leaves, by how it ended", () => {
   assert.deepEqual(plan(release(start(open([all()])).state, "A")), waiting);
   for (const v of ["blocked", "escalate", "rework"] as const)
     assert.deepEqual(plan(ended(v)), [], v);
-  // dropped: after a run everything, without one nothing
+  // dropped: after a run everything; without one not the worktree, which has to be asked for by a run
   assert.deepEqual(plan(call(ended("partial"), m, "drop", { item: "A", reason: "r" })), finished);
-  assert.deepEqual(plan(call(open([all()]), m, "drop", { item: "A", reason: "r" })), []);
+  assert.deepEqual(plan(call(open([all()]), m, "drop", { item: "A", reason: "r" })), waiting);
   assert.deepEqual(report(ended("done")).remove[0], { item: "A", path: T, kind: "temp" });
+});
+
+test("the temp and build paths of a dropped unit that never ran are offered and owed", () => {
+  const units = [unit("A", [T, "temp"], [`${ROOT}/a/dist`, "build"], [W, "worktree"])];
+  const s = call(open(units), m, "drop", { item: "A", reason: "r" });
+  assert.deepEqual(plan(s), [T, `${ROOT}/a/dist`]);
+  assert.throws(() => call(s, m, "close"), refused(/neither removed nor kept/, "rule-violation"));
+  assert.throws(() => answer(s, gone("A", W)), refused(/may not be removed: the unit is dropped/));
+  const clean = answer(s, gone("A", T, 0), gone("A", `${ROOT}/a/dist`, 0));
+  assert.equal(call(clean, m, "close").iterations[0]!.outcome, "completed");
+  // a finished unit without a run still has made nothing
+  const done = moveItem(open(units), "A", { status: "done" }, "human", T0);
+  assert.deepEqual(plan(done), []);
 });
 
 test("a unit that runs again takes its paths back", () => {
