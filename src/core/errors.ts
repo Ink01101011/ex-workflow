@@ -41,6 +41,16 @@ export function fail(
   throw new WorkflowError(code, message, fix, extra);
 }
 
+/** `fail` with the code `invalid-input`. */
+export function failInput(message: string, fix: string, extra?: WorkflowErrorExtra): never {
+  fail("invalid-input", message, fix, extra);
+}
+
+/** `fail` with the code `invalid-transition`. */
+export function failTransition(message: string, fix: string, extra?: WorkflowErrorExtra): never {
+  fail("invalid-transition", message, fix, extra);
+}
+
 // prototype member names: an id becomes an object key, and `{}` already "has" these
 const RESERVED_IDS = new Set([
   "__proto__",

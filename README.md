@@ -5,7 +5,7 @@
 
 # ex-workflow
 
-**Methodology engine for AI agent teams.** Scrum, Kanban, Waterfall, Investigation and Experimentation as data-driven state machines in TypeScript: the engine decides which item may move, who may approve and whether an iteration may close; your agents only do the work.
+**Methodology engine for AI agent teams.** Scrum, Kanban, Waterfall, Investigation, Experimentation and `drive` as data-driven state machines in TypeScript: the engine decides which item may move, who may approve and whether an iteration may close; your agents only do the work.
 
 [![npm](https://img.shields.io/npm/v/ex-workflow)](https://www.npmjs.com/package/ex-workflow) [![license](https://img.shields.io/npm/l/ex-workflow)](LICENSE) Node >= 18 · macOS, Linux, Windows · ESM + CommonJS · no I/O in core
 
@@ -22,21 +22,22 @@
 3. [Quick start: Scrum](#quick-start-scrum)
 4. [Quick start: Kanban](#quick-start-kanban)
 5. [Quick start: Waterfall](#quick-start-waterfall)
-6. [Standalone investigation and experimentation](#standalone-investigation-and-experimentation)
-7. [Persisting state](#persisting-state)
-8. [Custom methodologies and extension state](#custom-methodologies-and-extension-state)
-9. [Composable policies](#composable-policies)
-10. [CLI reference (`exwf`)](#cli-reference-exwf)
-11. [Configuration](#configuration)
-12. [Ceremonies](#ceremonies)
-13. [Items, briefs, handoffs, accounting](#items-briefs-handoffs-accounting)
-14. [Errors](#errors)
-15. [JSON Schema](#json-schema)
-16. [Package entry points](#package-entry-points)
-17. [Compatibility and versioning](#compatibility-and-versioning)
-18. [Known limitations](#known-limitations)
-19. [Contributing](#contributing)
-20. [License](#license)
+6. [Quick start: drive](#quick-start-drive)
+7. [Standalone investigation and experimentation](#standalone-investigation-and-experimentation)
+8. [Persisting state](#persisting-state)
+9. [Custom methodologies and extension state](#custom-methodologies-and-extension-state)
+10. [Composable policies](#composable-policies)
+11. [CLI reference (`exwf`)](#cli-reference-exwf)
+12. [Configuration](#configuration)
+13. [Ceremonies](#ceremonies)
+14. [Items, briefs, handoffs, accounting](#items-briefs-handoffs-accounting)
+15. [Errors](#errors)
+16. [JSON Schema](#json-schema)
+17. [Package entry points](#package-entry-points)
+18. [Compatibility and versioning](#compatibility-and-versioning)
+19. [Known limitations](#known-limitations)
+20. [Contributing](#contributing)
+21. [License](#license)
 
 ## Pick a methodology
 
@@ -49,7 +50,9 @@
 | Ceremonies | refine, plan, commit, uncommit, daily, review, retro, cancel | replenishment, delivery-planning, service-delivery-review, operations-review, risk-review, strategy-review | kickoff, gateReview, changeControlBoard, phaseRetrospective | intake, hypotheses, preregister, observe, update-belief, conclude, review-conclusion, stop | freeze, provision, start, submit, validate, compare, integrate, validate-integration, terminate, stop, cleanup |
 | Metrics | velocity, cost per point, budget utilisation | lead and cycle time, throughput, WIP, flow efficiency, aging, CFD, SLE compliance | phase report, requirement coverage, traceability matrix | rounds, valid and invalid runs | candidates by outcome, spent, tokens per candidate |
 
-All five share one core: the same item model, the same brief and handoff contracts, the same CLI and the same `.workflow/` files. Roles are data (capabilities, not names), so you can replace or extend the presets with `exwf role add`. [Investigation and Experimentation](#standalone-investigation-and-experimentation) each run alone, in their own `.workflow/`.
+`ex-workflow/drive` is the sixth: one job of many units with a dependency graph, run by a planner, implementers and reviewers. It decides which units may run side by side, what each run cost and when the job may close. It runs from the SDK only; see [Quick start: drive](#quick-start-drive).
+
+The five in the table share one core: the same item model, the same brief and handoff contracts, the same CLI and the same `.workflow/` files. Roles are data (capabilities, not names), so you can replace or extend the presets with `exwf role add`. [Investigation and Experimentation](#standalone-investigation-and-experimentation) each run alone, in their own `.workflow/`.
 
 ## How a run works
 
@@ -63,7 +66,17 @@ All five share one core: the same item model, the same brief and handoff contrac
 2. **`next()`** asks the planner which items may be dispatched now (dependencies, WIP, policies, budget, roles) and returns one brief per item: the item, its acceptance, the invariants in force, upstream results, prior attempts and what not to do.
 3. **Run each brief** with whatever agent or model you like. The engine never calls an LLM.
 4. **`complete()`** records the handoff (what was produced, verdict, follow-ups, lessons) and the accounting (tokens, duration, model). Policies and gates decide whether the item advances, needs review, is blocked or is reworked.
-5. **Ceremonies** move the iteration: plan and review a sprint, replenish a board, open and gate a phase. Anything that needs a human lands in `pending`, and `decide()` resolves it.
+5. **Ceremonies** move the iteration: plan and review a sprint, replenish a board, open and gate a phase. Anything that needs a human lands in `pending`, and `decide()` resolves it. An item with several open gate decisions moves on with the last approval; one rejection sends it back and closes the others.
+
+More ways to steer a run, in every methodology:
+
+- `next(state, m, { items: ["CART"] })` starts only the named items. Every limit still applies, and `skipped` says why a named item did not start.
+- `preview(state, m)` answers `{ batches, ready, held, width, skipped }`: what `next()` would start and what waits for what. It changes nothing.
+- A handoff with `verdict: "partial"` and `notes` ends a run whose work is unfinished. The item goes back to where it was pulled from, and its next brief carries the notes and open questions.
+- `releaseItem(state, m, { item, by, reason })` takes back a running item whose worker will not hand off. The run is recorded with unknown usage and costs one turn.
+- `dropItem(state, m, { item, by, reason, dependents })` drops an open item that is not running. When open items wait for it, `dependents` is required, for all or per item id: `"release"` (they go on without it, and their brief says so), `"drop"` (they go too) or `"keep"` (they wait until `editItem` changes their `dependsOn`).
+
+Experimentation refuses `partial`, and refuses to release or drop a candidate's item. An open investigation cannot drop its question or its active experiment; use `stop`.
 
 ## Quick start: Scrum
 
@@ -108,7 +121,7 @@ board(s2, new Date().toISOString()); // columns, active/queued counts, card ages
 kanbanMetrics(s2);                   // lead time, cycle time per column, throughput, WIP, flow efficiency, SLE compliance
 ```
 
-`skipped` lists every ready card the planner did not pull, with a `reason` (`entry-policy`, `wip`, `resource-cap`, `budget`) and a `detail`. Ordering is by class (expedite, fixed-date, standard, intangible), then priority; with `fairness.aging` on (default) a card passed over for `fairness.maxDeferralRounds` passes (default 5) is promoted, so nothing starves.
+`skipped` lists the ready cards the planner looked at and did not pull, with a `reason` (`entry-policy`, `wip`, `resource-cap`, `budget`) and a `detail`. With `items` it also answers for each named item (`not-candidate`, `dependency`, `concurrency-cap`), and `preview()` marks a card that a cap leaves for a later call (`later-call`). A card that is held back takes no place under a cap. Ordering is by class (expedite, fixed-date, standard, intangible), then priority; with `fairness.aging` on (default) a card passed over for `fairness.maxDeferralRounds` passes (default 5) is promoted, so nothing starves.
 
 ## Quick start: Waterfall
 
@@ -129,6 +142,102 @@ state = decide(state, state.pending[0]!.id, "approve", "human", "ok", undefined,
 ```
 
 Phases open one at a time (`kickoff`) and close through a gate (`gateReview`), human-approved by default. An approved gate **baselines** the phase: its items are frozen and can only change through an approved change-request (`changeControlBoard`, with an impact analysis). Requirements must trace to design and verification items before those gates close; the engine generates the `traceability-matrix` deliverable. Default deliverables per phase: `srs`; `design-doc`, `interface-spec`; `code-baseline`; `test-report`, `traceability-matrix`; `release-notes`, `deployment-record`; `change-log`.
+
+## Quick start: drive
+
+Use `drive` when one job splits into many units that depend on each other and run at the same time. It hands out the units that may run now, keeps the books on every run, and closes the job only when nothing is owed.
+
+```ts
+import { init, next, complete } from "ex-workflow";
+import { drive } from "ex-workflow/drive";
+
+const m = drive();
+let { state } = init({ methodology: m, config: { concurrency: 2 } });
+state = m.ceremonies["open"]!(state, {
+  by: "planner",
+  job: { id: "search", goal: "Ship product search" },
+  units: [
+    { item: { id: "API", title: "search API" }, unit: { touches: ["src/api"] } },
+    { item: { id: "UI", title: "search box", dependsOn: ["API"] } },
+  ],
+}).state;
+
+const { state: s2, briefs } = next(state, m); // one brief: API. UI waits for it
+// run each brief with your agent, then:
+// state = complete(s2, m, handoff, accounting).state;
+// ... and when every unit is done or dropped:
+// state = m.ceremonies["close"]!(state, { by: "planner" }).state;
+```
+
+[The full example](scripts/example-drive.ts) is synthetic and runs a job to its end: a preview, two units that claim the same path, a question that a person answers, a unit that is released and dropped, and two reviews.
+
+```sh
+pnpm exec tsx scripts/example-drive.ts
+```
+
+```
+would start: API
+  INDEX is skipped: it wants "src/api/index.ts", and "src/api" is claimed (held by "API")
+started: API
+started: INDEX, UI
+started: UI, DOCS
+started: review-1
+started: review-2
+job completed: 27200 tokens, 7 runs
+```
+
+The seven runs are six reports of 1,200 tokens and one released run, charged at the planner's guess of 20,000.
+
+**Roles.** `planner` opens, steers and closes the job. `implementer` does units. `reviewer` reviews them. A unit without a role goes to `implementer`, a review to a role that worked on none of its units. **Stages:** `ready` → `work` → `done`. **One state holds one job**, and the job's budget is the budget of its one iteration.
+
+**The job and its units.** `job` is `{ id, goal }` and optionally `done`, `constraints`, `repo`, `files`, `next`, `notes`, `do_not`, `models` (role to allowed models), `workspace_root`, `checks`, `close_checks` and `done_rows`. A unit is `{ item, unit? }`: `item` as for `addItem`, and `unit` with any of:
+
+| Field | Meaning |
+|---|---|
+| `brief_path`, `verify` | the file with the full brief; the command that shows the unit is finished |
+| `irreversible`, `prove` | written into the brief; they enforce nothing, a gate does |
+| `touches`, `touches_scope` | paths the unit changes. A running unit claims them; with scope `job`, units that share one branch may share paths |
+| `slot` | `heavy`, `light` or `alone` (nothing runs beside it) |
+| `estimate` | `{ tokens?, durationMs? }` for all runs of the unit |
+| `workspace` | `[{ path, kind }]`, kind `temp`, `build`, `worktree` or `evidence` |
+| `checks` | names from `job.checks` that must pass before the unit is done |
+| `reviews` | ids of the units this unit reviews |
+
+`driveBrief(state, brief)` adds the job and the unit to a brief as data. A plain brief already carries them as `invariants`.
+
+**Facts.** The engine measures nothing. Pass what the host measured to `drive()`, and build a new one for each call that needs fresh facts: `drive({ now, tree, freeDiskBytes, freeMemoryBytes, idleCpuPercent })`. `tree` is the hash of the tree the call is about. A limit that is configured but whose fact is missing holds the unit back.
+
+**Before you start.** `preview(state, m)` shows what `next()` would start. A unit that may not start is in `skipped`: `entry-policy` (held by a claim, a slot, the machine, the disk or a review rule; the detail names who), `wip` (the job's `concurrency`), `budget`, or `dependency` (a unit that `dependents: "keep"` left waiting). `report().claims.held` lists held units as data.
+
+**When a run does not finish.** `partial` and `blocked` work as in every methodology. `escalate` creates a question, and only its unit waits. An agent can answer it as a unit, or a person with the ceremony `resolve`. `release {item, reason}` takes back a unit whose worker is gone. `drop {item, reason, dependents?}` drops one: when open units wait for it you must say `release`, `drop` or `keep`, for all or per id. A running unit is released first. A review goes with its last unit. No unit or follow-up can be added behind a dropped one.
+
+**Usage.** The accounting line of `complete()` may carry `run: { agent_id?, basis?, scope?, split?, toolUses?, waitedMs?, note? }`. With `scope: "cumulative"` the figures are the agent's total so far, and only the new part is counted. Usage that is unknown is shown as `"unknown"` and charged at the unit's estimate, or the planner's guess.
+
+**Disk.** The engine deletes nothing. `report().workspace.remove` is the list of paths that may go. Before you delete one, check on the machine: it lies really below the root, it is not a link, nothing uses it, it holds nothing unsaved, and a worktree is clean and merged. Then report it with `cleanup`, as `removed` or as `kept` with a reason. A dropped unit that never ran is in the list with its `temp` and `build` paths. A kept path leaves the list; to try it again, take the list from `drive({ listKept: true })` and report `removed`. A path that holds a kept one is listed after that one is reported removed. Do all of this under the lock that guards your `next()`.
+
+**Reviews.** With `config.review`, a review unit `review-<n>` opens by itself for finished units without one. You can also plan one with `reviews`. The reviewer must not have worked on those units. Each finding is a follow-up whose `affects` names one of them; a review has no `rework`.
+
+**Close.** `close` refuses, and names everything, while a unit is open, a decision is pending, a workspace path is neither removed nor kept, a close check has not passed on `tree`, a row of the definition of done is not met, a lesson or `brought_nothing` entry is not answered (with `checks.feedback`, or not given), or a configured review rule has a finished unit without review. `close {cancel: true, reason}` closes anyway, except while a unit runs: release the running units first.
+
+**Keeping the state.** The file adapter and `exwf` refuse a `drive` state. Store it as JSON and check it with `driveStateSchema` from `ex-workflow/schema`. To use the registry, call `registerMethodology("drive", drive)` first.
+
+**A job that began elsewhere.** `importDrive` from `ex-workflow/drive-import` builds the state as if `drive` had run the job so far:
+
+```ts
+import { importDrive } from "ex-workflow/drive-import";
+
+const { state, notes } = importDrive({
+  job: { id: "search", goal: "Ship product search" },
+  units: [
+    { item: { id: "API", title: "search API" }, status: "done" },
+    { item: { id: "UI", title: "search box", dependsOn: ["API"] }, status: "todo" },
+  ],
+  runs: [{ item: "API", endedAt: "2026-01-05T09:00:00Z", tokensIn: 1000, tokensOut: 200, durationMs: 60_000, model: "my-model" }],
+  now: "2026-01-06T09:00:00Z",
+});
+```
+
+It also takes `config`, `budget`, `agreements`, `handoffs`, `lessons`, `questions` and `by`. A unit's status is `todo`, `blocked`, `done` or `dropped`; a unit that was running is `todo`. A run without tokens has unknown usage and is charged nothing. `notes` says what was assumed or changed. It gives a state or refuses; it never gives half of one.
 
 ## Standalone investigation and experimentation
 
@@ -209,9 +318,10 @@ Layout under the project root:
   briefs/<id>.json        written by `next`
   handoffs/<id>-<n>.json  written by `complete`
   state.lock              one writer at a time
+  state.lock.<hash>       short-lived claim while the lock is used or removed
 ```
 
-The lock is created exclusively, retried for about two seconds and taken over when older than 60 s. Read-only commands do not lock. If a crashed process left a lock behind and a command reports that another `exwf` holds it, delete the file.
+The lock is created exclusively, retried for about two seconds and taken over when older than 60 s. Only its holder removes it: inside `withStateLock`, `saveState`, `saveBrief` and `saveHandoff` fail `invalid-input` and write nothing once the lock is another's, deleted, or the call has ended. Run the command again. Read-only commands do not lock. If a crashed process left a lock behind and a command reports that another `exwf` holds it, delete the file.
 
 ## Custom methodologies and extension state
 
@@ -226,7 +336,7 @@ function triage(): Methodology<TriageConfig, "triage"> {
 let { state } = init({ methodology: triage(), config: { queue: "support" } }); // WorkflowState<"triage">
 ```
 
-`ex-workflow/registry` maps names to factories, with the five built-ins pre-registered. Use it to resolve a loaded state's `methodology`, or to register your own:
+`ex-workflow/registry` maps names to factories, with the five built-ins pre-registered (`drive` is not). Use it to resolve a loaded state's `methodology`, or to register your own:
 
 ```ts
 import { methodologyFactory, registerMethodology, registeredMethodologies } from "ex-workflow/registry";
@@ -451,6 +561,20 @@ All three keys are locked after `init` (`config set` refuses them).
 
 Every key is locked after `init`; an unknown key is refused.
 
+### drive (`DriveConfig`)
+
+Every key may be left out. A limit that is left out does not apply. The config cannot change while the job is open.
+
+| Key | Meaning |
+|---|---|
+| `concurrency` | units that may run at once |
+| `maxAgreements` (default 20) | working agreements the job may hold |
+| `claims` | `{ heavySlots?, lightSlots?, minFreeMemoryBytes?, minIdleCpuPercent?, maxWaitMs? }`. The machine limits hold `heavy` and `alone` units. After `maxWaitMs`, units that came later no longer pass one that waits |
+| `usage` | `{ overEstimate? }` (default 2): a unit that used more than this many times its estimate is flagged |
+| `workspace` | `{ minFreeDiskBytes? }`: nothing starts below it |
+| `checks` | `{ feedback? }` (default off): each finished unit must answer `lessons` and `brought_nothing`, an empty list included |
+| `review` | `{ everyMerges?, everyMs? }`: open a review after this many finished units without one, or when the oldest has waited this long. With neither, none opens by itself |
+
 Every config is validated at `init` (`config-invalid` names the key and an example value).
 
 ## Ceremonies
@@ -501,6 +625,21 @@ Every config is validated at `init` (`config-invalid` names the key and an examp
 - `stop { reason, spent }` by `coordinator` closes the run; candidates that never started are cancelled automatically.
 - `cleanup { workspaces }` by `coordinator`, after closure, records the host-confirmed release of workspaces.
 
+**drive** (the caller is `planner` or `human`, except for `resolve`)
+- `open { job, budget?, agreements?, units? }` opens the one job. `add { units }` adds more. `update { job?, budget?, units? }` changes them; `units` maps an item id to the fields to set; `depends_on` there replaces the dependencies of an open unit that does not run now (an unknown id, a cycle or a dropped unit is refused).
+- `agree { text?, replaces?, retire? }` adds, replaces or retires a working agreement.
+- `release { item, reason }` takes back a running unit. `drop { item, reason, dependents? }` drops an open one.
+- `resolve { item, text }` answers an open question at no cost. `by` may be any name, so offer it to people only. A running question is released first.
+- `assign { item, agent_id?, model?, note? }` names who runs a running unit. `usage { run, ... }` sets late or corrected figures of one run, named `<item>#<n>`.
+- `cleanup { results: [{ item, path, outcome, bytes?, reason? }] }` records what the host did: `removed` needs `bytes`, `kept` needs `reason`.
+- `check { check, tree, passed?, mutants? }` records a run of a named check on a tree, with `mutants: { made, caught }` for a checker.
+- `measure { row, n, value?, closes? }` says where a row of the definition of done stands.
+- `feedback { item, lessons?, brought_nothing? }` takes a unit's report. `answer { adopt?, dismiss?, brought_nothing?: [{ id, answer, because, unit? }] }` answers it; `answer` is `done`, `unit` or `no`.
+- `review` opens the review of all finished units without one.
+- `close { cancel?, reason? }` closes the job. `cancel` needs a reason and is refused while a unit is in progress.
+
+`drive(facts).report(state)` has one section each for `claims`, `usage`, `workspace`, `checks` and `review`.
+
 ## Items, briefs, handoffs, accounting
 
 **Item** (`NewItem`): `id`, `title`, `acceptance[]`, and optionally `type` (`epic`, `story`, `task`, `bug`, `change-request`, `deliverable`, `question`), `description`, `dependsOn[]`, `priority`, `weight`, `deadline`, `classOfService`, `role`, `traces[]`, `tags[]`, `phase` (Waterfall), and for bugs and change-requests `affects[]` and `impactAnalysis`. Status moves through `todo`, `in_progress`, `blocked`, `review`, `awaiting_human`, `done` or `dropped`.
@@ -510,7 +649,7 @@ Every config is validated at `init` (`config-invalid` names the key and an examp
 ```ts
 { item, role, modelTier, invariants, do_not, acceptance,
   upstream,        // results of the items this one depends on
-  priorHandoffs,   // earlier attempts at this item (rework feedback)
+  priorHandoffs,   // earlier attempts at this item (rework feedback, partial work)
   relatedBugs, budgetRemaining, gateAhead,
   context }        // with withContextGrounding: the item's context snapshot
 ```
@@ -521,14 +660,14 @@ Every config is validated at `init` (`config-invalid` names the key and an examp
 { item, role,
   produced: [{ kind, ref }],          // evidence; policies match on `kind`
   notes, do_not: string[], open_questions: string[],
-  verdict?: "done" | "blocked" | "needs-review" | "rework" | "escalate",
+  verdict?: "done" | "blocked" | "needs-review" | "rework" | "escalate" | "partial",
   follow_ups?: NewItem[],             // new work; lands in the first stage, never in the iteration
   lessons?: [{ text, scope }] }
 ```
 
-`escalate` creates a question item for a role that can answer it, and the original item is re-briefed with the decision as upstream. `blocked` raises a blocker that `unblock` clears. An item whose `done` handoff still has `open_questions` is reported under `status.openQuestions`.
+`escalate` creates a question item for a role that can answer it, and the original item is re-briefed with the decision as upstream. `partial` needs `notes` and leaves the item open. `blocked` raises a blocker that `unblock` clears. An item whose `done` handoff still has `open_questions` is reported under `status.openQuestions`.
 
-**Accounting**: `{ item, role, model, tokensIn, tokensOut, durationMs, startedAt, endedAt, estimate? }`. The planner uses accounting history to price future candidates against the budget, so record real figures; `--estimate` plus `account` is the path when the host reports them late.
+**Accounting**: `{ item, role, model, tokensIn, tokensOut, durationMs, startedAt, endedAt, estimate? }`. The planner uses accounting history to price future candidates against the budget, so record real figures; `--estimate` plus `account` is the path when the host reports them late. For an item with a released run, `account` needs `--line`.
 
 ## Errors
 
@@ -544,7 +683,7 @@ Codes: `unknown-item`, `duplicate-item`, `unknown-role`, `duplicate-role`, `unkn
 
 `ex-workflow/schema` exports draft-07 documents generated from the TypeScript types, plus a dependency-free validator:
 
-`workflowStateSchema`, `roleSchema`, `newItemSchema`, `itemPatchSchema`, `handoffSchema`, `scrumConfigSchema`, `kanbanConfigSchema`, `waterfallConfigSchema`, `investigationConfigSchema`, `experimentationConfigSchema`
+`workflowStateSchema`, `roleSchema`, `newItemSchema`, `itemPatchSchema`, `handoffSchema`, `scrumConfigSchema`, `kanbanConfigSchema`, `waterfallConfigSchema`, `investigationConfigSchema`, `experimentationConfigSchema`, `driveStateSchema`
 
 ```ts
 import { assertValid, validate, handoffSchema } from "ex-workflow/schema";
@@ -553,30 +692,32 @@ const errors = validate(handoffSchema, JSON.parse(raw));          // SchemaError
 assertValid(handoffSchema, JSON.parse(raw), "inbox/CART.json");   // throws WorkflowError("invalid-input")
 ```
 
-The CLI validates state, role manifests, items, patches and handoffs with these documents before acting, and `saveState` validates before writing. They are standard JSON Schema, so editors and ajv read them too.
+The CLI validates state, role manifests, items, patches and handoffs with these documents before acting, and `saveState` validates before writing. They are standard JSON Schema, so editors and ajv read them too. Equal parts of a document are one shared object: clone a document before you change it.
 
 ## Package entry points
 
 | Import | Contents |
 |---|---|
-| `ex-workflow` | core: `init`, `addItem`, `editItem`, `next`, `complete`, `decide`, `applyAction`, `validateAction`, `changeConfig`, `correctAccounting`, `clearBlocker`, `raiseBlocker`, `registerRole`, `openQuestions`, `readExt`, `writeExt`, `independenceConflicts`, `frozenChanges`, `WorkflowError`, `VERSION`, … |
+| `ex-workflow` | core: `init`, `addItem`, `editItem`, `next`, `complete`, `decide`, `applyAction`, `validateAction`, `changeConfig`, `correctAccounting`, `clearBlocker`, `raiseBlocker`, `releaseItem`, `dropItem`, `preview`, `registerRole`, `openQuestions`, `readExt`, `writeExt`, `independenceConflicts`, `frozenChanges`, `WorkflowError`, `VERSION`, … |
 | `ex-workflow/scrum` | `scrum()`, `scrumMetrics`, `dailyReport`, `closeSprint`, presets |
 | `ex-workflow/kanban` | `kanban()`, `board`, `kanbanMetrics`, `opsReport`, `riskReport`, `cadencesDue`, `DEFAULT_COLUMNS`, presets |
 | `ex-workflow/waterfall` | `waterfall()`, `phaseReport`, `traceabilityMatrix`, `waterfallMetrics`, `baselinePhase`, `reopenPhases`, presets |
 | `ex-workflow/investigation` | `investigation()`, `validateInvestigationConfig`; types `InvestigationConfig`, `InvestigationState`, `InvestigationRound`, `InvestigationConclusion`, `Hypothesis`, `Experiment`, `Observation`, `BeliefUpdate` |
 | `ex-workflow/experimentation` | `experimentation()`, `validateExperimentationConfig`, `experimentationCeremonies`, `experimentationMetrics`, `experimentationReport`, `experimentationRoles`, `experimentationRules`, `experimentationStages`; types `ExperimentationConfig`, `ExperimentationState`, `ExperimentCandidate` |
+| `ex-workflow/drive` | `drive()`, `driveBrief`, `validateDriveConfig`, `assertId`; types `DriveConfig`, `ResolvedDriveConfig`, `DriveFacts`, `DriveWorkflow`, `DriveBrief`, `DriveJob`, `DriveState`, `DriveUnit`, `NewDriveUnit`, `DriveAccounting`, `DriveRun`, `RunFacts` |
+| `ex-workflow/drive-import` | `importDrive`; types `DriveImport`, `ImportedUnit`, `ImportedRun`, `ImportedHandoff`, `ImportedLesson`, `ImportedQuestion` |
 | `ex-workflow/registry` | `registerMethodology`, `methodologyFactory`, `registeredMethodologies` (five built-ins pre-registered); types `MethodologyFactory`, `MethodologyRegistry` |
 | `ex-workflow/policies` | `withRiskGate`, `recordRiskAssessment`, `riskEscalation`, `DEFAULT_RISK_TABLE`, `withContextGrounding`, `recordContextSnapshot`, `recordRepoChange`, `contextOf`, `contextGroundedViolations`, `compareRuns`; types `RiskLevel`, `RiskTable`, `RiskAssessmentData`, `RiskAssessmentInput`, `RiskGateOptions`, `ContextGroundingOptions`, `ContextSnapshotInput`, `RepoChangeInput`, `CompareRunsOptions`, `RunRecord`, `RunMetrics`, `VariantResult`, `RunComparison` (`ContextAssumption`, `ContextSnapshotData` and `BriefContext` come from the root entry) |
 | `ex-workflow/adapters` | `loadState`, `saveState`, `saveBrief`, `saveHandoff`, `withStateLock`, `WORKFLOW_DIR` |
-| `ex-workflow/schema` | the ten schema documents, `validate`, `assertValid` |
+| `ex-workflow/schema` | the eleven schema documents, `validate`, `assertValid` |
 | `ex-workflow/cli` | `runCommand`, `parseArgs`, `USAGE`: the `exwf` command as a library |
 | `ex-workflow/types` | every public type |
 
-Each entry ships ESM, CommonJS and `.d.ts`. Core plus one methodology is about 53–69 kB minified.
+Each entry ships ESM, CommonJS and `.d.ts`. Core plus one of the five methodologies is about 67–82 kB minified; core plus `drive` is about 117 kB.
 
 ## Compatibility and versioning
 
-- Semver from 1.0.0. The public surface (exports of every entry point, the CLI commands, the ten schema documents, the 71 event kinds) is frozen by test: a removal is a major version, an addition a minor one.
+- Semver from 1.0.0. The public surface (exports of every entry point, the CLI commands, the eleven schema documents, the 75 event kinds) is frozen by test: a removal is a major version, an addition a minor one.
 - A `.workflow/state.json` written by any earlier release loads unchanged. The test suite keeps state files written by the published CLI of every release, loads them and continues them with the current engine. The Scrum, Kanban and Waterfall files are projects in flight: completed work, recorded lessons, a blocked item (Scrum and Kanban) and a gate still pending (Waterfall).
 
 <picture>
@@ -591,6 +732,10 @@ Each entry ships ESM, CommonJS and `.d.ts`. Core plus one methodology is about 5
 
 Deliberate, documented, and stable within 1.x.
 
+- **`drive` is SDK-only.** It has no CLI commands, and the file adapter refuses its state. One state holds one job.
+- **`drive` counts and records, the host acts.** It runs no command or check, deletes nothing and measures nothing. A tree hash, an `agent_id` and a role are taken as given: a reviewer is independent only as far as these are true.
+- **`drive` slots count units, not commands.** Facts are one measurement per call, so several `heavy` units may start on the same one; set `heavySlots` or pass `max: 1`.
+- **`drive` asks its review rule only when a unit stops or a decision is made.** In a quiet job, read `report().review.due` and call `review`. Pass the methodology to `decide`.
 - **A custom methodology's state cannot go through the file adapter or the CLI.** The state schema accepts only the five built-in names in `methodology`, so `saveState`, `loadState` and every `exwf` command refuse it. Keep such a state through the SDK and persist it yourself.
 - **No downgrade for Investigation and Experimentation.** 1.1.x cannot load a state that 1.2 wrote for those two methodologies: the 1.1 state schema rejects the `ext` field, and the legacy mirrors do not change that. Keep a run on 1.2 once 1.2 has saved it.
 - **No downgrade for a state with evidence `data`.** 1.2.x cannot load a state carrying `Evidence.data` (a risk assessment or context snapshot recorded by `ex-workflow/policies`): its schema closes `Evidence`. Keep such a run on 1.3.
@@ -602,7 +747,7 @@ Deliberate, documented, and stable within 1.x.
 - **Independence at entry needs a known worker.** The policy compares the snapshot's recorder with the roles that worked on the item. A `todo` item never dispatched and without a `role` has no worker yet (the planner picks one after the entry check), so a snapshot by the role the planner then picks passes the entry check. Once that role is dispatched its snapshot stops counting: `contextOf` falls back to the latest earlier qualifying snapshot, which may be stale (the brief carries it with its `stale` paths, and an `exit` policy fails on it), or, with none, the brief has no `context` and an `exit` policy fails. Since 1.4 a later snapshot keeps the `required` claims of the snapshots it supersedes (one it omits is reported unverified), so that future worker cannot drop them; only a rework clears them. Set `role` on the item, or also pass `exit`, to have the check apply before the work.
 - **`checkGate` alone sees the static gate.** The risk escalation is applied by `complete()` and `decide()`; a host calling `checkGate` directly gets the 1.2 answer.
 
-- **Stale lock takeover** narrows the race to the gap between the stat and the unlink; no portable call closes it. On file systems without inodes (FAT, exFAT, some shares) only the mtime is compared. If a stale lock cannot be unlinked (read-only directory, EPERM), the command gives up after its retries with `invalid-input` naming the lock file; delete it by hand.
+- **The state lock has no heartbeat.** A command that runs longer than 60 s can lose the lock; its next write fails and writes nothing, so run it again. A process that is killed while it uses or removes the lock can leave `state.lock.<hash>` behind: the stale lock is then not taken over and the error names the file to delete by hand. The same holds for a stale lock that cannot be removed. An older release running beside this one still deletes any lock.
 - **Item ids that differ only in letter case cannot both get a brief file.** On macOS and Windows `briefs/A.json` and `briefs/a.json` are one file, so `exwf next` checks every brief name of the batch first and, when an item's id differs from another item's (in the same batch, or with an existing brief) only in case, refuses the whole dispatch with `invalid-input` naming both: no brief is written and the state is unchanged. `saveBrief` refuses such an id the same way. Give ids that differ by more than case (re-add one item under a new id).
 - **An id long enough to hit the OS file-name limit fails at write time.** `exwf next` writes `briefs/<id>.json` per item, so such an id fails `invalid-input` when its brief is written, possibly after earlier briefs of the batch were written. 1.1.1 behaved the same.
 - **Blockers are owned by a human.** Finishing a follow-up does not clear its blocker; `unblock` does.

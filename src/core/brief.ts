@@ -1,8 +1,10 @@
 import { remaining } from "./budget.ts";
 import { fail } from "./errors.ts";
+import { answerTo } from "./items/answer.ts";
 import { stageOf } from "./items/stage.ts";
 import { openIteration, plan, type PlanOptions, type PlanReason, type Skipped } from "./planner.ts";
-import { roleOf } from "./roles/lookup.ts";
+import { requireRole } from "./roles/require.ts";
+import type { ItemDropped } from "./items/dependents.ts";
 import type {
   Brief,
   Handoff,
@@ -65,13 +67,7 @@ export function synthesizeBrief<N extends string>(
       "dispatch it with next() or set item.role",
       { items: [item.id] },
     );
-  const role = roleOf(state, item.role);
-  if (!role)
-    fail(
-      "unknown-role",
-      `role "${item.role}" does not exist`,
-      `registered roles: ${Object.keys(state.roles).join(", ")}`,
-    );
+  const role = requireRole(state, item.role);
   const upstream: Brief["upstream"] = [];
   const doNot = [...role.do_not];
   const sources = [
@@ -79,18 +75,29 @@ export function synthesizeBrief<N extends string>(
     ...(item.type === "bug" || item.type === "change-request" ? (item.affects ?? []) : []),
   ];
   for (const dep of sources) {
+    const answer = answerTo(state, dep);
+    if (answer !== undefined) {
+      upstream.push({ item: dep, produced: [], notes: answer });
+      continue;
+    }
     const p = lastCompletion(state, dep);
     if (!p) continue;
     upstream.push({ item: dep, produced: p.produced, notes: p.notes });
     for (const d of p.do_not) if (!doNot.includes(d)) doNot.push(d);
   }
-  const priorHandoffs: Brief["priorHandoffs"] = completions(state, item.id).map((p) => ({
+  const own = completions(state, item.id);
+  const priorHandoffs: Brief["priorHandoffs"] = own.map((p) => ({
     role: p.role,
     verdict: p.verdict,
     notes: p.notes,
     produced: p.produced,
     at: p.at,
+    ...(p.verdict === "partial" ? { open_questions: p.open_questions ?? [] } : {}),
   }));
+  // a role that continues its own partial run keeps what that run forbade
+  for (const p of own)
+    if (p.verdict === "partial" && p.role === item.role)
+      for (const d of p.do_not) if (!doNot.includes(d)) doNot.push(d);
   const touched = new Set([item.id, ...item.dependsOn]);
   const relatedBugs: Brief["relatedBugs"] = Object.values(state.items)
     .filter(
@@ -108,7 +115,11 @@ export function synthesizeBrief<N extends string>(
     item,
     role,
     modelTier: role.modelTier,
-    invariants: [...methodology.invariants(state, item), ...state.agreements],
+    invariants: [
+      ...methodology.invariants(state, item),
+      ...startsWithout(state, item.id),
+      ...state.agreements,
+    ],
     do_not: doNot,
     acceptance: item.acceptance,
     upstream,
@@ -134,6 +145,17 @@ export function synthesizeBrief<N extends string>(
     }
   }
   return brief;
+}
+
+/** One line for each dropped item the item was released from: its result will not come. */
+function startsWithout(state: WorkflowState<string>, itemId: string): string[] {
+  return state.events.flatMap(({ type, payload }) => {
+    if (type !== "item.dropped") return [];
+    const { id, reason, dependents } = payload as ItemDropped;
+    return dependents && Object.hasOwn(dependents, itemId) && dependents[itemId] === "release"
+      ? [`Starts without the result of "${id}" (${state.items[id]?.title}), dropped: ${reason}`]
+      : [];
+  });
 }
 
 /** Open questions of finished items: the last completion per item, verdict done/needs-review, with open_questions left unanswered. */

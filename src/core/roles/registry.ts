@@ -2,6 +2,7 @@ import { assertId, fail } from "../errors.ts";
 import { appendEvent } from "../state.ts";
 import type { Role, WorkflowState } from "../types.ts";
 import { roleOf } from "./lookup.ts";
+import { requireRole } from "./require.ts";
 
 const OPEN: ReadonlySet<string> = new Set(["in_progress", "review", "blocked"]);
 
@@ -58,12 +59,7 @@ export function retireRole<N extends string>(
   by: string,
   now?: string,
 ): WorkflowState<N> {
-  if (!roleOf(state, roleId))
-    fail(
-      "unknown-role",
-      `role "${roleId}" does not exist`,
-      `registered roles: ${Object.keys(state.roles).join(", ") || "(none)"}`,
-    );
+  requireRole(state, roleId);
   const open = Object.values(state.items)
     .filter((i) => i.role === roleId && OPEN.has(i.status))
     .map((i) => i.id);

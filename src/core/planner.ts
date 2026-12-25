@@ -1,12 +1,17 @@
-import { ExFlow, ExFlowRuntimeError, type ExFlowOptions, type ExNode } from "ex-flow";
+import type { ExFlowOptions, ExNode } from "ex-flow";
 import { estimateTokens, remaining } from "./budget.ts";
+import { dispatchOrder, inTurn } from "./dispatch-order.ts";
 import { fail } from "./errors.ts";
 import { authorsOf } from "./authors.ts";
+import { openDependencies } from "./items/dependencies.ts";
 import { moveItem } from "./items/move.ts";
 import { stageOf } from "./items/stage.ts";
+import { namedIds, refusedNamed, keptWaiting, type NamedRefusal } from "./named-items.ts";
+import { recordPlan } from "./plan-record.ts";
 import { evaluatePolicies } from "./policies.ts";
 import { roleOf, rolesWith } from "./roles/lookup.ts";
-import { appendEvent, nowOf } from "./state.ts";
+import { roleIds } from "./roles/require.ts";
+import { nowOf } from "./state.ts";
 import type {
   ItemStatus,
   Iteration,
@@ -57,7 +62,7 @@ export function assignRole(
       fail(
         "unknown-role",
         `the methodology picked unknown role "${picked}" for item "${item.id}"`,
-        `registered roles: ${Object.keys(state.roles).join(", ") || "(none)"}`,
+        `registered roles: ${roleIds(state)}`,
         { items: [item.id] },
       );
     return r;
@@ -138,12 +143,29 @@ export interface PlanOptions {
   max?: number;
   now?: string;
   fallbackTokensPerWeight?: number;
+  /**
+   * Start only these items. The planner still decides the order and every limit applies; each named
+   * item that does not start is in `skipped` with its reason. An empty list starts nothing; an
+   * unknown id fails `unknown-item`.
+   */
+  items?: string[];
 }
 export type PlanReason = "no-candidates" | "budget-exhausted" | "wip-full" | "policy-blocked";
-/** A ready item the planner did not pull, and why. */
+/**
+ * An item the planner did not pull, and why. `not-candidate` and `concurrency-cap` answer only items
+ * named in `PlanOptions.items`, and so does `dependency`, except for a candidate that a drop has left
+ * waiting (choice `keep`): that one is always told. `later-call` comes only from `preview()`.
+ */
 export interface Skipped {
   id: string;
-  reason: "entry-policy" | "wip" | "resource-cap" | "budget";
+  reason:
+    | "entry-policy"
+    | "wip"
+    | "resource-cap"
+    | "budget"
+    | "concurrency-cap"
+    | "later-call"
+    | NamedRefusal["reason"];
   detail: string;
 }
 export interface PlanResult<N extends string = MethodologyName> {
@@ -171,15 +193,22 @@ export function plan<N extends string>(
   const at = nowOf(opts.now);
   // an item may enter the graph only if every dependency is done or is itself a candidate (so ex-flow orders it)
   const all = methodology.candidates(state);
+  const named = opts.items === undefined ? undefined : namedIds(state, opts.items);
+  const wanted = (i: WorkItem) => named === undefined || named.has(i.id);
+  const isReady = (i: WorkItem) => openDependencies(state, i).length === 0;
   const candidates = all.filter((i) =>
-    i.dependsOn.every((d) => state.items[d]?.status === "done" || all.some((c) => c.id === d)),
+    openDependencies(state, i).every((d) => all.some((c) => c.id === d)),
   );
-  const readyAll = all.filter((i) => i.dependsOn.every((d) => state.items[d]?.status === "done"));
-  if (candidates.length === 0)
+  const ready = all.filter(isReady);
+  const readyAll = ready.filter(wanted);
+  const skipped: Skipped[] = named ? refusedNamed(state, named, all) : [];
+  // told in the answer only: they change with no plan, so the event of each plan need not repeat them
+  const stranded = named ? [] : keptWaiting(state, all);
+  if (candidates.length === 0 || named?.size === 0)
     return {
       state,
       dispatched: [],
-      skipped: [],
+      skipped: [...skipped, ...stranded],
       reason: openIteration(state)?.closing ? "budget-exhausted" : "no-candidates",
     };
 
@@ -198,30 +227,12 @@ export function plan<N extends string>(
     options.tieBreaker = (a, b) => tb(state.items[a.data.id]!, state.items[b.data.id]!);
   }
 
-  let firstBatch: string[];
-  let metrics: unknown;
-  try {
-    const flow = new ExFlow<NodeData>(options);
-    for (const n of toExNodes(candidates, state, po.priorityOf, po.roleFor)) flow.addEntity(n);
-    const details = flow.resolveExecutionDetails();
-    firstBatch = (details.plan.batches[0] ?? []).map((r) => r.id);
-    metrics = details.metrics;
-  } catch (e) {
-    if (e instanceof ExFlowRuntimeError) {
-      fail(
-        "planner-error",
-        `ex-flow refused the graph: [${e.code}] ${e.message}`,
-        "fix the item graph (cycles, duplicate ids) with editItem; see diagnostics in the message",
-        { items: candidates.map((c) => c.id) },
-      );
-    }
-    throw e;
-  }
-
-  // ready = first batch, but only items whose deps are really done (deps inside the batch are impossible by construction)
-  const ready = firstBatch
-    .map((id) => state.items[id]!)
-    .filter((i) => i.dependsOn.every((d) => state.items[d]?.status === "done"));
+  // the whole graph is resolved also when items are named, so a cycle is refused either way
+  const order = dispatchOrder(
+    toExNodes(candidates, state, po.priorityOf, po.roleFor),
+    options,
+    new Set(ready.map((i) => i.id)),
+  );
   const inProgress = Object.values(state.items).filter((i) => i.status === "in_progress");
   const wipCounts = new Set<ItemStatus>(po.wipCounts ?? ["in_progress"]);
   const occupying = Object.values(state.items).filter((i) => wipCounts.has(i.status));
@@ -250,13 +261,24 @@ export function plan<N extends string>(
   const limit = Math.min(opts.max ?? Infinity, po.concurrencyCap ?? Infinity);
 
   const dispatched: WorkItem[] = [];
-  const skipped: Skipped[] = [];
   let reason: PlanReason | undefined;
   let next = state;
-  for (const item of ready) {
+  // the caps are applied below, where it is known which items start: one that does not start takes
+  // no place, and an item nobody named does not either (spec 33.10)
+  const turns = named
+    ? order.all().filter((id) => named.has(id))
+    : inTurn(order, () => skipped.length > 0);
+  for (const id of turns) {
+    const item = state.items[id]!;
     if (dispatched.length >= limit) {
       reason = "wip-full";
-      break;
+      if (!named) break;
+      skipped.push({
+        id: item.id,
+        reason: "concurrency-cap",
+        detail: `at most ${limit} item(s) start in one call`,
+      });
+      continue;
     }
     const pulledTo =
       typeof po.dispatchStage === "function" ? po.dispatchStage(item) : po.dispatchStage;
@@ -264,7 +286,7 @@ export function plan<N extends string>(
     const stage = stageOf(state, target);
     // questions are answered, not delivered: like exit policies and gates, entry policies do not apply
     const violations =
-      item.type === "question" ? [] : evaluatePolicies(state, item, stage.entryPolicy, methodology);
+      item.type === "question" ? [] : evaluatePolicies(next, item, stage.entryPolicy, methodology);
     if (violations.length > 0) {
       skipped.push({
         id: item.id,
@@ -314,7 +336,7 @@ export function plan<N extends string>(
       continue;
     }
     if (tokensLeft !== undefined) {
-      const est = estimateTokens(state, item.weight, fallback, estimateMode);
+      const est = po.tokensOf?.(item) ?? estimateTokens(state, item.weight, fallback, estimateMode);
       if (est > tokensLeft) {
         reason = "budget-exhausted";
         skipped.push({
@@ -339,14 +361,17 @@ export function plan<N extends string>(
     reason = "policy-blocked";
   if (reason === undefined && dispatched.length < readyAll.length) reason = "wip-full";
   if (dispatched.length === 0 && reason === undefined) reason = "no-candidates";
-  next = appendEvent(
+  next = recordPlan(
     next,
-    "planner.resolved",
-    "planner",
-    { dispatched: dispatched.map((d) => d.id), reason: reason ?? null, skipped, metrics },
+    {
+      dispatched: dispatched.map((d) => d.id),
+      reason: reason ?? null,
+      skipped,
+      metrics: order.metrics,
+    },
     at,
+    po.shortRecord,
   );
-  return reason
-    ? { state: next, dispatched, skipped, reason }
-    : { state: next, dispatched, skipped };
+  const answer = { state: next, dispatched, skipped: [...skipped, ...stranded] };
+  return reason ? { ...answer, reason } : answer;
 }

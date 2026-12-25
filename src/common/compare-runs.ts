@@ -1,7 +1,7 @@
 // `compareRuns` (design spec section 27, #34): a pure comparison of finished runs, one metric
 // vector per variant, a deterministic ranking and a winner or no winner. Scoring, the scenario
 // suite and running the variants stay with the host.
-import { assertId, fail } from "../core/errors.ts";
+import { assertId, failInput } from "../core/errors.ts";
 import type { WorkflowState } from "../core/types.ts";
 
 /** One finished run of one variant on one scenario. */
@@ -66,8 +66,7 @@ const METRICS = [
   "itemsDone",
 ] as const;
 
-const bad = (what: string, fix: string): never =>
-  fail("invalid-input", `compareRuns: ${what}`, fix);
+const bad = (what: string, fix: string): never => failInput(`compareRuns: ${what}`, fix);
 const show = (v: unknown): string =>
   typeof v === "string"
     ? JSON.stringify(v)

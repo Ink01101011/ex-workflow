@@ -1,7 +1,7 @@
 import { readExperimentation, writeExperimentation } from "./record.ts";
 import { independenceConflicts } from "../../common/independence.ts";
 import { frozenChanges } from "../../common/frozen.ts";
-import { assertId, fail } from "../../core/errors.ts";
+import { assertId, fail, failInput } from "../../core/errors.ts";
 import { estimateTokens } from "../../core/budget.ts";
 import { resourceCapsFor } from "../../core/planner.ts";
 import { roleOf } from "../../core/roles/lookup.ts";
@@ -39,6 +39,11 @@ export function authorize(s: WorkflowState, by: string, capability: Capability):
 function completedUsage(s: WorkflowState, item?: string, author?: string): Spent {
   return s.events.reduce(
     (sum, event) => {
+      // a run that ended without a completion (its blocker was cleared) cost its turn
+      if (event.type === "item.released") {
+        const { id, role } = event.payload as { id: string; role: string };
+        return id === item && role === author ? { ...sum, turns: sum.turns + 1 } : sum;
+      }
       if (event.type !== "item.completed" || !object(event.payload)) return sum;
       const p = event.payload;
       if (
@@ -167,8 +172,7 @@ function candidate(e: ExperimentationState, i: CeremonyInput): ExperimentCandida
 function selectedCandidate(e: ExperimentationState): ExperimentCandidate {
   const id = e.selected;
   if (id === undefined || !Object.hasOwn(e.candidates, id))
-    fail(
-      "invalid-input",
+    failInput(
       `the experiment's selected candidate ${JSON.stringify(id)} is not one of its candidates`,
       "restore .workflow/state.json from git, or run compare again",
     );
@@ -476,8 +480,7 @@ export function experimentationCeremonies(): Record<string, Ceremony> {
           event.payload.candidate === c.id,
       );
       if (!started && getItem(s, c.item).status === "in_progress")
-        fail(
-          "invalid-input",
+        failInput(
           `candidate "${c.id}" item "${c.item}" is still in progress under the planner`,
           `complete item "${c.item}" with the builder's handoff (candidate-sha ${c.sha}) and accounting before validating`,
           { items: [c.item] },

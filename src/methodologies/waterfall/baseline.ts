@@ -1,4 +1,4 @@
-import { fail } from "../../core/errors.ts";
+import { failInput, failTransition } from "../../core/errors.ts";
 import { openIteration } from "../../core/planner.ts";
 import { appendEvent } from "../../core/state.ts";
 import type { Baseline, WorkItem, WorkflowState } from "../../core/types.ts";
@@ -27,8 +27,7 @@ export function baselinePhase(
 ): WorkflowState {
   const phase = getPhase(state, phaseId);
   if (phase.status !== "open")
-    fail(
-      "invalid-transition",
+    failTransition(
       `phase "${phaseId}" is ${phase.status}, not open`,
       phase.status === "baselined"
         ? "it is already baselined; a change-request reopens it"
@@ -72,8 +71,7 @@ export function reopenPhases(state: WorkflowState, ids: string[], now: string): 
   for (const id of ids) {
     const p = getPhase(state, id);
     if (p.status === "pending")
-      fail(
-        "invalid-input",
+      failInput(
         `phase "${id}" was never baselined; there is nothing to reopen`,
         "remove it from impactAnalysis.reopen",
       );

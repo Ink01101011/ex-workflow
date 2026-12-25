@@ -215,7 +215,7 @@ export interface Role {
 }
 
 // ---- handoff, accounting, events ------------------------------------
-export type Verdict = "done" | "blocked" | "needs-review" | "rework" | "escalate";
+export type Verdict = "done" | "blocked" | "needs-review" | "rework" | "escalate" | "partial";
 export interface Handoff {
   item: string;
   role: string;
@@ -407,6 +407,8 @@ export interface Brief {
     notes: string;
     produced: Handoff["produced"];
     at: string;
+    /** `partial` handoffs only: what the unfinished run left open */
+    open_questions?: string[];
   }>;
   /** open bug/change-request items whose `affects` touches this item or its dependsOn */
   relatedBugs: Array<{ id: string; title: string; affects: string[] }>;
@@ -464,6 +466,22 @@ export interface PlannerOptions {
   estimateMode?: "per-weight" | "per-call";
   /** Tokens per weight unit when no accounting history exists; default 20000. PlanOptions.fallbackTokensPerWeight wins. */
   fallbackTokensPerWeight?: number;
+  /** Tokens this item is expected to use, when the methodology knows; undefined = estimateTokens. */
+  tokensOf?(item: WorkItem): number | undefined;
+  /**
+   * The `planner.resolved` event holds only the first refusals and a count of all by reason, and is
+   * not repeated by a plan that starts nothing and says the same again. The plan's answer is always
+   * complete. For a methodology that does not count these events.
+   */
+  shortRecord?: boolean;
+}
+
+/** How an item left without a completion. */
+export interface LeaveExit {
+  /** A run ended with it. Its usage is unknown, so there is no accounting line. */
+  run: boolean;
+  /** The open iteration has been charged one turn for that run; when false, only the methodology can. */
+  charged: boolean;
 }
 
 /**
@@ -487,6 +505,17 @@ export interface Methodology<C = unknown, N extends string = MethodologyName> {
   humanDefaults: { gates: "all" | "none" | string[] };
   /** Called after complete(); lets the methodology react (e.g. close a sprint when the budget is gone). */
   afterComplete?(state: WorkflowState<N>, itemId: string, now: string): WorkflowState<N>;
+  /**
+   * Called by releaseItem(), dropItem() and a clearBlocker() or decide() that ends an unrecorded run,
+   * after the item has left, where complete() would call afterComplete: lets the methodology keep its
+   * own bookkeeping in step. `itemId` may be dropped, and after a decide() it may still wait.
+   */
+  afterLeave?(
+    state: WorkflowState<N>,
+    itemId: string,
+    exit: LeaveExit,
+    now: string,
+  ): WorkflowState<N>;
   /** Config keys that cannot change after init (changeConfig refuses them). */
   lockedConfigKeys?: string[];
   /** Called by changeConfig after the new config is stored; keeps derived state (e.g. stage policies) in step. */

@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.5.0 (unreleased)
+
+A sixth methodology, `drive`: one job of many units with a dependency graph. The core gains ways to choose what starts and to end a run that does not complete, and several old faults are fixed for all methodologies. No issue; the decisions are in the design spec, section 33.
+
+**Added: `drive`**
+
+- New entry `ex-workflow/drive`: `drive(facts?)`, `driveBrief`, `validateDriveConfig`, `assertId`. Stages `ready`, `work`, `done`; roles `planner`, `implementer`, `reviewer`; one iteration per job. Ceremonies `open`, `add`, `update`, `agree`, `release`, `drop`, `resolve`, `close`. `update` takes `depends_on` for an open unit that does not run now, with the checks of a new unit; a job is not cancelled while units run. It is not pre-registered and, as any custom methodology, is SDK-only.
+- Claims and slots: a unit's `touches`, `touches_scope` and `slot`; `config.claims` limits heavy and light units and can ask for free memory and idle CPU.
+- Usage: a run can carry `agent_id`, a cumulative reading and a basis. Unknown usage is shown as unknown and charged at the estimate. `job.models` limits the models of a role. Ceremonies `assign` and `usage`.
+- Workspace: a unit declares its paths; `report().workspace.remove` lists what may be deleted and the ceremony `cleanup` records what the host did. A dropped unit that never ran is listed with its `temp` and `build` paths; `drive({ listKept: true })` lists the kept paths again, so that one can be removed later. `config.workspace.minFreeDiskBytes`.
+- Checks: named checks per tree hash, with a mutation run for a checker; rows of the definition of done; `lessons` and `brought_nothing` that are answered before the close. Ceremonies `check`, `measure`, `feedback`, `answer`.
+- Reviews: one review unit covers a batch of finished units; `config.review` opens it by count or by age. Ceremony `review`.
+- Import: the new entry `ex-workflow/drive-import` has `importDrive`, which builds the state of a job that began elsewhere. `ex-workflow/drive` does not load it.
+- `ex-workflow/schema` has `driveStateSchema`.
+
+**Added: all methodologies**
+
+- `next()` and `plan()` take `items` to start only the named ones. `preview()` says what `next()` would start, what waits and why, and writes nothing.
+- A sixth verdict, `partial`: the work is unfinished and goes on later. `notes` are required. `exwf complete` accepts it. Experimentation refuses it.
+- `releaseItem()` takes back a running item whose worker will not hand off. `dropItem()` drops an open item with a reason; `dependents` says what happens to the items that wait for it (`release`, `drop` or `keep`). Experimentation refuses both calls for a candidate's item, and an open investigation cannot drop its question or its active experiment. Types `ReleaseInput`, `DropInput`, `DependentsChoice`, `Held`, `Preview`.
+- For custom methodologies: the optional hook `afterLeave` (type `LeaveExit`) and the planner options `tokensOf` and `shortRecord`.
+
+**Changed: all methodologies**
+
+- An item that is held back no longer uses a place in the plan. Who notices: a run with a concurrency cap, a role cap or `max`. `next()` may now start items where it started none or fewer, `skipped` may list more items than the cap, and the `reason` may be `wip-full` where it was `policy-blocked`.
+- An item whose run ends in `escalate` or `blocked` goes back to where it was pulled from, a review included. Who notices: Kanban and Waterfall, where an escalated or unblocked review is now `review` and not `todo`, and Scrum, which no longer pulls a waiting review into `in_progress`.
+- `clearBlocker` leaves an item where it is when it is no longer blocked. An item that was moved to another stage while blocked no longer stays `blocked`, and one with an open decision waits for it again. Who notices: hosts that call `unblock` after they moved the item.
+- A run that was stopped by `raiseBlocker` or `raisePending` on a running item is now recorded, when the blocker is cleared or the decision is made: an `item.released` event with unknown usage and one turn. Who notices: hosts that use these calls under a turns budget. Pass the methodology to `clearBlocker` (new last argument) and to `decide`.
+- `correctAccounting` without `line` (`exwf account` without `--line`) is refused for an item that has a released run. Who notices: a host that corrects the last line of an item after such a run. Name the line.
+- The state lock: only the holder of a lock removes it. `saveState`, `saveBrief` and `saveHandoff` inside `withStateLock` fail `invalid-input` and write nothing when the lock was lost or the call had ended. Who notices: commands that run longer than 60 s, and code that does not await a write.
+- Scrum: a sprint that closes carries the questions of carried items with their own questions, and drops a question that no open item waits for.
+- Waterfall: a late item is no longer charged twice when its `iteration` names the open phase.
+- Two gate decisions about one item: it stays `awaiting_human` until the last open one is approved. One rejection sends it back and closes the others (`pending.dropped`). Who notices: a host that asks a second decision with `raisePending`. Before, the first approval moved the item on, and the second could skip a stage or could not be approved.
+- A gate decision moves its item only while the item has waited since it was asked. An answer that comes after the item went on, was finished or was dropped is recorded and moves nothing. Who notices: a host that answers late, also in a state that 1.4.2 left with a second gate decision open; before, an approval could skip a stage or was refused, and a rejection blocked a finished item.
+- The last decision about an item, when it is no gate, sends the item back to its queue, or to `blocked` while a blocker is open. Who notices: a host that asks with `raisePending` and kind `decision`; before, the item stayed `awaiting_human` until a blocker was raised and cleared.
+- In the schema documents, equal parts are now one shared object. The JSON is the same. Who notices: a host that changes a document in place. Clone it first.
+- `Verdict` and `Skipped["reason"]` have new values. Who notices: TypeScript code with an exhaustive switch over them.
+
+Compatibility: `state.json` gains no field, and a `.workflow/state.json` written by any earlier release loads unchanged. Schema documents: eleven, `driveStateSchema` is new, and `handoffSchema` accepts `partial`. Event kinds: 75, new are `drive.changed`, `item.answered`, `item.dropped` and `item.released`. Exports: additions only (`dropItem`, `preview`, `releaseItem`, `driveStateSchema`, the entries `ex-workflow/drive` and `ex-workflow/drive-import`). CLI commands and flags: unchanged. Error codes: unchanged. Runtime dependencies: unchanged (`ex-flow`, `exsorted`). `VERSION` is `"1.5.0"`. The deliberate behaviour changes are the ones above.
+
 ## 1.4.2 (2026-12-02)
 
 Documentation release: pictures for the README and for the 1.4.1 compatibility work (#30). No issue; the decisions are in the design spec, section 30.

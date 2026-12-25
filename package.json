@@ -1,7 +1,7 @@
 {
   "name": "ex-workflow",
-  "version": "1.4.2",
-  "description": "Methodology engine for AI teams: Scrum, Kanban, Waterfall, Investigation and Experimentation as data-driven state machines on top of ex-flow",
+  "version": "1.5.0",
+  "description": "Methodology engine for AI teams: Scrum, Kanban, Waterfall, Investigation, Experimentation and Drive as data-driven state machines on top of ex-flow",
   "license": "MIT",
   "type": "module",
   "author": "Supakit Kitjaroen",
@@ -16,6 +16,7 @@
     "waterfall",
     "investigation",
     "experimentation",
+    "drive",
     "workflow",
     "orchestration",
     "ai-agents",
@@ -152,6 +153,26 @@
         "types": "./dist/policies/index.d.cts",
         "default": "./dist/policies/index.cjs"
       }
+    },
+    "./drive": {
+      "import": {
+        "types": "./dist/drive/index.d.ts",
+        "default": "./dist/drive/index.mjs"
+      },
+      "require": {
+        "types": "./dist/drive/index.d.cts",
+        "default": "./dist/drive/index.cjs"
+      }
+    },
+    "./drive-import": {
+      "import": {
+        "types": "./dist/drive-import/index.d.ts",
+        "default": "./dist/drive-import/index.mjs"
+      },
+      "require": {
+        "types": "./dist/drive-import/index.d.cts",
+        "default": "./dist/drive-import/index.cjs"
+      }
     }
   },
   "typesVersions": {
@@ -188,6 +209,12 @@
       ],
       "policies": [
         "dist/policies/index.d.ts"
+      ],
+      "drive": [
+        "dist/drive/index.d.ts"
+      ],
+      "drive-import": [
+        "dist/drive-import/index.d.ts"
       ]
     }
   },

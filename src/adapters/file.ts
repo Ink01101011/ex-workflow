@@ -1,97 +1,30 @@
-import { mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
-import { fail } from "../core/errors.ts";
+import { WorkflowError, fail, failInput } from "../core/errors.ts";
 import { withLegacyMirrors, withoutLegacyMirrors } from "../interface/ext.ts";
 import { assertValid, roleSchema, workflowStateSchema } from "../schema/index.ts";
+import { writeUnderLock } from "./lock.ts";
+import { WORKFLOW_DIR, statePath } from "./paths.ts";
 import type { Brief, Handoff, Role, WorkflowState } from "../core/types.ts";
 
-export const WORKFLOW_DIR = ".workflow";
+export { WORKFLOW_DIR, statePath };
+export { withStateLock, type LockOptions } from "./lock.ts";
 
-export function statePath(root: string): string {
-  return path.join(root, WORKFLOW_DIR, "state.json");
-}
-
-async function writeAtomic(file: string, content: string): Promise<void> {
+async function writeAtomic(root: string, file: string, content: string): Promise<void> {
   const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
   try {
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(tmp, content, "utf8");
-    await rename(tmp, file);
+    await writeUnderLock(root, file, () => rename(tmp, file));
   } catch (e) {
     // best effort: remove the temp file if it was created; ignore failure
     await unlink(tmp).catch(() => undefined);
-    fail(
-      "invalid-input",
+    if (e instanceof WorkflowError) throw e;
+    failInput(
       `cannot write ${file}: ${(e as Error).message}`,
       "check the directory exists and is writable",
     );
-  }
-}
-
-export interface LockOptions {
-  retries?: number;
-  intervalMs?: number;
-  staleMs?: number;
-}
-
-/** Run `fn` while holding `.workflow/state.lock`, so concurrent exwf commands cannot lose each other's updates. */
-export async function withStateLock<T>(
-  root: string,
-  fn: () => Promise<T>,
-  opts: LockOptions = {},
-): Promise<T> {
-  const { retries = 40, intervalMs = 50, staleMs = 60_000 } = opts;
-  const lock = path.join(root, WORKFLOW_DIR, "state.lock");
-  const fsFail = (e: unknown): never =>
-    fail(
-      "invalid-input",
-      `cannot create ${lock}: ${(e as Error).message}`,
-      `check that ${path.dirname(lock)} is a writable directory`,
-    );
-  await mkdir(path.dirname(lock), { recursive: true }).catch(fsFail);
-  let held = false;
-  for (let attempt = 0; !held; attempt++) {
-    try {
-      const fh = await open(lock, "wx");
-      await fh.writeFile(`${process.pid} ${new Date().toISOString()}\n`);
-      await fh.close();
-      held = true;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") fsFail(e);
-      const snap = await stat(lock).catch(() => undefined);
-      if (snap && Date.now() - snap.mtimeMs > staleMs) {
-        // bounded like the wait below: a stale lock that unlink cannot remove must not loop forever
-        if (attempt > retries)
-          fail(
-            "invalid-input",
-            `cannot remove the stale lock ${lock}`,
-            `delete ${lock} by hand (check its permissions) once no exwf process is running`,
-          );
-        // re-stat just before unlink: if another recoverer already replaced the lock, leave it alone
-        const now = await stat(lock).catch(() => undefined);
-        if (now && now.ino === snap.ino && now.mtimeMs === snap.mtimeMs) {
-          const removed = await unlink(lock).then(
-            () => true,
-            () => false,
-          );
-          if (!removed) await new Promise((resolve) => setTimeout(resolve, intervalMs));
-        }
-        continue;
-      }
-      if (attempt >= retries)
-        fail(
-          "invalid-input",
-          "another exwf command holds .workflow/state.lock",
-          "retry, or delete the file if no exwf process is running",
-        );
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
-    }
-  }
-  try {
-    return await fn();
-  } finally {
-    await unlink(lock).catch(() => undefined);
   }
 }
 
@@ -103,8 +36,7 @@ function notTooDeep<T>(what: string, fn: () => T): T {
     // only the stack overflow (V8: "Maximum call stack size exceeded"); any other RangeError,
     // such as "Invalid string length", is not about nesting and is rethrown as it is
     if (e instanceof RangeError && /maximum call stack size exceeded/i.test(e.message))
-      fail(
-        "invalid-input",
+      failInput(
         `${what} is nested too deeply to process (${e.message})`,
         "flatten the deeply nested value (an array or object thousands of levels deep)",
       );
@@ -119,7 +51,7 @@ export async function saveState(root: string, state: WorkflowState): Promise<voi
     assertValid(workflowStateSchema, JSON.parse(out), statePath(root));
     return out;
   });
-  await writeAtomic(statePath(root), json);
+  await writeAtomic(root, statePath(root), json);
 }
 
 export async function loadState(root: string): Promise<WorkflowState> {
@@ -128,8 +60,7 @@ export async function loadState(root: string): Promise<WorkflowState> {
   try {
     raw = await readFile(file, "utf8");
   } catch {
-    fail(
-      "invalid-input",
+    failInput(
       `no workflow state at ${file}`,
       "run `exwf init <scrum|kanban|waterfall> --config <file>` in this directory first",
     );
@@ -142,15 +73,13 @@ export async function loadState(root: string): Promise<WorkflowState> {
       notTooDeep(file, () => {
         throw e;
       });
-    fail(
-      "invalid-input",
+    failInput(
       `${file} is not valid JSON: ${(e as Error).message}`,
       "restore it from git or re-run exwf init",
     );
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    fail(
-      "invalid-input",
+    failInput(
       `${file} does not contain a workflow state object`,
       "restore it from git or re-run exwf init",
     );
@@ -165,8 +94,7 @@ export async function loadState(root: string): Promise<WorkflowState> {
   notTooDeep(file, () => assertValid(workflowStateSchema, parsed, file));
   for (const [key, item] of Object.entries(state.items))
     if (item.id !== key)
-      fail(
-        "invalid-input",
+      failInput(
         `${file}: /items/${key} holds item id ${JSON.stringify(item.id)}`,
         `make the key and the id the same at /items/${key}, or restore the file from git`,
       );
@@ -184,8 +112,7 @@ export async function loadState(root: string): Promise<WorkflowState> {
     try {
       role = JSON.parse(await readFile(manifestPath, "utf8")) as Role;
     } catch (e) {
-      fail(
-        "invalid-input",
+      failInput(
         `role manifest ${manifestPath} is not valid JSON: ${(e as Error).message}`,
         "fix or delete that manifest",
       );
@@ -201,8 +128,7 @@ export async function loadState(root: string): Promise<WorkflowState> {
 
 function inWorkflowDir(root: string, file: string): string {
   if (!path.resolve(file).startsWith(path.resolve(root, WORKFLOW_DIR) + path.sep))
-    fail(
-      "invalid-input",
+    failInput(
       `${file} resolves outside ${WORKFLOW_DIR}/`,
       "use a plain item id (letters, digits, - _ .)",
     );
@@ -219,8 +145,7 @@ function assertFileId(id: unknown, what: string): asserts id is string {
     id.includes("..") ||
     /[/\\\0]/.test(id)
   )
-    fail(
-      "invalid-input",
+    failInput(
       `${what} ${JSON.stringify(id)} cannot be a file name under ${WORKFLOW_DIR}/`,
       "use an id with no / \\ NUL or .. and no leading . (e.g. CART-12)",
     );
@@ -243,8 +168,7 @@ export async function checkBriefNames(root: string, ids: readonly string[]): Pro
     // on a case-insensitive file system A.json and a.json are one file
     const clash = [batch.get(key), taken.get(key)].find((f) => f !== undefined && f !== name);
     if (clash)
-      fail(
-        "invalid-input",
+      failInput(
         `item "${id}": its brief ${name} differs only in letter case from the brief ${clash} of another item`,
         "give ids that differ by more than letter case (re-add one item under a new id); briefs/<id>.json would overwrite each other on macOS and Windows",
       );
@@ -255,15 +179,14 @@ export async function checkBriefNames(root: string, ids: readonly string[]): Pro
 export async function saveBrief(root: string, brief: Brief): Promise<string> {
   await checkBriefNames(root, [brief.item.id]);
   const file = path.join(root, WORKFLOW_DIR, "briefs", `${brief.item.id}.json`);
-  await writeAtomic(file, JSON.stringify(brief, null, 2) + "\n");
+  await writeAtomic(root, file, JSON.stringify(brief, null, 2) + "\n");
   return file;
 }
 
 export async function saveHandoff(root: string, handoff: Handoff, seq: number): Promise<string> {
   assertFileId(handoff.item, "handoff item id");
   if (!Number.isSafeInteger(seq) || seq < 0)
-    fail(
-      "invalid-input",
+    failInput(
       `handoff seq ${String(seq)} is not a non-negative integer`,
       "pass the state's event count after complete (res.state.events.length)",
     );
@@ -271,6 +194,6 @@ export async function saveHandoff(root: string, handoff: Handoff, seq: number): 
     root,
     path.join(root, WORKFLOW_DIR, "handoffs", `${handoff.item}-${seq}.json`),
   );
-  await writeAtomic(file, JSON.stringify(handoff, null, 2) + "\n");
+  await writeAtomic(root, file, JSON.stringify(handoff, null, 2) + "\n");
   return file;
 }

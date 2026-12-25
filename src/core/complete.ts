@@ -1,11 +1,12 @@
 import { addSpent } from "./budget.ts";
-import { fail } from "./errors.ts";
+import { fail, failTransition } from "./errors.ts";
 import { lastDispatchBefore } from "./authors.ts";
 import { checkGate, raisePending } from "./gates.ts";
 import { widenGate } from "./gate-escalation.ts";
 import { addEvidence } from "./items/evidence.ts";
 import { addItem, getItem, patchItem } from "./items/record.ts";
 import { advanceItem, clearRole, moveItem } from "./items/move.ts";
+import { queueOf, returnToQueue } from "./items/requeue.ts";
 import { raiseBlocker } from "./items/blockers.ts";
 import { stageOf } from "./items/stage.ts";
 import { applyAction } from "./methodology.ts";
@@ -24,7 +25,14 @@ import type {
   WorkflowState,
 } from "./types.ts";
 
-const VERDICTS: readonly string[] = ["done", "needs-review", "rework", "blocked", "escalate"];
+const VERDICTS: readonly string[] = [
+  "done",
+  "needs-review",
+  "rework",
+  "blocked",
+  "escalate",
+  "partial",
+];
 const LESSON_SCOPES: readonly string[] = ["policy", "skill", "memory", "spec", "review"];
 
 const isObj = (x: unknown): x is Record<string, unknown> =>
@@ -34,8 +42,7 @@ const str = (x: unknown) => typeof x === "string";
 function validate(state: WorkflowState<string>, handoff: Handoff, acc: Accounting): void {
   const item = getItem(state, handoff.item);
   if (item.status !== "in_progress")
-    fail(
-      "invalid-transition",
+    failTransition(
       `item "${item.id}" is ${item.status}, not in_progress`,
       "only dispatched items can be completed; call next() first",
       { items: [item.id] },
@@ -304,7 +311,6 @@ function completeBody<N extends string>(
     const n = Object.keys(s.items).filter((k) => k.startsWith(`${id}-q`)).length + 1;
     const qid = `${id}-q${n}`;
     const parent = getItem(s, id);
-    const pulledFrom = pulledFromStage(parent);
     const q: NewItem = {
       id: qid,
       type: "question",
@@ -312,13 +318,23 @@ function completeBody<N extends string>(
       parent: id,
       role: thinker.id,
       priority: Number.MAX_SAFE_INTEGER,
-      stage: pulledFrom,
+      stage: queueOf(parent).stage,
     };
     if (parent.iteration !== undefined) q.iteration = parent.iteration;
     s = addItem(s, q, role, at);
-    s = moveItem(s, id, { stage: pulledFrom, status: "todo" }, role, at);
+    s = returnToQueue(s, id, role, at);
     s = patchItem(s, id, (x) => ({ ...x, dependsOn: [...x.dependsOn, qid] }));
     s = appendEvent(s, "item.escalated", role, { id, question: qid, to: thinker.id }, at);
+  } else if (verdict === "partial") {
+    if (!str(handoff.notes) || handoff.notes.trim() === "")
+      fail(
+        "handoff-invalid",
+        `partial on "${id}" needs notes`,
+        "say what is finished and what is left in handoff.notes",
+        { items: [id] },
+      );
+    // unfinished, not sent back: no item.rework event, so the evidence so far still counts
+    s = returnToQueue(s, id, role, at);
   }
 
   s = appendEvent(

@@ -2,7 +2,7 @@ import { readInvestigation, writeInvestigation } from "./record.ts";
 import { executionActors, freshOutputRefs } from "./execution.ts";
 import { independenceConflicts } from "../../common/independence.ts";
 import { frozenChanges } from "../../common/frozen.ts";
-import { fail } from "../../core/errors.ts";
+import { fail, failInput } from "../../core/errors.ts";
 import { brokenInvestigation, investigationIteration, lastRound } from "./invariants.ts";
 import { roleOf } from "../../core/roles/lookup.ts";
 import { addItem } from "../../core/items/record.ts";
@@ -28,7 +28,7 @@ import type {
 } from "./state.ts";
 function reject(s: WorkflowState, name: string, message: string, fix: string): never {
   const x = readInvestigation(s);
-  return fail("invalid-input", `${name} (phase ${x?.phase ?? "intake"}): ${message}`, fix, {
+  return failInput(`${name} (phase ${x?.phase ?? "intake"}): ${message}`, fix, {
     items: x ? [x.item, ...(x.rounds.at(-1) ? [x.rounds.at(-1)!.item] : [])] : [],
   });
 }
@@ -359,7 +359,9 @@ export function investigationCeremonies(
       if (s.items[r.item]?.status !== "done")
         bad(
           "complete experiment execution before recording observations",
-          "dispatch and complete the active experiment item before calling observe",
+          isExhausted(investigationIteration(s).budget, investigationIteration(s).spent)
+            ? "the budget is spent, so the experiment cannot start again: call stop {reason}"
+            : "dispatch and complete the active experiment item before calling observe",
         );
       if (!freshOutputRefs(s, r.item).some((ref) => o.provenanceRefs.includes(ref)))
         bad(

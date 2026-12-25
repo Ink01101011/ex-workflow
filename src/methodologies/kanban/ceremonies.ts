@@ -1,4 +1,4 @@
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import { applyLessonInput, parseLessonInput } from "../../core/lessons.ts";
 import { getItem, patchItem } from "../../core/items/record.ts";
 import { moveItem } from "../../core/items/move.ts";
@@ -36,10 +36,10 @@ const isObj = (x: unknown): x is Record<string, unknown> =>
 export function wantItems(state: WorkflowState, input: CeremonyInput, cadence: string): string[] {
   const items = input["items"];
   if (!Array.isArray(items) || items.length === 0 || !items.every((x) => typeof x === "string"))
-    fail("invalid-input", `${cadence} needs items: string[]`, 'pass ["A", "B"]');
+    failInput(`${cadence} needs items: string[]`, 'pass ["A", "B"]');
   const dupe = items.find((id, i) => items.indexOf(id) !== i);
   if (dupe !== undefined)
-    fail("invalid-input", `item "${dupe}" appears twice in items[]`, "list each item once", {
+    failInput(`item "${dupe}" appears twice in items[]`, "list each item once", {
       items: [dupe],
     });
   for (const id of items) getItem(state, id);
@@ -112,8 +112,7 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
     for (const id of items) {
       const it = getItem(state, id);
       if (it.stage !== last.id && it.stage !== delivery.id)
-        fail(
-          "invalid-input",
+        failInput(
           `item "${id}" is in "${it.stage}", not ready for delivery`,
           `only cards in "${last.id}" or "${delivery.id}" can be planned for delivery`,
           { items: [id] },
@@ -140,19 +139,14 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
     const policies = input["policies"] ?? {};
     const sle = input["sle"] ?? {};
     if (!isObj(wip) || !isObj(policies) || !isObj(sle))
-      fail(
-        "invalid-input",
+      failInput(
         "service-delivery-review takes wip, policies and sle objects keyed by column or class",
         'e.g. { "wip": { "dev": 2 }, "policies": { "dev": [{ "kind": "no-open-blockers" }] }, "sle": { "standard": { "percentile": 85, "targetMs": 604800000 } } }',
       );
     for (const [id, limit] of Object.entries(wip)) {
       stageOf(state, id);
       if (limit !== null && (typeof limit !== "number" || !Number.isFinite(limit) || limit < 1))
-        fail(
-          "invalid-input",
-          `wip.${id} must be a positive number or null`,
-          "null removes the limit",
-        );
+        failInput(`wip.${id} must be a positive number or null`, "null removes the limit");
     }
     const checked: Record<string, Policy[]> = {};
     for (const [id, p] of Object.entries(policies)) {
@@ -161,14 +155,9 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
     }
     for (const [cls, level] of Object.entries(sle)) {
       if (!(CLASSES as readonly string[]).includes(cls))
-        fail(
-          "invalid-input",
-          `sle.${cls} is not a class of service`,
-          `use one of: ${CLASSES.join(", ")}`,
-        );
+        failInput(`sle.${cls} is not a class of service`, `use one of: ${CLASSES.join(", ")}`);
       if (level !== null && !validLevel(level))
-        fail(
-          "invalid-input",
+        failInput(
           `sle.${cls} must be { percentile: 0..100, targetMs: > 0 } or null`,
           "null removes the service level",
         );
@@ -255,16 +244,14 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
         (x) => isObj(x) && typeof x["item"] === "string" && typeof x["blocker"] === "string",
       )
     )
-      fail(
-        "invalid-input",
+      failInput(
         "operations-review.assign must be [{ item, blocker, owner }]",
         'e.g. { "assign": [{ "item": "A", "blocker": "A-b1", "owner": "service-delivery-manager" }] }',
       );
     for (const x of assign) {
       const it = getItem(state, x.item);
       if (!it.blockers.some((b) => b.id === x.blocker && !b.clearedAt))
-        fail(
-          "invalid-input",
+        failInput(
           `item "${x.item}" has no open blocker "${x.blocker}"`,
           `open blockers: ${
             it.blockers
@@ -298,8 +285,7 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
     requireCap(state, input.by, "facilitate", "manage-flow");
     const stale = input["staleAfterMs"] ?? 7 * DAY_MS;
     if (typeof stale !== "number" || !Number.isFinite(stale) || stale < 0)
-      fail(
-        "invalid-input",
+      failInput(
         "risk-review.staleAfterMs must be a non-negative number of milliseconds",
         "omit it for one week",
       );
@@ -313,8 +299,7 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
     const cfg = configOf(state);
     const patch = input["classesOfService"] ?? {};
     if (!isObj(patch))
-      fail(
-        "invalid-input",
+      failInput(
         "strategy-review.classesOfService must be an object keyed by class",
         'e.g. { "expedite": { "wipBypass": 2 }, "intangible": null }',
       );
@@ -324,8 +309,7 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
     >;
     for (const [cls, entry] of Object.entries(patch)) {
       if (!(CLASSES as readonly string[]).includes(cls))
-        fail(
-          "invalid-input",
+        failInput(
           `classesOfService.${cls} is not a class of service`,
           `use one of: ${CLASSES.join(", ")}`,
         );

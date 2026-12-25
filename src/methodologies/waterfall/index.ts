@@ -1,4 +1,5 @@
 import { addSpent } from "../../core/budget.ts";
+import { UNKNOWN_USAGE } from "../../core/items/unknown-run.ts";
 import { openIteration } from "../../core/planner.ts";
 import type {
   CoreTerm,
@@ -196,22 +197,35 @@ export function waterfall(): Methodology<WaterfallConfig> {
     report: (state) => ({ ...phaseReport(state), coverage: traceabilityMatrix(state).coverage }),
     afterDecide: waterfallAfterDecide,
     afterComplete(state, itemId, _now) {
-      // an item added to the phase after kickoff is not in the iteration's committed list: count its spend now
-      const it = openIteration(state);
-      const open = openPhase(state);
-      if (!it || !open || it.committed.includes(itemId)) return state;
-      const item = state.items[itemId];
-      if (!item || phaseOf(state, item) !== open.id) return state;
-      const acc = state.accounting[state.accounting.length - 1];
-      if (!acc || acc.item !== itemId) return state;
-      return {
-        ...state,
-        iterations: state.iterations.map((x) =>
-          x.id === it.id
-            ? { ...x, committed: [...x.committed, itemId], spent: addSpent(x.spent, acc) }
-            : x,
-        ),
-      };
+      const acc = state.accounting.at(-1);
+      return acc?.item === itemId ? joinPhase(state, itemId, acc) : state;
     },
+    afterLeave: (state, itemId, exit) =>
+      exit.run ? joinPhase(state, itemId, UNKNOWN_USAGE) : state,
+  };
+}
+
+/** An item added to the phase after kickoff is not in the iteration's committed list: its first run puts it there and is charged here, unless the item names the iteration itself: then core has charged it. */
+function joinPhase(
+  state: WorkflowState,
+  itemId: string,
+  usage: Parameters<typeof addSpent>[1],
+): WorkflowState {
+  const it = openIteration(state);
+  const open = openPhase(state);
+  if (!it || !open || it.committed.includes(itemId)) return state;
+  const item = state.items[itemId];
+  if (!item || phaseOf(state, item) !== open.id) return state;
+  return {
+    ...state,
+    iterations: state.iterations.map((x) =>
+      x.id === it.id
+        ? {
+            ...x,
+            committed: [...x.committed, itemId],
+            spent: item.iteration === it.id ? x.spent : addSpent(x.spent, usage),
+          }
+        : x,
+    ),
   };
 }
