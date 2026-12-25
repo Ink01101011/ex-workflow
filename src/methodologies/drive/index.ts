@@ -6,11 +6,21 @@ import { MODULES } from "./modules.ts";
 
 export { validateDriveConfig } from "./config.ts";
 export { driveBrief } from "./brief.ts";
+export { importDrive } from "./import.ts";
 export type { DriveBrief } from "./brief.ts";
 export type { DriveConfig, ResolvedDriveConfig } from "./config.ts";
 export type { DriveFacts, DriveWorkflow } from "./hooks.ts";
 export type { DriveJob, DriveState, DriveUnit } from "./state.ts";
 export type { NewDriveUnit } from "./units.ts";
+export type { DriveAccounting, DriveRun, RunFacts } from "./usage-runs.ts";
+export type {
+  DriveImport,
+  ImportedHandoff,
+  ImportedLesson,
+  ImportedQuestion,
+  ImportedRun,
+  ImportedUnit,
+} from "./import-input.ts";
 
 /**
  * The `drive` methodology: one job of many units (design spec section 33). `facts` is what the host

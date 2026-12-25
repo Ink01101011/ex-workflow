@@ -166,23 +166,28 @@ function startOf(item: WorkItem, at?: string): string | undefined {
   return undefined;
 }
 
-/** Ends a run that gave no usage: it is charged what it was expected to use. */
+/** Ends a run that gave no usage: it is charged what it was expected to use, a past one nothing. */
 function endUnknown(
   ctx: DriveContext,
   run: DriveRun,
   call: { by: string; at: string },
+  past: boolean,
 ): DriveWorkflow {
-  const reserved = reservationOf(ctx, ctx.state.items[run.item]!);
+  const reserved = past ? 0 : reservationOf(ctx, ctx.state.items[run.item]!);
   const ended: DriveRun = { ...run, endedAt: call.at, reserved };
   const runs = [...(ctx.drive.runs ?? []).filter((r) => r.id !== run.id), ended];
   return book(ctx, ctx.state, ctx.state, runs, ended, call);
 }
 
-/** Books one exit; `again` gives the context of a changed state. */
+/**
+ * Books one exit; `again` gives the context of a changed state. `past`: the run was over before the
+ * job came here (33.14), so its model is not judged and unknown usage is charged nothing.
+ */
 export function bookExit(
   ctx: DriveContext,
   exit: DriveExit,
   again: (state: DriveWorkflow) => DriveContext,
+  past: boolean,
 ): DriveWorkflow {
   const { item: id, how, at } = exit;
   const item = ctx.state.items[id]!;
@@ -192,18 +197,24 @@ export function bookExit(
   const open = (ctx.drive.runs ?? []).find((r) => r.item === id && isRunning(r));
   // the open run stopped without an exit: the host raised a blocker or moved the item
   if (open && (waiting || open.startedAt !== startedAt))
-    return bookExit(again(endUnknown(ctx, open, exit)), exit, again);
+    return bookExit(again(endUnknown(ctx, open, exit, past)), exit, again, past);
   if (waiting) return ctx.state;
   const runs = ctx.drive.runs ?? [];
   if (how === "released" || how === "dropped") {
     const role = item.role === undefined ? {} : { role: item.role };
-    return endUnknown(ctx, open ?? { id: nextId(runs, id), item: id, ...role, startedAt }, exit);
+    const run = open ?? { id: nextId(runs, id), item: id, ...role, startedAt };
+    return endUnknown(ctx, run, exit, past);
   }
-  return bookLine(ctx, open, exit);
+  return bookLine(ctx, open, exit, past);
 }
 
 /** Books the accounting line that `complete()` has just written for the item. */
-function bookLine(ctx: DriveContext, open: DriveRun | undefined, exit: DriveExit): DriveWorkflow {
+function bookLine(
+  ctx: DriveContext,
+  open: DriveRun | undefined,
+  exit: DriveExit,
+  past: boolean,
+): DriveWorkflow {
   const id = exit.item;
   const { state } = ctx;
   const runs = ctx.drive.runs ?? [];
@@ -223,7 +234,7 @@ function bookLine(ctx: DriveContext, open: DriveRun | undefined, exit: DriveExit
       'give the tokens with basis "actual" or "estimated", or 0 tokens with "unknown"',
     );
   checkSplit(id, facts.split, rest.tokensOut);
-  assertModel(ctx, rest.role, rest.model);
+  if (!past) assertModel(ctx, rest.role, rest.model);
   const { basis: _basis, scope, ...about } = facts;
   const kept = open && { agent_id: open.agent_id, note: open.note };
   const run = withFigures(
@@ -232,7 +243,7 @@ function bookLine(ctx: DriveContext, open: DriveRun | undefined, exit: DriveExit
       item: id,
       ...defined({ ...kept, ...about }),
       line,
-      ...(basis === "unknown" ? { reserved: reservationOf(ctx, state.items[id]!) } : {}),
+      ...(basis === "unknown" ? { reserved: past ? 0 : reservationOf(ctx, state.items[id]!) } : {}),
     },
     scope,
     rest,

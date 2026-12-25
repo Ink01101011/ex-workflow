@@ -170,10 +170,11 @@
       "experimentationStages",
       "validateExperimentationConfig"
     ],
-    "./drive": ["drive", "driveBrief", "validateDriveConfig"],
+    "./drive": ["drive", "driveBrief", "importDrive", "validateDriveConfig"],
     "./schema": [
       "DRAFT_07",
       "assertValid",
+      "driveStateSchema",
       "experimentationConfigSchema",
       "handoffSchema",
       "investigationConfigSchema",
@@ -213,6 +214,7 @@
     "exwf validate <action.json>          exwf role add <manifest.json> | role list"
   ],
   "schemaDocuments": [
+    "driveStateSchema",
     "experimentationConfigSchema",
     "handoffSchema",
     "investigationConfigSchema",
