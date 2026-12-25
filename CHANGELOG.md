@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.0 (unreleased)
+## 1.5.0 (2026-12-25)
 
 A sixth methodology, `drive`: one job of many units with a dependency graph. The core gains ways to choose what starts and to end a run that does not complete, and several old faults are fixed for all methodologies. No issue; the decisions are in the design spec, section 33.
 
@@ -38,7 +38,7 @@ A sixth methodology, `drive`: one job of many units with a dependency graph. The
 - In the schema documents, equal parts are now one shared object. The JSON is the same. Who notices: a host that changes a document in place. Clone it first.
 - `Verdict` and `Skipped["reason"]` have new values. Who notices: TypeScript code with an exhaustive switch over them.
 
-**Documentation:** the README is now short, with one quick start that runs as printed; the details moved to [`docs/guide/`](https://github.com/Ink01101011/ex-workflow/blob/main/docs/guide/README.md), one topic a page (design spec, section 34).
+**Documentation:** the README is now short, with one quick start that runs as printed; the details moved to [`docs/guide/`](https://github.com/Ink01101011/ex-workflow/blob/v1.5.0/docs/guide/README.md), one topic a page (design spec, section 34).
 
 Compatibility: `state.json` gains no field, and a `.workflow/state.json` written by any earlier release loads unchanged. Schema documents: eleven, `driveStateSchema` is new, and `handoffSchema` accepts `partial`. Event kinds: 75, new are `drive.changed`, `item.answered`, `item.dropped` and `item.released`. Exports: additions only (`dropItem`, `preview`, `releaseItem`, `driveStateSchema`, the entries `ex-workflow/drive` and `ex-workflow/drive-import`). CLI commands and flags: unchanged. Error codes: unchanged. Runtime dependencies: unchanged (`ex-flow`, `exsorted`). `VERSION` is `"1.5.0"`. The deliberate behaviour changes are the ones above.
 
