@@ -43,7 +43,7 @@ schema field or public export is proposed for the initial pilot.
 | Gates enforce evidence and approver capability; rework invalidates earlier evidence | [gates.ts](../../src/gates.ts), [items.ts](../../src/items.ts) | [gates.test.ts](../../src/gates.test.ts): author conflict, human decision and B10 freshness | Separate approval from authorship; do not reuse evidence from a previous attempt |
 | Methodology names and CLI factory selection are fixed | [types.ts](../../src/types.ts), [commands.ts](../../src/cli/commands.ts) | [API freeze](../../test/api-surface.test.ts), [compatibility](../../test/compat.test.ts) | A new built-in methodology entails wider API/schema/CLI work |
 
-The [README](../../README.md) documents the engine/host split, handoff contracts,
+The [README](../../README.md) and the [guide](../guide/README.md) document the engine/host split, handoff contracts,
 custom roles, persistence and known limitations. The [design record](../superpowers/specs/2026-10-19-ex-workflow-design.md)
 provides the original architecture. None of the existing tests establishes the
 effectiveness of the two proposed protocols; the pilots below must do that.

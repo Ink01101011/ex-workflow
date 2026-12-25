@@ -1314,7 +1314,7 @@ Date: 2026-12-25. Reproduced at `96f2ac0`: an in-progress item whose worker dies
 
 ### 33.3 EG3: methodology skeleton and hook points
 
-Date: 2026-12-25. Branch `feat/drive`. Input: sections 1 and 6 of the Shiftwork audit (unit J105-P2A). `drive` runs one job of many units with a dependency graph: a planner opens the job, implementers and reviewers finish units, the planner closes it. No core file changes, and the other methodologies answer as before.
+Date: 2026-12-25. Branch `feat/drive`. Input: sections 1 and 6 of the Shiftwork audit. `drive` runs one job of many units with a dependency graph: a planner opens the job, implementers and reviewers finish units, the planner closes it. No core file changes, and the other methodologies answer as before.
 
 | Topic | Decision |
 |---|---|
@@ -1539,7 +1539,7 @@ Date: 2026-12-25. Branch `feat/drive-egp`. Found by EG8 and EG4; the fault is in
 
 ### 33.11 EGF1: the review's findings in the core (what a release or a drop must also reach)
 
-Date: 2026-12-25. Input: the review of the core at `8d52186` (J105-EGR1). Each finding was reproduced at `252ff24` with a failing test. One cause behind the first three: `releaseItem` and `dropItem` did not reach a methodology's own bookkeeping and guards. No `state.json` field, schema document, event kind, error code, runtime export or CLI verb changes.
+Date: 2026-12-25. Input: the review of the core at `8d52186`. Each finding was reproduced at `252ff24` with a failing test. One cause behind the first three: `releaseItem` and `dropItem` did not reach a methodology's own bookkeeping and guards. No `state.json` field, schema document, event kind, error code, runtime export or CLI verb changes.
 
 | Topic | Decision |
 |---|---|
@@ -1585,7 +1585,7 @@ Date: 2026-12-25. Owner decision (question Q1 of the Shiftwork audit): whoever d
 
 ### 33.13 EGV1: a person answers a question, and what a decision ends
 
-Date: 2026-12-25. Gap 1 of the bantamkit specification (J105-BA, section 10), note N8 of the drive review, and two older faults of the core. One new event kind, `item.answered`; no `state.json` field, schema document, error code, runtime export or CLI change.
+Date: 2026-12-25. Gap 1 of the bantamkit specification (section 10), note N8 of the drive review, and two older faults of the core. One new event kind, `item.answered`; no `state.json` field, schema document, error code, runtime export or CLI change.
 
 | Topic | Decision |
 |---|---|
@@ -1606,7 +1606,7 @@ Date: 2026-12-25. Gap 1 of the bantamkit specification (J105-BA, section 10), no
 
 ### 33.14 EGV2: a job that began elsewhere, a schema for `drive`, type exports
 
-Date: 2026-12-25. Branch `feat/drive-egv2`. Input: section 10, gaps 2 to 4, of the plan for `drive` in a host (J105-BA). A host that moves a job into `drive` wrote accounting lines, spent, runs, `settled` and events by hand; it repeated rules that live here. New runtime exports: `importDrive` (`ex-workflow/drive`) and `driveStateSchema` (`ex-workflow/schema`). No event kind, error code, state field or CLI change.
+Date: 2026-12-25. Branch `feat/drive-egv2`. Input: section 10, gaps 2 to 4, of the plan for `drive` in a host (the bantamkit specification). A host that moves a job into `drive` wrote accounting lines, spent, runs, `settled` and events by hand; it repeated rules that live here. New runtime exports: `importDrive` (`ex-workflow/drive`) and `driveStateSchema` (`ex-workflow/schema`). No event kind, error code, state field or CLI change.
 
 | Topic | Decision |
 |---|---|
@@ -1662,3 +1662,16 @@ Date: 2026-12-25. Input: the review of the first host (findings S4, S5 and the t
 | What stays protected | A path that holds a kept one is not listed, also with `listKept`: the inner one is reported `removed` first, then the outer one is listed. A kept `temp` or `build` path that holds a brief or a handed-off ref is not listed: its removal would be refused after the files are gone. |
 | Cancel while a unit runs | `close {cancel: true}` is refused while an item is `in_progress` (`rule-violation`, rule `drive-close`), naming them, with the way out: release them, then cancel. A closed job takes no completion, so their work would have been lost without a word. A blocked or waiting item does not refuse it. Only `drive`: the other methodologies cancel as before. |
 | `update` takes `depends_on` | `units.<id>.depends_on` replaces the unit's dependencies, so a host writes no cycle check of its own. The checks are those of a new unit: an unknown id (`unknown-item`), itself or a cycle, and a dropped unit (both `invalid-input`). All lists of one call are judged together. Only for an open unit that does not run now, also one that waits again after a run: a running or ended one is refused, unless the list is the one it has. An open review gets back the units it reviews (33.8). Each change is an `item.edited` event. |
+
+## 34. 1.5.0 a short README and a guide
+
+Date: 2026-12-25. Input: owner request before 1.5.0 is published. Documentation only: no code, schema, CLI or `state.json` change.
+
+| Topic | Decision |
+|---|---|
+| README | At most about 200 lines: what the package is, the map of a run, the choice of a methodology, install, one quick start that runs as printed, `drive` with one example, where the state is kept, what the package does not do. It has an install section. |
+| `docs/guide/` | Holds everything else, one topic a page, with an index. The text moved unchanged, except for the corrections listed in the pull request. |
+| Links | Absolute from the README, because the npm package does not hold `docs/` and npm resolves no relative path. Relative between guide pages. |
+| Footprint of a methodology | The same parts as before; CONTRIBUTING section 7 names the page of each. |
+
+**Out of scope:** new claims, measurements, a documentation site.

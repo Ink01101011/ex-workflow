@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">ex-workflow</title><desc id="desc">A sheepdog with pricked ears and a green bandana holds up one paw: wait, not yet.</desc>
+  <g stroke="#5F7682" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" fill="#2C3E4A">
+    <path d="M92 480c0-104 48-172 134-172s134 68 134 172Z"/>
+    <path d="M110 186C92 136 84 84 92 40c2-10 12-13 20-7l96 67ZM342 186c18-50 26-102 18-146-2-10-12-13-20-7l-96 67Z"/>
+    <path d="M110 66l72 50-60 60c-8-38-13-74-12-110ZM342 66l-72 50 60 60c8-38 13-74 12-110Z" fill="#8499A4" stroke="none"/>
+    <path d="M226 72c-76 0-122 48-122 112 0 78 54 142 122 142s122-64 122-142c0-64-46-112-122-112Z"/>
+  </g>
+  <path d="M298 424c70 8 122-14 122-94" fill="none" stroke="#5F7682" stroke-width="78" stroke-linecap="round"/>
+  <path d="M298 424c70 8 122-14 122-94" fill="none" stroke="#2C3E4A" stroke-width="58" stroke-linecap="round"/>
+  <path d="M166 480c-8-54 6-104 40-134h40c34 30 48 80 40 134Z" fill="#F4F0E6"/>
+  <path d="M226 78c-14 0-22 8-20 28 4 44-6 70-34 98-28 30-18 114 54 114s82-84 54-114c-28-28-38-54-34-98 2-20-6-28-20-28Z" fill="#F4F0E6"/>
+  <path d="M112 300c70 42 158 42 228 0l10 42c-34 22-68 32-92 34l-32 56-32-56c-24-2-58-12-92-34Z" fill="#2E9E5B"/>
+  <path d="M420 352c-40 0-68-20-68-60 0-24-2-36 0-56-2-38 20-46 33-34-3-42 31-46 35-16 4-30 38-26 35 16 13-12 35-4 33 34 2 20 0 32 0 56 0 40-28 60-68 60Z" fill="#F4F0E6" stroke="#5F7682" stroke-width="10" stroke-linejoin="round"/>
+  <g fill="#2C3E4A"><path d="M420 254c-22 0-40 22-40 42 0 17 14 24 40 24s40-7 40-24c0-20-18-42-40-42Z"/><ellipse cx="371" cy="234" rx="10" ry="15"/><ellipse cx="402" cy="211" rx="10" ry="15"/><ellipse cx="438" cy="211" rx="10" ry="15"/><ellipse cx="469" cy="234" rx="10" ry="15"/></g>
+  <g fill="#F4F0E6"><circle cx="160" cy="182" r="24"/><circle cx="292" cy="182" r="24"/></g>
+  <g fill="#17222A"><circle cx="164" cy="183" r="15"/><circle cx="288" cy="183" r="15"/><path d="M196 232h60c8 0 10 8 6 14l-24 24c-7 7-17 7-24 0l-24-24c-4-6-2-14 6-14Z"/></g>
+  <path d="M226 270v14m-22 6c12 10 32 10 44 0" fill="none" stroke="#17222A" stroke-width="8" stroke-linecap="round"/>
+</svg>
