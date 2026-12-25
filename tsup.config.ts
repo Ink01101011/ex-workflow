@@ -9,6 +9,7 @@ export default defineConfig({
     "waterfall/index": "src/methodologies/waterfall/index.ts",
     "investigation/index": "src/methodologies/investigation/index.ts",
     "experimentation/index": "src/methodologies/experimentation/index.ts",
+    "drive/index": "src/methodologies/drive/index.ts",
     "schema/index": "src/schema/index.ts",
     "registry/index": "src/registry.ts",
     "policies/index": "src/policies/index.ts",

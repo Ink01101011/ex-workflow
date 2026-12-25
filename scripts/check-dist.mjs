@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
-function verify(label, core, scrum, kanban, waterfall, schema, investigation, experimentation, registry, policies) {
+function verify(label, core, scrum, kanban, waterfall, schema, investigation, experimentation, registry, policies, drive) {
   try {
     let caught;
     try {
@@ -38,6 +38,11 @@ function verify(label, core, scrum, kanban, waterfall, schema, investigation, ex
       if (!(caught instanceof core.WorkflowError) || caught.code !== "config-invalid")
         throw new Error(`${name} error identity or code differs from core WorkflowError`);
     }
+    if (drive.drive().name !== "drive") throw new Error("drive factory name");
+    let dcaught;
+    try { drive.validateDriveConfig({ concurrency: 0 }); } catch (e) { dcaught = e; }
+    if (!(dcaught instanceof core.WorkflowError) || dcaught.code !== "config-invalid")
+      throw new Error("drive error identity or code differs from core WorkflowError");
     let scaught;
     try {
       schema.assertValid(schema.roleSchema, { id: 1 }, "role");
@@ -81,7 +86,7 @@ function verify(label, core, scrum, kanban, waterfall, schema, investigation, ex
 }
 
 const url = (p) => pathToFileURL(resolve(p)).href;
-verify("esm", await import(url("dist/index.mjs")), await import(url("dist/scrum/index.mjs")), await import(url("dist/kanban/index.mjs")), await import(url("dist/waterfall/index.mjs")), await import(url("dist/schema/index.mjs")), await import(url("dist/investigation/index.mjs")), await import(url("dist/experimentation/index.mjs")), await import(url("dist/registry/index.mjs")), await import(url("dist/policies/index.mjs")));
+verify("esm", await import(url("dist/index.mjs")), await import(url("dist/scrum/index.mjs")), await import(url("dist/kanban/index.mjs")), await import(url("dist/waterfall/index.mjs")), await import(url("dist/schema/index.mjs")), await import(url("dist/investigation/index.mjs")), await import(url("dist/experimentation/index.mjs")), await import(url("dist/registry/index.mjs")), await import(url("dist/policies/index.mjs")), await import(url("dist/drive/index.mjs")));
 const require = createRequire(import.meta.url);
-verify("cjs", require("./../dist/index.cjs"), require("./../dist/scrum/index.cjs"), require("./../dist/kanban/index.cjs"), require("./../dist/waterfall/index.cjs"), require("./../dist/schema/index.cjs"), require("./../dist/investigation/index.cjs"), require("./../dist/experimentation/index.cjs"), require("./../dist/registry/index.cjs"), require("./../dist/policies/index.cjs"));
+verify("cjs", require("./../dist/index.cjs"), require("./../dist/scrum/index.cjs"), require("./../dist/kanban/index.cjs"), require("./../dist/waterfall/index.cjs"), require("./../dist/schema/index.cjs"), require("./../dist/investigation/index.cjs"), require("./../dist/experimentation/index.cjs"), require("./../dist/registry/index.cjs"), require("./../dist/policies/index.cjs"), require("./../dist/drive/index.cjs"));
 console.log("ok");
