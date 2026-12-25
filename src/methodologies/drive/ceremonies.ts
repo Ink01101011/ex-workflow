@@ -1,13 +1,20 @@
 import { applyAgreement, retireAgreement } from "../../core/agreements.ts";
 import { ZERO_SPENT } from "../../core/budget.ts";
 import { assertId, fail } from "../../core/errors.ts";
-import { dropItem } from "../../core/items/drop.ts";
+import { dropWith, type DropInput } from "../../core/items/drop.ts";
 import { getItem } from "../../core/items/record.ts";
 import { releaseItem } from "../../core/items/release.ts";
 import { applyAction } from "../../core/methodology.ts";
 import { requireCap } from "../../core/roles/guards.ts";
 import { appendEvent, nowOf } from "../../core/state.ts";
-import type { Budget, Ceremony, CeremonyInput, Methodology, Violation } from "../../core/types.ts";
+import type {
+  Budget,
+  Ceremony,
+  CeremonyInput,
+  Methodology,
+  Violation,
+  WorkItem,
+} from "../../core/types.ts";
 import { resolveDriveConfig } from "./config.ts";
 import { jobIteration, type DriveEngine } from "./engine.ts";
 import { is, isRecord, mapCheck, recordCheck, type FieldChecks } from "./fields.ts";
@@ -166,11 +173,20 @@ export function driveCeremonies(
       return { ...releaseItem(joined, methodology(), end, call.at), data: end };
     },
     drop({ state }, input, call) {
-      const end = ending("drop", input, call);
-      let s = state;
-      for (const m of modules)
-        if (m.beforeDrop) s = m.beforeDrop(engine.opened(s), getItem(s, end.item), call);
-      return { ...dropItem(s, methodology(), end, call.at), data: end };
+      const { dependents, ...rest } = input;
+      const end = {
+        ...ending("drop", rest, call),
+        ...(dependents === undefined
+          ? {}
+          : { dependents: dependents as NonNullable<DropInput["dependents"]> }),
+      };
+      const dropped = dropWith(state, methodology(), end, call.at, {
+        leavesWith: (s, item) =>
+          modules.flatMap((m) => m.leavesWith?.(engine.opened(s), item) ?? []),
+        before: (s, item) =>
+          modules.reduce((x, m) => m.beforeDrop?.(engine.opened(x), item, call) ?? x, s),
+      });
+      return { ...dropped, data: end };
     },
     close(ctx, input, call) {
       checkInput("close", input, { cancel: is.flag, reason: is.text });
@@ -257,6 +273,11 @@ function copied(name: string, input: Input): Input {
   }
 }
 
+function strandedBy({ items }: DriveWorkflow, item: WorkItem): string {
+  const gone = item.dependsOn.filter((d) => items[d]?.status === "dropped");
+  return gone.length ? `, waits for ${gone.join(", ")}, which was dropped` : "";
+}
+
 function assertClosable(engine: DriveEngine, ctx: DriveContext): void {
   const { state } = ctx;
   const running = Object.values(state.items).filter(
@@ -266,7 +287,7 @@ function assertClosable(engine: DriveEngine, ctx: DriveContext): void {
     ...(running.length
       ? [
           {
-            message: `unfinished: ${running.map((i) => `${i.id} (${i.status})`).join(", ")}`,
+            message: `unfinished: ${running.map((i) => `${i.id} (${i.status}${strandedBy(state, i)})`).join(", ")}`,
             fix: "finish or drop them, or cancel the job with a reason",
           },
         ]

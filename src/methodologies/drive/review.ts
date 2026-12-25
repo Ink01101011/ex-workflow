@@ -243,30 +243,28 @@ export const review: DriveModule = {
     return out;
   },
 
+  /** A review goes with its last unit; `settle` does that alone when nothing waits for the review. */
+  leavesWith(ctx, item) {
+    return reviewsIn(ctx)
+      .filter((r) => {
+        const members = membersOf(ctx, r.id);
+        return (
+          isWaiting(r) &&
+          members.some((m) => m.id === item.id) &&
+          members.every((m) => m.id === item.id || m.status === "dropped") &&
+          dependentsOf(ctx, r.id).some((d) => d.id !== item.id)
+        );
+      })
+      .map((r) => r.id);
+  },
+
   beforeDrop(ctx, item, { at }) {
     let { state } = ctx;
     for (const r of reviewsIn(ctx)) {
-      const members = membersOf(ctx, r.id);
-      if (!isWaiting(r) || !members.some((m) => m.id === item.id)) continue;
-      const waiting = dependentsOf(ctx, r.id);
-      if (
-        waiting.length &&
-        allDropped(members.filter((m) => m.id !== item.id).concat({ ...item, status: "dropped" }))
-      )
-        fail(
-          "invalid-transition",
-          `"${item.id}" cannot be dropped: its review "${r.id}" would go with it, and ${names(waiting)} depend on that`,
-          "drop those items first, or remove the dependency with editItem",
-          { items: waiting.map((i) => i.id) },
-        );
-      if (r.dependsOn.includes(item.id))
-        state = editItem(
-          state,
-          r.id,
-          { dependsOn: r.dependsOn.filter((d) => d !== item.id) },
-          BY,
-          at,
-        );
+      if (!isWaiting(r) || !r.dependsOn.includes(item.id)) continue;
+      if (!unitOf(ctx.drive, r.id).reviews!.includes(item.id)) continue;
+      const dependsOn = r.dependsOn.filter((d) => d !== item.id);
+      state = editItem(state, r.id, { dependsOn }, BY, at);
     }
     return state;
   },
