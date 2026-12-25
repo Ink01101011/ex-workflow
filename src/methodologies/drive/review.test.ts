@@ -6,12 +6,14 @@ import { moveItem } from "../../core/items/move.ts";
 import { editItem } from "../../core/items/record.ts";
 import { releaseItem } from "../../core/items/release.ts";
 import { WorkflowError } from "../../core/errors.ts";
+import { complete } from "../../core/complete.ts";
 import { preview } from "../../core/preview.ts";
 import { registerRole } from "../../core/roles/registry.ts";
-import type { NewItem } from "../../core/types.ts";
+import type { Handoff, NewItem } from "../../core/types.ts";
 import { call, finish, openJob, start, T0 } from "./fixtures.ts";
 import type { DriveWorkflow } from "./hooks.ts";
 import { drive, type DriveState } from "./index.ts";
+import type { DriveAccounting } from "./usage-runs.ts";
 
 const m = drive();
 const refused = (code: string, message: RegExp) => (e: unknown) =>
@@ -131,7 +133,7 @@ test("close names the units without a review; the ceremony opens the last one", 
   s = call(s, m, "review");
   assert.deepEqual(s.events.at(-1)!.payload, {
     ceremony: "review",
-    data: { review: "review-1", reviews: ["A"] },
+    data: { opened: { "review-1": ["A"] } },
   });
   assert.throws(() => call(s, m, "review"), refused("no-op", /waits for a review/));
   assert.throws(() => call(s, m, "review", { items: ["A"] }), refused("invalid-input", /"items"/));
@@ -266,12 +268,29 @@ test("a blocked review whose units are dropped goes when its blocker is cleared"
 });
 
 test("a reviewer who completed a unit is refused, and another reviewer is chosen", () => {
-  const units = [unit("A", { role: "reviewer" }), unit("B")];
+  const units = [unit("A", { role: "reviewer" }), unit("B", { role: "reviewer" })];
   const s = run(start(openJob(units, every(2))).state, "A", "B");
   const held = start(s);
   assert.deepEqual(held.briefs, []);
-  assert.match(held.skipped[0]!.detail, /"reviewer" may not do "review-1": it worked on A$/);
+  assert.match(held.skipped[0]!.detail, /"reviewer" may not do "review-1": it worked on A, B$/);
   assert.equal(start(withAuditor(s)).briefs[0]!.role.id, "auditor");
+});
+
+test("a unit that no free role may review does not hold up the others", () => {
+  const units = [unit("A", { role: "reviewer" }), unit("B"), unit("C")];
+  const opened = (s: DriveWorkflow) => reviewsIn(run(start(s).state, "A", "B", "C"));
+  assert.deepEqual(opened(openJob(units, every(3))), [
+    ["review-1", ["B", "C"]],
+    ["review-2", ["A"]],
+  ]);
+  // a role that may do all of them keeps it at one
+  assert.deepEqual(opened(withAuditor(openJob(units, every(3)))), [["review-1", ["A", "B", "C"]]]);
+  const s = run(start(openJob(units, every(3))).state, "A", "B", "C");
+  const r = start(s);
+  assert.deepEqual(
+    [r.briefs.map((b) => b.item.id), r.skipped.map((x) => x.id)],
+    [["review-1"], ["review-2"]],
+  );
 });
 
 test("a reviewer who only released a unit is refused, whoever finished it", () => {
@@ -301,8 +320,7 @@ test("units added to a running review count when it ends", () => {
   let s = run(start(openJob([unit("A"), unit("B", { role: "reviewer" })], every(1))).state, "A");
   s = start(s).state;
   s = call(s, m, "update", { units: { "review-1": { reviews: ["A", "B"] } } });
-  // the graph of a running review stays as it was
-  assert.deepEqual(s.items["review-1"]!.dependsOn, ["A"]);
+  assert.deepEqual(s.items["review-1"]!.dependsOn, ["A", "B"]);
   assert.throws(() => run(s, "review-1"), refused("rule-violation", /reviews B, not finished yet/));
   s = run(s, "B");
   assert.throws(() => run(s, "review-1"), refused("rule-violation", /it worked on B/));
@@ -383,4 +401,113 @@ test("a question of a review is no finding", () => {
   assert.deepEqual(s.items["review-1"]!.dependsOn, ["A", "review-1-q1"]);
   s = start(run(start(s).state, "review-1-q1")).state;
   assert.equal(s.items["review-1"]!.status, "in_progress");
+});
+
+/** `finish` with the agent that did the run. */
+const by = (s: DriveWorkflow, id: string, agent_id: string, handoff: Partial<Handoff> = {}) => {
+  const role = s.items[id]!.role!;
+  const line: DriveAccounting = {
+    item: id,
+    role,
+    model: "m",
+    tokensIn: 10,
+    tokensOut: 0,
+    durationMs: 1,
+    startedAt: T0,
+    endedAt: T0,
+    run: { agent_id },
+  };
+  return complete(
+    s,
+    m,
+    { item: id, role, produced: [], notes: "n", do_not: [], open_questions: [], ...handoff },
+    line,
+    T0,
+  ).state;
+};
+
+test("an agent that has a run on a unit may not review it, under any role", () => {
+  let s = start(openJob([unit("A"), unit("B")], every(2))).state;
+  s = call(s, m, "assign", { item: "A", agent_id: "y" });
+  s = call(s, m, "release", { item: "A", reason: "died" });
+  s = by(by(start(s).state, "A", "x"), "B", "z");
+  const r = start(s);
+  assert.ok(
+    r.briefs[0]!.invariants.includes(
+      "Agents that worked on them and may not do this review: y, x, z",
+    ),
+  );
+  for (const agent of ["x", "y"]) {
+    const no = refused("rule-violation", new RegExp(`agent "${agent}" .*"review-1".*worked on A$`));
+    assert.throws(() => call(r.state, m, "assign", { item: "review-1", agent_id: agent }), no);
+    for (const verdict of ["done", "needs-review"] as const)
+      assert.throws(() => by(r.state, "review-1", agent, { verdict }), no);
+  }
+  // it may give the review back; who ends it counts
+  const back = start(by(r.state, "review-1", "x", { verdict: "partial" })).state;
+  assert.equal(by(back, "review-1", "w").items["review-1"]!.status, "done");
+  // the run it gave back is not the one that is under way
+  assert.doesNotThrow(() => call(back, m, "agree", { text: "t" }));
+  const named = call(back, m, "assign", { item: "review-1", agent_id: "w" });
+  assert.equal(run(named, "review-1").items["review-1"]!.status, "done");
+});
+
+test("a unit that ends while its review runs is accepted; the review by its agent is not", () => {
+  let s = by(start(openJob([unit("A"), unit("B")], every(1)), m).state, "A", "a");
+  s = call(start(s).state, m, "assign", { item: "review-1", agent_id: "x" });
+  s = call(s, m, "update", { units: { "review-1": { reviews: ["A", "B"] } } });
+  s = call(s, m, "assign", { item: "B", agent_id: "x" });
+  s = by(s, "B", "x");
+  s = call(s, m, "agree", { text: "t" });
+  assert.throws(() => run(s, "review-1"), refused("rule-violation", /agent "x".*worked on B$/));
+  assert.equal(by(s, "review-1", "w").items["review-1"]!.status, "done");
+});
+
+test("a running review may not be given a unit that waits for it", () => {
+  const units = [unit("A"), reviewOf("R", ["A"]), unit("C", { dependsOn: ["R"] })];
+  const s = start(run(start(openJob(units)).state, "A")).state;
+  assert.equal(s.items["R"]!.status, "in_progress");
+  assert.throws(
+    () => call(s, m, "update", { units: { R: { reviews: ["A", "C"] } } }),
+    refused("invalid-input", /"R" reviews "C", which waits for "R"/),
+  );
+});
+
+test("a unit taken out of reviews does not hold the review any more", () => {
+  const units = [
+    unit("A"),
+    unit("B"),
+    unit("X"),
+    reviewOf("R", ["A", "B"], { dependsOn: ["B", "X"] }),
+  ];
+  let s = openJob(units);
+  assert.deepEqual(s.items["R"]!.dependsOn, ["B", "X", "A"]);
+  s = call(s, m, "update", { units: { R: { reviews: ["A"] } } });
+  // what the review waits for beside its units stays
+  assert.deepEqual(s.items["R"]!.dependsOn, ["X", "A"]);
+  s = call(fresh(s), m, "drop", { item: "B", reason: "x" });
+  assert.equal(start(run(start(s).state, "A", "X")).briefs[0]!.item.id, "R");
+  // without any unit left it is a unit like others
+  const none = call(s, m, "update", { units: { R: { reviews: [] } } });
+  assert.deepEqual(none.items["R"]!.dependsOn, ["X"]);
+  assert.deepEqual((none.ext!["drive"] as DriveState).review_links, {});
+});
+
+test("what a closed unit reviews cannot change, and a question is no review", () => {
+  let s = run(start(openJob([unit("A"), unit("B"), unit("C")], every(1))).state, "A", "B");
+  const set = (id: string, reviews: string[]) => () =>
+    call(s, m, "update", { units: { [id]: { reviews } } });
+  assert.throws(set("A", ["B"]), refused("invalid-input", /"A" is done, so what it reviews/));
+  s = run(start(s).state, "review-1");
+  for (const list of [["A", "B"], ["B"], []])
+    assert.throws(set("review-1", list), refused("invalid-input", /"review-1" is done/));
+  s = call(finish(s, "review-2", { verdict: "partial" }).state, m, "drop", {
+    item: "review-2",
+    reason: "x",
+  });
+  assert.throws(set("review-2", ["C"]), refused("invalid-input", /"review-2" is dropped/));
+  s = finish(s, "C", { verdict: "escalate", open_questions: ["which?"] }).state;
+  assert.throws(set("C-q1", ["A"]), refused("invalid-input", /question "C-q1" cannot be a review/));
+  // the other fields of a closed review may change
+  assert.doesNotThrow(() => call(s, m, "update", { units: { "review-1": { verify: "v" } } }));
 });
