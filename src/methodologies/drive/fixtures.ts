@@ -74,7 +74,7 @@ export function finish(
  * The job ended by hand, with whatever still runs. The ceremony `close` refuses that (spec 33.16);
  * the engine still has to take such a state as it is.
  */
-export function ended(state: DriveWorkflow): DriveWorkflow {
+export function endJob(state: DriveWorkflow): DriveWorkflow {
   const iterations = state.iterations.map((it) => ({ ...it, endedAt: T0, outcome: "cancelled" }));
   return { ...state, iterations } as DriveWorkflow;
 }

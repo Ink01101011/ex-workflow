@@ -22,7 +22,8 @@ import { resolveDriveConfig } from "./config.ts";
 import { jobIteration, type DriveEngine } from "./engine.ts";
 import { is, isRecord, mapCheck, recordCheck, type FieldChecks } from "./fields.ts";
 import type { DriveCeremonyResult, DriveContext, DriveWorkflow } from "./hooks.ts";
-import { jobCheck, unitCheck, unitOf, writeDrive } from "./record.ts";
+import { setDependencies } from "./dependencies.ts";
+import { jobCheck, unitOf, unitUpdateCheck, writeDrive } from "./record.ts";
 import { adopt, catchUp, settle } from "./settle.ts";
 import type { DriveJob, DriveUnit } from "./state.ts";
 import { addUnits, newUnitsCheck, type NewDriveUnit } from "./units.ts";
@@ -122,30 +123,36 @@ export function driveCeremonies(
         data: { units: units.map((u) => u.item.id) },
       };
     },
-    update({ state, drive }, input) {
+    update({ state, drive }, input, { by, at }) {
       checkInput("update", input, {
         job: (v) => (isRecord(v) ? undefined : " must be an object"),
         budget: BUDGET,
-        units: mapCheck(unitCheck(modules)),
+        units: mapCheck(unitUpdateCheck(modules)),
       });
       if (Object.keys(input).length === 0)
         fail("no-op", "update changes nothing", "pass job, budget or units");
       const { budget } = input as { budget?: Budget };
-      const units = (input["units"] ?? {}) as Record<string, DriveUnit>;
+      const units = (input["units"] ?? {}) as Record<string, DriveUnit & { depends_on?: string[] }>;
       const job = { ...drive.job, ...(input["job"] as Partial<DriveJob> | undefined) };
       checkInput("update", { job }, { job: jobOf });
       if (job.id !== drive.job.id)
         failInput("the job id cannot change", "leave job.id out of the update");
       const records = { ...drive.units };
-      for (const [id, fields] of Object.entries(units)) {
+      const edges: Array<[string, string[]]> = [];
+      for (const [id, { depends_on, ...fields }] of Object.entries(units)) {
         getItem(state, id);
         records[id] = { ...unitOf(drive, id), ...fields };
+        if (depends_on !== undefined) edges.push([id, depends_on]);
       }
       const iterations = state.iterations.map((it) =>
         it.id === job.id ? { ...it, goal: job.goal, budget: budget ?? it.budget } : it,
       );
       return {
-        state: writeDrive({ ...state, iterations }, { ...drive, job, units: records }),
+        state: writeDrive(setDependencies({ ...state, iterations }, edges, by, at), {
+          ...drive,
+          job,
+          units: records,
+        }),
         data: {
           job: Object.keys((input["job"] ?? {}) as object),
           units: Object.keys(units),

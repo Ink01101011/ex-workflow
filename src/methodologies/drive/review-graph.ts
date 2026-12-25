@@ -5,6 +5,7 @@ import { moveItem } from "../../core/items/move.ts";
 import { editItem } from "../../core/items/record.ts";
 import { appendEvent } from "../../core/state.ts";
 import type { WorkItem } from "../../core/types.ts";
+import { reaches } from "./dependencies.ts";
 import type { DriveContext, DriveWorkflow } from "./hooks.ts";
 import { unitOf } from "./record.ts";
 import { allDropped, BY, membersOf, withDrive } from "./review-units.ts";
@@ -14,15 +15,6 @@ export const dependentsOf = (ctx: DriveContext, id: string): WorkItem[] =>
   Object.values(ctx.state.items).filter(
     (i) => isOpen(i) && i.dependsOn.includes(id) && !unitOf(ctx.drive, i.id).reviews?.includes(id),
   );
-
-function reaches({ items }: DriveWorkflow, from: string, target: string): boolean {
-  const seen = new Set([from]);
-  for (const id of seen) {
-    if (id === target) return true;
-    for (const d of items[id]?.dependsOn ?? []) seen.add(d);
-  }
-  return false;
-}
 
 /** An open review depends on its units, so the graph orders it; on a dropped one only when none is left. */
 function dependenciesOf(ctx: DriveContext, review: WorkItem, linked: readonly string[]): string[] {

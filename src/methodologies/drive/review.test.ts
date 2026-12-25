@@ -10,7 +10,7 @@ import { complete } from "../../core/complete.ts";
 import { preview } from "../../core/preview.ts";
 import { registerRole } from "../../core/roles/registry.ts";
 import type { Handoff, NewItem } from "../../core/types.ts";
-import { call, ended, finish, openJob, start, T0 } from "./fixtures.ts";
+import { call, endJob, finish, openJob, start, T0 } from "./fixtures.ts";
 import type { DriveWorkflow } from "./hooks.ts";
 import { drive, type DriveState } from "./index.ts";
 import type { DriveAccounting } from "./usage-runs.ts";
@@ -166,7 +166,7 @@ test("dropping a review is a decision: its finished units do not come back, late
 });
 
 test("nothing opens after the job has ended", () => {
-  const s = ended(start(openJob([unit("A")], every(1))).state);
+  const s = endJob(start(openJob([unit("A")], every(1))).state);
   assert.deepEqual(reviewsIn(run(s, "A")), []);
 });
 

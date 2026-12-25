@@ -30,13 +30,15 @@ const JOB = {
 const merged = (own: FieldChecks, parts: FieldChecks[]): FieldChecks =>
   Object.assign({}, own, ...parts) as FieldChecks;
 
-export const unitCheck = (modules: readonly DriveModule[]) =>
-  recordCheck(
-    merged(
-      UNIT,
-      modules.map((m) => m.unit),
-    ),
+const unitFields = (modules: readonly DriveModule[]) =>
+  merged(
+    UNIT,
+    modules.map((m) => m.unit),
   );
+export const unitCheck = (modules: readonly DriveModule[]) => recordCheck(unitFields(modules));
+/** A unit as `update` takes it: its fields, and the item's dependencies. */
+export const unitUpdateCheck = (modules: readonly DriveModule[]) =>
+  recordCheck({ ...unitFields(modules), depends_on: is.texts });
 export const jobCheck = (modules: readonly DriveModule[]) =>
   recordCheck(
     merged(
