@@ -2449,6 +2449,14 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   },
   ReviewConfig: {
     type: "object",
+    properties: {
+      everyMerges: {
+        type: "number",
+      },
+      everyMs: {
+        type: "number",
+      },
+    },
     additionalProperties: false,
   },
   UsageConfig: {

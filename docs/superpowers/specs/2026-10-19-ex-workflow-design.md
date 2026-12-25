@@ -1365,6 +1365,27 @@ What the hooks do not see: `hold` is not asked for question items (entry policie
 
 **Out of scope:** the rules of the five modules, README, CHANGELOG and version.
 
+### 33.8 EG8: review per batch
+
+Date: 2026-12-25. Audit rows 31, 32 and 59. One review unit covers a list of finished units; a rule opens it, or the planner plans it.
+
+| Topic | Decision |
+|---|---|
+| A review | A unit whose `reviews` names at least one item. No other mark exists. An unknown item, the review itself, or a unit that waits for the review is refused by name when the record is written. |
+| A merge | A unit that ends as `done` (`needs-review` included): from then on other units build on it. The engine does not see the host's merge. Questions and reviews are no merges; the fix of a finding is one. |
+| When one opens | `config.review.everyMerges` finished units without a review, or `everyMs` since the oldest of them finished. Both may be set; with neither, nothing opens by itself. The rule is asked when an item stops (a completion, release or drop), so a quiet job opens nothing: `report().review.due` answers for the time in the facts, and the ceremony `review` opens it. |
+| What it covers | Every finished unit without a review at that moment, so the limit opens one review, not several. A unit that finishes later goes into the next batch. Several reviews may be open at once. The covered units are derived from the items and `reviews`; no list is stored. |
+| Its item | Id `review-<n>`, the next free number; it depends on its units, so the brief carries their handoffs. It has the highest priority after questions: put last, it would start when all the work it should steer is over. |
+| A planned review | Its units are added to `dependsOn`, so the graph orders it and `preview` shows it. The rule opens no second review for a unit that a planned one covers. |
+| Who may review | A role with the capability `review` that started, finished or gave back no run of a unit in the list, reworks included. Without a named role the first such role is chosen. When there is none the review is held, and the reason names the role and the units. It is checked again when the review ends, because `update` may have added units. |
+| End of a review | `done` is refused while a unit in the list is open. `rework` is refused: it would send back the review, not the unit. |
+| Findings | Each follow-up of a review names at least one of its units in `affects`; otherwise the completion is refused. `report().review.findings` lists them with their status. A finding that is dropped stays in the report as dropped; the drop carries the reason. |
+| A dropped unit | The ceremony `drop` takes the unit out of its waiting reviews first, through the new hook `beforeDrop`, because 33.2 refuses to drop an item that others depend on. When all units of a review are dropped, the review is dropped in the same call. If other open items depend on that review, the drop is refused and names them. A blocked review goes at the first change after its blocker is cleared. |
+| A dropped review | Dropping a review by hand is a decision with a reason: the units finished before it are not offered again. Units that finish after it are. |
+| Close | With a rule configured, `close` refuses while a finished unit has no review and names it. The ceremony `review` opens the last one; `cancel` does not ask. |
+| Schema | `ReviewConfig` gains `everyMerges` and `everyMs`. `ext.drive` gains no field, and there is no new event kind. |
+| Out of scope | Identity below the role: two agents of one role are one worker here, as everywhere in the engine. Splitting a batch by size or topic. Taking a unit out of `reviews` with `update` makes it wait again; adding one to a finished review is not detected. |
+
 ### 33.9 EG9: two old faults of the core (the way back from a review, the state lock)
 
 Date: 2026-12-25. Both faults are in every release up to 1.4.2 and were reproduced at `bb16a7e` with failing tests. No `state.json` field, schema document, event kind, error code, export or CLI verb changes; the behaviour below does.
