@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/logo.png" alt="ex-workflow logo" width="140">
+  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/logo.png" alt="ex-workflow: a sheepdog in a green bandana holds up a paw: wait, not yet." width="140">
 </p>
 
 # ex-workflow
@@ -16,8 +16,10 @@ ex-workflow is a TypeScript library for people who build with several AI agents.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/how-a-run-works-light.png">
-  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/how-a-run-works.png" alt="Map: your host adds items and calls next(); ex-workflow decides what may move and hands a brief to your agents; they return a handoff; the engine records plain JSON state with its event history and leaves gate approvals pending for a human." width="100%">
+  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/how-a-run-works.png" alt="Map of a run: your host adds items, runs ceremonies and calls next(); ex-workflow decides what may move, sends briefs to your agents and takes their handoffs, leaves pending gates to a human, and records state as plain JSON with an event history. The rules come from one of six methodologies: Scrum, Kanban, Waterfall, Investigation, Experimentation or drive." width="100%">
 </picture>
+
+Your host calls `next()`, your agents work from the briefs and hand back, a human approves the gates, and the engine records it all as plain JSON under the rules of the methodology you picked: Scrum, Kanban, Waterfall, Investigation, Experimentation or `drive`.
 
 1. Your code adds **items** and calls `next()`.
 2. The engine picks the items that may start and returns a **brief** for each: the task, its acceptance criteria, the results it builds on and what not to do.
@@ -105,11 +107,11 @@ UI done done
 
 ## One job, many units: `drive`
 
-`drive` (since 1.5.0) splits one job into units, starts those that may run side by side, and brings them together again in reviews before the job closes.
+`drive` splits one job into units, runs the ready ones side by side unless they claim the same path, has finished units reviewed by someone who did not work on them when a review is planned or a rule opens one, and closes the job only when nothing is owed. It needs version 1.5.0 or later.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/drive-split-and-join-light.png">
-  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/drive-split-and-join.png" alt="Diagram: one job is split into units. Units that do not depend on each other and do not claim the same paths run side by side, a unit with a dependency waits for it, and finished units come together in a review before the job closes." width="100%">
+  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/drive-split-and-join.png" alt="How drive runs a job: one job with one goal is split into units with dependencies and claimed paths. Ready units that share no path may run side by side; a unit with an open dependency, or one that wants a path a running unit has claimed, waits until it is freed. Finished units go to a review, planned or opened by a rule, by someone who is not the author. The job closes when nothing is owed." width="700">
 </picture>
 
 A unit can claim the paths it changes. Two units that claim the same path do not run at the same time:

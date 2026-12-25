@@ -6,8 +6,10 @@ Use `drive` when one job splits into many units that depend on each other and ru
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/drive-split-and-join-light.png">
-  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/drive-split-and-join.png" alt="Diagram: one job is split into units. Units that do not depend on each other and do not claim the same paths run side by side, a unit with a dependency waits for it, and finished units come together in a review before the job closes." width="100%">
+  <img src="https://raw.githubusercontent.com/Ink01101011/ex-workflow/main/docs/img/drive-split-and-join.png" alt="How drive runs a job: one job with one goal is split into units with dependencies and claimed paths. Ready units that share no path may run side by side; a unit with an open dependency, or one that wants a path a running unit has claimed, waits until it is freed. Finished units go to a review, planned or opened by a rule, by someone who is not the author. The job closes when nothing is owed." width="700">
 </picture>
+
+`drive` splits one job into units, runs the ready ones side by side unless they claim the same path, has finished units reviewed by someone who did not work on them when a review is planned or a rule opens one, and closes the job only when nothing is owed.
 
 ```ts
 import { init, next, complete } from "ex-workflow";
