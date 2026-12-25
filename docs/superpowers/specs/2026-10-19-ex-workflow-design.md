@@ -1351,6 +1351,7 @@ Every hook receives a `DriveContext`: `{state, drive, config, facts}`, where `dr
 | `roleFor` | when an item without a role is planned | context, item | a role id, or nothing; the first answer wins |
 | `reservedTokens` | when work is planned | context | tokens to keep back for running units; the answers are added |
 | `complete` | before a completion is accepted | context, item, handoff | violations; an error refuses the completion |
+| `beforeDrop` | by the ceremony `drop`, before the item is dropped (added by EG8) | context, item, `{at}` | the new state, without what would refuse the drop; it may refuse by failing |
 | `settle` | after a completion, after each ceremony and before `close` is checked | context, `{at, exits}` | the new state; with no exits a second call must change nothing |
 | `close` | before the job closes | context | violations; an error refuses to close |
 | `ceremonies` | by name, like the built-in ones | context, input, `{by, at}` | `{state, data?, warnings?}`; `data` goes into the event |

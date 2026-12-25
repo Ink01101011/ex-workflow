@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WorkflowError } from "../../core/errors.ts";
 import { moveItem } from "../../core/items/move.ts";
-import { addItem } from "../../core/items/record.ts";
+import { addItem, editItem } from "../../core/items/record.ts";
 import { releaseItem } from "../../core/items/release.ts";
 import type { Violation } from "../../core/types.ts";
 import { is } from "./fields.ts";
@@ -143,6 +143,26 @@ test("settle runs after completions and ceremonies and may add work", () => {
   assert.deepEqual(seen, ["", "A", "B"]);
   assert.equal((s.ext!["drive"] as { opened?: number }).opened, 1);
   assert.equal(start(s, m).briefs[0]!.item.id, "R");
+});
+
+test("beforeDrop may clear the way for the ceremony drop, or refuse it", () => {
+  const seen: string[] = [];
+  const review = make("review", {
+    beforeDrop({ state }, item, { at }) {
+      seen.push(`${item.id} ${item.status}`);
+      if (item.id === "B") throw new WorkflowError("invalid-transition", "B stays", "keep it");
+      return editItem(state, "B", { dependsOn: [] }, "drive", at);
+    },
+  });
+  const m = composeDrive([review]);
+  const s = openJob([unit("A"), unit("B", "A")], { m });
+  const dropped = call(s, m, "drop", { item: "A", reason: "x" });
+  assert.equal(dropped.items["A"]!.status, "dropped");
+  assert.throws(
+    () => call(s, m, "drop", { item: "B", reason: "x" }),
+    refused("invalid-transition", /B stays/),
+  );
+  assert.deepEqual(seen, ["A todo", "B todo"]);
 });
 
 /** A workspace and a usage module that write down every exit they are given. */
