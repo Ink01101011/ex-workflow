@@ -167,6 +167,7 @@
       "experimentationStages",
       "validateExperimentationConfig"
     ],
+    "./drive": ["drive", "driveBrief", "validateDriveConfig"],
     "./schema": [
       "DRAFT_07",
       "assertValid",
@@ -237,6 +238,7 @@
     "change.recommended",
     "config.changed",
     "daily",
+    "drive.changed",
     "experimentation.cleanup-recorded",
     "experimentation.compared",
     "experimentation.frozen",

@@ -1270,7 +1270,7 @@ Date: 2026-12-18. Branch `feat/adlc`. Status: experimental and internal, for own
 
 ## 33. The `drive` methodology (job EG)
 
-### 33.EG3 Methodology skeleton and hook points (EG3)
+### 33.3 Methodology skeleton and hook points (EG3)
 
 Date: 2026-12-25. Branch `feat/drive`. Input: sections 1 and 6 of the Shiftwork audit (unit J105-P2A). `drive` runs one job of many units with a dependency graph: a planner opens the job, implementers and reviewers finish units, the planner closes it. No core file changes, and the other methodologies answer as before.
 
@@ -1278,7 +1278,9 @@ Date: 2026-12-25. Branch `feat/drive`. Input: sections 1 and 6 of the Shiftwork 
 |---|---|
 | Entry | `ex-workflow/drive`, source `src/methodologies/drive/index.ts`, with the shape of the other methodology entries: the factory `drive`, `validateDriveConfig` and the public types, plus `driveBrief`. Whether the entry is announced as public or as experimental is open (owner question Q5). The code, the exports and the tests are the same either way; only the status word in the documentation differs. |
 | Name in the types | `drive` is typed `Methodology<ResolvedDriveConfig, "drive">`, as a custom methodology (section 26). `MethodologyName` keeps its five names, so no consumer's exhaustive switch breaks. |
-| Registry | `drive` is **not** pre-registered. The registry entry carries every pre-registered methodology, so adding `drive` would grow `core+registry`, and a budget raise is an owner decision. A host calls `registerMethodology("drive", drive)`; the state, `next()` and `complete()` need no registry. `exwf init drive` therefore answers "not available in this build". |
+| Registry | `drive` is **not** pre-registered. The registry entry carries every pre-registered methodology, so adding `drive` would grow `core+registry`, and a budget raise is an owner decision. A host calls `registerMethodology("drive", drive)`; `next()` and `complete()` need no registry. |
+| Storage | As for every custom methodology (section 26, "Custom methodology state"), the file adapter and the CLI refuse a `drive` state: the state schema names the five built-ins, and widening it is a 2.0 change. A host keeps the state as JSON itself. To check it, the host replaces the definition `MethodologyName` of `workflowStateSchema` with `{ "type": "string", "const": "drive" }`; `test/drive.e2e.test.ts` shows it. |
+| Order | Ready units of equal priority start in the order they were added. |
 | Stages | `ready` → `work` → `done`. There is no review stage: a review is a unit of its own that depends on the units it covers (EG8). `needs-review` ends a unit as `done` does, with a warning. |
 | Roles | `planner` (facilitate, order-backlog, define-acceptance, manage-flow, control-change, escalate), `implementer` (deliver), `reviewer` (review, verify). A unit without a role goes to the first role that delivers. |
 | One iteration | The ceremony `open` opens one iteration whose id is the job id; its budget is the job budget. Items that arrive another way (`addItem`, follow-ups) join it at `open` or at the next completion, and a unit that joins by its own completion is charged. Until it joins, such an item is dispatched but not counted against the turns budget. |
@@ -1308,7 +1310,7 @@ Every hook receives a `DriveContext`: `{state, drive, config, facts}`, where `dr
 | `settle` | after a completion, after each ceremony and before `close` is checked | context, `{at, completed?}` | the new state. It must be repeatable: a second call changes nothing |
 | `close` | before the job closes | context | violations; an error refuses to close |
 | `ceremonies` | by name, like the built-in ones | context, input, `at` | `{state, data?}`; `data` goes into the event |
-| `report` | by `exwf status` and hosts | context | the module's section of the report |
+| `report` | by hosts | context | the module's section of the report |
 
 What the hooks do not see: `hold` is not asked for question items (entry policies do not apply to them); the handoff carries no accounting, so a check of the model used belongs in `settle`, which may refuse by failing; and dropping or releasing an item calls no hook, so a module derives those from the item's status and transitions.
 

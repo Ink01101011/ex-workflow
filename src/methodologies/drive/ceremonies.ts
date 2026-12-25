@@ -1,0 +1,258 @@
+import { applyAgreement, retireAgreement } from "../../core/agreements.ts";
+import { ZERO_SPENT } from "../../core/budget.ts";
+import { assertId, fail } from "../../core/errors.ts";
+import { getItem } from "../../core/items/record.ts";
+import { applyAction } from "../../core/methodology.ts";
+import { requireCap } from "../../core/roles/guards.ts";
+import { appendEvent, nowOf } from "../../core/state.ts";
+import type { Budget, Ceremony, CeremonyInput, Methodology } from "../../core/types.ts";
+import { resolveDriveConfig } from "./config.ts";
+import { jobIteration, type DriveEngine } from "./engine.ts";
+import { is, isRecord, mapCheck, recordCheck, type FieldChecks } from "./fields.ts";
+import type { DriveCeremonyResult, DriveContext, DriveWorkflow } from "./hooks.ts";
+import { jobCheck, unitCheck, unitOf, writeDrive } from "./record.ts";
+import { settle } from "./settle.ts";
+import type { DriveJob, DriveUnit } from "./state.ts";
+import { addUnits, newUnitsCheck, type NewDriveUnit } from "./units.ts";
+
+type Input = Record<string, unknown>;
+interface Call {
+  by: string;
+  at: string;
+}
+
+const BUDGET = recordCheck({ tokens: is.amount, turns: is.count, wallclockMs: is.amount });
+
+function checkInput(name: string, input: Input, checks: FieldChecks, required: string[] = []) {
+  const problem = recordCheck(checks, required)(input);
+  if (problem !== undefined)
+    fail("invalid-input", `${name} input${problem}`, `correct the input of the ceremony "${name}"`);
+}
+
+function agree(
+  state: DriveWorkflow,
+  texts: Array<{ text: string; replaces?: string }>,
+  max: number,
+  { by, at }: Call,
+): DriveWorkflow {
+  let s = state;
+  for (const a of texts) s = applyAgreement(s, a, by, at);
+  if (s.agreements.length > max)
+    fail(
+      "invalid-input",
+      `the job would hold ${s.agreements.length} working agreements; the limit is ${max}`,
+      "retire or replace one, or raise maxAgreements before the job is opened",
+    );
+  return s;
+}
+
+/** The ceremonies of `drive` and of its modules. Each is one action, one `drive.changed` event, and settles the job. */
+export function driveCeremonies(
+  engine: DriveEngine,
+  methodology: () => Methodology<unknown, "drive">,
+): Record<string, Ceremony<"drive">> {
+  const { modules } = engine;
+  const jobOf = jobCheck(modules);
+  const unitsOf = newUnitsCheck(modules);
+
+  function open(state: DriveWorkflow, input: Input, call: Call): DriveCeremonyResult {
+    checkInput(
+      "open",
+      input,
+      { job: jobOf, budget: BUDGET, agreements: is.texts, units: unitsOf },
+      ["job"],
+    );
+    const job = input["job"] as DriveJob;
+    assertId(job.id, "job id");
+    const units = (input["units"] ?? []) as NewDriveUnit[];
+    const opened: DriveWorkflow = {
+      ...state,
+      iterations: [
+        ...state.iterations,
+        {
+          id: job.id,
+          goal: job.goal,
+          budget: (input["budget"] ?? {}) as Budget,
+          spent: { ...ZERO_SPENT },
+          startedAt: call.at,
+          committed: [],
+          carryover: [],
+        },
+      ],
+    };
+    const texts = ((input["agreements"] ?? []) as string[]).map((text) => ({ text }));
+    const max = resolveDriveConfig(modules, state.config).maxAgreements;
+    return {
+      state: addUnits(agree(opened, texts, max, call), { job, units: {} }, units, call.by, call.at),
+      data: { job: job.id, units: units.map((u) => u.item.id) },
+    };
+  }
+
+  const inJob: Record<
+    string,
+    (ctx: DriveContext, input: Input, call: Call) => DriveCeremonyResult
+  > = {
+    add({ state, drive }, input, { by, at }) {
+      checkInput("add", input, { units: unitsOf }, ["units"]);
+      const units = input["units"] as NewDriveUnit[];
+      return {
+        state: addUnits(state, drive, units, by, at),
+        data: { units: units.map((u) => u.item.id) },
+      };
+    },
+    update({ state, drive }, input) {
+      checkInput("update", input, {
+        job: (v) => (isRecord(v) ? undefined : " must be an object"),
+        budget: BUDGET,
+        units: mapCheck(unitCheck(modules)),
+      });
+      if (Object.keys(input).length === 0)
+        fail("no-op", "update changes nothing", "pass job, budget or units");
+      const { budget } = input as { budget?: Budget };
+      const units = (input["units"] ?? {}) as Record<string, DriveUnit>;
+      const job = { ...drive.job, ...(input["job"] as Partial<DriveJob> | undefined) };
+      checkInput("update", { job }, { job: jobOf });
+      if (job.id !== drive.job.id)
+        fail("invalid-input", "the job id cannot change", "leave job.id out of the update");
+      const records = { ...drive.units };
+      for (const [id, fields] of Object.entries(units)) {
+        getItem(state, id);
+        records[id] = { ...unitOf(drive, id), ...fields };
+      }
+      const iterations = state.iterations.map((it) =>
+        it.id === job.id ? { ...it, goal: job.goal, budget: budget ?? it.budget } : it,
+      );
+      return {
+        state: writeDrive({ ...state, iterations }, { ...drive, job, units: records }),
+        data: {
+          job: Object.keys((input["job"] ?? {}) as object),
+          units: Object.keys(units),
+          budget: budget ?? null,
+        },
+      };
+    },
+    agree({ state, config }, input, call) {
+      checkInput("agree", input, { text: is.text, replaces: is.text, retire: is.text });
+      const { text, replaces, retire } = input as Record<string, string | undefined>;
+      if ((text === undefined && retire === undefined) || (replaces !== undefined && !text))
+        fail(
+          "invalid-input",
+          "agree needs a text, or an agreement to retire",
+          'pass { "text": "..." }, { "text": "...", "replaces": "..." } or { "retire": "..." }',
+        );
+      const s = retire === undefined ? state : retireAgreement(state, retire, call.by, call.at);
+      const change = replaces === undefined ? { text: text! } : { text: text!, replaces };
+      return {
+        state: text === undefined ? s : agree(s, [change], config.maxAgreements, call),
+        data: { text: text ?? null, retired: retire ?? replaces ?? null },
+      };
+    },
+    close(ctx, input, call) {
+      checkInput("close", input, { cancel: is.flag, reason: is.text });
+      const cancel = input["cancel"] === true;
+      const reason = (input["reason"] ?? null) as string | null;
+      if (cancel && reason === null)
+        fail("invalid-input", "cancelling a job needs a reason", 'pass "reason"');
+      const state = cancel ? ctx.state : settle(engine, ctx.state, call.at);
+      if (!cancel) assertClosable(engine, engine.opened(state));
+      const { id } = jobIteration(ctx);
+      const outcome = cancel ? ("cancelled" as const) : ("completed" as const);
+      return {
+        state: {
+          ...state,
+          iterations: state.iterations.map((it) =>
+            it.id === id ? { ...it, endedAt: call.at, outcome } : it,
+          ),
+        },
+        data: { outcome, reason },
+      };
+    },
+  };
+
+  const wrap =
+    (
+      name: string,
+      capability: Parameters<typeof requireCap>[2],
+      run: (s: DriveWorkflow, input: Input, call: Call) => DriveCeremonyResult,
+    ): Ceremony<"drive"> =>
+    (state, raw) => {
+      requireCap(state, raw.by, capability);
+      const { by, now, ...rest } = raw;
+      const call = { by, at: nowOf(now) };
+      const input = copied(name, rest);
+      return applyAction(
+        state,
+        methodology(),
+        { type: `ceremony.${name}`, by, payload: raw satisfies CeremonyInput },
+        (s) => {
+          const { state: changed, data = {} } = run(s, input, call);
+          const settled = name === "close" ? changed : settle(engine, changed, call.at);
+          return appendEvent(settled, "drive.changed", by, { ceremony: name, data }, call.at);
+        },
+      );
+    };
+
+  const out: Record<string, Ceremony<"drive">> = {
+    open: wrap("open", "facilitate", (s, input, call) => {
+      if (engine.context(s))
+        fail(
+          "invalid-input",
+          "this workflow already has a job",
+          "use one state per job; add units with the ceremony add",
+        );
+      return open(s, input, call);
+    }),
+  };
+  for (const [name, run] of Object.entries(inJob))
+    out[name] = wrap(name, "facilitate", (s, i, c) => run(engine.opened(s), i, c));
+  for (const m of modules)
+    for (const [name, c] of Object.entries(m.ceremonies ?? {}))
+      out[name] = wrap(name, c.capability, (s, i, call) => c.run(engine.opened(s), i, call));
+  return out;
+}
+
+/** The ceremony's own copy, so a later change of the caller's object does not reach the state. */
+function copied(name: string, input: Input): Input {
+  try {
+    return structuredClone(input);
+  } catch {
+    return fail(
+      "invalid-input",
+      `${name} input holds a value that is not data`,
+      "pass JSON values only",
+    );
+  }
+}
+
+function assertClosable(engine: DriveEngine, ctx: DriveContext): void {
+  const { state } = ctx;
+  const running = Object.values(state.items).filter(
+    (i) => i.status !== "done" && i.status !== "dropped",
+  );
+  const problems = [
+    ...(running.length
+      ? [
+          {
+            message: `unfinished: ${running.map((i) => `${i.id} (${i.status})`).join(", ")}`,
+            fix: "finish or drop them, or cancel the job with a reason",
+          },
+        ]
+      : []),
+    ...(state.pending.length
+      ? [
+          {
+            message: `undecided: ${state.pending.map((p) => p.id).join(", ")}`,
+            fix: "decide them first",
+          },
+        ]
+      : []),
+    ...engine.modules.flatMap((m) => m.close?.(ctx) ?? []).filter((v) => v.severity === "error"),
+  ];
+  if (problems.length)
+    fail(
+      "rule-violation",
+      `job "${ctx.drive.job.id}" cannot close: ${problems.map((p) => p.message).join("; ")}`,
+      problems.map((p) => p.fix).join("; "),
+      { items: running.map((i) => i.id), rule: "drive-close" },
+    );
+}

@@ -20,6 +20,8 @@ const GROUPS = [
   { name: "WATERFALL", path: "src/methodologies/waterfall/config.ts", types: ["WaterfallConfig"] },
   { name: "INVESTIGATION", path: "src/methodologies/investigation/config.ts", types: ["InvestigationConfig"] },
   { name: "EXPERIMENTATION", path: "src/methodologies/experimentation/config.ts", types: ["ExperimentationConfig"] },
+  // spec §33: checked by the drive entry itself, not served by src/schema/index.ts
+  { name: "DRIVE", path: "scripts/schema-roots-drive.ts", types: ["DriveConfig", "DriveState"] },
   // ADLC B2 contract (spec §32): experimental and internal, not served by src/schema/index.ts
   { name: "ADLC", path: "src/common/adlc/types.ts", types: ["DispatchEnvelope", "ExecutionReport"] },
 ];

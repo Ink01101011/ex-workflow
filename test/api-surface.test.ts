@@ -10,6 +10,7 @@ import * as kanban from "../src/methodologies/kanban/index.ts";
 import * as waterfall from "../src/methodologies/waterfall/index.ts";
 import * as investigation from "../src/methodologies/investigation/index.ts";
 import * as experimentation from "../src/methodologies/experimentation/index.ts";
+import * as drive from "../src/methodologies/drive/index.ts";
 import * as schema from "../src/schema/index.ts";
 import * as registry from "../src/registry.ts";
 import * as policies from "../src/policies/index.ts";
@@ -88,6 +89,7 @@ function current() {
       "./waterfall": names(waterfall),
       "./investigation": names(investigation),
       "./experimentation": names(experimentation),
+      "./drive": names(drive),
       "./schema": names(schema),
       "./registry": names(registry),
       "./policies": names(policies),

@@ -1,0 +1,103 @@
+import { isTerminalStage } from "../../core/items/stage.ts";
+import type { Methodology, Violation, WorkItem } from "../../core/types.ts";
+import { driveInvariants } from "./brief.ts";
+import { driveCeremonies } from "./ceremonies.ts";
+import { resolveDriveConfig, type ResolvedDriveConfig } from "./config.ts";
+import { driveEngine, jobIteration } from "./engine.ts";
+import type { DriveContext, DriveFacts, DriveModule } from "./hooks.ts";
+import { driveMetrics, driveReport } from "./metrics.ts";
+import { driveRoles } from "./roles.ts";
+import { driveRules } from "./rules.ts";
+import { settle } from "./settle.ts";
+import { driveStages, MAY_START, WORK } from "./stages.ts";
+
+/** `drive` made of the given rule modules; `drive()` passes the real ones, a test may pass its own. */
+export function composeDrive(
+  modules: readonly DriveModule[],
+  facts: DriveFacts = {},
+): Methodology<ResolvedDriveConfig, "drive"> {
+  const engine = driveEngine(modules, { ...facts });
+
+  const held = (ctx: DriveContext, item: WorkItem): Violation[] =>
+    modules.flatMap((m) => {
+      const hold = m.hold?.(ctx, item);
+      return hold
+        ? [
+            {
+              rule: `drive-${m.id}`,
+              severity: "error" as const,
+              item: item.id,
+              message:
+                hold.by === undefined ? hold.reason : `${hold.reason} (held by "${hold.by}")`,
+              fix: hold.fix,
+            },
+          ]
+        : [];
+    });
+
+  const methodology: Methodology<ResolvedDriveConfig, "drive"> = {
+    name: "drive",
+    vocabulary: {
+      backlog: "Units",
+      item: "Unit",
+      stage: "Stage",
+      iteration: "Job",
+      increment: "Finished job",
+      ceremony: "Job action",
+      gate: "Gate",
+    },
+    validateConfig: (raw) => resolveDriveConfig(modules, raw),
+    defaultStages: driveStages,
+    defaultRoles: driveRoles,
+    requiredCapabilities: ["facilitate", "deliver", "review", "escalate"],
+    exclusiveCapabilities: [],
+    humanDefaults: { gates: "none" },
+    plannerOptions(state) {
+      const ctx = engine.context(state);
+      const concurrency = ctx?.config.concurrency;
+      // equal units start in the order they were added
+      const order = new Map(Object.keys(state.items).map((id, i) => [id, i] as const));
+      return {
+        schedulerMode: "level",
+        dispatchStage: WORK,
+        tieBreaker: (a, b) => order.get(a.id)! - order.get(b.id)!,
+        wipLimitOf: (stage) => (stage.id === WORK ? concurrency : stage.wipLimit),
+        reservedTokens: ctx
+          ? modules.reduce((sum, m) => sum + (m.reservedTokens?.(ctx) ?? 0), 0)
+          : 0,
+        roleFor(item) {
+          if (ctx)
+            for (const m of modules) {
+              const role = m.roleFor?.(ctx, item);
+              if (role !== undefined) return role;
+            }
+          return undefined;
+        },
+      };
+    },
+    candidates(state) {
+      const ctx = engine.context(state);
+      if (!ctx || jobIteration(ctx).endedAt !== undefined) return [];
+      // a decision without an item is about the job: nothing starts until it is made
+      if (state.pending.some((p) => p.item === undefined)) return [];
+      return Object.values(state.items).filter(
+        (i) => i.status === "todo" && !isTerminalStage(state, i.stage),
+      );
+    },
+    customPolicy(state, item, policy) {
+      if (policy.id !== MAY_START) return undefined;
+      const ctx = engine.context(state);
+      return ctx ? held(ctx, item) : [];
+    },
+    invariants(state, item) {
+      const ctx = engine.context(state);
+      return ctx ? driveInvariants(engine, ctx, item) : [];
+    },
+    afterComplete: (state, item, now) => settle(engine, state, now, item),
+    ceremonies: driveCeremonies(engine, () => methodology as Methodology<unknown, "drive">),
+    rules: driveRules(engine),
+    metrics: driveMetrics,
+    report: (state) => driveReport(engine, state),
+  };
+  return methodology;
+}

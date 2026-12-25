@@ -2275,6 +2275,189 @@ export const EXPERIMENTATION_DEFINITIONS: Record<string, JsonSchema> = {
   },
 };
 
+export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
+  ChecksConfig: {
+    type: "object",
+    additionalProperties: false,
+  },
+  ClaimsConfig: {
+    type: "object",
+    additionalProperties: false,
+  },
+  DriveConfig: {
+    type: "object",
+    properties: {
+      concurrency: {
+        type: "number",
+      },
+      maxAgreements: {
+        type: "number",
+      },
+      claims: {
+        $ref: "#/definitions/ClaimsConfig",
+      },
+      usage: {
+        $ref: "#/definitions/UsageConfig",
+      },
+      workspace: {
+        $ref: "#/definitions/WorkspaceConfig",
+      },
+      checks: {
+        $ref: "#/definitions/ChecksConfig",
+      },
+      review: {
+        $ref: "#/definitions/ReviewConfig",
+      },
+    },
+    additionalProperties: false,
+  },
+  DriveJob: {
+    type: "object",
+    properties: {
+      models: {
+        type: "object",
+        additionalProperties: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+      },
+      id: {
+        type: "string",
+      },
+      goal: {
+        type: "string",
+      },
+      done: {
+        type: "string",
+      },
+      constraints: {
+        type: "array",
+        items: {
+          type: "string",
+        },
+      },
+      repo: {
+        type: "string",
+      },
+      files: {
+        type: "array",
+        items: {
+          type: "string",
+        },
+      },
+      next: {
+        type: "string",
+      },
+      notes: {
+        type: "string",
+      },
+      do_not: {
+        type: "array",
+        items: {
+          type: "string",
+        },
+      },
+    },
+    required: ["id", "goal"],
+    additionalProperties: false,
+  },
+  DriveState: {
+    type: "object",
+    properties: {
+      job: {
+        $ref: "#/definitions/DriveJob",
+      },
+      units: {
+        type: "object",
+        additionalProperties: {
+          $ref: "#/definitions/DriveUnit",
+        },
+      },
+    },
+    required: ["job", "units"],
+    additionalProperties: false,
+  },
+  DriveUnit: {
+    type: "object",
+    properties: {
+      reviews: {
+        type: "array",
+        items: {
+          type: "string",
+        },
+      },
+      checks: {
+        type: "array",
+        items: {
+          type: "string",
+        },
+      },
+      workspace: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            path: {
+              type: "string",
+            },
+            kind: {
+              type: "string",
+              enum: ["temp", "build", "worktree", "evidence"],
+            },
+          },
+          required: ["path", "kind"],
+          additionalProperties: false,
+        },
+      },
+      estimate: {
+        type: "object",
+        properties: {
+          tokens: {
+            type: "number",
+          },
+          durationMs: {
+            type: "number",
+          },
+        },
+        additionalProperties: false,
+      },
+      touches: {
+        type: "array",
+        items: {
+          type: "string",
+        },
+      },
+      brief_path: {
+        type: "string",
+      },
+      verify: {
+        type: "string",
+      },
+      irreversible: {
+        type: "boolean",
+      },
+      prove: {
+        type: "string",
+      },
+    },
+    additionalProperties: false,
+  },
+  ReviewConfig: {
+    type: "object",
+    additionalProperties: false,
+  },
+  UsageConfig: {
+    type: "object",
+    additionalProperties: false,
+  },
+  WorkspaceConfig: {
+    type: "object",
+    additionalProperties: false,
+  },
+};
+
 export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   AttemptIdentity: {
     type: "object",
