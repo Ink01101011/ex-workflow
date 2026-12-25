@@ -1360,7 +1360,7 @@ What the hooks do not see: `hold` is not asked for question items (entry policie
 
 **Exits.** `settle` receives every item that stopped since the last time: `{item, how, by, at}`, where `how` is the verdict of the completion (`partial` included), `released` or `dropped`. They are read from the events after the sequence number `ext.drive.settled`, so each exit is given exactly once, in order, whichever function caused it, also after the state was stored and loaded. When a module itself makes an item leave, the modules are called again in the same call.
 
-**Known gap: siblings of one plan.** `plan()` evaluates entry policies against the state before the plan, so `hold` does not see an item that the same call has just started. Two units that claim the same path are then both started by one `next()`. EG4 needs `plan()` to pass its running state (`next`, not `state`) to `evaluatePolicies` in `src/core/planner.ts`, a core file outside this unit. The test "hold sees a sibling that the same plan has started" is marked `todo` until then.
+**Siblings of one plan.** `plan()` evaluates entry policies against its running state, the state with the items it has already started in this call, so `hold` sees an item that the same call has just started, and two units that claim the same path are not both started by one `next()`. Before, every item was judged against the state before the plan. This holds for a custom policy of any methodology.
 
 **Out of scope:** the rules of the five modules, README, CHANGELOG and version.
 

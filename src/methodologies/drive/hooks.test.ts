@@ -63,20 +63,14 @@ test("hold keeps an item back with its reason, and lets it start when the answer
   assert.equal(start(finish(r.state, "A", {}, m).state, m).briefs[0]!.item.id, "B");
 });
 
-// plan() asks the entry policies about the state before the plan, so the second sibling does not
-// see the first one start. EG4 needs plan() to pass its running state (spec 33.3, "Known gap").
-test(
-  "hold sees a sibling that the same plan has started",
-  { todo: "needs evaluatePolicies(next, ...) in core/planner.ts" },
-  () => {
-    const claims = make("claims", {
-      hold: (ctx, item) =>
-        running(ctx).some((i) => i.id !== item.id) ? { reason: "busy", fix: "wait" } : undefined,
-    });
-    const m = composeDrive([claims]);
-    assert.equal(start(openJob([unit("A"), unit("B")], { m }), m).briefs.length, 1);
-  },
-);
+test("hold sees a sibling that the same plan has started", () => {
+  const claims = make("claims", {
+    hold: (ctx, item) =>
+      running(ctx).some((i) => i.id !== item.id) ? { reason: "busy", fix: "wait" } : undefined,
+  });
+  const m = composeDrive([claims]);
+  assert.equal(start(openJob([unit("A"), unit("B")], { m }), m).briefs.length, 1);
+});
 
 test("hold receives the facts of the call; a missing fact arrives as missing", () => {
   const workspace = make("workspace", {
