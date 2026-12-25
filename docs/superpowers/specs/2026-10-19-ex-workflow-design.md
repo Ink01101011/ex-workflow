@@ -1312,7 +1312,7 @@ Date: 2026-12-25. Reproduced at `96f2ac0`: an in-progress item whose worker dies
 | ADLC contract | Its schema contains `Verdict` and `Brief`, so the fingerprint changes. `CONTRACT_VERSION` stays 1: the contract is internal and unreleased, and every reader is updated in the same change (section 32, Versioning). |
 | Out of scope | CLI verbs; late usage of a released run (`correctAccounting` finds no line for it, and without `line` would change the item's previous run); capability checks on `by`; `moveItem`, which still drops without a reason; `escalate` and `blocked` from a review stage, which still return the item as `todo`. |
 
-### 33.3 EG3: methodology skeleton and hook points (EG3)
+### 33.3 EG3: methodology skeleton and hook points
 
 Date: 2026-12-25. Branch `feat/drive`. Input: sections 1 and 6 of the Shiftwork audit (unit J105-P2A). `drive` runs one job of many units with a dependency graph: a planner opens the job, implementers and reviewers finish units, the planner closes it. No core file changes, and the other methodologies answer as before.
 
@@ -1363,3 +1363,25 @@ What the hooks do not see: `hold` is not asked for question items (entry policie
 **Known gap: siblings of one plan.** `plan()` evaluates entry policies against the state before the plan, so `hold` does not see an item that the same call has just started. Two units that claim the same path are then both started by one `next()`. EG4 needs `plan()` to pass its running state (`next`, not `state`) to `evaluatePolicies` in `src/core/planner.ts`, a core file outside this unit. The test "hold sees a sibling that the same plan has started" is marked `todo` until then.
 
 **Out of scope:** the rules of the five modules, README, CHANGELOG and version.
+
+### 33.9 EG9: two old faults of the core (the way back from a review, the state lock)
+
+Date: 2026-12-25. Both faults are in every release up to 1.4.2 and were reproduced at `bb16a7e` with failing tests. No `state.json` field, schema document, event kind, error code, export or CLI verb changes; the behaviour below does.
+
+| Topic | Decision |
+|---|---|
+| What was wrong: a review lost its place | A reviewer who ended with `escalate` or `blocked` got the item back as `todo` instead of `review`. In Scrum the planner then pulled the finished work into `in_progress` again instead of into its review; Kanban and Waterfall kept the stage but showed and planned a waiting review as open work. |
+| The rule now | An item whose run ends without completing waits where its last dispatch took it from, `review` included. `queueOf` in `core/items/requeue.ts` is the one answer for `partial`, `escalate`, `releaseItem` and `clearBlocker`. This replaces the last clause of the "Out of scope" row of 33.2. The role is kept, as before. |
+| Several blockers | Only clearing the last open one moves the item, whatever the order. An item blocked again after its return goes back to the same place each time. |
+| Cleared after the item was moved on | Found on the way: `clearBlocker` moved the item even when it was no longer blocked. An item that Scrum's `uncommit` had put back in the backlog jumped into the sprint stage, and a restarted item was taken from its worker. Now the blocker is closed and the item stays (`transition: null` in the event). |
+| Moved between stages while blocked | The status before the block counts, not the last transition; before, such an item stayed `blocked` with no open blocker. |
+| Experimentation, Investigation | Unchanged. Experimentation refuses both verdicts and its validation is a ceremony, not a dispatch; Investigation has no review stage. |
+| States already written | An item blocked in review by an older release returns to its review when it is cleared. One that an older release already returned as `todo` is not repaired. |
+| What was wrong: the lock | `withStateLock` deleted `state.lock` at its end without looking whose it was. A holder slower than `staleMs` so deleted the lock of the process that had taken it over, a third process came in, and the slow holder's `saveState` overwrote the others' work without a word. Two processes that found the same stale lock could also both get it: the second deleted the first one's new lock. |
+| Whose lock it is | Each holder writes its own mark (pid, time, random part) into the file. Only the content decides; an older release's lock is content like any other. |
+| One remover at a time | Removing a lock, at the end or because it is stale, first creates `state.lock.<hash of the content>` (`open wx`), then reads the lock again, and only then deletes it. So a lock is deleted only by the one process that has just seen that very lock. This closes the gap between stat and unlink that the README lists as a known limitation. |
+| A write after the lock was lost | `saveState`, `saveBrief` and `saveHandoff` called inside `withStateLock` rename their file into place while they hold the same claim, so nobody can take the lock over during the write. When the lock is gone or another's, they fail `invalid-input` and write nothing; the caller runs the command again from the current state. A lock file that was deleted counts as lost: another process may have come and gone. |
+| No new argument | The holder is found through `AsyncLocalStorage`, by the real path of `.workflow/`, so the SDK snippet and the CLI are protected as they are. Outside `withStateLock` the functions write as before. |
+| Left open | No heartbeat: a command longer than `staleMs` may still lose the lock, but now it is told. A process that dies between claim and delete leaves the claim: the lock is then not taken over by itself and the error names the file to delete by hand; the leftover claim does no harm. An older release running beside this one still deletes any lock. SDK code that writes `state.json` by its own means under `withStateLock` is not checked. |
+| Files | The lock is `src/adapters/lock.ts`, the two path helpers `src/adapters/paths.ts`; `file.ts` exports them as before. |
+| Out of scope | README (the "Stale lock takeover" limitation is outdated) and CHANGELOG, size budgets; a pending gate decision that survives when a blocker is raised on an item that awaits a human. |

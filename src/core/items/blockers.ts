@@ -1,8 +1,9 @@
 import { fail } from "../errors.ts";
 import { appendEvent, nowOf } from "../state.ts";
 import type { ItemStatus, Transition, WorkItem, WorkflowState } from "../types.ts";
-import { stageOf } from "./stage.ts";
 import { getItem, putItem } from "./record.ts";
+import { queueOf } from "./requeue.ts";
+import { stageOf } from "./stage.ts";
 
 export function raiseBlocker<N extends string>(
   state: WorkflowState<N>,
@@ -56,14 +57,20 @@ export function raiseBlocker<N extends string>(
   );
 }
 
-function lastTransitionTo(item: WorkItem, status: ItemStatus): Transition | undefined {
+/** The status the item had when it became blocked; a move between stages while blocked is skipped. */
+function statusBeforeBlock(item: WorkItem): ItemStatus {
   for (let i = item.transitions.length - 1; i >= 0; i--) {
-    const t = item.transitions[i]!;
-    if (t.to.status === status) return t;
+    const { from, to } = item.transitions[i]!;
+    if (to.status === "blocked" && from.status !== "blocked") return from.status;
   }
-  return undefined;
+  return "todo";
 }
 
+/**
+ * Close one blocker. With the last one the item goes back to where it waited before: an item blocked
+ * during a run returns to the queue it was dispatched from (`queueOf`). An item that is no longer
+ * blocked, because something moved it meanwhile, stays where it is.
+ */
 export function clearBlocker<N extends string>(
   state: WorkflowState<N>,
   id: string,
@@ -104,33 +111,25 @@ export function clearBlocker<N extends string>(
     );
   const at = nowOf(now);
   const blockers = item.blockers.map((b, i) => (i === idx ? { ...b, clearedAt: at } : b));
-  const stillBlocked = blockers.some((b) => !b.clearedAt);
-  const prev = lastTransitionTo(item, "blocked")?.from.status ?? "todo";
-  let toStage = item.stage;
-  let toStatus: ItemStatus = prev;
+  const leaves = item.status === "blocked" && blockers.every((b) => b.clearedAt);
+  const prev = statusBeforeBlock(item);
+  let to = { stage: item.stage, status: prev };
   let dropRole = false;
   if (prev === "in_progress") {
-    toStatus = "todo";
-    toStage = lastTransitionTo(item, "in_progress")?.from.stage ?? item.stage;
+    to = queueOf(item);
   } else if (prev === "awaiting_human") {
     // a rejected human gate: the work is re-dispatched in the current stage
-    toStatus = stageOf(state, item.stage).review ? "review" : "todo";
+    to.status = stageOf(state, item.stage).review ? "review" : "todo";
     dropRole = true;
   }
   const { role: _r, ...noRole } = item;
-  const t: Transition | null = stillBlocked
-    ? null
-    : {
-        from: { stage: item.stage, status: "blocked" },
-        to: { stage: toStage, status: toStatus },
-        at,
-        by,
-      };
+  const t: Transition | null = leaves
+    ? { from: { stage: item.stage, status: "blocked" }, to, at, by }
+    : null;
   const updated: WorkItem = {
-    ...(dropRole && !stillBlocked ? (noRole as WorkItem) : item),
+    ...(dropRole && leaves ? (noRole as WorkItem) : item),
+    ...(leaves ? to : {}),
     blockers,
-    stage: stillBlocked ? item.stage : toStage,
-    status: stillBlocked ? "blocked" : toStatus,
     transitions: t ? [...item.transitions, t] : item.transitions,
   };
   const next = putItem(state, updated);

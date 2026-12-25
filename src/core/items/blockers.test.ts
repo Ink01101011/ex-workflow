@@ -57,3 +57,36 @@ test("clearing a blocker on an in_progress item re-queues it in the stage it was
   assert.equal(getItem(s, "A").stage, "backlog");
   assert.equal(getItem(s, "A").status, "todo");
 });
+
+test("a blocker cleared after the item was moved on closes only the blocker", () => {
+  let s = addItem(base(), { id: "A", title: "First" }, "po", T0);
+  s = moveItem(s, "A", { stage: "doing", status: "in_progress" }, "dev", T0);
+  s = raiseBlocker(s, "A", "stuck", "po", "dev", T0);
+  // someone restarted it in spite of the open blocker: clearing must not take the item from the worker
+  s = moveItem(s, "A", { stage: "backlog", status: "todo" }, "po", T0);
+  s = moveItem(s, "A", { stage: "doing", status: "in_progress" }, "dev", T0);
+  const before = getItem(s, "A");
+  s = clearBlocker(s, "A", "A-b1", "po", T0);
+  assert.deepEqual(getItem(s, "A"), {
+    ...before,
+    blockers: [{ ...before.blockers[0]!, clearedAt: T0 }],
+  });
+  assert.equal(tr(s), null);
+});
+
+test("an item moved to another stage while blocked still leaves blocked when it is cleared", () => {
+  let s = addItem(base(), { id: "A", title: "First" }, "po", T0);
+  s = raiseBlocker(s, "A", "stuck", "po", "dev", T0);
+  s = moveItem(s, "A", { stage: "doing", status: "blocked" }, "po", T0);
+  s = clearBlocker(s, "A", "A-b1", "po", T0);
+  assert.deepEqual([getItem(s, "A").stage, getItem(s, "A").status], ["doing", "todo"]);
+});
+
+test("clearing the blocker of a rejected gate does not take the role from an item restarted since", () => {
+  let s = addItem(base(), { id: "A", title: "First", role: "dev" }, "po", T0);
+  s = moveItem(s, "A", { status: "awaiting_human" }, "dev", T0);
+  s = raiseBlocker(s, "A", "gate rejected", "po", "po", T0);
+  s = moveItem(s, "A", { stage: "doing", status: "in_progress" }, "dev", T0);
+  s = clearBlocker(s, "A", "A-b1", "po", T0);
+  assert.deepEqual([getItem(s, "A").status, getItem(s, "A").role], ["in_progress", "dev"]);
+});
