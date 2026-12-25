@@ -61,6 +61,8 @@ class Host {
   made = 0;
   refused = 0;
   answered = 0;
+  /** Decisions taken while two gate decisions about the item were open. */
+  doubled = 0;
   readonly random: () => number;
   constructor(seed: number) {
     this.random = randomOf(seed);
@@ -280,8 +282,12 @@ class Host {
   }
   decide() {
     for (const { id, item } of this.s.pending) {
+      // a rejection closes the other gate decisions about the item
+      if (!this.s.pending.some((p) => p.id === id)) continue;
       const say = (decision: "approve" | "reject", sure: boolean) =>
         this.step((s) => decide(s, id, decision, "human", "n", clock(this.time), this.m()), sure);
+      if (this.s.pending.filter((p) => p.item === item && p.kind === "gate").length > 1)
+        this.doubled++;
       const review = item !== undefined && extOf(this.s).units[item]?.reviews?.length;
       // the approval of a review may be refused: units not finished, or a reviewer who did them
       if (this.random() < 0.3 || !say("approve", !review)) say("reject", true);
@@ -339,12 +345,21 @@ class Host {
       actions.push(() =>
         this.step((s) => raiseBlocker(s, id, "x", "human", "human", clock(this.time)), true),
       );
-      // one decision at a time
-      if (!this.s.pending.some((p) => p.item === id)) {
-        const kind = this.pick(["gate", "decision"] as const);
-        actions.push(() =>
-          this.step((s) => raisePending(s, { kind, item: id, question: "?" }, clock(this.time))),
+      const ask = (item: string) => () =>
+        this.step((s) =>
+          raisePending(
+            s,
+            { kind: this.pick(["gate", "gate", "decision"] as const), item, question: "?" },
+            clock(this.time),
+          ),
         );
+      const about = (item: string) => this.s.pending.filter((p) => p.item === item).length;
+      if (about(id) === 0) actions.push(ask(id));
+      // a second decision about an item that waits for one
+      const waits = open.filter((i) => about(i.id) === 1);
+      if (waits.length) {
+        const again = ask(this.pick(waits).id);
+        actions.push(again, again, again);
       }
     }
     if (running.length) {
@@ -470,6 +485,7 @@ test("random legal calls keep the books, and a job can always be closed", (t) =>
   let reviews = 0;
   let refused = 0;
   let answered = 0;
+  let doubled = 0;
   for (const seed of seeds) {
     try {
       const host = new Host(seed);
@@ -482,15 +498,17 @@ test("random legal calls keep the books, and a job can always be closed", (t) =>
       reviews += Object.values(extOf(host.s).units).filter((u) => u.reviews?.length).length;
       refused += host.refused;
       answered += host.answered;
+      doubled += host.doubled;
     } catch (e) {
       throw new Error(`seed ${seed} (run it alone with EXWF_SEED=${seed})`, { cause: e });
     }
   }
   t.diagnostic(
-    `seeds ${seeds[0]} to ${seeds.at(-1)}: ${reviews} reviews, ${refused} refusals, ${answered} answers`,
+    `seeds ${seeds[0]} to ${seeds.at(-1)}: ${reviews} reviews, ${refused} refusals, ${answered} answers, ${doubled} times two decisions`,
   );
   assert.ok(
-    only !== undefined || (reviews > SEEDS && refused > SEEDS && answered > SEEDS),
+    only !== undefined ||
+      (reviews > SEEDS && refused > SEEDS && Math.min(answered, doubled) > SEEDS / 2),
     "the calls reach the rules",
   );
 });
