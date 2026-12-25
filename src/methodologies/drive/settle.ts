@@ -1,5 +1,6 @@
+import { isOpen } from "../../core/items/dependents.ts";
 import { addSpent } from "../../core/budget.ts";
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import { jobIteration, type DriveEngine } from "./engine.ts";
 import type { Verdict } from "../../core/types.ts";
 import type { DriveContext, DriveExit, DriveWorkflow } from "./hooks.ts";
@@ -15,9 +16,7 @@ export function adopt(
   const job = jobIteration(ctx);
   if (job.endedAt !== undefined) return state;
   const late = Object.values(state.items).filter(
-    (i) =>
-      i.iteration === undefined &&
-      (i.id === ended || (i.status !== "done" && i.status !== "dropped")),
+    (i) => i.iteration === undefined && (i.id === ended || isOpen(i)),
   );
   if (late.length === 0) return state;
   const items = { ...state.items };
@@ -38,8 +37,7 @@ export function adopt(
 function lastEvent(state: DriveWorkflow, settled: number): number {
   const last = state.events.at(-1)?.seq ?? 0;
   if (settled > last)
-    fail(
-      "invalid-input",
+    failInput(
       `ext.drive.settled is ${settled}, but the last event is ${last || "missing"}`,
       "restore the state file; events and ext.drive belong together",
     );

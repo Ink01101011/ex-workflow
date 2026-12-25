@@ -3,7 +3,7 @@ import { fail } from "./errors.ts";
 import { answerTo } from "./items/answer.ts";
 import { stageOf } from "./items/stage.ts";
 import { openIteration, plan, type PlanOptions, type PlanReason, type Skipped } from "./planner.ts";
-import { roleOf } from "./roles/lookup.ts";
+import { requireRole } from "./roles/require.ts";
 import type { ItemDropped } from "./items/dependents.ts";
 import type {
   Brief,
@@ -67,13 +67,7 @@ export function synthesizeBrief<N extends string>(
       "dispatch it with next() or set item.role",
       { items: [item.id] },
     );
-  const role = roleOf(state, item.role);
-  if (!role)
-    fail(
-      "unknown-role",
-      `role "${item.role}" does not exist`,
-      `registered roles: ${Object.keys(state.roles).join(", ")}`,
-    );
+  const role = requireRole(state, item.role);
   const upstream: Brief["upstream"] = [];
   const doNot = [...role.do_not];
   const sources = [

@@ -12,7 +12,7 @@ import {
 import { next as planNext, openQuestions } from "../core/brief.ts";
 import { complete } from "../core/complete.ts";
 import { correctAccounting, type AccountingPatch } from "../core/accounting.ts";
-import { WorkflowError, fail } from "../core/errors.ts";
+import { WorkflowError, fail, failInput } from "../core/errors.ts";
 import { decide } from "../core/gates.ts";
 import { addItem, editItem, getItem } from "../core/items/record.ts";
 import { clearBlocker } from "../core/items/blockers.ts";
@@ -80,7 +80,7 @@ export function parseArgs(argv: string[]): Parsed {
       }
       const val = argv[i + 1];
       if (val === undefined || val.startsWith("--"))
-        fail("invalid-input", `--${key} needs a value`, `pass --${key} <text>`);
+        failInput(`--${key} needs a value`, `pass --${key} <text>`);
       flags[key] = val;
       i++;
     } else positional.push(a);
@@ -92,8 +92,7 @@ async function readJson<T>(file: string): Promise<T> {
   try {
     return JSON.parse(await readFile(file, "utf8")) as T;
   } catch (e) {
-    return fail(
-      "invalid-input",
+    return failInput(
       `cannot read JSON from ${file}: ${(e as Error).message}`,
       "check the path and that the file is valid JSON",
     );
@@ -115,11 +114,7 @@ function methodologyOf(state: WorkflowState): Methodology {
 function num(flags: Record<string, string>, key: string): number {
   const v = Number(flags[key]);
   if (!Number.isFinite(v))
-    fail(
-      "invalid-input",
-      `--${key} must be a number (got ${JSON.stringify(flags[key])})`,
-      `pass --${key} <n>`,
-    );
+    failInput(`--${key} must be a number (got ${JSON.stringify(flags[key])})`, `pass --${key} <n>`);
   return v;
 }
 
@@ -168,11 +163,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
       if (!f || !flags["config"]) return { exit: 2, out: { ok: false, usage: USAGE } };
       try {
         await stat(statePath(cwd));
-        fail(
-          "invalid-input",
-          `${statePath(cwd)} already exists`,
-          "delete .workflow/state.json to start over",
-        );
+        failInput(`${statePath(cwd)} already exists`, "delete .workflow/state.json to start over");
       } catch (e) {
         if (e instanceof WorkflowError) throw e;
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
@@ -183,8 +174,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
         : undefined;
       if (roles !== undefined) {
         if (!Array.isArray(roles))
-          fail(
-            "invalid-input",
+          failInput(
             `roles file ${flags["roles"]} must contain an array of role manifests`,
             "wrap the manifests in [ ... ]",
           );
@@ -290,8 +280,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
       // a negative duration stays accounting-invalid (complete) and a fraction is accepted, as in
       // 1.1; only refuse what Date cannot hold
       if (!Number.isFinite(durationMs) || Number.isNaN(new Date(startedAt).getTime()))
-        fail(
-          "invalid-input",
+        failInput(
           `--duration-ms must be a number of milliseconds that dates the start (got ${flags["duration-ms"]})`,
           "pass the measured wall-clock time in ms, e.g. --duration-ms 42000",
         );
@@ -384,11 +373,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
         .blockers.filter((b) => !b.clearedAt)
         .map((b) => b.id);
       if (open.length === 0)
-        fail(
-          "invalid-input",
-          `item ${id} has no open blocker`,
-          "nothing to clear; check exwf board",
-        );
+        failInput(`item ${id} has no open blocker`, "nothing to clear; check exwf board");
       const blockers = flags["blocker"] !== undefined ? [flags["blocker"]] : open;
       const note = flags["note"];
       const methodology = methodologyOf(state);
@@ -494,8 +479,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
         Array.isArray(action) ||
         typeof action.type !== "string"
       )
-        fail(
-          "invalid-input",
+        failInput(
           `action file ${rest[0]} must hold an object with a string "type"`,
           'write the action as { "type": "...", "by": "<role>", "payload": { ... } }',
         );

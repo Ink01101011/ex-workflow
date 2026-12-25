@@ -1,7 +1,7 @@
 // The runs behind the rule module `usage` (spec 33.5): the record of a run and its share of an
 // agent's total. A run with an accounting line keeps its figures there and nowhere else.
 import { estimateTokens } from "../../core/budget.ts";
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import type { Accounting, WorkItem } from "../../core/types.ts";
 import { is, listCheck, recordCheck, type ChecksOf, type FieldCheck } from "./fields.ts";
 import type { DriveContext, DriveWorkflow } from "./hooks.ts";
@@ -115,8 +115,7 @@ export function positionOf(state: DriveWorkflow, run: DriveRun): number {
 export function lineOf(state: DriveWorkflow, run: DriveRun): Accounting | undefined {
   const line = state.accounting[positionOf(state, run)];
   if (run.line !== undefined && !line)
-    fail(
-      "invalid-input",
+    failInput(
       `run "${run.id}" names accounting line ${run.line} of "${run.item}", which does not exist`,
       "restore the state file",
     );

@@ -1,4 +1,4 @@
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import type { Iteration } from "../../core/types.ts";
 import { resolveDriveConfig } from "./config.ts";
 import type { DriveContext, DriveFacts, DriveModule, DriveWorkflow } from "./hooks.ts";
@@ -35,8 +35,7 @@ export function driveEngine(modules: readonly DriveModule[], facts: DriveFacts):
     opened(state) {
       const ctx = context(state);
       if (!ctx || jobIteration(ctx).endedAt !== undefined)
-        fail(
-          "invalid-input",
+        failInput(
           ctx ? `job "${ctx.drive.job.id}" is closed` : "no job is open",
           ctx ? "start a new workflow for more work" : 'run the ceremony "open" first',
         );
@@ -50,8 +49,7 @@ export function jobIteration(ctx: Pick<DriveContext, "state" | "drive">): Iterat
   const id = ctx.drive.job.id;
   return (
     ctx.state.iterations.find((it) => it.id === id) ??
-    fail(
-      "invalid-input",
+    failInput(
       `job "${id}" has no iteration`,
       "restore the state file; the ceremony open writes both",
     )

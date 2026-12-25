@@ -1,6 +1,6 @@
 // Rule module `workspace` (spec 33.3; rules: 33.6). What a unit leaves on disk, and the room it needs.
 // The engine deletes nothing: it says what may be deleted, and the host reports back what it did.
-import { fail } from "../../core/errors.ts";
+import { fail, failInput } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
 import { is, listCheck, mapCheck, recordCheck, type ChecksOf } from "./fields.ts";
 import type { DriveCeremony, DriveContext, DriveModule } from "./hooks.ts";
@@ -69,7 +69,7 @@ const RESULT = {
 /** Refuses a report that the state contradicts, so that a plan is never answered for a running unit. */
 function assertResult(ctx: DriveContext, id: string, path: string, r: WorkspaceResult): void {
   const refuse = (why: string, fix: string): never =>
-    fail("invalid-input", `"${path}" of "${id}" ${why}`, fix, { items: [id] });
+    failInput(`"${path}" of "${id}" ${why}`, fix, { items: [id] });
   const item = getItem(ctx.state, id);
   const entry = entriesOf(ctx, id).find((e) => e.path === path);
   if (!entry)
@@ -103,11 +103,7 @@ const cleanup: DriveCeremony = {
   run(ctx, input) {
     const problem = recordCheck({ results: RESULTS }, ["results"])(input);
     if (problem !== undefined)
-      fail(
-        "invalid-input",
-        `cleanup input${problem}`,
-        'correct the input of the ceremony "cleanup"',
-      );
+      failInput(`cleanup input${problem}`, 'correct the input of the ceremony "cleanup"');
     const results = input["results"] as Array<WorkspaceResult & { item: string; path: string }>;
     if (results.length === 0)
       fail("no-op", "cleanup reports nothing", "pass one result for each path of the plan");
@@ -116,7 +112,7 @@ const cleanup: DriveCeremony = {
     const named = new Set<string>();
     for (const { item, path, ...result } of results) {
       if (named.has(path))
-        fail("invalid-input", `"${path}" is reported twice`, "pass one result for each path");
+        failInput(`"${path}" is reported twice`, "pass one result for each path");
       named.add(path);
       assertResult(now, item, path, result);
       const mine = cleanupOf(now, item);

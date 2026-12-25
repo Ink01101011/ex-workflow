@@ -1,6 +1,6 @@
 // Wrappers that turn any methodology into one carrying a policy (design spec section 27). The
 // wrapped methodology keeps every other member, its name included, so registerMethodology accepts it.
-import { assertId, fail } from "../core/errors.ts";
+import { assertId, failInput } from "../core/errors.ts";
 import type { Methodology, Policy } from "../core/types.ts";
 import { contextGroundedViolations } from "../common/context/policy.ts";
 import { contextOf } from "../common/context/snapshot.ts";
@@ -52,7 +52,7 @@ const groundedPolicy: Policy = {
   description: "grounded in a fresh, verified context snapshot",
 };
 const badGrounding = (what: string, fix: string): never =>
-  fail("invalid-input", `withContextGrounding options: ${what}`, fix);
+  failInput(`withContextGrounding options: ${what}`, fix);
 
 function stageIds(o: Record<string, unknown>, key: "entry" | "exit"): string[] {
   const ids = o[key];
@@ -93,8 +93,7 @@ export function withContextGrounding<C, N extends string>(
       const stages = methodology.defaultStages(config);
       for (const id of [...entry, ...exit])
         if (!stages.some((st) => st.id === id))
-          fail(
-            "invalid-input",
+          failInput(
             `withContextGrounding: unknown stage "${id}"`,
             `stages: ${stages.map((st) => st.id).join(", ")}`,
           );
@@ -107,8 +106,7 @@ export function withContextGrounding<C, N extends string>(
       ] as const)
         for (const id of ids)
           if (checked[key].includes(id))
-            fail(
-              "invalid-input",
+            failInput(
               `withContextGrounding: the ${methodology.name} ceremony that moves items ${key === "entry" ? "into" : "out of"} "${id}" checks its ${key} policies without the grounding hook`,
               `ground a later stage instead, e.g. ${key} ["${stages.find((st) => !checked.entry.includes(st.id) && !checked.exit.includes(st.id) && st.id !== stages[0]!.id)?.id ?? "dev"}"]`,
             );

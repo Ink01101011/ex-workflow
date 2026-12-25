@@ -1,4 +1,4 @@
-import { fail } from "../errors.ts";
+import { failInput, failTransition } from "../errors.ts";
 import { appendEvent } from "../state.ts";
 import type { Methodology, WorkflowState } from "../types.ts";
 import { moveItem } from "./move.ts";
@@ -28,22 +28,19 @@ export function answerQuestion<N extends string>(
   const item = getItem(state, id);
   const about = { items: [id] };
   if (item.type !== "question")
-    fail(
-      "invalid-input",
+    failInput(
       `item "${id}" is a ${item.type}, not a question`,
       "name an open question; other work is finished with complete()",
       about,
     );
   if (item.status === "done" || item.status === "dropped")
-    fail(
-      "invalid-transition",
+    failTransition(
       `question "${id}" is already ${item.status}`,
       "only an open question can be answered; add a new item for what changed",
       about,
     );
   if (item.status === "in_progress")
-    fail(
-      "invalid-transition",
+    failTransition(
       `question "${id}" is being worked on by "${item.role}"`,
       "release it first, so that its run is recorded, then answer it; or wait for the answer of that run",
       about,

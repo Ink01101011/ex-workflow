@@ -1,12 +1,13 @@
 // The place of a review in the graph of the job (spec 33.8): it follows its units.
-import { fail } from "../../core/errors.ts";
+import { isOpen } from "../../core/items/dependents.ts";
+import { failInput } from "../../core/errors.ts";
 import { moveItem } from "../../core/items/move.ts";
 import { editItem } from "../../core/items/record.ts";
 import { appendEvent } from "../../core/state.ts";
 import type { WorkItem } from "../../core/types.ts";
 import type { DriveContext, DriveWorkflow } from "./hooks.ts";
 import { unitOf } from "./record.ts";
-import { allDropped, BY, isOpen, membersOf, withDrive } from "./review-units.ts";
+import { allDropped, BY, membersOf, withDrive } from "./review-units.ts";
 
 /** Open items that wait for the review, except reviews of it: they are dropped or adjusted with it. */
 export const dependentsOf = (ctx: DriveContext, id: string): WorkItem[] =>
@@ -35,8 +36,7 @@ function dependenciesOf(ctx: DriveContext, review: WorkItem, linked: readonly st
     .map((m) => m.id);
   const loop = missing.find((id) => reaches(ctx.state, id, review.id));
   if (loop !== undefined)
-    fail(
-      "invalid-input",
+    failInput(
       loop === review.id
         ? `"${loop}" reviews itself`
         : `"${review.id}" reviews "${loop}", which waits for "${review.id}"`,
@@ -57,8 +57,7 @@ export function sync(ctx: DriveContext, id: string, at: string): DriveContext {
     linked?.length !== wanted.length || !wanted.every((member) => linked.includes(member));
   if (!isOpen(item)) {
     if (changed)
-      fail(
-        "invalid-input",
+      failInput(
         `"${id}" is ${item.status}, so what it reviews cannot change`,
         "add a new unit for the review",
         { items: [id] },
@@ -66,7 +65,7 @@ export function sync(ctx: DriveContext, id: string, at: string): DriveContext {
     return ctx;
   }
   if (item.type === "question")
-    fail("invalid-input", `the question "${id}" cannot be a review`, "add a unit for the review", {
+    failInput(`the question "${id}" cannot be a review`, "add a unit for the review", {
       items: [id],
     });
   const dependsOn = dependenciesOf(ctx, item, linked ?? []);

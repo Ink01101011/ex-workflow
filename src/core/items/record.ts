@@ -1,5 +1,6 @@
 import { assertId, fail } from "../errors.ts";
 import { appendEvent } from "../state.ts";
+import { requireRole } from "../roles/require.ts";
 import type { ItemPatch, NewItem, WorkItem, WorkflowState } from "../types.ts";
 import { stageOf } from "./stage.ts";
 
@@ -81,12 +82,7 @@ export function addItem<N extends string>(
   if (input.affects) assertKnownItems(state, input.affects, `item "${input.id}".affects`);
   if (input.parent !== undefined)
     assertKnownItems(state, [input.parent], `item "${input.id}".parent`);
-  if (input.role !== undefined && !Object.hasOwn(state.roles, input.role))
-    fail(
-      "unknown-role",
-      `role "${input.role}" does not exist`,
-      `registered roles: ${Object.keys(state.roles).join(", ")}`,
-    );
+  if (input.role !== undefined) requireRole(state, input.role);
 
   const { stage: _s, ...rest } = input;
   const item: WorkItem = {
@@ -145,12 +141,7 @@ export function editItem<N extends string>(
   if (patch.dependsOn) assertKnownItems(state, patch.dependsOn, `item "${id}".dependsOn`);
   if (patch.affects) assertKnownItems(state, patch.affects, `item "${id}".affects`);
   if (patch.parent !== undefined) assertKnownItems(state, [patch.parent], `item "${id}".parent`);
-  if (patch.role !== undefined && !Object.hasOwn(state.roles, patch.role))
-    fail(
-      "unknown-role",
-      `role "${patch.role}" does not exist`,
-      `registered roles: ${Object.keys(state.roles).join(", ")}`,
-    );
+  if (patch.role !== undefined) requireRole(state, patch.role);
   const changed = (Object.keys(patch) as Array<keyof ItemPatch>).filter(
     (k) => JSON.stringify(patch[k]) !== JSON.stringify(item[k]),
   );

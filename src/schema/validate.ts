@@ -1,4 +1,4 @@
-import { fail } from "../core/errors.ts";
+import { failInput } from "../core/errors.ts";
 import type { JsonSchema, SchemaError } from "./types.ts";
 
 const DEFS = "#/definitions/";
@@ -36,8 +36,7 @@ function err(
 
 function resolve(ref: string, root: JsonSchema): JsonSchema {
   if (!ref.startsWith(DEFS))
-    fail(
-      "invalid-input",
+    failInput(
       `schema $ref ${JSON.stringify(ref)} is not #/definitions/<name>`,
       "regenerate the schema with pnpm schema:gen",
     );
@@ -45,8 +44,7 @@ function resolve(ref: string, root: JsonSchema): JsonSchema {
   const def =
     root.definitions && Object.hasOwn(root.definitions, name) ? root.definitions[name] : undefined;
   if (!def)
-    fail(
-      "invalid-input",
+    failInput(
       `schema $ref ${JSON.stringify(ref)} names no definition`,
       "regenerate the schema with pnpm schema:gen",
     );
@@ -204,8 +202,7 @@ export function assertValid(schema: JsonSchema, value: unknown, what: string): v
   const first = errors[0];
   if (!first) return;
   const more = errors.length > 1 ? ` (+${errors.length - 1} more)` : "";
-  fail(
-    "invalid-input",
+  failInput(
     `${what} does not match its schema: ${first.path} ${first.message}${more}`,
     `fix ${what} at ${first.path}: expected ${first.expected}, found ${first.found}`,
   );

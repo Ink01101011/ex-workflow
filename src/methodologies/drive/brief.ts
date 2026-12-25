@@ -1,4 +1,4 @@
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import type { Brief, WorkItem } from "../../core/types.ts";
 import type { DriveEngine } from "./engine.ts";
 import type { DriveContext, DriveWorkflow } from "./hooks.ts";
@@ -35,7 +35,7 @@ export function driveInvariants(engine: DriveEngine, ctx: DriveContext, item: Wo
 /** Adds the job and the unit to a brief `next()` or `synthesizeBrief()` made from `state`. */
 export function driveBrief(state: DriveWorkflow, brief: Brief): DriveBrief {
   const drive = driveReader(MODULES)(state);
-  if (!drive) fail("invalid-input", "no job is open", 'run the ceremony "open" first');
+  if (!drive) failInput("no job is open", 'run the ceremony "open" first');
   return {
     ...brief,
     do_not: [...new Set([...brief.do_not, ...(drive.job.do_not ?? [])])],

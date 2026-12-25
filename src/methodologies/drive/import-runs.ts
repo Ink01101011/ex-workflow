@@ -1,7 +1,7 @@
 // The finished runs of an imported job (spec 33.14). Each is started and completed as `next()` and
 // `complete()` would have done it at the time, so ids, lines, shares and spent come from the same code.
 import { complete } from "../../core/complete.ts";
-import { fail } from "../../core/errors.ts";
+import { fail, failInput } from "../../core/errors.ts";
 import { clearBlocker } from "../../core/items/blockers.ts";
 import { moveItem } from "../../core/items/move.ts";
 import { getItem, patchItem } from "../../core/items/record.ts";
@@ -96,8 +96,7 @@ function lineUp(input: DriveImport, note: Note): PastRun[] {
   for (const [item, list] of given) {
     const own = of(item, "handoff").runs;
     if (list.length > own.length)
-      fail(
-        "invalid-input",
+      failInput(
         `"${item}" has ${list.length} handoff(s) and ${own.length} run(s)`,
         "add a run for each handoff; one with only item and endedAt says that its usage is unknown",
         { items: [item] },

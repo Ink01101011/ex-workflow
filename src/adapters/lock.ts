@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, open, readFile, realpath, stat, unlink } from "node:fs/promises";
 import path from "node:path";
-import { WorkflowError, fail } from "../core/errors.ts";
+import { WorkflowError, failInput } from "../core/errors.ts";
 import { WORKFLOW_DIR } from "./paths.ts";
 
 export interface LockOptions {
@@ -85,8 +85,7 @@ async function acquire(lock: string, mark: string, opts: LockOptions): Promise<v
     if (await isStale()) {
       // bounded like the wait below: a stale lock that cannot be removed must not loop forever
       if (attempt > retries)
-        fail(
-          "invalid-input",
+        failInput(
           `cannot remove the stale lock ${lock}`,
           `delete ${lock} by hand (check its permissions) once no exwf process is running`,
         );
@@ -94,8 +93,7 @@ async function acquire(lock: string, mark: string, opts: LockOptions): Promise<v
       continue;
     }
     if (attempt >= retries)
-      fail(
-        "invalid-input",
+      failInput(
         "another exwf command holds .workflow/state.lock",
         "retry, or delete the file if no exwf process is running",
       );
@@ -123,8 +121,7 @@ export async function withStateLock<T>(
     await acquire(lock, mark, opts);
   } catch (e) {
     if (e instanceof WorkflowError) throw e;
-    return fail(
-      "invalid-input",
+    return failInput(
       `cannot create ${lock}: ${(e as Error).message}`,
       `check that ${path.dirname(lock)} is a writable directory`,
     );
@@ -163,13 +160,11 @@ export async function writeUnderLock(
   held.writes = run.catch(() => undefined);
   if (await run) return;
   if (late)
-    fail(
-      "invalid-input",
+    failInput(
       `${file} was not written: the withStateLock call it belongs to had already ended`,
       "await the write inside the function passed to withStateLock",
     );
-  fail(
-    "invalid-input",
+  failInput(
     `${file} was not written: this process no longer holds ${held.lock}`,
     "run the command again, so that it starts from the current state; another process took the lock over (it was older than staleMs) or the file was deleted",
   );

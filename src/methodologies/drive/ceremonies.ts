@@ -1,6 +1,7 @@
+import { isOpen } from "../../core/items/dependents.ts";
 import { applyAgreement, retireAgreement } from "../../core/agreements.ts";
 import { ZERO_SPENT } from "../../core/budget.ts";
-import { assertId, fail } from "../../core/errors.ts";
+import { assertId, fail, failInput } from "../../core/errors.ts";
 import { answerQuestion } from "../../core/items/answer.ts";
 import { dropWith, type DropInput } from "../../core/items/drop.ts";
 import { getItem } from "../../core/items/record.ts";
@@ -37,7 +38,7 @@ const BUDGET = recordCheck({ tokens: is.amount, turns: is.count, wallclockMs: is
 function checkInput(name: string, input: Input, checks: FieldChecks, required: string[] = []) {
   const problem = recordCheck(checks, required)(input);
   if (problem !== undefined)
-    fail("invalid-input", `${name} input${problem}`, `correct the input of the ceremony "${name}"`);
+    failInput(`${name} input${problem}`, `correct the input of the ceremony "${name}"`);
 }
 
 function agree(
@@ -49,8 +50,7 @@ function agree(
   let s = state;
   for (const a of texts) s = applyAgreement(s, a, by, at);
   if (s.agreements.length > max)
-    fail(
-      "invalid-input",
+    failInput(
       `the job would hold ${s.agreements.length} working agreements; the limit is ${max}`,
       "retire or replace one, or raise maxAgreements before the job is opened",
     );
@@ -135,7 +135,7 @@ export function driveCeremonies(
       const job = { ...drive.job, ...(input["job"] as Partial<DriveJob> | undefined) };
       checkInput("update", { job }, { job: jobOf });
       if (job.id !== drive.job.id)
-        fail("invalid-input", "the job id cannot change", "leave job.id out of the update");
+        failInput("the job id cannot change", "leave job.id out of the update");
       const records = { ...drive.units };
       for (const [id, fields] of Object.entries(units)) {
         getItem(state, id);
@@ -157,8 +157,7 @@ export function driveCeremonies(
       checkInput("agree", input, { text: is.text, replaces: is.text, retire: is.text });
       const { text, replaces, retire } = input as Record<string, string | undefined>;
       if ((text === undefined && retire === undefined) || (replaces !== undefined && !text))
-        fail(
-          "invalid-input",
+        failInput(
           "agree needs a text, or an agreement to retire",
           'pass { "text": "..." }, { "text": "...", "replaces": "..." } or { "retire": "..." }',
         );
@@ -207,8 +206,7 @@ export function driveCeremonies(
       checkInput("close", input, { cancel: is.flag, reason: is.text });
       const cancel = input["cancel"] === true;
       const reason = (input["reason"] ?? null) as string | null;
-      if (cancel && reason === null)
-        fail("invalid-input", "cancelling a job needs a reason", 'pass "reason"');
+      if (cancel && reason === null) failInput("cancelling a job needs a reason", 'pass "reason"');
       const state = cancel ? ctx.state : settle(engine, ctx.state, call.at, { mayAdd: false });
       if (!cancel) assertClosable(engine, engine.opened(state));
       const { id } = jobIteration(ctx);
@@ -258,8 +256,7 @@ export function driveCeremonies(
   const out: Record<string, Ceremony<"drive">> = {
     open: wrap("open", "facilitate", (s, input, call) => {
       if (engine.context(s))
-        fail(
-          "invalid-input",
+        failInput(
           "this workflow already has a job",
           "use one state per job; add units with the ceremony add",
         );
@@ -286,11 +283,7 @@ function copied(name: string, input: Input): Input {
   try {
     return structuredClone(input);
   } catch {
-    return fail(
-      "invalid-input",
-      `${name} input holds a value that is not data`,
-      "pass JSON values only",
-    );
+    return failInput(`${name} input holds a value that is not data`, "pass JSON values only");
   }
 }
 
@@ -301,9 +294,7 @@ function strandedBy({ items }: DriveWorkflow, item: WorkItem): string {
 
 function assertClosable(engine: DriveEngine, ctx: DriveContext): void {
   const { state } = ctx;
-  const running = Object.values(state.items).filter(
-    (i) => i.status !== "done" && i.status !== "dropped",
-  );
+  const running = Object.values(state.items).filter(isOpen);
   const problems = [
     ...(running.length
       ? [

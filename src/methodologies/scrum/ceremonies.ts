@@ -1,6 +1,6 @@
 import { timSort } from "exsorted";
 import { estimateTokens, remaining } from "../../core/budget.ts";
-import { fail } from "../../core/errors.ts";
+import { fail, failInput } from "../../core/errors.ts";
 import { applyLessonInput, parseLessonInput } from "../../core/lessons.ts";
 import { addItem, editItem, getItem, patchItem } from "../../core/items/record.ts";
 import { moveItem, stripItemFields } from "../../core/items/move.ts";
@@ -132,8 +132,7 @@ function backlogOrdered(state: WorkflowState): WorkItem[] {
 function assertCommittable(state: WorkflowState, id: string): void {
   const item = getItem(state, id);
   if (item.stage !== "backlog" || item.status !== "todo")
-    fail(
-      "invalid-input",
+    failInput(
       `item "${id}" is not in the Product Backlog (${item.stage}/${item.status})`,
       "only backlog items can be committed",
       { items: [id] },
@@ -228,23 +227,17 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     const split = (input["split"] ?? []) as Array<{ from: string; into: NewItem[] }>;
     const reestimateRaw: unknown = input["reestimate"] ?? [];
     if (!Array.isArray(reestimateRaw) || !reestimateRaw.every((x) => typeof x === "string"))
-      fail(
-        "invalid-input",
-        "refine.reestimate must be a list of item ids",
-        'pass reestimate: ["A"]',
-      );
+      failInput("refine.reestimate must be a list of item ids", 'pass reestimate: ["A"]');
     const reestimate = reestimateRaw as string[];
     if (items.length === 0 && split.length === 0 && reestimate.length === 0)
-      fail(
-        "invalid-input",
+      failInput(
         "refine needs items[], split[] or reestimate[]",
         "pass at least one patch, split or reestimate",
       );
     for (const id of reestimate) {
       const it = getItem(state, id);
       if (it.stage !== "backlog" || it.status !== "todo" || it.weight === undefined)
-        fail(
-          "invalid-input",
+        failInput(
           `item "${id}" has no weight to confirm in the Product Backlog`,
           "refine it with a patch { weight } instead",
           { items: [id] },
@@ -283,25 +276,16 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     requireCap(state, input.by, "facilitate");
     const goal = input["goal"];
     if (typeof goal !== "string" || goal.trim() === "")
-      fail(
-        "invalid-input",
-        "sprint planning needs a non-empty goal",
-        "state the Sprint Goal in one sentence",
-      );
+      failInput("sprint planning needs a non-empty goal", "state the Sprint Goal in one sentence");
     const cfg = configOf(state);
     const budget = (input["budget"] as Budget | undefined) ?? cfg.sprintBudget;
     const auto = input["items"] === "auto" ? selectAuto(state, budget) : undefined;
     const skipped = auto?.skipped ?? [];
     const wanted = auto ? auto.ids : (input["items"] as string[] | undefined);
     if (!Array.isArray(wanted))
-      fail(
-        "invalid-input",
-        'sprint planning needs items: string[] or "auto"',
-        'pass ["A","B"] or "auto"',
-      );
+      failInput('sprint planning needs items: string[] or "auto"', 'pass ["A","B"] or "auto"');
     if (wanted.length === 0)
-      fail(
-        "invalid-input",
+      failInput(
         `no backlog items fit the sprint${
           skipped.length
             ? `; skipped: ${skipped.map((x) => `${x.id} (${x.reason}: ${x.detail})`).join(", ")}`
@@ -356,20 +340,20 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
 
   const commit: Ceremony = (state, input) => {
     const it = openIteration(state);
-    if (!it) fail("invalid-input", "no open sprint to commit into", "run the plan ceremony first");
+    if (!it) failInput("no open sprint to commit into", "run the plan ceremony first");
     const items = input["items"] as string[] | undefined;
     if (!Array.isArray(items) || items.length === 0)
-      fail("invalid-input", "commit needs items[]", 'pass ["A"]');
+      failInput("commit needs items[]", 'pass ["A"]');
     const seen = new Set<string>();
     for (const id of items) {
       if (seen.has(id))
-        fail("invalid-input", `item "${id}" appears twice in items[]`, "list each item once", {
+        failInput(`item "${id}" appears twice in items[]`, "list each item once", {
           items: [id],
         });
       seen.add(id);
       getItem(state, id);
       if (it.committed.includes(id))
-        fail("invalid-input", `item "${id}" is already committed to ${it.id}`, "nothing to do", {
+        failInput(`item "${id}" is already committed to ${it.id}`, "nothing to do", {
           items: [id],
         });
       assertCommittable(state, id);
@@ -408,20 +392,19 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
   const uncommit: Ceremony = (state, input) => {
     requireCap(state, input.by, "order-backlog");
     const it = openIteration(state);
-    if (!it) fail("invalid-input", "no open sprint", "nothing to uncommit from");
+    if (!it) failInput("no open sprint", "nothing to uncommit from");
     const items = input["items"] as string[] | undefined;
     if (!Array.isArray(items) || items.length === 0)
-      fail("invalid-input", "uncommit needs items[]", 'pass ["A"]');
+      failInput("uncommit needs items[]", 'pass ["A"]');
     for (const id of items) {
       if (getItem(state, id).status === "done")
-        fail("invalid-input", `item "${id}" is done`, "finished work cannot be uncommitted", {
+        failInput(`item "${id}" is done`, "finished work cannot be uncommitted", {
           items: [id],
         });
     }
     for (const id of items)
       if (!it.committed.includes(id))
-        fail(
-          "invalid-input",
+        failInput(
           `item "${id}" is not committed to ${it.id}`,
           `committed: ${it.committed.join(", ")}`,
           { items: [id] },
@@ -454,7 +437,7 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
 
   const review: Ceremony = (state, input) => {
     const it = openIteration(state);
-    if (!it) fail("invalid-input", "no open sprint to review", "run the plan ceremony first");
+    if (!it) failInput("no open sprint to review", "run the plan ceremony first");
     const approvers = approverIds(state, "sprint-review");
     if (input.by !== "human" && !approvers.includes(input.by)) {
       fail(
@@ -489,24 +472,15 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     requireCap(state, input.by, "facilitate");
     const last = lastClosedIteration(state);
     if (!last)
-      fail(
-        "invalid-input",
-        "no closed sprint to retrospect",
-        "close the sprint (review or cancel) first",
-      );
+      failInput("no closed sprint to retrospect", "close the sprint (review or cancel) first");
     if (openIteration(state))
-      fail(
-        "invalid-input",
+      failInput(
         "a sprint is still open",
         "retro runs between sprints; review or cancel the open one",
       );
     const closedAt = closedSeq(state, last.id);
     if (state.events.some((e) => e.type === "retro" && e.seq > closedAt))
-      fail(
-        "invalid-input",
-        `sprint ${last.id} already has a retrospective`,
-        "plan the next sprint",
-      );
+      failInput(`sprint ${last.id} already has a retrospective`, "plan the next sprint");
     const parsed = parseLessonInput(state, input, "retro");
     const dod = input["dodChanges"] as Policy[] | undefined;
     return act(state, "ceremony.retro", input, (s, now) => {
@@ -556,7 +530,7 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
   const cancel: Ceremony = (state, input) => {
     requireCap(state, input.by, "order-backlog");
     const it = openIteration(state);
-    if (!it) fail("invalid-input", "no open sprint to cancel", "nothing to do");
+    if (!it) failInput("no open sprint to cancel", "nothing to do");
     return act(state, "ceremony.cancel", input, (s, now) => {
       s = appendEvent(
         s,

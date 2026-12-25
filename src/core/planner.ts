@@ -10,6 +10,7 @@ import { namedIds, refusedNamed, keptWaiting, type NamedRefusal } from "./named-
 import { recordPlan } from "./plan-record.ts";
 import { evaluatePolicies } from "./policies.ts";
 import { roleOf, rolesWith } from "./roles/lookup.ts";
+import { roleIds } from "./roles/require.ts";
 import { nowOf } from "./state.ts";
 import type {
   ItemStatus,
@@ -61,7 +62,7 @@ export function assignRole(
       fail(
         "unknown-role",
         `the methodology picked unknown role "${picked}" for item "${item.id}"`,
-        `registered roles: ${Object.keys(state.roles).join(", ") || "(none)"}`,
+        `registered roles: ${roleIds(state)}`,
         { items: [item.id] },
       );
     return r;

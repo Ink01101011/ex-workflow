@@ -1,4 +1,4 @@
-import { fail } from "./errors.ts";
+import { fail, failInput } from "./errors.ts";
 import { resolvedGate } from "./gate-escalation.ts";
 import { advanceItem, clearRole, moveItem } from "./items/move.ts";
 import { freshEvidence } from "./items/evidence.ts";
@@ -150,8 +150,7 @@ export function decide<N extends string>(
   methodology?: Methodology<unknown, N>,
 ): WorkflowState<N> {
   if (decision !== "approve" && decision !== "reject")
-    fail(
-      "invalid-input",
+    failInput(
       `decision must be "approve" or "reject" (got ${JSON.stringify(decision)})`,
       "pass approve or reject",
     );

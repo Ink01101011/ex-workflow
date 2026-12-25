@@ -1,4 +1,4 @@
-import { fail } from "../errors.ts";
+import { failInput, failTransition } from "../errors.ts";
 import { applyAction } from "../methodology.ts";
 import { nowOf } from "../state.ts";
 import type { ApplyResult, Methodology, WorkflowState } from "../types.ts";
@@ -41,14 +41,13 @@ export function releaseItem<N extends string>(
   const { item: id, by, reason } = input;
   const item = getItem(state, id);
   if (item.status !== "in_progress")
-    fail(
-      "invalid-transition",
+    failTransition(
       `item "${id}" is ${item.status}, not in_progress`,
       "only a dispatched item can be released",
       { items: [id] },
     );
   if (typeof reason !== "string" || reason.trim() === "")
-    fail("invalid-input", `releasing "${id}" needs a reason`, "say why the run was given up", {
+    failInput(`releasing "${id}" needs a reason`, "say why the run was given up", {
       items: [id],
     });
   const at = nowOf(now);

@@ -1,6 +1,6 @@
 // What the units report back (module `checks`, spec 33.7): lessons, and work that brought nothing.
 // Every entry gets an answer before the job closes; otherwise it is collected and never used.
-import { fail } from "../../core/errors.ts";
+import { fail, failInput } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
 import { applyLessonInput, parseLessonInput } from "../../core/lessons.ts";
 import { appendEvent } from "../../core/state.ts";
@@ -136,8 +136,7 @@ const ceremonies: Record<string, DriveCeremony> = {
     run({ state, drive }, input, { by, at }) {
       const problem = GIVEN(input);
       if (problem !== undefined)
-        fail(
-          "invalid-input",
+        failInput(
           `feedback input${problem}`,
           'pass e.g. { "item": "A", "lessons": [], "brought_nothing": ["the second full gate"] }',
         );
@@ -194,8 +193,7 @@ const ceremonies: Record<string, DriveCeremony> = {
     run({ state, drive }, input, { by, at }) {
       const problem = ANSWERS(input);
       if (problem !== undefined)
-        fail(
-          "invalid-input",
+        failInput(
           `answer input${problem}`,
           'pass e.g. { "adopt": ["L1"], "brought_nothing": [{ "id": "N1", "answer": "no", "because": "..." }] }',
         );
@@ -217,8 +215,7 @@ const ceremonies: Record<string, DriveCeremony> = {
         const place = entries.findIndex((e) => e.id === id);
         const entry = entries[place];
         if (entry?.answer !== undefined || !entry)
-          fail(
-            "invalid-input",
+          failInput(
             entry ? `"${id}" is already answered` : `no brought_nothing entry "${id}"`,
             `not answered yet: ${
               entries
@@ -228,8 +225,7 @@ const ceremonies: Record<string, DriveCeremony> = {
             }`,
           );
         if ((answer === "unit") !== (unit !== undefined))
-          fail(
-            "invalid-input",
+          failInput(
             `the answer to "${id}" is "${answer}" and names ${unit === undefined ? "no unit" : `the unit "${unit}"`}`,
             'name the item in "unit" with the answer "unit", and only then',
           );

@@ -1,4 +1,4 @@
-import { WorkflowError, assertId, fail } from "../core/errors.ts";
+import { WorkflowError, assertId, failInput } from "../core/errors.ts";
 import type { Methodology } from "../core/types.ts";
 
 /** A methodology factory, as the built-in entries export them (`scrum`, `kanban`, ...). */
@@ -56,14 +56,12 @@ export function createMethodologyRegistry(
   const register = (name: string, factory: unknown, builtIn = false) => {
     assertId(name, "methodology name");
     if (typeof factory !== "function")
-      fail(
-        "invalid-input",
+      failInput(
         `methodology "${name}" factory must be a function`,
         'pass the factory itself, e.g. registerMethodology("triage", triage)',
       );
     if (table.has(name))
-      fail(
-        "invalid-input",
+      failInput(
         `methodology "${name}" is already registered`,
         `pick a name that is not one of: ${[...table.keys()].join(", ")}`,
       );
@@ -74,8 +72,7 @@ export function createMethodologyRegistry(
         m = (factory as () => unknown)() as Record<string, unknown> | null;
       } catch (e) {
         if (e instanceof WorkflowError) throw e;
-        fail(
-          "invalid-input",
+        failInput(
           `methodology "${name}" factory threw: ${thrown(e)}`,
           "fix the factory: registration calls it once",
         );
@@ -89,8 +86,7 @@ export function createMethodologyRegistry(
                 kind === "array" ? !Array.isArray(m[key]) : typeof m[key] !== kind || !m[key],
               )?.[0];
       if (missing)
-        fail(
-          "invalid-input",
+        failInput(
           `methodology "${name}" factory must return a Methodology; it lacks ${missing}`,
           "return the full Methodology object (name, vocabulary, validateConfig, defaultStages, defaultRoles, capabilities, plannerOptions, candidates, invariants, ceremonies, rules, metrics, humanDefaults)",
         );
@@ -104,8 +100,7 @@ export function createMethodologyRegistry(
       assertId(name, "methodology name");
       const factory = table.get(name);
       if (!factory)
-        fail(
-          "invalid-input",
+        failInput(
           `unknown methodology "${name}"`,
           `known methodologies: ${[...table.keys()].join(", ") || "(none)"}; register a custom one with registerMethodology`,
         );

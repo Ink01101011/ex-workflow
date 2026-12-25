@@ -1,5 +1,5 @@
 import { ZERO_SPENT } from "../../core/budget.ts";
-import { fail } from "../../core/errors.ts";
+import { fail, failInput, failTransition } from "../../core/errors.ts";
 import { raisePending } from "../../core/gates.ts";
 import { applyAction } from "../../core/methodology.ts";
 import { getItem } from "../../core/items/record.ts";
@@ -29,8 +29,7 @@ const isObj = (x: unknown): x is Record<string, unknown> =>
 export function wantPhase(state: WorkflowState, input: CeremonyInput, ceremony: string): Phase {
   const id = input["phase"];
   if (typeof id !== "string" || id.trim() === "")
-    fail(
-      "invalid-input",
+    failInput(
       `${ceremony} needs phase: string`,
       `pass one of: ${phasesOf(state)
         .map((p) => p.id)
@@ -116,8 +115,7 @@ export function waterfallCeremonies(methodology: () => Methodology): Record<stri
   const gateReview: Ceremony = (state, input) => {
     const phase = wantPhase(state, input, "gateReview");
     if (phase.status !== "open")
-      fail(
-        "invalid-transition",
+      failTransition(
         `phase "${phase.id}" is ${phase.status}, not open`,
         phase.status === "baselined"
           ? "it is already baselined; a change-request reopens it"
@@ -152,8 +150,7 @@ export function waterfallCeremonies(methodology: () => Methodology): Record<stri
           typeof d["ref"] === "string",
       )
     )
-      fail(
-        "invalid-input",
+      failInput(
         "gateReview.deliverables must be [{ kind, ref }]",
         'e.g. { "deliverables": [{ "kind": "srs", "ref": "docs/srs.md" }] }',
       );
@@ -214,22 +211,19 @@ export function waterfallCeremonies(methodology: () => Methodology): Record<stri
     requireCap(state, input.by, "control-change");
     const id = input["change"];
     if (typeof id !== "string" || id.trim() === "")
-      fail(
-        "invalid-input",
+      failInput(
         "changeControlBoard needs change: string (a change-request id)",
         'e.g. { "change": "CR-1", "decision": "approve", "note": "why" }',
       );
     const cr = getItem(state, id);
     if (cr.type !== "change-request")
-      fail(
-        "invalid-input",
+      failInput(
         `item "${id}" is a ${cr.type}, not a change-request`,
         "only change-request items go through the board",
         { items: [id] },
       );
     if (cr.status === "done" || cr.status === "dropped")
-      fail(
-        "invalid-transition",
+      failTransition(
         `change "${id}" is already ${cr.status === "done" ? "approved" : "rejected"}`,
         "raise a new change-request",
         { items: [id] },
@@ -245,8 +239,7 @@ export function waterfallCeremonies(methodology: () => Methodology): Record<stri
     }
     const decision = input["decision"];
     if (decision !== "approve" && decision !== "reject")
-      fail(
-        "invalid-input",
+      failInput(
         'changeControlBoard.decision must be "approve" or "reject"',
         "state the board's decision",
       );
