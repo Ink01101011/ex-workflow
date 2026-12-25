@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WorkflowError } from "../../core/errors.ts";
-import { raiseBlocker } from "../../core/items/blockers.ts";
+import { clearBlocker, raiseBlocker } from "../../core/items/blockers.ts";
 import { moveItem } from "../../core/items/move.ts";
 import { releaseItem } from "../../core/items/release.ts";
 import type { Verdict } from "../../core/types.ts";
@@ -118,6 +118,11 @@ test("a root is absolute, plain and not a top folder", () => {
     "//srv/share",
     "/a/b\nc",
     "/a/b\\..\\c",
+    "/w/job/.git",
+    "/w/.GIT/worktrees/x",
+    "/w/job/.workflow",
+    "/w/GIT~1/x",
+    "/w/.g\u200cit/x",
   ])
     assert.throws(() => open([], { workspace_root }), refused(/workspace_root/), workspace_root);
   assert.ok(open([], { workspace_root: "/Work files/งาน/job" }));
@@ -189,6 +194,57 @@ test("a path that holds the repository, a brief or handed-off proof is refused",
   assert.throws(
     () => call(s, m, "update", { units: { B: { workspace: [{ path: E, kind: "temp" }] } } }),
     refused(/holds .* which "B" handed off/),
+  );
+});
+
+test("another spelling does not bring the repository, a brief or proof into the plan", () => {
+  const holding = [unit("A", [T, "temp"])];
+  const spelled = [
+    `${ROOT}/a//tmp/x`,
+    `${ROOT}/x/../a/tmp/x`,
+    `${ROOT}/a/./tmp/x`,
+    `file://${ROOT}/a/tmp/x`,
+    `file://localhost${ROOT}/a/%74mp/x`,
+    `${ROOT}/a/tmp/x/`,
+    "a/tmp/x",
+    "~/job1/a/tmp/x",
+  ];
+  for (const text of spelled) {
+    assert.throws(() => open(holding, { repo: text }), refused(/holds the job's repository/), text);
+    assert.throws(
+      () => open([...holding, { item: { id: "B", title: "B" }, unit: { brief_path: text } }]),
+      refused(/holds the brief of "B"/),
+      text,
+    );
+    assert.throws(
+      () => finish(start(open(holding)).state, "A", { produced: [{ kind: "log", ref: text }] }),
+      refused(/which "A" handed off/),
+      text,
+    );
+  }
+  // the repository is refused for every kind, and a folder above it too
+  for (const kind of ["temp", "build", "worktree", "evidence"] as const)
+    assert.throws(
+      () => open([unit("A", [`${ROOT}/a`, kind])], { repo: `${ROOT}/x/../a/repo` }),
+      refused(/holds the job's repository/),
+    );
+  // relative texts are read from the repository and from the unit's own worktree
+  const s = start(
+    open([unit("A", [W, "worktree"], [`${W}/dist`, "build"]), unit("B", [T, "temp"])], {
+      repo: `/scratch/x/../repo`,
+    }),
+  ).state;
+  const off = (item: string, ref: string) => finish(s, item, { produced: [{ kind: "f", ref }] });
+  assert.throws(() => off("A", "dist/out.js"), refused(/dist" of "A" holds "dist\/out\.js"/));
+  assert.ok(off("B", "dist/out.js"));
+  assert.throws(() => off("A", "../job1/a/tmp/x"), refused(/tmp" of "B"/));
+  assert.ok(off("A", "src/a.ts"));
+  // a text too long to compare is refused, not passed; without a path that can go nothing is compared
+  assert.throws(() => off("A", "x/".repeat(3000)), refused(/6000 characters: too long/));
+  assert.ok(
+    finish(start(open([unit("A", [E, "evidence"])])).state, "A", {
+      produced: [{ kind: "f", ref: "x/".repeat(3000) }],
+    }),
   );
 });
 
@@ -268,6 +324,50 @@ test("a deleted path is asked for again after the next run; a kept one is not", 
   d = release(start(open([unit("A", [T, "temp"]), unit("B")])).state, "A");
   d = moveItem(start(answer(d, gone("A", T))).state, "A", { status: "dropped" }, "human", T0);
   assert.deepEqual(plan(finish(d, "B").state), [T]);
+});
+
+test("what is recorded about a run does not speak for the next one", () => {
+  const first = release(start(open([unit("A", [T, "temp"])])).state, "A");
+  const again = (s: DriveWorkflow) => raiseBlocker(start(s).state, "A", "r", "human", "human", T0);
+  // deleted after the first run, and there again after the second
+  const dropped = call(again(answer(first, gone("A", T))), m, "drop", { item: "A", reason: "r" });
+  assert.deepEqual(plan(dropped), [T]);
+  assert.throws(
+    () => call(dropped, m, "close"),
+    refused(/neither removed nor kept/, "rule-violation"),
+  );
+  assert.deepEqual(plan(answer(dropped, gone("A", T))), []);
+  // not deleted, and the second run ended in a blocker: nothing is offered
+  const cleared = clearBlocker(again(first), "A", "A-b1", "human", T0);
+  assert.equal(cleared.items["A"]!.status, "todo");
+  assert.deepEqual(plan(cleared), []);
+  // what is kept stays kept
+  const kept = call(again(answer(first, keep("A", T))), m, "drop", { item: "A", reason: "r" });
+  assert.deepEqual(plan(kept), []);
+  // released, started and blocked before the job was settled
+  let late = releaseItem(
+    start(open([unit("A", [T, "temp"]), unit("B")])).state,
+    m,
+    { item: "A", by: "human", reason: "died" },
+    T0,
+  ).state;
+  late = finish(again(late), "B").state;
+  assert.deepEqual(plan(clearBlocker(late, "A", "A-b1", "human", T0)), []);
+});
+
+test("a finished unit's worktree waits while a review of the unit is open", () => {
+  const units = [
+    unit("A", [W, "worktree"], [T, "temp"]),
+    { item: { id: "R", title: "R", role: "reviewer" }, unit: { reviews: ["A"] } },
+  ];
+  const s = finish(start(open(units)).state, "A").state;
+  assert.deepEqual(plan(s), [T]);
+  assert.throws(() => answer(s, gone("A", W)), refused(/unit is done, its review "R" is open/));
+  assert.deepEqual(plan(call(s, m, "drop", { item: "R", reason: "r" })), [W, T]);
+  const running = start(s).state;
+  assert.deepEqual(plan(running), [T]);
+  assert.deepEqual(plan(finish(running, "R", { verdict: "partial", notes: "half" }).state), [T]);
+  assert.deepEqual(plan(finish(running, "R").state), [W, T]);
 });
 
 test("a worktree waits for what is kept inside it, and comes after what is not", () => {
