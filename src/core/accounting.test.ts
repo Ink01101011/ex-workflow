@@ -4,6 +4,7 @@ import { init } from "./methodology.ts";
 import { addItem } from "./items/record.ts";
 import { next } from "./brief.ts";
 import { complete } from "./complete.ts";
+import { releaseItem } from "./items/release.ts";
 import { correctAccounting } from "./accounting.ts";
 import { openIteration } from "./planner.ts";
 import { WorkflowError } from "./errors.ts";
@@ -170,4 +171,24 @@ test("a correction after the sprint closed adjusts the closed iteration and is a
   const it = s1.iterations.find((x) => x.id === "S1")!;
   assert.equal(it.spent.tokens, 1000);
   assert.equal((s1.events.at(-1)!.payload as { iteration: string }).iteration, "S1");
+});
+
+test("an item with a released run needs the line named; another item's release does not matter", () => {
+  let s = done(dispatched(), acc({ tokensIn: 100 }));
+  const release = (id: string) =>
+    releaseItem(s, m, { item: id, by: "human", reason: "died" }, T1).state;
+  s = next(s, m, { now: T1, items: ["B"], fallbackTokensPerWeight: 10 }).state;
+  s = release("B");
+  s = correctAccounting(s, "A", { tokensIn: 110 }, "human", T2);
+  // A waits in review; its reviewer dies
+  s = next(s, m, { now: T1, items: ["A"], fallbackTokensPerWeight: 10 }).state;
+  s = release("A");
+  assert.throws(
+    () => correctAccounting(s, "A", { tokensIn: 900 }, "human", T2),
+    (e) => e instanceof WorkflowError && e.code === "invalid-input" && /released/.test(e.message),
+  );
+  assert.equal(
+    correctAccounting(s, "A", { tokensIn: 120 }, "human", T2, 1).accounting[0]!.tokensIn,
+    120,
+  );
 });

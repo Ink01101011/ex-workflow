@@ -1389,6 +1389,34 @@ Date: 2026-12-25. Branch `feat/drive-eg4`. The rule module `claims` decides whic
 
 **Out of scope:** a queue for single commands (the host's), waiting time in the usage records (EG5), free disk (EG6), several shared branches in one job.
 
+### 33.5 EG5: usage and models
+
+Date: 2026-12-25. Branch `feat/drive-eg5`. The rule module `usage`: what each run used, what the job is charged for it, and which models a role may run on. Input: rows 19, 22, 23 and 37 of the Shiftwork audit and the hooks of 33.3.
+
+| Topic | Decision |
+|---|---|
+| Run | `ext.drive.runs[]`, one entry per run of an item, id `<item>#<n>`, in the order the runs ended. A run that reported has `line`, the number of its accounting line among the item's lines, and its figures stay in that line only. A run without a report has `role`, `startedAt`, `endedAt` and no line. Question items have runs too. |
+| How a host reports | In the one call it already makes: the accounting line given to `complete()` may carry `run: {agent_id?, basis?, scope?, split?, toolUses?, waitedMs?, note?}` (type `DriveAccounting`). `drive` moves it to the run, so the stored line is a plain `Accounting`. A wrong field refuses the completion (`accounting-invalid`) and the unit stays in progress. |
+| Scope | `segment` (default): the figures are this run's. `cumulative`: they are the agent's total so far; it needs an `agent_id`. The run keeps the reading in `total` and its line gets only the part that is new, so lines, metrics and the job's budget add up. 100k then 180k is 180k as cumulative and 280k as segments. |
+| The largest reading counts | A cumulative reading below what the agent already has adds 0. The same rule holds for the duration, the tool calls and the waiting time of the run. |
+| One agent, many units | The total belongs to the agent, not to the unit: an agent that goes on with another unit is charged there for the rest only. |
+| Basis | `actual`, `estimated` or `unknown`. Left out: `actual`; `estimated` for a line marked `estimate`; `unknown` when such a line has 0 tokens. 0 tokens with another basis, or tokens with `unknown`, are refused. A line that is not `actual` keeps `estimate: true`, so the planner does not learn from it. |
+| Unknown usage | Shown as `"unknown"` in the report, and charged to the job at its reservation: the unit's `estimate.tokens`, else the planner's guess (`estimateTokens`). A completion has the reservation in its line as a placeholder; a released run has no line (33.2) and keeps it in `reserved`. So a unit that dies again and again reaches the token budget. The duration of a released run is not charged. |
+| Unknown, then resumed | When the same agent later gives a cumulative reading, that reading contains the unknown run. The run stays unknown, its reservation is given back and `coveredBy` names the later run. |
+| One total | `split: "unknown"` says that `tokensIn` holds the whole total. The report then gives no input and output. |
+| Ceremony `assign {item, agent_id?, model?, note?}` | Names who runs a unit in progress, so that a run that never reports is not anonymous and a wrong model is refused at the start. Optional; repeated for the same start it changes the entry. |
+| Ceremony `usage {run, ...}` | Late or corrected usage of **one named run**; `run` is required. Sets figures, model, basis (`actual` when tokens are given), scope and the facts above. A released run gets its line now, and needs a model. The agent's later shares follow. Every existing line that changes is an `accounting.corrected` event with the payload `correctAccounting` writes; the ceremony itself is in `drive.changed`. |
+| `correctAccounting` (core) | One additive guard: without `line` it is refused (`invalid-input`) for an item that has an `item.released` event, because the item's last line may then belong to another run. With `line`, and for every item that was never released, it answers as before. It is not used by the ceremony: it refuses a share of 0 and does not know shares. |
+| Models | `job.models[role]` lists the models the role may run on, compared exactly. Checked when a run ends, by `assign` and by `usage`. A role that is not listed may run on any. An unknown role or an empty list is refused by `open` and `update`. A refused completion can be repeated after `update` allows the model. |
+| Estimate | `units[id].estimate` is for the whole unit, all runs together, and must be above 0. The report lists in `overEstimate` each unit whose known tokens or duration are more than `config.usage.overEstimate` times (default 2) the estimate; exactly twice is not flagged. Unknown runs do not count as use. |
+| Planning | Running units keep their reservation back (`reservedTokens`). A unit with an estimate starts only when the estimate fits what is left (`hold`). The planner's own guess from the weight must still fit too, so a small estimate alone does not let a unit start; changing that needs a planner option. |
+| Stopped without an exit | A run named by `assign` whose item the host blocked or moved is closed as unknown at the item's next exit. |
+| Brief | Two lines when known: the models allowed for the role, and the estimate with the factor. |
+| `common/adlc/usage.ts` | Not used. Its records need an attempt identity and a provenance that `drive` does not have, and its `actual` against `estimated` test is one field here. |
+| Files | `usage.ts` (fields, hooks, ceremonies, report), `usage-runs.ts` (the record and the shares), `usage-book.ts` (what is charged and corrected). |
+| Known limits | `usage` needs an open job, as every ceremony but `open`; correct before `close`. The `item.completed` event keeps the figures as the host gave them (a cumulative reading, or 0), because core writes it. A cumulative line changed by `correctAccounting` directly is written again from the reading at that agent's next run; use the ceremony. |
+| Out of scope | Prices; a check that `agent_id` is a real agent; a flag while the unit still runs; the type exports `DriveAccounting` and `DriveRun` from the entry, README and CHANGELOG (EGX). |
+
 ### 33.6 EG6: workspace and disk
 
 Date: 2026-12-25. Rows 54 and 55 of the Shiftwork audit. The module says which paths may be deleted and records what the host did. It never touches the disk. Who runs the plan, and when, is owner question Q6 and changes nothing here.

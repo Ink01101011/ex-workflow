@@ -2462,6 +2462,59 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
     required: ["id", "goal"],
     additionalProperties: false,
   },
+  DriveRun: {
+    type: "object",
+    properties: {
+      agent_id: {
+        type: "string",
+      },
+      split: {
+        type: "string",
+        const: "unknown",
+      },
+      toolUses: {
+        type: "number",
+      },
+      waitedMs: {
+        type: "number",
+      },
+      note: {
+        type: "string",
+      },
+      id: {
+        type: "string",
+      },
+      item: {
+        type: "string",
+      },
+      line: {
+        type: "number",
+      },
+      role: {
+        type: "string",
+      },
+      model: {
+        type: "string",
+      },
+      startedAt: {
+        type: "string",
+      },
+      endedAt: {
+        type: "string",
+      },
+      total: {
+        $ref: "#/definitions/Figures",
+      },
+      reserved: {
+        type: "number",
+      },
+      coveredBy: {
+        type: "string",
+      },
+    },
+    required: ["id", "item"],
+    additionalProperties: false,
+  },
   DriveState: {
     type: "object",
     properties: {
@@ -2487,6 +2540,12 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
         type: "object",
         additionalProperties: {
           $ref: "#/definitions/WorkspaceCleanup",
+        },
+      },
+      runs: {
+        type: "array",
+        items: {
+          $ref: "#/definitions/DriveRun",
         },
       },
       job: {
@@ -2567,6 +2626,22 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
     },
     additionalProperties: false,
   },
+  Figures: {
+    type: "object",
+    properties: {
+      tokensIn: {
+        type: "number",
+      },
+      tokensOut: {
+        type: "number",
+      },
+      durationMs: {
+        type: "number",
+      },
+    },
+    required: ["tokensIn", "tokensOut", "durationMs"],
+    additionalProperties: false,
+  },
   MutationRun: {
     type: "object",
     properties: {
@@ -2645,6 +2720,11 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   },
   UsageConfig: {
     type: "object",
+    properties: {
+      overEstimate: {
+        type: "number",
+      },
+    },
     additionalProperties: false,
   },
   WorkspaceCleanup: {
