@@ -45,6 +45,7 @@
       "openIteration",
       "openQuestions",
       "plan",
+      "preview",
       "raiseBlocker",
       "raisePending",
       "readExt",

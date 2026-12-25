@@ -25,6 +25,8 @@ export { ZERO_SPENT, addSpent, remaining, isExhausted, estimateTokens } from "./
 export type { EstimateMode } from "./core/budget.ts";
 export { plan, toExNodes, assignRole, resourceCapsFor, openIteration } from "./core/planner.ts";
 export type { PlanOptions, PlanReason, PlanResult, Skipped } from "./core/planner.ts";
+export { preview } from "./core/preview.ts";
+export type { Held, Preview } from "./core/preview.ts";
 export { synthesizeBrief, next, openQuestions } from "./core/brief.ts";
 export type { NextResult } from "./core/brief.ts";
 export { complete } from "./core/complete.ts";
