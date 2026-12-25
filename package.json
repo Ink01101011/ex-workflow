@@ -1,7 +1,7 @@
 {
   "name": "ex-workflow",
   "version": "1.5.0",
-  "description": "Methodology engine for AI teams: Scrum, Kanban, Waterfall, Investigation and Experimentation as data-driven state machines on top of ex-flow",
+  "description": "Methodology engine for AI teams: Scrum, Kanban, Waterfall, Investigation, Experimentation and Drive as data-driven state machines on top of ex-flow",
   "license": "MIT",
   "type": "module",
   "author": "Supakit Kitjaroen",
@@ -16,6 +16,7 @@
     "waterfall",
     "investigation",
     "experimentation",
+    "drive",
     "workflow",
     "orchestration",
     "ai-agents",

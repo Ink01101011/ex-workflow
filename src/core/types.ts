@@ -476,10 +476,6 @@ export interface PlannerOptions {
   shortRecord?: boolean;
 }
 
-/**
- * A methodology. `N` is its name: the default `MethodologyName` is the five built-ins; a custom
- * methodology declares `Methodology<MyConfig, "my-name">` (design spec section 26).
- */
 /** How an item left without a completion. */
 export interface LeaveExit {
   /** A run ended with it. Its usage is unknown, so there is no accounting line. */
@@ -488,6 +484,10 @@ export interface LeaveExit {
   charged: boolean;
 }
 
+/**
+ * A methodology. `N` is its name: the default `MethodologyName` is the five built-ins; a custom
+ * methodology declares `Methodology<MyConfig, "my-name">` (design spec section 26).
+ */
 export interface Methodology<C = unknown, N extends string = MethodologyName> {
   name: N;
   vocabulary: Record<CoreTerm, string>;
