@@ -4,7 +4,6 @@ import { failInput } from "../../core/errors.ts";
 import { editItem, getItem } from "../../core/items/record.ts";
 import type { DriveWorkflow } from "./hooks.ts";
 import { droppedAmong, NOT_FOR_DROPPED, WAITS_FOR_DROPPED } from "./units.ts";
-import { runsOf } from "./workspace-plan.ts";
 
 /** Is `target` one of `from` or one of those it waits for, directly or through others? */
 export function reaches({ items }: DriveWorkflow, from: string, target: string): boolean {
@@ -17,7 +16,7 @@ export function reaches({ items }: DriveWorkflow, from: string, target: string):
 }
 
 /**
- * Replaces the dependencies of units that have not started, by the rules of a new unit. The lists of
+ * Replaces the dependencies of open units that do not run now, by the rules of a new unit. The lists of
  * one call are judged together, so an edge may turn round.
  */
 export function setDependencies(
@@ -31,10 +30,9 @@ export function setDependencies(
   for (const [id, dependsOn] of changes) {
     const item = getItem(s, id);
     if (JSON.stringify(item.dependsOn) === JSON.stringify(dependsOn)) continue;
-    const started = runsOf(item) > 0;
-    if (started || !isOpen(item) || item.status === "in_progress")
+    if (!isOpen(item) || item.status === "in_progress")
       failInput(
-        `"${id}" ${started ? "has been started" : `is ${item.status}`}, so its dependencies cannot change`,
+        `"${id}" is ${item.status}, so its dependencies cannot change`,
         "leave depends_on out, or add the work as a new unit",
         { items: [id] },
       );

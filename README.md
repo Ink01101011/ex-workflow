@@ -626,7 +626,7 @@ Every config is validated at `init` (`config-invalid` names the key and an examp
 - `cleanup { workspaces }` by `coordinator`, after closure, records the host-confirmed release of workspaces.
 
 **drive** (the caller is `planner` or `human`, except for `resolve`)
-- `open { job, budget?, agreements?, units? }` opens the one job. `add { units }` adds more. `update { job?, budget?, units? }` changes them; `units` maps an item id to the fields to set; `depends_on` there replaces the dependencies of a unit that has not started (an unknown id, a cycle or a dropped unit is refused).
+- `open { job, budget?, agreements?, units? }` opens the one job. `add { units }` adds more. `update { job?, budget?, units? }` changes them; `units` maps an item id to the fields to set; `depends_on` there replaces the dependencies of an open unit that does not run now (an unknown id, a cycle or a dropped unit is refused).
 - `agree { text?, replaces?, retire? }` adds, replaces or retires a working agreement.
 - `release { item, reason }` takes back a running unit. `drop { item, reason, dependents? }` drops an open one.
 - `resolve { item, text }` answers an open question at no cost. `by` may be any name, so offer it to people only. A running question is released first.

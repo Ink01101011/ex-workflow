@@ -62,23 +62,38 @@ test("the checks of a new unit: unknown, itself, a cycle, a dropped one", () => 
   );
 });
 
-test("a unit that has started keeps its dependencies; the same list is no change", () => {
+test("a unit that runs or is over keeps its dependencies; the same list is no change", () => {
   const running = start(open()).state;
   const cases = [
     running,
     finish(running, "A").state,
-    finish(running, "A", { verdict: "partial", notes: "half" }).state,
-    call(running, m, "release", { item: "A", reason: "r" }),
     call(open(), m, "drop", { item: "A", reason: "r", dependents: "release" }),
     moveItem(open(), "A", { status: "done" }, "human"),
   ];
   for (const s of cases) {
     assert.throws(
       () => update(s, { A: { depends_on: ["D"] } }),
-      refused("invalid-input", /"A" (is|has) .*dependencies cannot change/),
+      refused("invalid-input", /"A" is .*dependencies cannot change/),
     );
     const same = update(s, { A: { depends_on: [], verify: "v" } });
     assert.equal(record(same)["A"]!.verify, "v");
+  }
+});
+
+test("a unit that waits again after a run takes new dependencies, and starts after them", () => {
+  const running = start(open()).state;
+  for (const s of [
+    finish(running, "A", { verdict: "partial", notes: "half" }).state,
+    call(running, m, "release", { item: "A", reason: "r" }),
+  ]) {
+    const next = update(s, { A: { depends_on: ["D"] } });
+    assert.deepEqual(waits(next, "A"), ["D"]);
+    // D runs since the first start; A starts when D is over
+    assert.deepEqual(start(next).briefs, []);
+    assert.deepEqual(
+      start(finish(next, "D").state).briefs.map((b) => b.item.id),
+      ["A"],
+    );
   }
 });
 
