@@ -83,7 +83,8 @@ function coreStep(m: Methodology, dice: Dice, produced: (id: string) => Handoff[
     const { id } = item;
     const why = { item: id, by: "human", reason: "r" };
     const blocker = item.blockers.find((b) => !b.clearedAt);
-    if (blocker && dice.chance(0.6)) return clearBlocker(s, id, blocker.id, "human", T0);
+    if (blocker && dice.chance(0.6))
+      return clearBlocker(s, id, blocker.id, "human", T0, undefined, m);
     const kind = dice.below(10);
     if (kind === 0) return dropItem(s, m, why, T0).state;
     if (item.status !== "in_progress") return next(s, m, { now: T0 }).state;

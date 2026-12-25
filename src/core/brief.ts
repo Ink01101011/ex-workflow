@@ -3,6 +3,7 @@ import { fail } from "./errors.ts";
 import { stageOf } from "./items/stage.ts";
 import { openIteration, plan, type PlanOptions, type PlanReason, type Skipped } from "./planner.ts";
 import { roleOf } from "./roles/lookup.ts";
+import type { ItemDropped } from "./items/dependents.ts";
 import type {
   Brief,
   Handoff,
@@ -114,7 +115,11 @@ export function synthesizeBrief<N extends string>(
     item,
     role,
     modelTier: role.modelTier,
-    invariants: [...methodology.invariants(state, item), ...state.agreements],
+    invariants: [
+      ...methodology.invariants(state, item),
+      ...startsWithout(state, item.id),
+      ...state.agreements,
+    ],
     do_not: doNot,
     acceptance: item.acceptance,
     upstream,
@@ -140,6 +145,17 @@ export function synthesizeBrief<N extends string>(
     }
   }
   return brief;
+}
+
+/** One line for each dropped item the item was released from: its result will not come. */
+function startsWithout(state: WorkflowState<string>, itemId: string): string[] {
+  return state.events.flatMap(({ type, payload }) => {
+    if (type !== "item.dropped") return [];
+    const { id, reason, dependents } = payload as ItemDropped;
+    return dependents && Object.hasOwn(dependents, itemId) && dependents[itemId] === "release"
+      ? [`Starts without the result of "${id}" (${state.items[id]?.title}), dropped: ${reason}`]
+      : [];
+  });
 }
 
 /** Open questions of finished items: the last completion per item, verdict done/needs-review, with open_questions left unanswered. */

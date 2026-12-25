@@ -391,11 +391,12 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
         );
       const blockers = flags["blocker"] !== undefined ? [flags["blocker"]] : open;
       const note = flags["note"];
+      const methodology = methodologyOf(state);
       const res = applyAction(
         state,
-        methodologyOf(state),
+        methodology,
         { type: "blocker.clear", by, payload: { id, blockers, note: note ?? null } },
-        (s) => blockers.reduce((acc, b) => clearBlocker(acc, id, b, by, now, note), s),
+        (s) => blockers.reduce((acc, b) => clearBlocker(acc, id, b, by, now, note, methodology), s),
       );
       await saveState(cwd, res.state);
       return { exit: 0, out: { ok: true, warnings: res.warnings, item: getItem(res.state, id) } };

@@ -134,12 +134,15 @@ export function assertPaths(ctx: DriveContext): void {
   }
 }
 
-/** An open review of the item. */
-export const openReviewOf = (ctx: DriveContext, id: string): string | undefined =>
-  Object.keys(ctx.drive.units).find((r) => {
+/** An open review that reads the item. A dropped item is read only by a review that already runs. */
+export function openReviewOf(ctx: DriveContext, id: string): string | undefined {
+  const dropped = getItem(ctx.state, id).status === "dropped";
+  return Object.keys(ctx.drive.units).find((r) => {
     const { status } = getItem(ctx.state, r);
-    return status !== "done" && status !== "dropped" && unitOf(ctx.drive, r).reviews?.includes(id);
+    const reads = dropped ? status === "in_progress" : status !== "done" && status !== "dropped";
+    return reads && unitOf(ctx.drive, r).reviews?.includes(id);
   });
+}
 
 /** May the path go, as far as the item is concerned? What was reported about it is not looked at. */
 export function mayGo(ctx: DriveContext, item: WorkItem, { kind }: WorkspaceEntry): boolean {

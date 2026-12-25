@@ -98,7 +98,9 @@ export interface DriveModule {
   reservedTokens?(ctx: DriveContext): number;
   /** Checks a completion before it is accepted; an error refuses it. Sees no accounting. */
   complete?(ctx: DriveContext, item: WorkItem, handoff: Handoff): Violation[];
-  /** Before the ceremony `drop` drops the item: removes what would refuse the drop, or refuses it by failing. */
+  /** Open items that cannot stay when the item is dropped; the ceremony `drop` drops them with it. */
+  leavesWith?(ctx: DriveContext, item: WorkItem): string[];
+  /** Before the ceremony `drop` drops an item: removes what would hold it, or refuses the drop by failing. */
   beforeDrop?(ctx: DriveContext, item: WorkItem, call: { at: string }): DriveWorkflow;
   /**
    * Brings the module's records in step: after a completion, after a ceremony and before `close` is

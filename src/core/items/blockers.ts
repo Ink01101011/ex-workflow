@@ -1,9 +1,10 @@
 import { fail } from "../errors.ts";
 import { appendEvent, nowOf } from "../state.ts";
-import type { ItemStatus, Transition, WorkItem, WorkflowState } from "../types.ts";
+import type { ItemStatus, Methodology, Transition, WorkItem, WorkflowState } from "../types.ts";
 import { getItem, putItem } from "./record.ts";
 import { queueOf } from "./requeue.ts";
 import { stageOf } from "./stage.ts";
+import { endUnknownRun, hasUnrecordedRun } from "./unknown-run.ts";
 
 export function raiseBlocker<N extends string>(
   state: WorkflowState<N>,
@@ -69,7 +70,9 @@ function statusBeforeBlock(item: WorkItem): ItemStatus {
 /**
  * Close one blocker. With the last one the item goes back to where it waited before: an item blocked
  * during a run returns to the queue it was dispatched from (`queueOf`). An item that is no longer
- * blocked, because something moved it meanwhile, stays where it is.
+ * blocked, because something moved it meanwhile, stays where it is. A run that a blocker raised past
+ * `complete()` had stopped is recorded as `releaseItem` does; pass the methodology, so that its
+ * `afterLeave` can keep its own bookkeeping in step.
  */
 export function clearBlocker<N extends string>(
   state: WorkflowState<N>,
@@ -78,6 +81,7 @@ export function clearBlocker<N extends string>(
   by: string,
   now?: string,
   note?: string,
+  methodology?: Methodology<unknown, N>,
 ): WorkflowState<N>;
 export function clearBlocker(
   state: WorkflowState,
@@ -94,6 +98,7 @@ export function clearBlocker<N extends string>(
   by: string,
   now?: string,
   note?: string,
+  methodology?: Methodology<unknown, N>,
 ): WorkflowState<N> {
   const item = getItem(state, id);
   const idx = item.blockers.findIndex((b) => b.id === blockerId && !b.clearedAt);
@@ -132,12 +137,16 @@ export function clearBlocker<N extends string>(
     blockers,
     transitions: t ? [...item.transitions, t] : item.transitions,
   };
-  const next = putItem(state, updated);
-  return appendEvent(
-    next,
+  const run = leaves && hasUnrecordedRun(state, item);
+  const left = run
+    ? endUnknownRun(state, item, by, item.blockers[idx]!.reason, at)
+    : { state, exit: undefined };
+  const next = appendEvent(
+    putItem(left.state, updated),
     "blocker.cleared",
     by,
     { id, blocker: blockerId, transition: t && { from: t.from, to: t.to }, note: note ?? null },
     at,
   );
+  return (left.exit && methodology?.afterLeave?.(next, id, left.exit, at)) ?? next;
 }

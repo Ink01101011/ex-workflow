@@ -36,6 +36,13 @@ const ITEM = recordCheck(
 export const newUnitsCheck = (modules: readonly DriveModule[]) =>
   listCheck(recordCheck({ item: ITEM, unit: unitCheck(modules) }, ["item"]));
 
+export const droppedAmong = ({ items }: DriveWorkflow, ids: readonly string[] = []): string[] =>
+  ids.filter((id) => Object.hasOwn(items, id) && items[id]!.status === "dropped");
+export const WAITS_FOR_DROPPED = (gone: readonly string[]) =>
+  `could never start: it depends on ${gone.join(", ")}, which was dropped`;
+export const NOT_FOR_DROPPED =
+  "take the dropped item out of dependsOn, or add its work again as a new unit";
+
 /** Adds the units, in any order, to the job's iteration. */
 export function addUnits(
   state: DriveWorkflow,
@@ -59,6 +66,11 @@ export function addUnits(
         later.push(u);
         continue;
       }
+      const gone = droppedAmong(s, u.item.dependsOn);
+      if (gone.length)
+        fail("invalid-input", `unit "${u.item.id}" ${WAITS_FOR_DROPPED(gone)}`, NOT_FOR_DROPPED, {
+          items: gone,
+        });
       s = addItem(s, { ...u.item, iteration: drive.job.id }, by, at);
       if (u.unit) records[u.item.id] = u.unit;
     }

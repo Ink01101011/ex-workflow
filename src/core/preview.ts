@@ -22,7 +22,11 @@ export interface Preview {
   held: Held[];
   /** Size of the largest batch: how many items the graph alone lets run at once. */
   width: number;
-  /** Items whose dependencies are done, or that the options name, and that would not start. */
+  /**
+   * Items that would not start although their dependencies are done, the options name them, or they
+   * were kept
+   * waiting by a drop.
+   */
   skipped: Skipped[];
 }
 

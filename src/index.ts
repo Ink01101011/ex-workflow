@@ -13,6 +13,7 @@ export { releaseItem } from "./core/items/release.ts";
 export type { ReleaseInput } from "./core/items/release.ts";
 export { dropItem } from "./core/items/drop.ts";
 export type { DropInput } from "./core/items/drop.ts";
+export type { DependentsChoice } from "./core/items/dependents.ts";
 export { addEvidence } from "./core/items/evidence.ts";
 export { raiseBlocker, clearBlocker } from "./core/items/blockers.ts";
 export type { ItemPatch } from "./core/types.ts";

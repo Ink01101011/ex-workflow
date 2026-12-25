@@ -238,7 +238,7 @@ test("a drop that would strand what waits for the review is refused by name", ()
   const one = call(s, m, "drop", { item: "A", reason: "x" });
   assert.throws(
     () => call(one, m, "drop", { item: "B", reason: "x" }),
-    refused("invalid-transition", /review "R" would go with it, and X depend/),
+    refused("invalid-transition", /"R" would go with it, and X depend/),
   );
   // dropped past the ceremony: the review neither starts nor vanishes, and goes once X lets go
   let past = moveItem(one, "B", { status: "dropped" }, "human", T0);

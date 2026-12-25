@@ -1,5 +1,6 @@
 import { fail } from "./errors.ts";
 import { openDependencies } from "./items/dependencies.ts";
+import type { ItemDropped } from "./items/dependents.ts";
 import type { WorkItem, WorkflowState } from "./types.ts";
 
 /** Why a named item cannot be weighed against the limits at all. */
@@ -41,13 +42,32 @@ export function refusedNamed(
       });
       continue;
     }
-    const open = openDependencies(state, item);
-    if (open.length > 0)
-      refused.push({
-        id,
-        reason: "dependency",
-        detail: `waits for ${open.map((d) => `"${d}" (${state.items[d]?.status ?? "unknown"})`).join(", ")}`,
-      });
+    if (openDependencies(state, item).length > 0) refused.push(waits(state, item));
   }
   return refused;
+}
+
+const waits = (state: WorkflowState<string>, item: WorkItem): NamedRefusal => ({
+  id: item.id,
+  reason: "dependency",
+  detail: `waits for ${openDependencies(state, item)
+    .map((d) => `"${d}" (${state.items[d]?.status ?? "unknown"})`)
+    .join(", ")}`,
+});
+
+/** The candidates that wait for an item whose drop has settled what becomes of them (choice `keep`). */
+export function keptWaiting(state: WorkflowState<string>, candidates: WorkItem[]): NamedRefusal[] {
+  const behind = candidates.filter((i) =>
+    i.dependsOn.some((d) => state.items[d]?.status === "dropped"),
+  );
+  if (behind.length === 0) return [];
+  const told = new Set<string>();
+  for (const { type, payload } of state.events) {
+    if (type !== "item.dropped") continue;
+    const { id, dependents } = payload as ItemDropped;
+    for (const d of Object.keys(dependents ?? {})) told.add(`${id} ${d}`);
+  }
+  return behind
+    .filter((i) => i.dependsOn.some((d) => told.has(`${d} ${i.id}`)))
+    .map((i) => waits(state, i));
 }

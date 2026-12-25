@@ -1,5 +1,6 @@
 import type { Handoff, Rule, Violation } from "../../core/types.ts";
 import type { DriveEngine } from "./engine.ts";
+import { droppedAmong, NOT_FOR_DROPPED, WAITS_FOR_DROPPED } from "./units.ts";
 
 /** Checks of a completion: the two of `drive` itself, then the modules' `complete` hooks. */
 export function driveRules(engine: DriveEngine): Rule<"drive">[] {
@@ -29,6 +30,17 @@ export function driveRules(engine: DriveEngine): Rule<"drive">[] {
             message: `"${item.id}" ends as done: drive has no review stage`,
             fix: "add a review unit that depends on it",
           });
+        for (const f of handoff.follow_ups ?? []) {
+          const gone = Array.isArray(f.dependsOn) ? droppedAmong(state, f.dependsOn) : [];
+          if (gone.length)
+            out.push({
+              rule: "drive-dropped-dependency",
+              severity: "error",
+              item: item.id,
+              message: `follow-up "${f.id}" ${WAITS_FOR_DROPPED(gone)}`,
+              fix: NOT_FOR_DROPPED,
+            });
+        }
         const ctx = engine.context(state);
         if (ctx)
           for (const m of engine.modules) out.push(...(m.complete?.(ctx, item, handoff) ?? []));
