@@ -1364,6 +1364,31 @@ What the hooks do not see: `hold` is not asked for question items (entry policie
 
 **Out of scope:** the rules of the five modules, README, CHANGELOG and version.
 
+### 33.6 EG6: workspace and disk
+
+Date: 2026-12-25. Rows 54 and 55 of the Shiftwork audit. The module says which paths may be deleted and records what the host did. It never touches the disk. Who runs the plan, and when, is owner question Q6 and changes nothing here.
+
+| Topic | Decision |
+|---|---|
+| Fields | Unit: `workspace: [{path, kind}]`, kind `temp`, `build`, `worktree` or `evidence`. Job: `workspace_root`. Record: `ext.drive.cleanup`, by item. Config: `workspace.minFreeDiskBytes`. |
+| The root | Absolute and at least two folders deep. A job that declares a path needs one. Moving it away from under declared paths is refused. |
+| A path | Absolute, strictly below the root, written with `/`. Refused, not repaired: `.`, `..`, an empty part, a part that ends in a dot or a space, `\`, control characters, and below the root anything but letters, digits and `. _ + @ = , -` (so no wildcard, no variable, no second spelling in Unicode), a leading `-`, and the parts `.git` and `.workflow`. |
+| One owner | A path belongs to one entry of one unit for the whole job. The same path, or one that holds another, is refused, upper and lower case taken as equal. One exception: a unit's own `temp` and `build` paths may lie in its own `worktree`. So evidence never lies in a folder that can go. A folder that two units use is declared by one of them. |
+| What must not be lost | Refused: a path that holds `job.repo`; a `temp` or `build` path that holds a unit's `brief_path` or a `ref` that any unit has handed off, unless the path is kept. A completion that hands off such a ref is refused, and evidence cannot be turned into `temp` later. Relative texts cannot be compared and are not checked. |
+| When it is checked | After every ceremony and completion (the call is refused as a whole), and again each time the plan is made, so an edited state file cannot put a foreign path into it. |
+| When a path may go | `temp` and `build`: the unit is done or dropped, or it waits after `partial` or a release. `worktree`: only when the unit is done or dropped, because the worktree of an unfinished unit may hold the only copy of its work. After `blocked`, `escalate` and `rework` nothing is offered. A unit that never ran has left nothing. `evidence` is never offered. |
+| Started again | A unit in progress is in no plan. Its brief lists its paths and says which were deleted after an earlier run. At its next end a deleted path is offered again; a kept one stays kept. |
+| The plan | `report().workspace` is `{remove, kept, removedBytes}`; `remove` is the plan, `[{item, path, kind}]`, inner paths first. A worktree waits while something in it is kept. |
+| The answer | Ceremony `cleanup {results: [{item, path, outcome, bytes?, reason?}]}` (`facilitate`). `removed` needs `bytes` (0 when nothing was there) and is accepted only for a path that may go now; `kept` needs a `reason` and may come early. The event is `drive.changed`. One wrong result refuses the call. A kept path may be reported as removed later. |
+| `done` and cleaning | A unit is not refused `done` while its paths exist: deleting before the completion is accepted would take the files from a worker that still needs them. The duty starts at `done`, and `close` is refused while the plan is not empty. A worktree counts too. |
+| Disk | With `minFreeDiskBytes` set, nothing starts below it, and nothing starts when `freeDiskBytes` is missing or not a finite number. Without it the module does not ask. There is no built-in minimum. Question items are not held (33.3). |
+
+**What the host must check itself, for each path, just before it deletes:** the real path of its parent still lies below the real path of the root (links, mounts); the path is not a link; no process uses it; it holds no file under version control that is not saved elsewhere, no state file and no brief; a worktree is clean and merged. It makes the plan, deletes and reports under the same state lock as `next()`, so no unit starts in between. When a check fails it reports `kept` with the reason, or gives no answer yet.
+
+**Known limits.** Taking an entry out with `update` ends its duty. A cancelled job still lists its plan but takes no answers: clean first. A path that another unit uses without declaring it (a reviewer in the implementer's worktree) is not seen.
+
+**Out of scope:** measuring sizes, reading the disk, deleting, README and CHANGELOG.
+
 ### 33.9 EG9: two old faults of the core (the way back from a review, the state lock)
 
 Date: 2026-12-25. Both faults are in every release up to 1.4.2 and were reproduced at `bb16a7e` with failing tests. No `state.json` field, schema document, event kind, error code, export or CLI verb changes; the behaviour below does.
