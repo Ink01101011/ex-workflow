@@ -2518,6 +2518,15 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   DriveState: {
     type: "object",
     properties: {
+      review_links: {
+        type: "object",
+        additionalProperties: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+      },
       check_results: {
         type: "array",
         items: {
