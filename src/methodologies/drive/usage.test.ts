@@ -617,7 +617,12 @@ test("any order of ends, resumes, releases and corrections keeps lines, report a
       const kind = pick(4);
       if (kind === 0) {
         if (agent_id !== undefined) s = call(s, m, "assign", { item, agent_id });
-        s = release(s, item);
+        if (pick(2) === 0) s = release(s, item);
+        else {
+          // past the ceremonies, and started again before the job hears of it
+          s = releaseItem(s, m, { item, by: "human", reason: "died" }, T0).state;
+          s = call(start(s, m).state, m, "assign", { item, note: "again" });
+        }
       } else if (kind === 1 && ended.length > 0) {
         const { id: run, agent_id: old } = ended[pick(ended.length)]!;
         const input = { run, tokensIn: 1 + pick(900), tokensOut: pick(90), model: "m1", ...who };
@@ -633,6 +638,8 @@ test("any order of ends, resumes, releases and corrections keeps lines, report a
         });
       }
       balanced(s);
+      const over = runsOf(s).filter((r) => r.line !== undefined || r.endedAt !== undefined);
+      assert.equal(over.length, spent(s).turns);
       assert.equal(
         spent(s).wallclockMs,
         s.accounting.reduce((sum, a) => sum + a.durationMs, 0),

@@ -5,7 +5,7 @@ import type { WorkflowState } from "./types.ts";
 /** Refusals that a short record writes out. */
 const SHOWN = 5;
 
-interface PlanRecord {
+export interface PlanRecord {
   dispatched: string[];
   reason: string | null;
   skipped: readonly Skipped[];
@@ -36,7 +36,8 @@ export function recordPlan<N extends string>(
     entry = { ...record, skipped: record.skipped.slice(0, SHOWN), skippedCount };
   }
   const last = state.events.at(-1);
-  if (short && entry.dispatched.length === 0 && last?.type === "planner.resolved") {
+  // a plan that started something has just written the items' transitions, so `last` is one of them
+  if (short && last?.type === "planner.resolved") {
     const before = last.payload as PlanRecord;
     if (before.dispatched.length === 0 && saying(before) === saying(entry)) return state;
   }

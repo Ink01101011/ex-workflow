@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addItem } from "./items/record.ts";
 import { moveItem } from "./items/move.ts";
+import { recordPlan, type PlanRecord } from "./plan-record.ts";
 import { plan } from "./planner.ts";
 import { createState } from "./state.ts";
 import { call, openJob, T0 } from "../methodologies/drive/fixtures.ts";
@@ -10,14 +11,8 @@ import { kanban } from "../methodologies/kanban/index.ts";
 import type { DriveModule } from "../methodologies/drive/hooks.ts";
 import type { Methodology, PlannerOptions, WorkflowState } from "./types.ts";
 
-interface Record_ {
-  dispatched: string[];
-  reason: string | null;
-  skipped: Array<{ id: string; reason: string; detail: string }>;
-  skippedCount?: Record<string, number>;
-}
 const last = (s: { events: Array<{ type: string; payload: unknown }> }) =>
-  s.events.filter((e) => e.type === "planner.resolved").at(-1)?.payload as Record_;
+  s.events.filter((e) => e.type === "planner.resolved").at(-1)?.payload as PlanRecord;
 const plans = (s: { events: Array<{ type: string }> }) =>
   s.events.filter((e) => e.type === "planner.resolved").length;
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `H${i}`);
@@ -63,6 +58,16 @@ test("a plan that starts nothing and says the same is not recorded again", () =>
   const changed = call(first, m, "agree", { text: "t" });
   assert.equal(plans(plan(changed, m, { now: T0 }).state), 2);
   assert.equal(plans(plan(first, m, { now: T0, items: ["H7"] }).state), 2);
+  // the same first five, but fewer in all
+  const six = plan(first, m, { now: T0, items: ids(6) }).state;
+  assert.deepEqual(last(six).skippedCount, { "entry-policy": 6 });
+  // what the plan before started is not what this one says
+  const started = plan(openJob(units([...ids(8), "A"]), { m }), m, { now: T0 }).state;
+  assert.equal(plans(plan(started, m, { now: T0 }).state), 2);
+  // the same refusals for another reason
+  const record = { ...last(first), metrics: null };
+  assert.notEqual(recordPlan(first, { ...record, reason: "wip-full" }, T0, true), first);
+  assert.equal(recordPlan(first, record, T0, true), first);
   // a plan that starts something is always recorded
   const s = openJob(units(["A", "B"]), { m });
   const one = plan(s, m, { now: T0, max: 1 }).state;
