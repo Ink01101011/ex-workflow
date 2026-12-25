@@ -2,37 +2,24 @@
 // Do not edit. Run `pnpm schema:gen`; `pnpm schema:check` fails the build when this file is stale.
 import type { JsonSchema } from "./types.ts";
 
+const TEXT: JsonSchema = { type: "string" };
+const NUMBER: JsonSchema = { type: "number" };
+const BOOLEAN: JsonSchema = { type: "boolean" };
+const TEXTS: JsonSchema = { type: "array", items: { type: "string" } };
+
 export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Accounting: {
     type: "object",
     properties: {
-      item: {
-        type: "string",
-      },
-      role: {
-        type: "string",
-      },
-      model: {
-        type: "string",
-      },
-      tokensIn: {
-        type: "number",
-      },
-      tokensOut: {
-        type: "number",
-      },
-      durationMs: {
-        type: "number",
-      },
-      startedAt: {
-        type: "string",
-      },
-      endedAt: {
-        type: "string",
-      },
-      estimate: {
-        type: "boolean",
-      },
+      item: TEXT,
+      role: TEXT,
+      model: TEXT,
+      tokensIn: NUMBER,
+      tokensOut: NUMBER,
+      durationMs: NUMBER,
+      startedAt: TEXT,
+      endedAt: TEXT,
+      estimate: BOOLEAN,
     },
     required: [
       "item",
@@ -49,21 +36,10 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Baseline: {
     type: "object",
     properties: {
-      phase: {
-        type: "string",
-      },
-      version: {
-        type: "number",
-      },
-      at: {
-        type: "string",
-      },
-      approvedBy: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      phase: TEXT,
+      version: NUMBER,
+      at: TEXT,
+      approvedBy: TEXTS,
       itemSnapshot: {
         type: "object",
         additionalProperties: {
@@ -77,24 +53,18 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   BeliefUpdate: {
     type: "object",
     properties: {
-      result: {
-        type: "string",
-      },
+      result: TEXT,
       assessments: {
         type: "array",
         items: {
           type: "object",
           properties: {
-            hypothesis: {
-              type: "string",
-            },
+            hypothesis: TEXT,
             assessment: {
               type: "string",
               enum: ["supported", "refuted", "uncertain"],
             },
-            reason: {
-              type: "string",
-            },
+            reason: TEXT,
           },
           required: ["hypothesis", "assessment", "reason"],
           additionalProperties: false,
@@ -107,21 +77,11 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Blocker: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      reason: {
-        type: "string",
-      },
-      owner: {
-        type: "string",
-      },
-      raisedAt: {
-        type: "string",
-      },
-      clearedAt: {
-        type: "string",
-      },
+      id: TEXT,
+      reason: TEXT,
+      owner: TEXT,
+      raisedAt: TEXT,
+      clearedAt: TEXT,
     },
     required: ["id", "reason", "owner", "raisedAt"],
     additionalProperties: false,
@@ -129,15 +89,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Budget: {
     type: "object",
     properties: {
-      tokens: {
-        type: "number",
-      },
-      turns: {
-        type: "number",
-      },
-      wallclockMs: {
-        type: "number",
-      },
+      tokens: NUMBER,
+      turns: NUMBER,
+      wallclockMs: NUMBER,
     },
     additionalProperties: false,
   },
@@ -163,18 +117,10 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Event: {
     type: "object",
     properties: {
-      seq: {
-        type: "number",
-      },
-      at: {
-        type: "string",
-      },
-      type: {
-        type: "string",
-      },
-      by: {
-        type: "string",
-      },
+      seq: NUMBER,
+      at: TEXT,
+      type: TEXT,
+      by: TEXT,
       payload: {},
     },
     required: ["seq", "at", "type", "by", "payload"],
@@ -183,18 +129,10 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Evidence: {
     type: "object",
     properties: {
-      kind: {
-        type: "string",
-      },
-      ref: {
-        type: "string",
-      },
-      by: {
-        type: "string",
-      },
-      at: {
-        type: "string",
-      },
+      kind: TEXT,
+      ref: TEXT,
+      by: TEXT,
+      at: TEXT,
       data: {
         type: "object",
         additionalProperties: {},
@@ -206,31 +144,21 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Experiment: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      procedureRef: {
-        type: "string",
-      },
+      id: TEXT,
+      procedureRef: TEXT,
       predictions: {
         type: "array",
         items: {
           type: "object",
           properties: {
-            hypothesis: {
-              type: "string",
-            },
-            prediction: {
-              type: "string",
-            },
+            hypothesis: TEXT,
+            prediction: TEXT,
           },
           required: ["hypothesis", "prediction"],
           additionalProperties: false,
         },
       },
-      replayOf: {
-        type: "string",
-      },
+      replayOf: TEXT,
     },
     required: ["id", "procedureRef", "predictions"],
     additionalProperties: false,
@@ -238,15 +166,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   ExperimentCandidate: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      item: {
-        type: "string",
-      },
-      author: {
-        type: "string",
-      },
+      id: TEXT,
+      item: TEXT,
+      author: TEXT,
       status: {
         type: "string",
         enum: [
@@ -260,55 +182,29 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
           "cancelled",
         ],
       },
-      workspace: {
-        type: "string",
-      },
-      sha: {
-        type: "string",
-      },
-      score: {
-        type: "number",
-      },
+      workspace: TEXT,
+      sha: TEXT,
+      score: NUMBER,
       spent: {
         $ref: "#/definitions/Spent",
       },
       validation: {
         type: "object",
         properties: {
-          sha: {
-            type: "string",
-          },
-          harness: {
-            type: "string",
-          },
-          by: {
-            type: "string",
-          },
-          passed: {
-            type: "boolean",
-          },
-          reproducible: {
-            type: "boolean",
-          },
-          evidence: {
-            type: "string",
-          },
+          sha: TEXT,
+          harness: TEXT,
+          by: TEXT,
+          passed: BOOLEAN,
+          reproducible: BOOLEAN,
+          evidence: TEXT,
         },
         required: ["sha", "harness", "by", "passed", "reproducible", "evidence"],
         additionalProperties: false,
       },
-      reason: {
-        type: "string",
-      },
-      command: {
-        type: "string",
-      },
-      log: {
-        type: "string",
-      },
-      terminalLog: {
-        type: "string",
-      },
+      reason: TEXT,
+      command: TEXT,
+      log: TEXT,
+      terminalLog: TEXT,
     },
     required: ["id", "item", "author", "status", "spent"],
     additionalProperties: false,
@@ -320,57 +216,31 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
         type: "string",
         enum: ["running", "selected", "integrating", "integrated", "stopped"],
       },
-      baseSha: {
-        type: "string",
-      },
-      harness: {
-        type: "string",
-      },
+      baseSha: TEXT,
+      harness: TEXT,
       candidates: {
         type: "object",
         additionalProperties: {
           $ref: "#/definitions/ExperimentCandidate",
         },
       },
-      selected: {
-        type: "string",
-      },
-      reason: {
-        type: "string",
-      },
+      selected: TEXT,
+      reason: TEXT,
       integration: {
         type: "object",
         properties: {
-          selectedSha: {
-            type: "string",
-          },
-          targetSha: {
-            type: "string",
-          },
-          sha: {
-            type: "string",
-          },
-          by: {
-            type: "string",
-          },
+          selectedSha: TEXT,
+          targetSha: TEXT,
+          sha: TEXT,
+          by: TEXT,
           validation: {
             type: "object",
             properties: {
-              by: {
-                type: "string",
-              },
-              sha: {
-                type: "string",
-              },
-              harness: {
-                type: "string",
-              },
-              evidence: {
-                type: "string",
-              },
-              passed: {
-                type: "boolean",
-              },
+              by: TEXT,
+              sha: TEXT,
+              harness: TEXT,
+              evidence: TEXT,
+              passed: BOOLEAN,
             },
             required: ["by", "sha", "harness", "evidence", "passed"],
             additionalProperties: false,
@@ -379,12 +249,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
         required: ["selectedSha", "targetSha", "sha", "by"],
         additionalProperties: false,
       },
-      released: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      released: TEXTS,
       overhead: {
         $ref: "#/definitions/Spent",
       },
@@ -395,21 +260,14 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Gate: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
+      id: TEXT,
       requires: {
         type: "array",
         items: {
           $ref: "#/definitions/GateRequirement",
         },
       },
-      evidence: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      evidence: TEXTS,
       onFail: {
         anyOf: [
           {
@@ -430,9 +288,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
                 type: "string",
                 const: "return-to",
               },
-              stage: {
-                type: "string",
-              },
+              stage: TEXT,
             },
             required: ["action", "stage"],
             additionalProperties: false,
@@ -452,9 +308,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
       {
         type: "object",
         properties: {
-          capability: {
-            type: "string",
-          },
+          capability: TEXT,
         },
         required: ["capability"],
         additionalProperties: false,
@@ -464,43 +318,23 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Handoff: {
     type: "object",
     properties: {
-      item: {
-        type: "string",
-      },
-      role: {
-        type: "string",
-      },
+      item: TEXT,
+      role: TEXT,
       produced: {
         type: "array",
         items: {
           type: "object",
           properties: {
-            kind: {
-              type: "string",
-            },
-            ref: {
-              type: "string",
-            },
+            kind: TEXT,
+            ref: TEXT,
           },
           required: ["kind", "ref"],
           additionalProperties: false,
         },
       },
-      notes: {
-        type: "string",
-      },
-      do_not: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      open_questions: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      notes: TEXT,
+      do_not: TEXTS,
+      open_questions: TEXTS,
       verdict: {
         $ref: "#/definitions/Verdict",
       },
@@ -515,9 +349,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
         items: {
           type: "object",
           properties: {
-            text: {
-              type: "string",
-            },
+            text: TEXT,
             scope: {
               type: "string",
               enum: ["policy", "skill", "memory", "spec", "review"],
@@ -534,15 +366,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Hypothesis: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      claim: {
-        type: "string",
-      },
-      falsifiedBy: {
-        type: "string",
-      },
+      id: TEXT,
+      claim: TEXT,
+      falsifiedBy: TEXT,
     },
     required: ["id", "claim", "falsifiedBy"],
     additionalProperties: false,
@@ -550,18 +376,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   ImpactAnalysis: {
     type: "object",
     properties: {
-      summary: {
-        type: "string",
-      },
-      reopen: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      weight: {
-        type: "number",
-      },
+      summary: TEXT,
+      reopen: TEXTS,
+      weight: NUMBER,
     },
     required: ["summary", "reopen", "weight"],
     additionalProperties: false,
@@ -573,21 +390,10 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
         type: "string",
         enum: ["resolved", "inconclusive"],
       },
-      summary: {
-        type: "string",
-      },
-      supportedHypothesis: {
-        type: "string",
-      },
-      evidenceRefs: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      by: {
-        type: "string",
-      },
+      summary: TEXT,
+      supportedHypothesis: TEXT,
+      evidenceRefs: TEXTS,
+      by: TEXT,
     },
     required: ["outcome", "summary", "evidenceRefs", "by"],
     additionalProperties: false,
@@ -604,12 +410,8 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
       experiment: {
         $ref: "#/definitions/Experiment",
       },
-      item: {
-        type: "string",
-      },
-      by: {
-        type: "string",
-      },
+      item: TEXT,
+      by: TEXT,
       result: {
         $ref: "#/definitions/Observation",
       },
@@ -623,9 +425,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   InvestigationState: {
     type: "object",
     properties: {
-      item: {
-        type: "string",
-      },
+      item: TEXT,
       phase: {
         type: "string",
         enum: [
@@ -644,9 +444,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
           $ref: "#/definitions/Hypothesis",
         },
       },
-      singleHypothesisRationale: {
-        type: "string",
-      },
+      singleHypothesisRationale: TEXT,
       rounds: {
         type: "array",
         items: {
@@ -660,39 +458,21 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
         type: "string",
         enum: ["resolved", "inconclusive", "stopped"],
       },
-      stopReason: {
-        type: "string",
-      },
-      contributors: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      stopReason: TEXT,
+      contributors: TEXTS,
       reviewHistory: {
         type: "array",
         items: {
           type: "object",
           properties: {
-            by: {
-              type: "string",
-            },
-            reason: {
-              type: "string",
-            },
-            approve: {
-              type: "boolean",
-            },
+            by: TEXT,
+            reason: TEXT,
+            approve: BOOLEAN,
             next: {
               type: "string",
               enum: ["round", "conclusion"],
             },
-            replayRefs: {
-              type: "array",
-              items: {
-                type: "string",
-              },
-            },
+            replayRefs: TEXTS,
           },
           required: ["by", "reason", "approve", "replayRefs"],
           additionalProperties: false,
@@ -701,18 +481,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
       review: {
         type: "object",
         properties: {
-          by: {
-            type: "string",
-          },
-          reason: {
-            type: "string",
-          },
-          replayRefs: {
-            type: "array",
-            items: {
-              type: "string",
-            },
-          },
+          by: TEXT,
+          reason: TEXT,
+          replayRefs: TEXTS,
         },
         required: ["by", "reason", "replayRefs"],
         additionalProperties: false,
@@ -727,66 +498,23 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
       type: {
         $ref: "#/definitions/ItemType",
       },
-      title: {
-        type: "string",
-      },
-      description: {
-        type: "string",
-      },
-      dependsOn: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      priority: {
-        type: "number",
-      },
-      weight: {
-        type: "number",
-      },
-      deadline: {
-        type: "string",
-      },
+      title: TEXT,
+      description: TEXT,
+      dependsOn: TEXTS,
+      priority: NUMBER,
+      weight: NUMBER,
+      deadline: TEXT,
       classOfService: {
         $ref: "#/definitions/ClassOfService",
       },
-      role: {
-        type: "string",
-      },
-      parent: {
-        type: "string",
-      },
-      acceptance: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      iteration: {
-        type: "string",
-      },
-      traces: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      tags: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      affects: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      phase: {
-        type: "string",
-      },
+      role: TEXT,
+      parent: TEXT,
+      acceptance: TEXTS,
+      iteration: TEXT,
+      traces: TEXTS,
+      tags: TEXTS,
+      affects: TEXTS,
+      phase: TEXT,
       impactAnalysis: {
         $ref: "#/definitions/ImpactAnalysis",
       },
@@ -804,43 +532,23 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Iteration: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      goal: {
-        type: "string",
-      },
+      id: TEXT,
+      goal: TEXT,
       budget: {
         $ref: "#/definitions/Budget",
       },
       spent: {
         $ref: "#/definitions/Spent",
       },
-      startedAt: {
-        type: "string",
-      },
-      endedAt: {
-        type: "string",
-      },
-      committed: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      carryover: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      startedAt: TEXT,
+      endedAt: TEXT,
+      committed: TEXTS,
+      carryover: TEXTS,
       outcome: {
         type: "string",
         enum: ["completed", "cancelled"],
       },
-      closing: {
-        type: "boolean",
-      },
+      closing: BOOLEAN,
     },
     required: ["id", "goal", "budget", "spent", "startedAt", "committed", "carryover"],
     additionalProperties: false,
@@ -848,15 +556,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Lesson: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      at: {
-        type: "string",
-      },
-      text: {
-        type: "string",
-      },
+      id: TEXT,
+      at: TEXT,
+      text: TEXT,
       scope: {
         type: "string",
         enum: ["policy", "skill", "memory", "spec", "review"],
@@ -865,12 +567,8 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
         type: "string",
         enum: ["raised", "adopted", "dismissed"],
       },
-      from: {
-        type: "string",
-      },
-      item: {
-        type: "string",
-      },
+      from: TEXT,
+      item: TEXT,
       suggestedChange: {
         $ref: "#/definitions/LessonChange",
       },
@@ -887,12 +585,8 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "agreement",
           },
-          text: {
-            type: "string",
-          },
-          replaces: {
-            type: "string",
-          },
+          text: TEXT,
+          replaces: TEXT,
         },
         required: ["kind", "text"],
         additionalProperties: false,
@@ -932,9 +626,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "skill",
           },
-          note: {
-            type: "string",
-          },
+          note: TEXT,
         },
         required: ["kind", "note"],
         additionalProperties: false,
@@ -953,99 +645,41 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
     type: "object",
     additionalProperties: false,
     properties: {
-      stage: {
-        type: "string",
-      },
+      stage: TEXT,
       type: {
         $ref: "#/definitions/ItemType",
       },
-      description: {
-        type: "string",
-      },
-      dependsOn: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      priority: {
-        type: "number",
-      },
-      weight: {
-        type: "number",
-      },
-      deadline: {
-        type: "string",
-      },
+      description: TEXT,
+      dependsOn: TEXTS,
+      priority: NUMBER,
+      weight: NUMBER,
+      deadline: TEXT,
       classOfService: {
         $ref: "#/definitions/ClassOfService",
       },
-      role: {
-        type: "string",
-      },
-      parent: {
-        type: "string",
-      },
-      acceptance: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      iteration: {
-        type: "string",
-      },
-      traces: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      tags: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      affects: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      phase: {
-        type: "string",
-      },
+      role: TEXT,
+      parent: TEXT,
+      acceptance: TEXTS,
+      iteration: TEXT,
+      traces: TEXTS,
+      tags: TEXTS,
+      affects: TEXTS,
+      phase: TEXT,
       impactAnalysis: {
         $ref: "#/definitions/ImpactAnalysis",
       },
-      id: {
-        type: "string",
-      },
-      title: {
-        type: "string",
-      },
+      id: TEXT,
+      title: TEXT,
     },
     required: ["id", "title"],
   },
   Observation: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      valid: {
-        type: "boolean",
-      },
-      summary: {
-        type: "string",
-      },
-      provenanceRefs: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      id: TEXT,
+      valid: BOOLEAN,
+      summary: TEXT,
+      provenanceRefs: TEXTS,
     },
     required: ["id", "valid", "summary", "provenanceRefs"],
     additionalProperties: false,
@@ -1053,25 +687,15 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   PendingHuman: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
+      id: TEXT,
       kind: {
         type: "string",
         enum: ["gate", "decision"],
       },
-      item: {
-        type: "string",
-      },
-      gate: {
-        type: "string",
-      },
-      question: {
-        type: "string",
-      },
-      raisedAt: {
-        type: "string",
-      },
+      item: TEXT,
+      gate: TEXT,
+      question: TEXT,
+      raisedAt: TEXT,
     },
     required: ["id", "kind", "question", "raisedAt"],
     additionalProperties: false,
@@ -1079,18 +703,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Phase: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      name: {
-        type: "string",
-      },
-      deliverables: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      id: TEXT,
+      name: TEXT,
+      deliverables: TEXTS,
       gate: {
         $ref: "#/definitions/Gate",
       },
@@ -1120,9 +735,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "evidence",
           },
-          evidenceKind: {
-            type: "string",
-          },
+          evidenceKind: TEXT,
         },
         required: ["kind", "evidenceKind"],
         additionalProperties: false,
@@ -1178,12 +791,8 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "custom",
           },
-          id: {
-            type: "string",
-          },
-          description: {
-            type: "string",
-          },
+          id: TEXT,
+          description: TEXT,
         },
         required: ["kind", "id", "description"],
         additionalProperties: false,
@@ -1193,18 +802,10 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Produced: {
     type: "object",
     properties: {
-      kind: {
-        type: "string",
-      },
-      ref: {
-        type: "string",
-      },
-      by: {
-        type: "string",
-      },
-      at: {
-        type: "string",
-      },
+      kind: TEXT,
+      ref: TEXT,
+      by: TEXT,
+      at: TEXT,
     },
     required: ["kind", "ref", "by", "at"],
     additionalProperties: false,
@@ -1212,57 +813,24 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Role: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      name: {
-        type: "string",
-      },
+      id: TEXT,
+      name: TEXT,
       modelTier: {
         $ref: "#/definitions/ModelTier",
       },
-      resourceClass: {
-        type: "string",
-      },
-      maxConcurrent: {
-        type: "number",
-      },
+      resourceClass: TEXT,
+      maxConcurrent: NUMBER,
       capabilities: {
         type: "array",
         items: {
           $ref: "#/definitions/Capability",
         },
       },
-      canApprove: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      inputs: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      outputs: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      do_not: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      constraints: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      canApprove: TEXTS,
+      inputs: TEXTS,
+      outputs: TEXTS,
+      do_not: TEXTS,
+      constraints: TEXTS,
     },
     required: [
       "id",
@@ -1279,15 +847,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Spent: {
     type: "object",
     properties: {
-      tokens: {
-        type: "number",
-      },
-      turns: {
-        type: "number",
-      },
-      wallclockMs: {
-        type: "number",
-      },
+      tokens: NUMBER,
+      turns: NUMBER,
+      wallclockMs: NUMBER,
     },
     required: ["tokens", "turns", "wallclockMs"],
     additionalProperties: false,
@@ -1295,15 +857,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Stage: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      name: {
-        type: "string",
-      },
-      wipLimit: {
-        type: "number",
-      },
+      id: TEXT,
+      name: TEXT,
+      wipLimit: NUMBER,
       entryPolicy: {
         type: "array",
         items: {
@@ -1319,15 +875,9 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
       gate: {
         $ref: "#/definitions/Gate",
       },
-      commitmentPoint: {
-        type: "boolean",
-      },
-      deliveryPoint: {
-        type: "boolean",
-      },
-      review: {
-        type: "boolean",
-      },
+      commitmentPoint: BOOLEAN,
+      deliveryPoint: BOOLEAN,
+      review: BOOLEAN,
     },
     required: ["id", "name", "entryPolicy", "exitPolicy"],
     additionalProperties: false,
@@ -1338,9 +888,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
       from: {
         type: "object",
         properties: {
-          stage: {
-            type: "string",
-          },
+          stage: TEXT,
           status: {
             $ref: "#/definitions/ItemStatus",
           },
@@ -1351,9 +899,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
       to: {
         type: "object",
         properties: {
-          stage: {
-            type: "string",
-          },
+          stage: TEXT,
           status: {
             $ref: "#/definitions/ItemStatus",
           },
@@ -1361,12 +907,8 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
         required: ["stage", "status"],
         additionalProperties: false,
       },
-      at: {
-        type: "string",
-      },
-      by: {
-        type: "string",
-      },
+      at: TEXT,
+      by: TEXT,
     },
     required: ["from", "to", "at", "by"],
     additionalProperties: false,
@@ -1378,54 +920,26 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   WorkItem: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
+      id: TEXT,
       type: {
         $ref: "#/definitions/ItemType",
       },
-      title: {
-        type: "string",
-      },
-      description: {
-        type: "string",
-      },
-      dependsOn: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      priority: {
-        type: "number",
-      },
-      weight: {
-        type: "number",
-      },
-      deadline: {
-        type: "string",
-      },
+      title: TEXT,
+      description: TEXT,
+      dependsOn: TEXTS,
+      priority: NUMBER,
+      weight: NUMBER,
+      deadline: TEXT,
       classOfService: {
         $ref: "#/definitions/ClassOfService",
       },
-      stage: {
-        type: "string",
-      },
+      stage: TEXT,
       status: {
         $ref: "#/definitions/ItemStatus",
       },
-      role: {
-        type: "string",
-      },
-      parent: {
-        type: "string",
-      },
-      acceptance: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      role: TEXT,
+      parent: TEXT,
+      acceptance: TEXTS,
       evidence: {
         type: "array",
         items: {
@@ -1444,30 +958,11 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
           $ref: "#/definitions/Transition",
         },
       },
-      iteration: {
-        type: "string",
-      },
-      traces: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      tags: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      affects: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      phase: {
-        type: "string",
-      },
+      iteration: TEXT,
+      traces: TEXTS,
+      tags: TEXTS,
+      affects: TEXTS,
+      phase: TEXT,
       impactAnalysis: {
         $ref: "#/definitions/ImpactAnalysis",
       },
@@ -1583,12 +1078,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
           $ref: "#/definitions/Lesson",
         },
       },
-      agreements: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      agreements: TEXTS,
     },
     required: [
       "version",
@@ -1612,15 +1102,9 @@ export const SCRUM_DEFINITIONS: Record<string, JsonSchema> = {
   Budget: {
     type: "object",
     properties: {
-      tokens: {
-        type: "number",
-      },
-      turns: {
-        type: "number",
-      },
-      wallclockMs: {
-        type: "number",
-      },
+      tokens: NUMBER,
+      turns: NUMBER,
+      wallclockMs: NUMBER,
     },
     additionalProperties: false,
   },
@@ -1637,9 +1121,7 @@ export const SCRUM_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "evidence",
           },
-          evidenceKind: {
-            type: "string",
-          },
+          evidenceKind: TEXT,
         },
         required: ["kind", "evidenceKind"],
         additionalProperties: false,
@@ -1695,12 +1177,8 @@ export const SCRUM_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "custom",
           },
-          id: {
-            type: "string",
-          },
-          description: {
-            type: "string",
-          },
+          id: TEXT,
+          description: TEXT,
         },
         required: ["kind", "id", "description"],
         additionalProperties: false,
@@ -1713,34 +1191,24 @@ export const SCRUM_DEFINITIONS: Record<string, JsonSchema> = {
       sprintBudget: {
         $ref: "#/definitions/Budget",
       },
-      productGoal: {
-        type: "string",
-      },
+      productGoal: TEXT,
       definitionOfDone: {
         type: "array",
         items: {
           $ref: "#/definitions/Policy",
         },
       },
-      refinementSharePct: {
-        type: "number",
-      },
+      refinementSharePct: NUMBER,
       allowMidSprintAdd: {
         type: "string",
         enum: ["never", "po-only", "any"],
       },
-      inProgressWipLimit: {
-        type: "number",
-      },
-      autoClose: {
-        type: "boolean",
-      },
+      inProgressWipLimit: NUMBER,
+      autoClose: BOOLEAN,
       estimateMode: {
         $ref: "#/definitions/EstimateMode",
       },
-      fallbackTokensPerWeight: {
-        type: "number",
-      },
+      fallbackTokensPerWeight: NUMBER,
     },
     required: [
       "sprintBudget",
@@ -1757,9 +1225,7 @@ export const KANBAN_DEFINITIONS: Record<string, JsonSchema> = {
   ClassConfig: {
     type: "object",
     properties: {
-      wipBypass: {
-        type: "number",
-      },
+      wipBypass: NUMBER,
       sle: {
         $ref: "#/definitions/ServiceLevel",
       },
@@ -1769,30 +1235,18 @@ export const KANBAN_DEFINITIONS: Record<string, JsonSchema> = {
   KanbanColumn: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      name: {
-        type: "string",
-      },
-      wipLimit: {
-        type: "number",
-      },
+      id: TEXT,
+      name: TEXT,
+      wipLimit: NUMBER,
       policies: {
         type: "array",
         items: {
           $ref: "#/definitions/Policy",
         },
       },
-      commitmentPoint: {
-        type: "boolean",
-      },
-      deliveryPoint: {
-        type: "boolean",
-      },
-      review: {
-        type: "boolean",
-      },
+      commitmentPoint: BOOLEAN,
+      deliveryPoint: BOOLEAN,
+      review: BOOLEAN,
     },
     required: ["id", "name", "policies"],
     additionalProperties: false,
@@ -1827,12 +1281,8 @@ export const KANBAN_DEFINITIONS: Record<string, JsonSchema> = {
       fairness: {
         type: "object",
         properties: {
-          aging: {
-            type: "boolean",
-          },
-          maxDeferralRounds: {
-            type: "number",
-          },
+          aging: BOOLEAN,
+          maxDeferralRounds: NUMBER,
         },
         required: ["aging", "maxDeferralRounds"],
         additionalProperties: false,
@@ -1843,66 +1293,50 @@ export const KANBAN_DEFINITIONS: Record<string, JsonSchema> = {
           replenishment: {
             type: "object",
             properties: {
-              everyTurns: {
-                type: "number",
-              },
+              everyTurns: NUMBER,
             },
             additionalProperties: false,
           },
           "delivery-planning": {
             type: "object",
             properties: {
-              everyTurns: {
-                type: "number",
-              },
+              everyTurns: NUMBER,
             },
             additionalProperties: false,
           },
           "service-delivery-review": {
             type: "object",
             properties: {
-              everyTurns: {
-                type: "number",
-              },
+              everyTurns: NUMBER,
             },
             additionalProperties: false,
           },
           "operations-review": {
             type: "object",
             properties: {
-              everyTurns: {
-                type: "number",
-              },
+              everyTurns: NUMBER,
             },
             additionalProperties: false,
           },
           "risk-review": {
             type: "object",
             properties: {
-              everyTurns: {
-                type: "number",
-              },
+              everyTurns: NUMBER,
             },
             additionalProperties: false,
           },
           "strategy-review": {
             type: "object",
             properties: {
-              everyTurns: {
-                type: "number",
-              },
+              everyTurns: NUMBER,
             },
             additionalProperties: false,
           },
         },
         additionalProperties: false,
       },
-      throughputWindowMs: {
-        type: "number",
-      },
-      maxExpedite: {
-        type: "number",
-      },
+      throughputWindowMs: NUMBER,
+      maxExpedite: NUMBER,
     },
     required: [
       "columns",
@@ -1923,9 +1357,7 @@ export const KANBAN_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "evidence",
           },
-          evidenceKind: {
-            type: "string",
-          },
+          evidenceKind: TEXT,
         },
         required: ["kind", "evidenceKind"],
         additionalProperties: false,
@@ -1981,12 +1413,8 @@ export const KANBAN_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "custom",
           },
-          id: {
-            type: "string",
-          },
-          description: {
-            type: "string",
-          },
+          id: TEXT,
+          description: TEXT,
         },
         required: ["kind", "id", "description"],
         additionalProperties: false,
@@ -1996,12 +1424,8 @@ export const KANBAN_DEFINITIONS: Record<string, JsonSchema> = {
   ServiceLevel: {
     type: "object",
     properties: {
-      percentile: {
-        type: "number",
-      },
-      targetMs: {
-        type: "number",
-      },
+      percentile: NUMBER,
+      targetMs: NUMBER,
     },
     required: ["percentile", "targetMs"],
     additionalProperties: false,
@@ -2012,36 +1436,23 @@ export const WATERFALL_DEFINITIONS: Record<string, JsonSchema> = {
   Budget: {
     type: "object",
     properties: {
-      tokens: {
-        type: "number",
-      },
-      turns: {
-        type: "number",
-      },
-      wallclockMs: {
-        type: "number",
-      },
+      tokens: NUMBER,
+      turns: NUMBER,
+      wallclockMs: NUMBER,
     },
     additionalProperties: false,
   },
   Gate: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
+      id: TEXT,
       requires: {
         type: "array",
         items: {
           $ref: "#/definitions/GateRequirement",
         },
       },
-      evidence: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      evidence: TEXTS,
       onFail: {
         anyOf: [
           {
@@ -2062,9 +1473,7 @@ export const WATERFALL_DEFINITIONS: Record<string, JsonSchema> = {
                 type: "string",
                 const: "return-to",
               },
-              stage: {
-                type: "string",
-              },
+              stage: TEXT,
             },
             required: ["action", "stage"],
             additionalProperties: false,
@@ -2084,9 +1493,7 @@ export const WATERFALL_DEFINITIONS: Record<string, JsonSchema> = {
       {
         type: "object",
         properties: {
-          capability: {
-            type: "string",
-          },
+          capability: TEXT,
         },
         required: ["capability"],
         additionalProperties: false,
@@ -2105,9 +1512,7 @@ export const WATERFALL_DEFINITIONS: Record<string, JsonSchema> = {
       changeControl: {
         type: "object",
         properties: {
-          requiresImpactAnalysis: {
-            type: "boolean",
-          },
+          requiresImpactAnalysis: BOOLEAN,
           approvers: {
             type: "array",
             items: {
@@ -2121,15 +1526,8 @@ export const WATERFALL_DEFINITIONS: Record<string, JsonSchema> = {
       traceability: {
         type: "object",
         properties: {
-          from: {
-            type: "string",
-          },
-          to: {
-            type: "array",
-            items: {
-              type: "string",
-            },
-          },
+          from: TEXT,
+          to: TEXTS,
         },
         required: ["from", "to"],
         additionalProperties: false,
@@ -2140,17 +1538,10 @@ export const WATERFALL_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "all",
           },
-          {
-            type: "array",
-            items: {
-              type: "string",
-            },
-          },
+          TEXTS,
         ],
       },
-      fallbackTokensPerWeight: {
-        type: "number",
-      },
+      fallbackTokensPerWeight: NUMBER,
     },
     required: ["phases", "changeControl", "traceability", "humanGates"],
     additionalProperties: false,
@@ -2158,27 +1549,16 @@ export const WATERFALL_DEFINITIONS: Record<string, JsonSchema> = {
   WaterfallPhaseConfig: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      name: {
-        type: "string",
-      },
-      deliverables: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      id: TEXT,
+      name: TEXT,
+      deliverables: TEXTS,
       gate: {
         $ref: "#/definitions/Gate",
       },
       budget: {
         $ref: "#/definitions/Budget",
       },
-      deliverBy: {
-        type: "string",
-      },
+      deliverBy: TEXT,
     },
     required: ["id", "name", "deliverables", "gate"],
     additionalProperties: false,
@@ -2189,27 +1569,17 @@ export const INVESTIGATION_DEFINITIONS: Record<string, JsonSchema> = {
   Budget: {
     type: "object",
     properties: {
-      tokens: {
-        type: "number",
-      },
-      turns: {
-        type: "number",
-      },
-      wallclockMs: {
-        type: "number",
-      },
+      tokens: NUMBER,
+      turns: NUMBER,
+      wallclockMs: NUMBER,
     },
     additionalProperties: false,
   },
   InvestigationConfig: {
     type: "object",
     properties: {
-      question: {
-        type: "string",
-      },
-      maxRounds: {
-        type: "number",
-      },
+      question: TEXT,
+      maxRounds: NUMBER,
       budget: {
         $ref: "#/definitions/Budget",
       },
@@ -2223,24 +1593,16 @@ export const EXPERIMENTATION_DEFINITIONS: Record<string, JsonSchema> = {
   Budget: {
     type: "object",
     properties: {
-      tokens: {
-        type: "number",
-      },
-      turns: {
-        type: "number",
-      },
-      wallclockMs: {
-        type: "number",
-      },
+      tokens: NUMBER,
+      turns: NUMBER,
+      wallclockMs: NUMBER,
     },
     additionalProperties: false,
   },
   ExperimentationConfig: {
     type: "object",
     properties: {
-      objective: {
-        type: "string",
-      },
+      objective: TEXT,
       direction: {
         type: "string",
         enum: ["minimize", "maximize"],
@@ -2249,12 +1611,8 @@ export const EXPERIMENTATION_DEFINITIONS: Record<string, JsonSchema> = {
         type: "string",
         const: "candidate-id",
       },
-      concurrencyCap: {
-        type: "number",
-      },
-      maxCandidates: {
-        type: "number",
-      },
+      concurrencyCap: NUMBER,
+      maxCandidates: NUMBER,
       candidateBudget: {
         $ref: "#/definitions/Budget",
       },
@@ -2279,33 +1637,17 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   CheckResult: {
     type: "object",
     properties: {
-      check: {
-        type: "string",
-      },
-      tree: {
-        type: "string",
-      },
-      command: {
-        type: "string",
-      },
-      passed: {
-        type: "boolean",
-      },
-      runs: {
-        type: "number",
-      },
-      failures: {
-        type: "number",
-      },
+      check: TEXT,
+      tree: TEXT,
+      command: TEXT,
+      passed: BOOLEAN,
+      runs: NUMBER,
+      failures: NUMBER,
       mutants: {
         $ref: "#/definitions/MutationRun",
       },
-      by: {
-        type: "string",
-      },
-      at: {
-        type: "string",
-      },
+      by: TEXT,
+      at: TEXT,
     },
     required: ["check", "tree", "command", "passed", "runs", "failures", "by", "at"],
     additionalProperties: false,
@@ -2313,51 +1655,29 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   ChecksConfig: {
     type: "object",
     properties: {
-      feedback: {
-        type: "boolean",
-      },
+      feedback: BOOLEAN,
     },
     additionalProperties: false,
   },
   ClaimsConfig: {
     type: "object",
     properties: {
-      heavySlots: {
-        type: "number",
-      },
-      lightSlots: {
-        type: "number",
-      },
-      minFreeMemoryBytes: {
-        type: "number",
-      },
-      minIdleCpuPercent: {
-        type: "number",
-      },
-      maxWaitMs: {
-        type: "number",
-      },
+      heavySlots: NUMBER,
+      lightSlots: NUMBER,
+      minFreeMemoryBytes: NUMBER,
+      minIdleCpuPercent: NUMBER,
+      maxWaitMs: NUMBER,
     },
     additionalProperties: false,
   },
   DoneRow: {
     type: "object",
     properties: {
-      text: {
-        type: "string",
-      },
-      n: {
-        type: "number",
-      },
-      of: {
-        type: "number",
-      },
-      value: {
-        type: "string",
-      },
-      closes: {
-        type: "string",
-      },
+      text: TEXT,
+      n: NUMBER,
+      of: NUMBER,
+      value: TEXT,
+      closes: TEXT,
     },
     required: ["text", "n", "of"],
     additionalProperties: false,
@@ -2365,12 +1685,8 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   DriveConfig: {
     type: "object",
     properties: {
-      concurrency: {
-        type: "number",
-      },
-      maxAgreements: {
-        type: "number",
-      },
+      concurrency: NUMBER,
+      maxAgreements: NUMBER,
       claims: {
         $ref: "#/definitions/ClaimsConfig",
       },
@@ -2398,66 +1714,27 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
           $ref: "#/definitions/NamedCheck",
         },
       },
-      close_checks: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      close_checks: TEXTS,
       done_rows: {
         type: "object",
         additionalProperties: {
           $ref: "#/definitions/DoneRow",
         },
       },
-      workspace_root: {
-        type: "string",
-      },
+      workspace_root: TEXT,
       models: {
         type: "object",
-        additionalProperties: {
-          type: "array",
-          items: {
-            type: "string",
-          },
-        },
+        additionalProperties: TEXTS,
       },
-      id: {
-        type: "string",
-      },
-      goal: {
-        type: "string",
-      },
-      done: {
-        type: "string",
-      },
-      constraints: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      repo: {
-        type: "string",
-      },
-      files: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      next: {
-        type: "string",
-      },
-      notes: {
-        type: "string",
-      },
-      do_not: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      id: TEXT,
+      goal: TEXT,
+      done: TEXT,
+      constraints: TEXTS,
+      repo: TEXT,
+      files: TEXTS,
+      next: TEXT,
+      notes: TEXT,
+      do_not: TEXTS,
     },
     required: ["id", "goal"],
     additionalProperties: false,
@@ -2465,52 +1742,26 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   DriveRun: {
     type: "object",
     properties: {
-      agent_id: {
-        type: "string",
-      },
+      agent_id: TEXT,
       split: {
         type: "string",
         const: "unknown",
       },
-      toolUses: {
-        type: "number",
-      },
-      waitedMs: {
-        type: "number",
-      },
-      note: {
-        type: "string",
-      },
-      id: {
-        type: "string",
-      },
-      item: {
-        type: "string",
-      },
-      line: {
-        type: "number",
-      },
-      role: {
-        type: "string",
-      },
-      model: {
-        type: "string",
-      },
-      startedAt: {
-        type: "string",
-      },
-      endedAt: {
-        type: "string",
-      },
+      toolUses: NUMBER,
+      waitedMs: NUMBER,
+      note: TEXT,
+      id: TEXT,
+      item: TEXT,
+      line: NUMBER,
+      role: TEXT,
+      model: TEXT,
+      startedAt: TEXT,
+      endedAt: TEXT,
       total: {
         $ref: "#/definitions/Figures",
       },
-      reserved: {
-        type: "number",
-      },
-      coveredBy: {
-        type: "string",
-      },
+      reserved: NUMBER,
+      coveredBy: TEXT,
     },
     required: ["id", "item"],
     additionalProperties: false,
@@ -2520,12 +1771,7 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
     properties: {
       review_links: {
         type: "object",
-        additionalProperties: {
-          type: "array",
-          items: {
-            type: "string",
-          },
-        },
+        additionalProperties: TEXTS,
       },
       check_results: {
         type: "array",
@@ -2560,9 +1806,7 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
       job: {
         $ref: "#/definitions/DriveJob",
       },
-      settled: {
-        type: "number",
-      },
+      settled: NUMBER,
       units: {
         type: "object",
         additionalProperties: {
@@ -2576,18 +1820,8 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   DriveUnit: {
     type: "object",
     properties: {
-      reviews: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      checks: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      reviews: TEXTS,
+      checks: TEXTS,
       workspace: {
         type: "array",
         items: {
@@ -2597,21 +1831,12 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
       estimate: {
         type: "object",
         properties: {
-          tokens: {
-            type: "number",
-          },
-          durationMs: {
-            type: "number",
-          },
+          tokens: NUMBER,
+          durationMs: NUMBER,
         },
         additionalProperties: false,
       },
-      touches: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      touches: TEXTS,
       touches_scope: {
         type: "string",
         enum: ["unit", "job"],
@@ -2620,33 +1845,19 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
         type: "string",
         enum: ["heavy", "light", "alone"],
       },
-      brief_path: {
-        type: "string",
-      },
-      verify: {
-        type: "string",
-      },
-      irreversible: {
-        type: "boolean",
-      },
-      prove: {
-        type: "string",
-      },
+      brief_path: TEXT,
+      verify: TEXT,
+      irreversible: BOOLEAN,
+      prove: TEXT,
     },
     additionalProperties: false,
   },
   Figures: {
     type: "object",
     properties: {
-      tokensIn: {
-        type: "number",
-      },
-      tokensOut: {
-        type: "number",
-      },
-      durationMs: {
-        type: "number",
-      },
+      tokensIn: NUMBER,
+      tokensOut: NUMBER,
+      durationMs: NUMBER,
     },
     required: ["tokensIn", "tokensOut", "durationMs"],
     additionalProperties: false,
@@ -2654,12 +1865,8 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   MutationRun: {
     type: "object",
     properties: {
-      made: {
-        type: "number",
-      },
-      caught: {
-        type: "number",
-      },
+      made: NUMBER,
+      caught: NUMBER,
     },
     required: ["made", "caught"],
     additionalProperties: false,
@@ -2667,12 +1874,8 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   NamedCheck: {
     type: "object",
     properties: {
-      command: {
-        type: "string",
-      },
-      checker: {
-        type: "boolean",
-      },
+      command: TEXT,
+      checker: BOOLEAN,
     },
     required: ["command"],
     additionalProperties: false,
@@ -2680,25 +1883,15 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   NothingEntry: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      item: {
-        type: "string",
-      },
-      text: {
-        type: "string",
-      },
+      id: TEXT,
+      item: TEXT,
+      text: TEXT,
       answer: {
         type: "string",
         enum: ["done", "unit", "no"],
       },
-      because: {
-        type: "string",
-      },
-      unit: {
-        type: "string",
-      },
+      because: TEXT,
+      unit: TEXT,
     },
     required: ["id", "item", "text"],
     additionalProperties: false,
@@ -2706,42 +1899,30 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   ReviewConfig: {
     type: "object",
     properties: {
-      everyMerges: {
-        type: "number",
-      },
-      everyMs: {
-        type: "number",
-      },
+      everyMerges: NUMBER,
+      everyMs: NUMBER,
     },
     additionalProperties: false,
   },
   UnitFeedback: {
     type: "object",
     properties: {
-      lessons: {
-        type: "boolean",
-      },
-      brought_nothing: {
-        type: "boolean",
-      },
+      lessons: BOOLEAN,
+      brought_nothing: BOOLEAN,
     },
     additionalProperties: false,
   },
   UsageConfig: {
     type: "object",
     properties: {
-      overEstimate: {
-        type: "number",
-      },
+      overEstimate: NUMBER,
     },
     additionalProperties: false,
   },
   WorkspaceCleanup: {
     type: "object",
     properties: {
-      run: {
-        type: "number",
-      },
+      run: NUMBER,
       stopped: {
         type: "string",
         enum: ["partial", "released"],
@@ -2759,18 +1940,14 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   WorkspaceConfig: {
     type: "object",
     properties: {
-      minFreeDiskBytes: {
-        type: "number",
-      },
+      minFreeDiskBytes: NUMBER,
     },
     additionalProperties: false,
   },
   WorkspaceEntry: {
     type: "object",
     properties: {
-      path: {
-        type: "string",
-      },
+      path: TEXT,
       kind: {
         type: "string",
         enum: ["temp", "build", "worktree", "evidence"],
@@ -2786,12 +1963,8 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
         type: "string",
         enum: ["removed", "kept"],
       },
-      bytes: {
-        type: "number",
-      },
-      reason: {
-        type: "string",
-      },
+      bytes: NUMBER,
+      reason: TEXT,
     },
     required: ["outcome"],
     additionalProperties: false,
@@ -2817,9 +1990,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       role: {
         $ref: "#/definitions/ContractId",
       },
-      actor: {
-        type: "string",
-      },
+      actor: TEXT,
     },
     required: ["actor", "attemptId", "dispatchId", "itemId", "role", "runId"],
     additionalProperties: false,
@@ -2863,24 +2034,14 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       grantId: {
         $ref: "#/definitions/ContractId",
       },
-      resource: {
-        type: "string",
-      },
-      action: {
-        type: "string",
-      },
-      actor: {
-        type: "string",
-      },
+      resource: TEXT,
+      action: TEXT,
+      actor: TEXT,
       attempt: {
         $ref: "#/definitions/AttemptRef",
       },
-      workflowRevision: {
-        type: "string",
-      },
-      issuedBy: {
-        type: "string",
-      },
+      workflowRevision: TEXT,
+      issuedBy: TEXT,
       issuedAt: {
         $ref: "#/definitions/Timestamp",
       },
@@ -2909,21 +2070,11 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   Blocker: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      reason: {
-        type: "string",
-      },
-      owner: {
-        type: "string",
-      },
-      raisedAt: {
-        type: "string",
-      },
-      clearedAt: {
-        type: "string",
-      },
+      id: TEXT,
+      reason: TEXT,
+      owner: TEXT,
+      raisedAt: TEXT,
+      clearedAt: TEXT,
     },
     required: ["id", "reason", "owner", "raisedAt"],
     additionalProperties: false,
@@ -2940,51 +2091,28 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       modelTier: {
         $ref: "#/definitions/ModelTier",
       },
-      invariants: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      do_not: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      acceptance: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      invariants: TEXTS,
+      do_not: TEXTS,
+      acceptance: TEXTS,
       upstream: {
         type: "array",
         items: {
           type: "object",
           properties: {
-            item: {
-              type: "string",
-            },
+            item: TEXT,
             produced: {
               type: "array",
               items: {
                 type: "object",
                 properties: {
-                  kind: {
-                    type: "string",
-                  },
-                  ref: {
-                    type: "string",
-                  },
+                  kind: TEXT,
+                  ref: TEXT,
                 },
                 required: ["kind", "ref"],
                 additionalProperties: false,
               },
             },
-            notes: {
-              type: "string",
-            },
+            notes: TEXT,
           },
           required: ["item", "produced", "notes"],
           additionalProperties: false,
@@ -2995,40 +2123,25 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
         items: {
           type: "object",
           properties: {
-            role: {
-              type: "string",
-            },
+            role: TEXT,
             verdict: {
               $ref: "#/definitions/Verdict",
             },
-            notes: {
-              type: "string",
-            },
+            notes: TEXT,
             produced: {
               type: "array",
               items: {
                 type: "object",
                 properties: {
-                  kind: {
-                    type: "string",
-                  },
-                  ref: {
-                    type: "string",
-                  },
+                  kind: TEXT,
+                  ref: TEXT,
                 },
                 required: ["kind", "ref"],
                 additionalProperties: false,
               },
             },
-            at: {
-              type: "string",
-            },
-            open_questions: {
-              type: "array",
-              items: {
-                type: "string",
-              },
-            },
+            at: TEXT,
+            open_questions: TEXTS,
           },
           required: ["role", "verdict", "notes", "produced", "at"],
           additionalProperties: false,
@@ -3039,18 +2152,9 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
         items: {
           type: "object",
           properties: {
-            id: {
-              type: "string",
-            },
-            title: {
-              type: "string",
-            },
-            affects: {
-              type: "array",
-              items: {
-                type: "string",
-              },
-            },
+            id: TEXT,
+            title: TEXT,
+            affects: TEXTS,
           },
           required: ["id", "title", "affects"],
           additionalProperties: false,
@@ -3068,43 +2172,23 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       parent: {
         type: "object",
         properties: {
-          item: {
-            type: "string",
-          },
-          role: {
-            type: "string",
-          },
-          notes: {
-            type: "string",
-          },
+          item: TEXT,
+          role: TEXT,
+          notes: TEXT,
           produced: {
             type: "array",
             items: {
               type: "object",
               properties: {
-                kind: {
-                  type: "string",
-                },
-                ref: {
-                  type: "string",
-                },
+                kind: TEXT,
+                ref: TEXT,
               },
               required: ["kind", "ref"],
               additionalProperties: false,
             },
           },
-          open_questions: {
-            type: "array",
-            items: {
-              type: "string",
-            },
-          },
-          do_not: {
-            type: "array",
-            items: {
-              type: "string",
-            },
-          },
+          open_questions: TEXTS,
+          do_not: TEXTS,
         },
         required: ["item", "role", "notes", "produced", "open_questions", "do_not"],
         additionalProperties: false,
@@ -3127,33 +2211,17 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   BriefContext: {
     type: "object",
     properties: {
-      revision: {
-        type: "string",
-      },
+      revision: TEXT,
       assumptions: {
         type: "array",
         items: {
           $ref: "#/definitions/ContextAssumption",
         },
       },
-      snapshot: {
-        type: "string",
-      },
-      by: {
-        type: "string",
-      },
-      stale: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      unverified: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      snapshot: TEXT,
+      by: TEXT,
+      stale: TEXTS,
+      unverified: TEXTS,
     },
     required: ["assumptions", "by", "revision", "snapshot", "stale", "unverified"],
     additionalProperties: false,
@@ -3161,24 +2229,16 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   Budget: {
     type: "object",
     properties: {
-      tokens: {
-        type: "number",
-      },
-      turns: {
-        type: "number",
-      },
-      wallclockMs: {
-        type: "number",
-      },
+      tokens: NUMBER,
+      turns: NUMBER,
+      wallclockMs: NUMBER,
     },
     additionalProperties: false,
   },
   BudgetReservation: {
     type: "object",
     properties: {
-      key: {
-        type: "string",
-      },
+      key: TEXT,
       tokens: {
         $ref: "#/definitions/Count",
       },
@@ -3215,29 +2275,19 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   ContextAssumption: {
     type: "object",
     properties: {
-      claim: {
-        type: "string",
-      },
-      required: {
-        type: "boolean",
-      },
+      claim: TEXT,
+      required: BOOLEAN,
       source: {
         type: "object",
         properties: {
-          path: {
-            type: "string",
-          },
+          path: TEXT,
           lines: {
             type: "array",
-            items: {
-              type: "number",
-            },
+            items: NUMBER,
             minItems: 2,
             maxItems: 2,
           },
-          hash: {
-            type: "string",
-          },
+          hash: TEXT,
         },
         required: ["path", "hash"],
         additionalProperties: false,
@@ -3253,12 +2303,8 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   ContractRevisions: {
     type: "object",
     properties: {
-      workflowRevision: {
-        type: "string",
-      },
-      profileRevision: {
-        type: "string",
-      },
+      workflowRevision: TEXT,
+      profileRevision: TEXT,
       inputDigest: {
         $ref: "#/definitions/Digest",
       },
@@ -3277,9 +2323,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   DispatchEnvelope: {
     type: "object",
     properties: {
-      contractVersion: {
-        type: "number",
-      },
+      contractVersion: NUMBER,
       kind: {
         type: "string",
         const: "dispatch",
@@ -3339,12 +2383,8 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       class: {
         $ref: "#/definitions/ErrorClass",
       },
-      retryable: {
-        type: "boolean",
-      },
-      message: {
-        type: "string",
-      },
+      retryable: BOOLEAN,
+      message: TEXT,
     },
     required: ["class", "retryable", "message"],
     additionalProperties: false,
@@ -3352,18 +2392,10 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   Evidence: {
     type: "object",
     properties: {
-      kind: {
-        type: "string",
-      },
-      ref: {
-        type: "string",
-      },
-      by: {
-        type: "string",
-      },
-      at: {
-        type: "string",
-      },
+      kind: TEXT,
+      ref: TEXT,
+      by: TEXT,
+      at: TEXT,
       data: {
         type: "object",
         additionalProperties: {},
@@ -3375,18 +2407,10 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   ExecutionEvidence: {
     type: "object",
     properties: {
-      kind: {
-        type: "string",
-      },
-      ref: {
-        type: "string",
-      },
-      by: {
-        type: "string",
-      },
-      at: {
-        type: "string",
-      },
+      kind: TEXT,
+      ref: TEXT,
+      by: TEXT,
+      at: TEXT,
       data: {
         type: "object",
         additionalProperties: {},
@@ -3429,9 +2453,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   ExecutionReport: {
     type: "object",
     properties: {
-      contractVersion: {
-        type: "number",
-      },
+      contractVersion: NUMBER,
       kind: {
         type: "string",
         const: "execution-report",
@@ -3445,9 +2467,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       reportedBy: {
         type: "object",
         properties: {
-          hostId: {
-            type: "string",
-          },
+          hostId: TEXT,
         },
         required: ["hostId"],
         additionalProperties: false,
@@ -3499,21 +2519,14 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   Gate: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
+      id: TEXT,
       requires: {
         type: "array",
         items: {
           $ref: "#/definitions/GateRequirement",
         },
       },
-      evidence: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      evidence: TEXTS,
       onFail: {
         anyOf: [
           {
@@ -3534,9 +2547,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
                 type: "string",
                 const: "return-to",
               },
-              stage: {
-                type: "string",
-              },
+              stage: TEXT,
             },
             required: ["action", "stage"],
             additionalProperties: false,
@@ -3556,9 +2567,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       {
         type: "object",
         properties: {
-          capability: {
-            type: "string",
-          },
+          capability: TEXT,
         },
         required: ["capability"],
         additionalProperties: false,
@@ -3568,43 +2577,23 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   Handoff: {
     type: "object",
     properties: {
-      item: {
-        type: "string",
-      },
-      role: {
-        type: "string",
-      },
+      item: TEXT,
+      role: TEXT,
       produced: {
         type: "array",
         items: {
           type: "object",
           properties: {
-            kind: {
-              type: "string",
-            },
-            ref: {
-              type: "string",
-            },
+            kind: TEXT,
+            ref: TEXT,
           },
           required: ["kind", "ref"],
           additionalProperties: false,
         },
       },
-      notes: {
-        type: "string",
-      },
-      do_not: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      open_questions: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      notes: TEXT,
+      do_not: TEXTS,
+      open_questions: TEXTS,
       verdict: {
         $ref: "#/definitions/Verdict",
       },
@@ -3619,9 +2608,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
         items: {
           type: "object",
           properties: {
-            text: {
-              type: "string",
-            },
+            text: TEXT,
             scope: {
               type: "string",
               enum: ["policy", "skill", "memory", "spec", "review"],
@@ -3638,18 +2625,9 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   ImpactAnalysis: {
     type: "object",
     properties: {
-      summary: {
-        type: "string",
-      },
-      reopen: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      weight: {
-        type: "number",
-      },
+      summary: TEXT,
+      reopen: TEXTS,
+      weight: NUMBER,
     },
     required: ["summary", "reopen", "weight"],
     additionalProperties: false,
@@ -3670,78 +2648,31 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
     type: "object",
     additionalProperties: false,
     properties: {
-      stage: {
-        type: "string",
-      },
+      stage: TEXT,
       type: {
         $ref: "#/definitions/ItemType",
       },
-      description: {
-        type: "string",
-      },
-      dependsOn: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      priority: {
-        type: "number",
-      },
-      weight: {
-        type: "number",
-      },
-      deadline: {
-        type: "string",
-      },
+      description: TEXT,
+      dependsOn: TEXTS,
+      priority: NUMBER,
+      weight: NUMBER,
+      deadline: TEXT,
       classOfService: {
         $ref: "#/definitions/ClassOfService",
       },
-      role: {
-        type: "string",
-      },
-      parent: {
-        type: "string",
-      },
-      acceptance: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      iteration: {
-        type: "string",
-      },
-      traces: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      tags: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      affects: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      phase: {
-        type: "string",
-      },
+      role: TEXT,
+      parent: TEXT,
+      acceptance: TEXTS,
+      iteration: TEXT,
+      traces: TEXTS,
+      tags: TEXTS,
+      affects: TEXTS,
+      phase: TEXT,
       impactAnalysis: {
         $ref: "#/definitions/ImpactAnalysis",
       },
-      id: {
-        type: "string",
-      },
-      title: {
-        type: "string",
-      },
+      id: TEXT,
+      title: TEXT,
     },
     required: ["id", "title"],
   },
@@ -3758,9 +2689,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "host",
           },
-          hostId: {
-            type: "string",
-          },
+          hostId: TEXT,
         },
         required: ["source", "hostId"],
         additionalProperties: false,
@@ -3772,9 +2701,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "agent",
           },
-          actor: {
-            type: "string",
-          },
+          actor: TEXT,
         },
         required: ["source", "actor"],
         additionalProperties: false,
@@ -3795,57 +2722,24 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   Role: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
-      name: {
-        type: "string",
-      },
+      id: TEXT,
+      name: TEXT,
       modelTier: {
         $ref: "#/definitions/ModelTier",
       },
-      resourceClass: {
-        type: "string",
-      },
-      maxConcurrent: {
-        type: "number",
-      },
+      resourceClass: TEXT,
+      maxConcurrent: NUMBER,
       capabilities: {
         type: "array",
         items: {
           $ref: "#/definitions/Capability",
         },
       },
-      canApprove: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      inputs: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      outputs: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      do_not: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      constraints: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      canApprove: TEXTS,
+      inputs: TEXTS,
+      outputs: TEXTS,
+      do_not: TEXTS,
+      constraints: TEXTS,
     },
     required: [
       "id",
@@ -3873,9 +2767,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       from: {
         type: "object",
         properties: {
-          stage: {
-            type: "string",
-          },
+          stage: TEXT,
           status: {
             $ref: "#/definitions/ItemStatus",
           },
@@ -3886,9 +2778,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       to: {
         type: "object",
         properties: {
-          stage: {
-            type: "string",
-          },
+          stage: TEXT,
           status: {
             $ref: "#/definitions/ItemStatus",
           },
@@ -3896,12 +2786,8 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
         required: ["stage", "status"],
         additionalProperties: false,
       },
-      at: {
-        type: "string",
-      },
-      by: {
-        type: "string",
-      },
+      at: TEXT,
+      by: TEXT,
     },
     required: ["from", "to", "at", "by"],
     additionalProperties: false,
@@ -3924,9 +2810,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
           durationMs: {
             $ref: "#/definitions/Count",
           },
-          model: {
-            type: "string",
-          },
+          model: TEXT,
           provenance: {
             $ref: "#/definitions/Provenance",
           },
@@ -3950,15 +2834,11 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
           durationMs: {
             $ref: "#/definitions/Count",
           },
-          model: {
-            type: "string",
-          },
+          model: TEXT,
           provenance: {
             $ref: "#/definitions/Provenance",
           },
-          basis: {
-            type: "string",
-          },
+          basis: TEXT,
         },
         required: ["kind", "tokensIn", "tokensOut", "durationMs", "model", "provenance", "basis"],
         additionalProperties: false,
@@ -3970,12 +2850,8 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
             type: "string",
             const: "unknown",
           },
-          reason: {
-            type: "string",
-          },
-          model: {
-            type: "string",
-          },
+          reason: TEXT,
+          model: TEXT,
           provenance: {
             $ref: "#/definitions/Provenance",
           },
@@ -3992,15 +2868,11 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   VerifierIdentity: {
     type: "object",
     properties: {
-      actor: {
-        type: "string",
-      },
+      actor: TEXT,
       role: {
         $ref: "#/definitions/ContractId",
       },
-      hostId: {
-        type: "string",
-      },
+      hostId: TEXT,
     },
     required: ["actor", "role", "hostId"],
     additionalProperties: false,
@@ -4008,54 +2880,26 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   WorkItem: {
     type: "object",
     properties: {
-      id: {
-        type: "string",
-      },
+      id: TEXT,
       type: {
         $ref: "#/definitions/ItemType",
       },
-      title: {
-        type: "string",
-      },
-      description: {
-        type: "string",
-      },
-      dependsOn: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      priority: {
-        type: "number",
-      },
-      weight: {
-        type: "number",
-      },
-      deadline: {
-        type: "string",
-      },
+      title: TEXT,
+      description: TEXT,
+      dependsOn: TEXTS,
+      priority: NUMBER,
+      weight: NUMBER,
+      deadline: TEXT,
       classOfService: {
         $ref: "#/definitions/ClassOfService",
       },
-      stage: {
-        type: "string",
-      },
+      stage: TEXT,
       status: {
         $ref: "#/definitions/ItemStatus",
       },
-      role: {
-        type: "string",
-      },
-      parent: {
-        type: "string",
-      },
-      acceptance: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
+      role: TEXT,
+      parent: TEXT,
+      acceptance: TEXTS,
       evidence: {
         type: "array",
         items: {
@@ -4074,30 +2918,11 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
           $ref: "#/definitions/Transition",
         },
       },
-      iteration: {
-        type: "string",
-      },
-      traces: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      tags: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      affects: {
-        type: "array",
-        items: {
-          type: "string",
-        },
-      },
-      phase: {
-        type: "string",
-      },
+      iteration: TEXT,
+      traces: TEXTS,
+      tags: TEXTS,
+      affects: TEXTS,
+      phase: TEXT,
       impactAnalysis: {
         $ref: "#/definitions/ImpactAnalysis",
       },
