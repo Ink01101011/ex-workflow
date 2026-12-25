@@ -212,3 +212,21 @@ test("a decision that is no gate does not hold the item, and is not closed by a 
     ["p2"],
   );
 });
+
+test("a gate decision about another item, or about none, neither holds the item nor is closed", () => {
+  const m = kanban();
+  let s = addItem(holding(m, {}, "human"), { id: "B", title: "b" }, "human", T0);
+  s = raisePending(s, { kind: "gate", item: "A", question: "?" }, T0);
+  const waits = place(s);
+  s = raisePending(s, { kind: "gate", item: "B", question: "?" }, T0);
+  s = raisePending(s, { kind: "gate", question: "?" }, T0);
+  for (const decision of ["approve", "reject"] as const) {
+    const after = decide(s, "p1", decision, "human", "", T0, m);
+    assert.notEqual(place(after), waits, decision);
+    assert.deepEqual(
+      after.pending.map((p) => p.id),
+      ["p2", "p3"],
+      decision,
+    );
+  }
+});
