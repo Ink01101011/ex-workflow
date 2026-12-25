@@ -66,7 +66,7 @@ The five in the table share one core: the same item model, the same brief and ha
 2. **`next()`** asks the planner which items may be dispatched now (dependencies, WIP, policies, budget, roles) and returns one brief per item: the item, its acceptance, the invariants in force, upstream results, prior attempts and what not to do.
 3. **Run each brief** with whatever agent or model you like. The engine never calls an LLM.
 4. **`complete()`** records the handoff (what was produced, verdict, follow-ups, lessons) and the accounting (tokens, duration, model). Policies and gates decide whether the item advances, needs review, is blocked or is reworked.
-5. **Ceremonies** move the iteration: plan and review a sprint, replenish a board, open and gate a phase. Anything that needs a human lands in `pending`, and `decide()` resolves it.
+5. **Ceremonies** move the iteration: plan and review a sprint, replenish a board, open and gate a phase. Anything that needs a human lands in `pending`, and `decide()` resolves it. An item with several open gate decisions moves on with the last approval; one rejection sends it back and closes the others.
 
 More ways to steer a run, in every methodology:
 
@@ -692,7 +692,7 @@ const errors = validate(handoffSchema, JSON.parse(raw));          // SchemaError
 assertValid(handoffSchema, JSON.parse(raw), "inbox/CART.json");   // throws WorkflowError("invalid-input")
 ```
 
-The CLI validates state, role manifests, items, patches and handoffs with these documents before acting, and `saveState` validates before writing. They are standard JSON Schema, so editors and ajv read them too.
+The CLI validates state, role manifests, items, patches and handoffs with these documents before acting, and `saveState` validates before writing. They are standard JSON Schema, so editors and ajv read them too. Equal parts of a document are one shared object: clone a document before you change it.
 
 ## Package entry points
 
@@ -713,7 +713,7 @@ The CLI validates state, role manifests, items, patches and handoffs with these 
 | `ex-workflow/cli` | `runCommand`, `parseArgs`, `USAGE`: the `exwf` command as a library |
 | `ex-workflow/types` | every public type |
 
-Each entry ships ESM, CommonJS and `.d.ts`. Core plus one methodology is about 53–69 kB minified.
+Each entry ships ESM, CommonJS and `.d.ts`. Core plus one of the five methodologies is about 67–82 kB minified; core plus `drive` is about 117 kB.
 
 ## Compatibility and versioning
 
