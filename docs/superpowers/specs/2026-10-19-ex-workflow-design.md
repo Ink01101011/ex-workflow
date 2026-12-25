@@ -1601,7 +1601,7 @@ Date: 2026-12-25. Gap 1 of the bantamkit specification (J105-BA, section 10), no
 | A decision that is no gate | In the core it moves no item, as before. In `drive` nobody else would, so the unit goes back to where its run was started from, whatever was decided, once no other decision about it is open. |
 | Older fault: blocked while it waited for a decision | `clearBlocker` made such an item `todo` while its decision was still open. It could then finish, and the decision could no longer be approved: only a rejection was possible, which blocked the finished item. It now waits for its decision again. In every methodology. |
 | Random walk | `test/drive-random.test.ts` also takes `resolve`, core `releaseItem`, `raiseBlocker`, `clearBlocker`, `raisePending` and `decide`, drops with each choice for what waits, other spellings of `job.repo`, and a cancel with completions after it. It found the last fault above and the approval of a review over an open unit. |
-| Known limits | A host that calls `decide` without the methodology gets the record of the run, but no settling until the next exit or ceremony, and a unit stopped by a decision that is no gate stays in `awaiting_human`. Two open gate decisions about one item: approving the first may finish it. The second can then not be approved, only rejected, which blocks the finished item until that blocker is cleared (older than 33). The note of a decision is in its event, not in a brief. |
+| Known limits | A host that calls `decide` without the methodology gets the record of the run, but no settling until the next exit or ceremony, and a unit stopped by a decision that is no gate stays in `awaiting_human`. Two open gate decisions about one item: approving the first may finish it (changed in 33.15). The note of a decision is in its event, not in a brief. |
 | Out of scope | `resolve` for the other methodologies and the CLI, README and CHANGELOG, size budgets. |
 
 ### 33.14 EGV2: a job that began elsewhere, a schema for `drive`, type exports
@@ -1630,3 +1630,21 @@ Date: 2026-12-25. Branch `feat/drive-egv2`. Input: section 10, gaps 2 to 4, of t
 | Out of scope | Reading a foreign format; a unit in progress; old check results and cleanup results; a choice for the units that wait for a dropped one (33.12); README, CHANGELOG, budgets. |
 
 | Out of scope | CLI verbs for drop and release. |
+
+### 33.15 EGV3: the import as an entry of its own, and two gate decisions about one item
+
+Date: 2026-12-25. Branch `feat/drive-egv3`. Input: the open points of 33.13 and 33.14. One new entry point; no event kind, error code, `state.json` field, schema document or CLI change.
+
+| Topic | Decision |
+|---|---|
+| `ex-workflow/drive-import` | `importDrive` and its input types (`DriveImport`, `ImportedUnit`, `ImportedRun`, `ImportedHandoff`, `ImportedLesson`, `ImportedQuestion`) leave `ex-workflow/drive`, which was never published with them. A host imports a job once; before, every host loaded that code each time. The source of the entry is `drive/import.ts`. |
+| What stays | The types of a run (`DriveAccounting`, `DriveRun`, `RunFacts`) in `ex-workflow/drive`, `driveStateSchema` in `ex-workflow/schema`. This replaces the entry named in 33.14 and its row "Size". |
+| Not loaded | `ex-workflow/drive` loads no file of the import: `test/drive-entries.test.ts` follows the source imports, `check:dist` the built chunks. |
+| `assertId` | Also exported from `ex-workflow/drive`, the same function as in the root entry: a host that names files after units checks an id before it writes, by the rule that `open` and `add` apply. |
+| Two gate decisions about one item | A host can ask a second one with `raisePending` while the item waits. Before, the first approval moved the item on: the second could then not be approved on a finished item, and in a flow of several stages its approval skipped a stage. Now the item stays where it is, `awaiting_human`, until the last open gate decision about it is approved. Each approval writes its own `gate.passed`; a hidden run is recorded with the first (33.13). In every methodology. |
+| A rejection | One is enough: the item goes back as its gate says (`onFail`), and the other open gate decisions about it are closed with `pending.dropped`, because they ask about work that will change. Kept, they could finish the item unchanged after the blocker is cleared. A gate asks again when the work comes back; what the host asked itself, it asks again if it still matters. |
+| An item that is done already | The approval of a gate decision about it is recorded and moves nothing, so a state in which an older release left the second decision open is not stuck. |
+| A decision that is no gate | Unchanged: it does not hold the item, because in the core nobody would move the item afterwards. It can always be decided, also after the item is finished. |
+| Tests | `test/two-decisions.e2e.test.ts` compares two decisions with one, in both orders, in every stage of the six methodologies and with a human gate of either `onFail`. The random walk asks up to two decisions about one item. |
+| Size of the schema | `scripts/gen-schema.mjs` writes the four commonest leaves (a text, a number, a boolean, a list of texts) once and names them. The documents are the same, byte for byte as JSON; in memory equal leaves are now one object, so a host that changes a document in place clones it first. |
+| Size of the code | The two commonest refusals have a function each (`failInput`, `failTransition`), and so have an unknown role (`core/roles/require.ts`) and the question whether an item is open (`isOpen`). No code, message or fix changes; when no role is registered, each place now says `(none)` where some said nothing. |

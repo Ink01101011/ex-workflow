@@ -1,4 +1,4 @@
-import { fail } from "./errors.ts";
+import { fail, failInput } from "./errors.ts";
 import { requireCapabilities } from "./roles/guards.ts";
 import { coreRulesFor } from "./rules.ts";
 import { openIteration } from "./planner.ts";
@@ -127,22 +127,19 @@ export function changeConfig<N extends string>(
     Array.isArray(patch) ||
     Object.keys(patch).length === 0
   )
-    fail(
-      "invalid-input",
+    failInput(
       "config patch must be a non-empty object",
       'pass e.g. { "sprintBudget": { "tokens": 1500000 } } to exwf config set',
     );
   const open = openIteration(state);
   if (open)
-    fail(
-      "invalid-input",
+    failInput(
       `config cannot change while ${open.id} is open`,
       "close it first (exwf ceremony review or cancel; a waterfall phase closes at its gate), then run exwf config set",
     );
   const locked = (methodology.lockedConfigKeys ?? []).filter((k) => Object.hasOwn(patch, k));
   if (locked.length)
-    fail(
-      "invalid-input",
+    failInput(
       `config key(s) ${locked.join(", ")} cannot change after init`,
       methodology.name === "kanban"
         ? "use the service-delivery-review cadence for columns and classes of service"
@@ -152,8 +149,7 @@ export function changeConfig<N extends string>(
   const after = methodology.validateConfig({ ...before, ...patch }) as Record<string, unknown>;
   const unknown = Object.keys(patch).filter((k) => !Object.hasOwn(after, k));
   if (unknown.length)
-    fail(
-      "invalid-input",
+    failInput(
       `unknown config key(s) ${unknown.join(", ")}`,
       `known keys: ${Object.keys(after).join(", ")}`,
     );

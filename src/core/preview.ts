@@ -1,4 +1,5 @@
 import { openDependencies } from "./items/dependencies.ts";
+import { isOpen } from "./items/dependents.ts";
 import { plan, type PlanOptions, type Skipped } from "./planner.ts";
 import type { Methodology, MethodologyName, WorkItem, WorkflowState } from "./types.ts";
 
@@ -31,7 +32,7 @@ export interface Preview {
 }
 
 function openItems(state: WorkflowState<string>): WorkItem[] {
-  return Object.values(state.items).filter((i) => i.status !== "done" && i.status !== "dropped");
+  return Object.values(state.items).filter(isOpen);
 }
 
 /** Layers `items` by dependency without recursion, so a long chain cannot overflow the stack. */

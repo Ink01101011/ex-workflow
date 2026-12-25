@@ -1,4 +1,4 @@
-import { fail } from "./errors.ts";
+import { fail, failInput } from "./errors.ts";
 import { getItem } from "./items/record.ts";
 import { appendEvent, nowOf } from "./state.ts";
 import type { Accounting, Iteration, WorkflowState } from "./types.ts";
@@ -58,8 +58,7 @@ export function correctAccounting<N extends string>(
     if (a.item === itemId) indexes.push(i);
   });
   if (indexes.length === 0)
-    fail(
-      "invalid-input",
+    failInput(
       `item "${itemId}" has no accounting line to correct`,
       `complete "${itemId}" first (exwf complete), then exwf account`,
       { items: [itemId] },
@@ -70,16 +69,14 @@ export function correctAccounting<N extends string>(
       (e) => e.type === "item.released" && (e.payload as { id?: unknown }).id === itemId,
     )
   )
-    fail(
-      "invalid-input",
+    failInput(
       `item "${itemId}" has a released run without an accounting line, so its last line may be another run's`,
       `name the line to correct: --line 1..${indexes.length}`,
       { items: [itemId] },
     );
   const n = line ?? indexes.length;
   if (!Number.isInteger(n) || n < 1 || n > indexes.length)
-    fail(
-      "invalid-input",
+    failInput(
       `item "${itemId}" has ${indexes.length} accounting line(s), not line ${String(line)}`,
       `pass --line 1..${indexes.length}`,
       { items: [itemId] },

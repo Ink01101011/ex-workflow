@@ -1,4 +1,4 @@
-import { fail } from "./errors.ts";
+import { failInput } from "./errors.ts";
 import { appendEvent } from "./state.ts";
 import type { WorkflowState } from "./types.ts";
 
@@ -6,8 +6,7 @@ const listed = (s: WorkflowState<string>) =>
   s.agreements.length === 0 ? "(none)" : s.agreements.map((a) => `"${a}"`).join(", ");
 
 function absent(s: WorkflowState<string>, text: unknown, what: string): never {
-  return fail(
-    "invalid-input",
+  return failInput(
     `no working agreement ${JSON.stringify(text)} to ${what}`,
     `current agreements: ${listed(s)}; name one of them exactly`,
   );

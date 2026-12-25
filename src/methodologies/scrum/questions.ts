@@ -1,7 +1,6 @@
+import { isOpen } from "../../core/items/dependents.ts";
 import { hasUnrecordedRun } from "../../core/items/unknown-run.ts";
 import type { Iteration, WorkItem, WorkflowState } from "../../core/types.ts";
-
-const isOpen = (i: WorkItem) => i.status !== "done" && i.status !== "dropped";
 
 /**
  * The open questions that travel with `ids`: raised by one of them or by such a question in turn, or

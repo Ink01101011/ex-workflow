@@ -1,3 +1,4 @@
+import { isOpen } from "../../core/items/dependents.ts";
 import { isExhausted, remaining } from "../../core/budget.ts";
 import { closeOpenEnds } from "../../core/items/open-ends.ts";
 import { getItem } from "../../core/items/record.ts";
@@ -75,9 +76,7 @@ export function closeSprint(
   const committed = it.committed.map((id) => getItem(state, id));
   const done = committed.filter((i) => i.status === "done").map((i) => i.id);
   const dropped = committed.filter((i) => i.status === "dropped").map((i) => i.id);
-  const carryover = committed
-    .filter((i) => i.status !== "done" && i.status !== "dropped")
-    .map((i) => i.id);
+  const carryover = committed.filter(isOpen).map((i) => i.id);
   const orphans = orphanQuestions(state, it);
   const travelling = questionsOf(state, carryover);
   // an uncommitted item's question still belongs to the sprint it was asked in

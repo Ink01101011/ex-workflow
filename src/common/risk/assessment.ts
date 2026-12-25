@@ -1,4 +1,4 @@
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import { addEvidence } from "../../core/items/evidence.ts";
 import { getItem } from "../../core/items/record.ts";
 import { applyAction } from "../../core/methodology.ts";
@@ -21,8 +21,7 @@ export interface RiskAssessmentInput {
 }
 
 const KEYS = ["item", "level", "factors", "ref", "subject", "by", "now"];
-const bad = (what: string, fix: string): never =>
-  fail("invalid-input", `risk assessment: ${what}`, fix);
+const bad = (what: string, fix: string): never => failInput(`risk assessment: ${what}`, fix);
 
 /**
  * Records a risk assessment of an item as evidence `risk-assessment` with `data: { level, factors,

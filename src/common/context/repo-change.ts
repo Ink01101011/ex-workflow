@@ -1,6 +1,6 @@
 // `repo.changed` (design spec section 27, #36): the host reports which repository paths a new
 // revision changed; context snapshots citing one of them go stale (see contextOf).
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import { applyAction } from "../../core/methodology.ts";
 import { appendEvent, nowOf } from "../../core/state.ts";
 import type { ApplyResult, Methodology, Violation, WorkflowState } from "../../core/types.ts";
@@ -17,8 +17,7 @@ export interface RepoChangeInput {
 
 const KEYS = ["revision", "paths", "by", "now"];
 const IN_FLIGHT = ["in_progress", "review", "awaiting_human"];
-const bad = (what: string, fix: string): never =>
-  fail("invalid-input", `repo change: ${what}`, fix);
+const bad = (what: string, fix: string): never => failInput(`repo change: ${what}`, fix);
 
 /**
  * Records that `revision` changed `paths` (design spec section 27, #36): action `repo.change`

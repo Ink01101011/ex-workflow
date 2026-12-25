@@ -1,7 +1,8 @@
-import { fail } from "./errors.ts";
+import { fail, failInput } from "./errors.ts";
 import { resolvedGate } from "./gate-escalation.ts";
 import { advanceItem, clearRole, moveItem } from "./items/move.ts";
 import { freshEvidence } from "./items/evidence.ts";
+import { dropPending } from "./items/open-ends.ts";
 import { getItem } from "./items/record.ts";
 import { raiseBlocker } from "./items/blockers.ts";
 import { endUnknownRun, hasUnrecordedRun } from "./items/unknown-run.ts";
@@ -149,8 +150,7 @@ export function decide<N extends string>(
   methodology?: Methodology<unknown, N>,
 ): WorkflowState<N> {
   if (decision !== "approve" && decision !== "reject")
-    fail(
-      "invalid-input",
+    failInput(
       `decision must be "approve" or "reject" (got ${JSON.stringify(decision)})`,
       "pass approve or reject",
     );
@@ -219,9 +219,13 @@ export function decide<N extends string>(
     const id = item0.id;
     const gateId = entry.gate ?? gate?.id ?? null;
     if (decision === "approve") {
-      next = advanceItem(next, id, by, wantsReview, at);
+      // the item leaves its stage with the last approval; one that is done already stays so
+      if (item0.status !== "done" && !next.pending.some((p) => p.kind === "gate" && p.item === id))
+        next = advanceItem(next, id, by, wantsReview, at);
       next = appendEvent(next, "gate.passed", by, { item: id, gate: gateId }, at);
     } else {
+      // the work will change, so what else was asked about it has no object any more
+      next = dropPending(next, id, by, `"${pendingId}" was rejected`, at, "gate");
       const onFail = gate?.onFail ?? { action: "block" as const };
       if (onFail.action === "return-to")
         next = clearRole(moveItem(next, id, { stage: onFail.stage, status: "todo" }, by, at), id);

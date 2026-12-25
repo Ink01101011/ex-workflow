@@ -1,6 +1,7 @@
 // Named checks and their results (module `checks`, spec 33.7). A result belongs to one tree and one
 // command: it answers for nothing else, and the same question is not asked twice.
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
+import { isOpen } from "../../core/items/dependents.ts";
 import type { Handoff, Violation, WorkItem } from "../../core/types.ts";
 import { is, recordCheck, type ChecksOf } from "./fields.ts";
 import type { DriveCeremony, DriveContext } from "./hooks.ts";
@@ -63,8 +64,7 @@ const checkOf = ({ drive }: DriveContext, name: string): NamedCheck => {
   const all = drive.job.checks ?? {};
   return Object.hasOwn(all, name)
     ? all[name]!
-    : fail(
-        "invalid-input",
+    : failInput(
         `no check ${JSON.stringify(name)}; the job has: ${Object.keys(all).join(", ") || "(none)"}`,
         "add it to job.checks with the ceremony open or update",
       );
@@ -160,13 +160,11 @@ function brief(ctx: DriveContext, item: WorkItem): string[] {
   });
 }
 
-const open = (i: WorkItem) => i.status !== "done" && i.status !== "dropped";
-
 function report(ctx: DriveContext): Record<string, unknown> {
   const { state, drive, facts } = ctx;
   const { tree } = facts;
   const all = Object.entries(drive.job.checks ?? {});
-  const units = Object.values(state.items).filter(open);
+  const units = Object.values(state.items).filter(isOpen);
   // while a unit is open the last tree does not exist yet, so its checks are still to run
   const last = units.length === 0 ? tree : undefined;
   const now = all.map(([name]) => ({
@@ -216,8 +214,7 @@ const ceremonies: Record<string, DriveCeremony> = {
     run(ctx, input, { by, at }) {
       const problem = INPUT(input);
       if (problem !== undefined)
-        fail(
-          "invalid-input",
+        failInput(
           `check input${problem}`,
           'pass e.g. { "check": "lint", "tree": "<hash>", "passed": true }',
         );
@@ -226,8 +223,7 @@ const ceremonies: Record<string, DriveCeremony> = {
         "check" | "tree" | "mutants"
       > & { passed?: boolean };
       if (mutants && mutants.caught > mutants.made)
-        fail(
-          "invalid-input",
+        failInput(
           `check input.mutants says ${mutants.caught} caught of ${mutants.made} made`,
           "count each mutant once",
         );
@@ -235,8 +231,7 @@ const ceremonies: Record<string, DriveCeremony> = {
       const before = resultOf(ctx, check, tree);
       const verdict = passed ?? (mutants && before?.passed);
       if (verdict === undefined)
-        fail(
-          "invalid-input",
+        failInput(
           `check input does not say whether "${check}" passed on tree ${tree}`,
           'pass "passed"; only a mutation run of a result that is recorded may leave it out',
         );

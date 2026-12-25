@@ -1,6 +1,6 @@
 // Rule module `usage` (spec 33.3 and 33.5). What runs cost, and which models a role may use. The
 // book of runs is in usage-book.ts; the hooks a module may define are listed in hooks.ts.
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
 import type { WorkItem } from "../../core/types.ts";
 import { readExt } from "../../interface/ext.ts";
@@ -123,15 +123,13 @@ function settle(
     (role) => !Object.hasOwn(ctx.state.roles, role),
   );
   if (stranger !== undefined)
-    fail(
-      "invalid-input",
+    failInput(
       `job.models names the unknown role "${stranger}"`,
       `use one of: ${Object.keys(ctx.state.roles).join(", ")}`,
     );
   const closed = Object.entries(ctx.drive.job.models ?? {}).find(([, models]) => !models.length);
   if (closed)
-    fail(
-      "invalid-input",
+    failInput(
       `job.models allows role "${closed[0]}" no model, so none of its units could finish`,
       "name at least one model, or leave the role out to allow any",
     );
@@ -155,7 +153,7 @@ export function bookExits(
 function checkInput(name: string, input: unknown, checks: FieldChecks, required: string[]) {
   const problem = recordCheck(checks, required)(input);
   if (problem !== undefined)
-    fail("invalid-input", `${name} input${problem}`, `correct the input of the ceremony "${name}"`);
+    failInput(`${name} input${problem}`, `correct the input of the ceremony "${name}"`);
 }
 
 export const usage: DriveModule = {

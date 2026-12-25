@@ -1,5 +1,5 @@
 import { applyAgreement, retireAgreement } from "./agreements.ts";
-import { fail } from "./errors.ts";
+import { failInput } from "./errors.ts";
 import { getItem } from "./items/record.ts";
 import type { Lesson, LessonChange, MethodologyName, WorkflowState } from "./types.ts";
 
@@ -57,8 +57,7 @@ export function parseLessonInput(
         LESSON_SCOPES.includes(l["scope"] as string),
     )
   )
-    fail(
-      "invalid-input",
+    failInput(
       `${ceremony}.lessons entries need a text and a scope`,
       `scope is one of: ${LESSON_SCOPES.join(", ")}`,
     );
@@ -66,14 +65,13 @@ export function parseLessonInput(
   const roleIds = ["human", ...Object.keys(state.roles)];
   for (const l of newLessons) {
     if (l.from !== undefined && (typeof l.from !== "string" || !roleIds.includes(l.from)))
-      fail(
-        "invalid-input",
+      failInput(
         `lesson from ${JSON.stringify(l.from)} is not a role`,
         `from is "human" or one of the roles: ${Object.keys(state.roles).join(", ") || "(none)"}`,
       );
     if (l.item !== undefined) {
       if (typeof l.item !== "string")
-        fail("invalid-input", "lesson item must be an item id", "name an item with addItem first");
+        failInput("lesson item must be an item id", "name an item with addItem first");
       getItem(state, l.item);
     }
   }
@@ -85,24 +83,18 @@ export function parseLessonInput(
     !Array.isArray(dismiss) ||
     !dismiss.every((d) => typeof d === "string")
   )
-    fail(
-      "invalid-input",
+    failInput(
       `${ceremony}.adopt must be [{ id, suggestedChange? }] and dismiss a string[]`,
       'e.g. { "adopt": [{ "id": "L1" }], "dismiss": ["L2"] }',
     );
   const refs = [...(adopt as Adopt[]).map((a) => a.id), ...(dismiss as string[])];
   const dupe = refs.find((r, i) => refs.indexOf(r) !== i);
   if (dupe !== undefined)
-    fail(
-      "invalid-input",
-      `lesson "${dupe}" is referenced more than once`,
-      "adopt or dismiss each lesson once",
-    );
+    failInput(`lesson "${dupe}" is referenced more than once`, "adopt or dismiss each lesson once");
   for (const ref of refs) {
     const l = state.lessons.find((x) => x.id === ref);
     if (!l)
-      fail(
-        "invalid-input",
+      failInput(
         `no lesson "${ref}"`,
         `raised lessons: ${
           state.lessons
@@ -112,8 +104,7 @@ export function parseLessonInput(
         }`,
       );
     if (l.status !== "raised")
-      fail(
-        "invalid-input",
+      failInput(
         `lesson "${ref}" is already ${l.status}`,
         "only raised lessons can be adopted or dismissed",
       );
@@ -124,8 +115,7 @@ export function parseLessonInput(
     !retire.every((x) => typeof x === "string") ||
     retire.some((x, i) => retire.indexOf(x) !== i)
   )
-    fail(
-      "invalid-input",
+    failInput(
       `${ceremony}.retire must be a list of distinct agreement texts`,
       `e.g. { "retire": ["${RETIRE_EXAMPLE[ceremony] ?? "review in a fresh worker"}"] }; each agreement once`,
     );

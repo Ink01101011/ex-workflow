@@ -1,5 +1,5 @@
 // What `importDrive` takes (spec 33.14): the types, and the check of the parts that no ceremony checks.
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import type { Budget, Handoff, Lesson } from "../../core/types.ts";
 import type { DriveConfig } from "./config.ts";
 import { is, isRecord, listCheck, recordCheck, type ChecksOf, type FieldCheck } from "./fields.ts";
@@ -129,23 +129,17 @@ export function checkedImport(raw: DriveImport): DriveImport {
   try {
     input = structuredClone(raw);
   } catch {
-    return fail(
-      "invalid-input",
-      "the import holds a value that is not data",
-      "pass JSON values only",
-    );
+    return failInput("the import holds a value that is not data", "pass JSON values only");
   }
   const problem = check(input);
   if (problem !== undefined)
-    fail(
-      "invalid-input",
+    failInput(
       `importDrive input${problem}`,
       "correct the named field; leave out what is not known; list a follow-up as a unit",
     );
   const late = input.runs?.find((r) => Date.parse(r.endedAt) > Date.parse(input.now));
   if (late)
-    fail(
-      "invalid-input",
+    failInput(
       `a run of "${late.item}" ends at ${late.endedAt}, after now (${input.now})`,
       "import only runs that are over, and pass the time of the import as now",
       { items: [late.item] },

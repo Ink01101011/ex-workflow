@@ -1,4 +1,4 @@
-import { fail } from "../errors.ts";
+import { failInput, failTransition } from "../errors.ts";
 import { applyAction } from "../methodology.ts";
 import { appendEvent, nowOf } from "../state.ts";
 import type { ApplyResult, Methodology, Violation, WorkItem, WorkflowState } from "../types.ts";
@@ -39,14 +39,12 @@ interface Leaving {
 function assertDroppable(item: WorkItem, first: string): void {
   if (item.status !== "in_progress") return;
   if (item.id === first)
-    fail(
-      "invalid-transition",
+    failTransition(
       `item "${item.id}" is in progress and cannot be dropped`,
       "complete it, or release it with releaseItem, so that its run is recorded; then drop it",
       { items: [item.id] },
     );
-  fail(
-    "invalid-transition",
+  failTransition(
     `item "${first}" cannot be dropped: "${item.id}" would go with it and is in progress`,
     `complete or release "${item.id}" first, or choose "release" or "keep" for it`,
     { items: [item.id] },
@@ -94,15 +92,14 @@ export function dropWith<N extends string>(
   const { item: first, by, reason } = input;
   const item0 = getItem(state, first);
   if (!isOpen(item0))
-    fail(
-      "invalid-transition",
+    failTransition(
       `item "${first}" is already ${item0.status}`,
       "only an open item can be dropped",
       { items: [first] },
     );
   assertDroppable(item0, first);
   if (typeof reason !== "string" || reason.trim() === "")
-    fail("invalid-input", `dropping "${first}" needs a reason`, "say why it will not be done", {
+    failInput(`dropping "${first}" needs a reason`, "say why it will not be done", {
       items: [first],
     });
   const choices = readChoices(input.dependents);
@@ -120,8 +117,7 @@ export function dropWith<N extends string>(
     const chosen = dependentsOf(s, id).map((d) => [d, choices.of(d, otherwise)] as const);
     const unsaid = chosen.flatMap(([d, choice]) => (choice === undefined ? [d] : []));
     if (unsaid.length)
-      fail(
-        "invalid-transition",
+      failTransition(
         cause === undefined
           ? `item "${id}" cannot be dropped: open item(s) ${unsaid.join(", ")} depend on it`
           : `item "${first}" cannot be dropped: "${id}" would go with it, and ${unsaid.join(", ")} depend on that`,

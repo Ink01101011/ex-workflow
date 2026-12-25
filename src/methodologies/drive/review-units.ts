@@ -7,8 +7,6 @@ import { unitOf, writeDrive } from "./record.ts";
 /** Recorded as the author of what this module changes. */
 export const BY = "drive";
 
-export const isOpen = (i: WorkItem) => i.status !== "done" && i.status !== "dropped";
-
 export const names = (items: readonly WorkItem[]) => items.map((i) => i.id).join(", ");
 
 /** The items a unit reviews, each once; empty for a unit that is no review. */

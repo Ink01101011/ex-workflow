@@ -1,4 +1,4 @@
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import { readExt, writeExt } from "../../interface/ext.ts";
 import { is, mapCheck, recordCheck, type ChecksOf, type FieldChecks } from "./fields.ts";
 import type { DriveModule, DriveWorkflow } from "./hooks.ts";
@@ -55,8 +55,7 @@ const stateCheck = (modules: readonly DriveModule[]) =>
   );
 
 const broken = (what: string): never =>
-  fail(
-    "invalid-input",
+  failInput(
     `the drive record is not valid: ext.drive${what}`,
     "restore the state file, or correct the named field",
   );

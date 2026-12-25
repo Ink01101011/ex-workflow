@@ -1,5 +1,5 @@
 // What the host may delete, and which declared paths are refused (spec 33.6).
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
 import type { Handoff, WorkItem } from "../../core/types.ts";
 import type { DriveContext } from "./hooks.ts";
@@ -42,7 +42,7 @@ export const resultOf = (
 export function assertPaths(ctx: DriveContext): void {
   const { workspace_root: root, repo } = ctx.drive.job;
   const refuse = (id: string, path: string, why: string, fix: string): never =>
-    fail("invalid-input", `workspace path "${path}" of "${id}" ${why}`, fix, { items: [id] });
+    failInput(`workspace path "${path}" of "${id}" ${why}`, fix, { items: [id] });
   const seen = new Map<string, Removal>();
   for (const id of Object.keys(ctx.drive.units))
     for (const entry of entriesOf(ctx, id)) {
@@ -85,8 +85,7 @@ export function assertPaths(ctx: DriveContext): void {
     fix: string,
   ): void => {
     if (text.length > MAX_TEXT)
-      fail(
-        "invalid-input",
+      failInput(
         `${what.slice(0, 80)}... has ${text.length} characters: too long to compare with the workspace paths`,
         `use at most ${MAX_TEXT}`,
       );

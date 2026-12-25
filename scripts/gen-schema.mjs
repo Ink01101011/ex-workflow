@@ -32,6 +32,31 @@ const ALIASES = { WorkflowStateRoot: "WorkflowState" };
 // number aliases the generator cannot read an integer constraint for ("basic" jsDoc); emitted as integer
 const INTEGERS = new Set(["Count"]);
 
+// Leaves that occur hundreds of times: written once and named, which keeps the schema bundle small.
+const LEAVES = {
+  TEXT: { type: "string" },
+  NUMBER: { type: "number" },
+  BOOLEAN: { type: "boolean" },
+  TEXTS: { type: "array", items: { type: "string" } },
+};
+const LEAF_NAMES = new Map(Object.entries(LEAVES).map(([name, leaf]) => [JSON.stringify(leaf), name]));
+
+/** A leaf as TypeScript; a list names the leaf of its items. */
+const leafSource = (leaf) => (leaf.items ? `{ type: "array", items: ${source(leaf.items)} }` : JSON.stringify(leaf));
+
+/** The definitions as TypeScript, with the name of a leaf in its place. The data is the same. */
+function source(definitions) {
+  const named = JSON.stringify(
+    definitions,
+    (_key, value) => {
+      const leaf = LEAF_NAMES.get(JSON.stringify(value));
+      return leaf === undefined ? value : `<${leaf}>`;
+    },
+    2,
+  );
+  return named.replace(/"<([A-Z]+)>"/g, "$1");
+}
+
 function definitionsFor(group) {
   const generator = createGenerator({
     path: group.path,
@@ -77,10 +102,12 @@ function render() {
     "// Do not edit. Run `pnpm schema:gen`; `pnpm schema:check` fails the build when this file is stale.",
     'import type { JsonSchema } from "./types.ts";',
     "",
+    ...Object.entries(LEAVES).map(([name, leaf]) => `const ${name}: JsonSchema = ${leafSource(leaf)};`),
+    "",
   ];
   for (const group of GROUPS) {
     lines.push(
-      `export const ${group.name}_DEFINITIONS: Record<string, JsonSchema> = ${JSON.stringify(definitionsFor(group), null, 2)};`,
+      `export const ${group.name}_DEFINITIONS: Record<string, JsonSchema> = ${source(definitionsFor(group))};`,
       "",
     );
   }

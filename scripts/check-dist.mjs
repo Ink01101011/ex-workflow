@@ -1,8 +1,9 @@
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
-function verify(label, core, scrum, kanban, waterfall, schema, investigation, experimentation, registry, policies, drive) {
+function verify(label, core, scrum, kanban, waterfall, schema, investigation, experimentation, registry, policies, drive, driveImport) {
   try {
     let caught;
     try {
@@ -43,6 +44,11 @@ function verify(label, core, scrum, kanban, waterfall, schema, investigation, ex
     try { drive.validateDriveConfig({ concurrency: 0 }); } catch (e) { dcaught = e; }
     if (!(dcaught instanceof core.WorkflowError) || dcaught.code !== "config-invalid")
       throw new Error("drive error identity or code differs from core WorkflowError");
+    if ("importDrive" in drive) throw new Error("drive carries importDrive");
+    let icaught;
+    try { driveImport.importDrive({}); } catch (e) { icaught = e; }
+    if (!(icaught instanceof core.WorkflowError) || icaught.code !== "invalid-input")
+      throw new Error("drive-import error identity or code differs from core WorkflowError");
     let scaught;
     try {
       schema.assertValid(schema.roleSchema, { id: 1 }, "role");
@@ -86,7 +92,22 @@ function verify(label, core, scrum, kanban, waterfall, schema, investigation, ex
 }
 
 const url = (p) => pathToFileURL(resolve(p)).href;
-verify("esm", await import(url("dist/index.mjs")), await import(url("dist/scrum/index.mjs")), await import(url("dist/kanban/index.mjs")), await import(url("dist/waterfall/index.mjs")), await import(url("dist/schema/index.mjs")), await import(url("dist/investigation/index.mjs")), await import(url("dist/experimentation/index.mjs")), await import(url("dist/registry/index.mjs")), await import(url("dist/policies/index.mjs")), await import(url("dist/drive/index.mjs")));
+verify("esm", await import(url("dist/index.mjs")), await import(url("dist/scrum/index.mjs")), await import(url("dist/kanban/index.mjs")), await import(url("dist/waterfall/index.mjs")), await import(url("dist/schema/index.mjs")), await import(url("dist/investigation/index.mjs")), await import(url("dist/experimentation/index.mjs")), await import(url("dist/registry/index.mjs")), await import(url("dist/policies/index.mjs")), await import(url("dist/drive/index.mjs")), await import(url("dist/drive-import/index.mjs")));
 const require = createRequire(import.meta.url);
-verify("cjs", require("./../dist/index.cjs"), require("./../dist/scrum/index.cjs"), require("./../dist/kanban/index.cjs"), require("./../dist/waterfall/index.cjs"), require("./../dist/schema/index.cjs"), require("./../dist/investigation/index.cjs"), require("./../dist/experimentation/index.cjs"), require("./../dist/registry/index.cjs"), require("./../dist/policies/index.cjs"), require("./../dist/drive/index.cjs"));
+verify("cjs", require("./../dist/index.cjs"), require("./../dist/scrum/index.cjs"), require("./../dist/kanban/index.cjs"), require("./../dist/waterfall/index.cjs"), require("./../dist/schema/index.cjs"), require("./../dist/investigation/index.cjs"), require("./../dist/experimentation/index.cjs"), require("./../dist/registry/index.cjs"), require("./../dist/policies/index.cjs"), require("./../dist/drive/index.cjs"), require("./../dist/drive-import/index.cjs"));
+
+// spec 33.15: loading the drive entry loads no code of the import, in whatever chunk the bundler put it
+function loads(file, seen = new Set()) {
+  if (seen.has(file)) return seen;
+  seen.add(file);
+  for (const [, to] of readFileSync(file, "utf8").matchAll(/(?:from|import|require\()\s*["'](\.[^"']+)["']/g))
+    loads(resolve(dirname(file), to), seen);
+  return seen;
+}
+for (const ext of ["mjs", "cjs"]) {
+  const holds = (entry) =>
+    [...loads(resolve(`dist/${entry}/index.${ext}`))].some((f) => readFileSync(f, "utf8").includes("importDrive input"));
+  if (!holds("drive-import")) throw new Error("the mark of the import code is gone; update this check");
+  if (holds("drive")) throw new Error(`dist/drive/index.${ext} loads the import code`);
+}
 console.log("ok");

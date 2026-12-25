@@ -1,4 +1,4 @@
-import { fail } from "../../core/errors.ts";
+import { fail, failInput } from "../../core/errors.ts";
 import { addItem } from "../../core/items/record.ts";
 import type { NewItem } from "../../core/types.ts";
 import { is, listCheck, recordCheck } from "./fields.ts";
@@ -68,7 +68,7 @@ export function addUnits(
       }
       const gone = droppedAmong(s, u.item.dependsOn);
       if (gone.length)
-        fail("invalid-input", `unit "${u.item.id}" ${WAITS_FOR_DROPPED(gone)}`, NOT_FOR_DROPPED, {
+        failInput(`unit "${u.item.id}" ${WAITS_FOR_DROPPED(gone)}`, NOT_FOR_DROPPED, {
           items: gone,
         });
       s = addItem(s, { ...u.item, iteration: drive.job.id }, by, at);

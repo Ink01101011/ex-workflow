@@ -1,7 +1,7 @@
 // Validation of the risk-adaptive gate options (design spec section 27, #35; F1 G1-4, G1-6): one
 // validator for `withRiskGate` (once, at wrap time) and `riskEscalation` (per call, unless given the
 // frozen options the validator itself returned), so both refuse the same input with invalid-input.
-import { assertId, fail } from "../../core/errors.ts";
+import { assertId, failInput } from "../../core/errors.ts";
 import type { GateRequirement } from "../../core/types.ts";
 import { deepFreeze } from "../deep-freeze.ts";
 import type { RiskGateOptions, RiskLevel, RiskTable } from "./escalation.ts";
@@ -33,8 +33,7 @@ const validated = new WeakSet<object>();
 export function riskOptions(options: unknown, who: string): Required<RiskGateOptions> {
   if (typeof options === "object" && options !== null && validated.has(options))
     return options as Required<RiskGateOptions>;
-  const bad = (what: string, fix: string): never =>
-    fail("invalid-input", `${who} options: ${what}`, fix);
+  const bad = (what: string, fix: string): never => failInput(`${who} options: ${what}`, fix);
   const closed = (o: Record<string, unknown>, keys: readonly string[], at: string): void => {
     for (const k of Object.keys(o))
       if (!keys.includes(k)) bad(`unknown key "${k}" in ${at}`, `use only: ${keys.join(", ")}`);

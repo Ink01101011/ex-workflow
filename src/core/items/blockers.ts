@@ -1,4 +1,4 @@
-import { fail } from "../errors.ts";
+import { failInput } from "../errors.ts";
 import { appendEvent, nowOf } from "../state.ts";
 import type { ItemStatus, Methodology, Transition, WorkItem, WorkflowState } from "../types.ts";
 import { getItem, putItem } from "./record.ts";
@@ -104,8 +104,7 @@ export function clearBlocker<N extends string>(
   const item = getItem(state, id);
   const idx = item.blockers.findIndex((b) => b.id === blockerId && !b.clearedAt);
   if (idx < 0)
-    fail(
-      "invalid-input",
+    failInput(
       `item "${id}" has no open blocker "${blockerId}"`,
       `open blockers: ${
         item.blockers

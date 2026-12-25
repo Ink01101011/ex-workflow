@@ -1,6 +1,6 @@
 // The definition of done as rows that can be counted (module `checks`, spec 33.7): where each row
 // stands, and which item closes it.
-import { fail } from "../../core/errors.ts";
+import { failInput } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
 import type { Violation, WorkItem } from "../../core/types.ts";
 import { is, recordCheck, type ChecksOf } from "./fields.ts";
@@ -38,8 +38,7 @@ const rowsOf = ({ drive }: DriveContext) => Object.entries(drive.job.done_rows ?
 function verify(ctx: DriveContext): void {
   for (const [id, row] of rowsOf(ctx)) {
     if (row.n > row.of)
-      fail(
-        "invalid-input",
+      failInput(
         `row "${id}" of the definition of done says ${row.n} of ${row.of}`,
         "correct n, or raise of",
       );
@@ -94,8 +93,7 @@ const ceremonies: Record<string, DriveCeremony> = {
     run({ state, drive }, input) {
       const problem = INPUT(input);
       if (problem !== undefined)
-        fail(
-          "invalid-input",
+        failInput(
           `measure input${problem}`,
           'pass e.g. { "row": "R1", "n": 3 }; the text and the total change with the ceremony update',
         );
@@ -112,8 +110,7 @@ const ceremonies: Record<string, DriveCeremony> = {
       };
       const rows = drive.job.done_rows ?? {};
       if (!Object.hasOwn(rows, id))
-        fail(
-          "invalid-input",
+        failInput(
           `the definition of done has no row ${JSON.stringify(id)}; rows: ${Object.keys(rows).join(", ") || "(none)"}`,
           "add it to job.done_rows with the ceremony update",
         );

@@ -1,4 +1,4 @@
-import { fail } from "../errors.ts";
+import { failInput } from "../errors.ts";
 import type { WorkItem, WorkflowState } from "../types.ts";
 
 /**
@@ -44,8 +44,7 @@ export function readChoices(input: unknown): Choices {
     };
   const each = typeof input === "object" && input !== null ? Object.entries(input) : [];
   if (each.length === 0 || Array.isArray(input) || !each.every(([, c]) => CHOICES.includes(c)))
-    fail(
-      "invalid-input",
+    failInput(
       `dependents must be "release", "drop" or "keep", or one of them per item id (got ${JSON.stringify(input)})`,
       'pass e.g. dependents: "release", or dependents: { "B": "release", "C": "drop" }',
     );
@@ -59,8 +58,7 @@ export function readChoices(input: unknown): Choices {
     assertUsed() {
       const idle = [...given.keys()].filter((id) => !used.has(id));
       if (idle.length)
-        fail(
-          "invalid-input",
+        failInput(
           `dependents names ${idle.join(", ")}, which this drop does not reach`,
           "name only open items that wait for an item that is dropped",
           { items: idle },

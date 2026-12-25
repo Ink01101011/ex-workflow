@@ -1,4 +1,4 @@
-import { fail } from "../errors.ts";
+import { fail, failTransition } from "../errors.ts";
 import { appendEvent, nowOf } from "../state.ts";
 import type { ItemStatus, WorkItem, WorkflowState } from "../types.ts";
 import { isTerminalStage, nextStageOf, stageOf } from "./stage.ts";
@@ -29,8 +29,7 @@ export function moveItem<N extends string>(
   const toStage = to.stage ?? item.stage;
   stageOf(state, toStage);
   if (item.status === "done" || item.status === "dropped") {
-    fail(
-      "invalid-transition",
+    failTransition(
       `item "${id}" is ${item.status} and cannot move`,
       "create a new item (or a change-request) instead of reopening a finished one",
       { items: [id] },

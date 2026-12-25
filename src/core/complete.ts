@@ -1,5 +1,5 @@
 import { addSpent } from "./budget.ts";
-import { fail } from "./errors.ts";
+import { fail, failTransition } from "./errors.ts";
 import { lastDispatchBefore } from "./authors.ts";
 import { checkGate, raisePending } from "./gates.ts";
 import { widenGate } from "./gate-escalation.ts";
@@ -42,8 +42,7 @@ const str = (x: unknown) => typeof x === "string";
 function validate(state: WorkflowState<string>, handoff: Handoff, acc: Accounting): void {
   const item = getItem(state, handoff.item);
   if (item.status !== "in_progress")
-    fail(
-      "invalid-transition",
+    failTransition(
       `item "${item.id}" is ${item.status}, not in_progress`,
       "only dispatched items can be completed; call next() first",
       { items: [item.id] },

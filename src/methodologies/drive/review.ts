@@ -1,13 +1,14 @@
 // Rule module `review` (spec 33.3; rules: 33.8). Reviews that cover a batch of units.
 // The hooks it may define are listed in hooks.ts.
-import { fail } from "../../core/errors.ts";
+import { isOpen } from "../../core/items/dependents.ts";
+import { fail, failInput } from "../../core/errors.ts";
 import { editItem } from "../../core/items/record.ts";
 import type { Violation, WorkItem } from "../../core/types.ts";
 import { is, mapCheck, type ChecksOf } from "./fields.ts";
 import type { DriveContext, DriveModule } from "./hooks.ts";
 import { dependentsOf, dropReview, sync } from "./review-graph.ts";
 import { isDue, openReviews, unreviewed } from "./review-open.ts";
-import { allDropped, BY, isOpen, membersOf, names, reviewsIn } from "./review-units.ts";
+import { allDropped, BY, membersOf, names, reviewsIn } from "./review-units.ts";
 import { agentsOn, assertOtherAgent, refusal, reviewerFor } from "./review-who.ts";
 
 /** The module's fields of a unit. */
@@ -197,8 +198,7 @@ export const review: DriveModule = {
       run(ctx, input, { at }) {
         const extra = Object.keys(input)[0];
         if (extra !== undefined)
-          fail(
-            "invalid-input",
+          failInput(
             `review input has the unknown key ${JSON.stringify(extra)}`,
             "pass nothing; to choose the units, add a unit with reviews",
           );

@@ -162,6 +162,16 @@
         "types": "./dist/drive/index.d.cts",
         "default": "./dist/drive/index.cjs"
       }
+    },
+    "./drive-import": {
+      "import": {
+        "types": "./dist/drive-import/index.d.ts",
+        "default": "./dist/drive-import/index.mjs"
+      },
+      "require": {
+        "types": "./dist/drive-import/index.d.cts",
+        "default": "./dist/drive-import/index.cjs"
+      }
     }
   },
   "typesVersions": {
@@ -201,6 +211,9 @@
       ],
       "drive": [
         "dist/drive/index.d.ts"
+      ],
+      "drive-import": [
+        "dist/drive-import/index.d.ts"
       ]
     }
   },

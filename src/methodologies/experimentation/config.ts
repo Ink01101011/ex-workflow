@@ -1,4 +1,4 @@
-import { fail } from "../../core/errors.ts";
+import { fail, failInput } from "../../core/errors.ts";
 import type { Budget } from "../../core/types.ts";
 export interface ExperimentationConfig {
   objective: string;
@@ -14,7 +14,7 @@ export function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 export function invalid(message: string): never {
-  return fail("invalid-input", message, "supply valid experimentation ceremony input");
+  return failInput(message, "supply valid experimentation ceremony input");
 }
 export function text(value: unknown, label: string): string {
   if (typeof value !== "string" || !value.trim()) invalid(`${label} must be a non-empty string`);

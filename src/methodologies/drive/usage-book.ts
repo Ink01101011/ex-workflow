@@ -1,6 +1,6 @@
 // The book of runs (spec 33.5): what the job is charged when a run ends, and when its usage is
 // corrected later. The hooks and ceremonies that call it are in usage.ts.
-import { fail } from "../../core/errors.ts";
+import { fail, failInput, failTransition } from "../../core/errors.ts";
 import { appendEvent } from "../../core/state.ts";
 import type { Accounting, WorkItem } from "../../core/types.ts";
 import { readExt } from "../../interface/ext.ts";
@@ -279,8 +279,7 @@ export function assignRun(
 ): { state: DriveWorkflow; run: string } {
   const item = ctx.state.items[id]!;
   if (item.status !== "in_progress")
-    fail(
-      "invalid-transition",
+    failTransition(
       `item "${id}" is ${item.status}, not in_progress`,
       "start it with next() first",
       { items: [id] },
@@ -314,13 +313,11 @@ export function correctRun(
   const runs = ctx.drive.runs ?? [];
   const old =
     runs.find((r) => r.id === id) ??
-    fail(
-      "invalid-input",
+    failInput(
       `there is no run "${id}"`,
       `name one of the runs that report() lists, such as ${runs.at(-1)?.id ?? "A#1"}`,
     );
-  if (isRunning(old))
-    fail("invalid-input", `run "${id}" has not ended`, "complete or release its item first");
+  if (isRunning(old)) failInput(`run "${id}" has not ended`, "complete or release its item first");
   const line = lineOf(state, old);
   const { tokensIn, tokensOut, durationMs, model, basis, scope, ...about } = patch;
   const given = tokensIn !== undefined || tokensOut !== undefined;

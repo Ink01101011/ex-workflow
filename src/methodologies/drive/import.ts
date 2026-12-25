@@ -1,4 +1,5 @@
-// A job that began elsewhere (spec 33.14): its state as if `drive` had run it so far.
+// A job that began elsewhere (spec 33.14): its state as if `drive` had run it so far. This file is the
+// entry `ex-workflow/drive-import` (33.15); nothing that `ex-workflow/drive` loads may import it.
 import { raiseBlocker } from "../../core/items/blockers.ts";
 import { moveItem } from "../../core/items/move.ts";
 import { addItem, editItem, getItem, patchItem } from "../../core/items/record.ts";
@@ -15,6 +16,15 @@ import { MODULES } from "./modules.ts";
 import { writeDrive } from "./record.ts";
 import { unreviewed } from "./review-open.ts";
 import { settle } from "./settle.ts";
+
+export type {
+  DriveImport,
+  ImportedHandoff,
+  ImportedLesson,
+  ImportedQuestion,
+  ImportedRun,
+  ImportedUnit,
+} from "./import-input.ts";
 
 type Drive = Methodology<unknown, "drive">;
 interface Call {
