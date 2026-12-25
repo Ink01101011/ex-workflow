@@ -36,7 +36,7 @@ Sources read at `05dc1b5`:
 [`src/interface/ext.ts`](../../src/interface/ext.ts), [`src/policies/index.ts`](../../src/policies/index.ts), [`src/schema/index.ts`](../../src/schema/index.ts),
 [`src/cli/commands.ts`](../../src/cli/commands.ts) (usage lines),
 [`scripts/example-experimentation.ts`](../../scripts/example-experimentation.ts),
-the [README](../../README.md) ("Standalone investigation and experimentation", "Comparing runs", "Known limitations"),
+the guide ([Standalone investigation and experimentation](../guide/investigation-and-experimentation.md), [Comparing runs](../guide/policies.md#comparing-runs), [Known limitations](../guide/limitations.md)),
 the [design spec](../superpowers/specs/2026-10-19-ex-workflow-design.md) sections 24, 27 and 28,
 [`docs/principles.md`](../principles.md), the other reports in this directory, and the
 titles of all 36 issues returned by `gh issue list --state all --limit 100`
@@ -101,7 +101,7 @@ Existing fields that carry the identity and provenance (each checked in the sour
 | `WorkflowState` | `config` (`candidateBudget`, `totalBudget`) | frozen budget | locked config keys |
 | `WorkItem` ([types.ts](../../src/core/types.ts)) | `tags`, `description` | identity, digest | set at `addItem` |
 | `Evidence` via `Handoff.produced` | `{ kind: "team-configuration", ref: <digest> }` | digest on the item | `complete` adds every `produced` entry as evidence |
-| `Evidence` | `data` (since 1.3) | the full manifest, if the host wants it in the state | a 1.2.x reader rejects it (README Known limitations) |
+| `Evidence` | `data` (since 1.3) | the full manifest, if the host wants it in the state | a 1.2.x reader rejects it ([Known limitations](../guide/limitations.md)) |
 | `Accounting` | `model`, `role` | frozen model id; the candidate author | `model` non-empty; `role` equals the dispatched role |
 | `RunRecord` ([compare-runs.ts](../../src/common/compare-runs.ts)) | `variant`, `scenario`, `state`, `passed` | identity, bug id, the run's state, resolved | `assertId` on `variant` and `scenario`; `passed` boolean |
 

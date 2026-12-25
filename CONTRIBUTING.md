@@ -22,7 +22,7 @@ The conventions below are what the 1.0.0 release (Phase 7, design spec §23) est
 
 - Core is pure: no I/O, no randomness, and one clock read: `nowOf` in `src/core/state.ts` reads the clock only when the caller passes no `now` (`docs/principles.md` rule 1); pass `now` for deterministic output. The file adapter (`src/adapters`) is the only module that touches disk and the CLI is built on it. A new methodology never executes commands, creates workspaces or calls Git; it records what the host did.
 - A methodology is a directory `src/methodologies/<name>/` with `config.ts`, `state.ts`, `roles.ts`, `stages.ts`, `rules.ts`, `ceremonies.ts`, `metrics.ts` and an `index.ts` that exports the factory `<name>()`, the config validator `validate<Name>Config` and its public types. Rules and ceremonies go through `applyAction` so capability checks and rule hooks see them; a ceremony that bypasses it is a bug.
-- Every failure is a `WorkflowError` with a documented `code`, a `message` that names the offending value and a `fix` that says what to change. New codes are added to the README Errors list in the same change. Input validation answers `invalid-input`; config validation answers `config-invalid` naming the key and an example value.
+- Every failure is a `WorkflowError` with a documented `code`, a `message` that names the offending value and a `fix` that says what to change. New codes are added to the list in `docs/guide/errors.md` in the same change. Input validation answers `invalid-input`; config validation answers `config-invalid` naming the key and an example value.
 - Runtime dependencies stay at `ex-flow` and `exsorted`. A new dependency is an owner decision recorded in the spec.
 - Ids pass `assertId`; object lookups use `Object.hasOwn`; nothing written by the adapter leaves `.workflow/`.
 - Node ≥ 18, Windows included: no shell assumptions in scripts, `npm.cmd` where npm is spawned.
@@ -40,8 +40,8 @@ The conventions below are what the 1.0.0 release (Phase 7, design spec §23) est
 - Semver from 1.0.0 on the `latest` dist-tag. Additions are minor, removals and behaviour changes that break a documented contract are major, documentation-only releases are patch. Pre-releases use `X.Y.Z-stage` under the `stage` dist-tag; the registry reserves `0.0.0`, so never use it.
 - The frozen surface is: exports of every entry point, CLI commands and flags, the schema documents, the event kinds and their payload keys, the error codes, and the `.workflow/state.json` shape. A state written by any earlier release loads unchanged; every new state field is optional.
 - Types in `src/core/types.ts` drive the JSON Schema. After a type change run `pnpm schema:gen`; `pnpm schema:check` fails the build when the committed `src/schema/generated.ts` drifts.
-- A new entry point gets: an `exports` and `typesVersions` entry in `package.json`, a `tsup.config.ts` entry, a `scripts/measure-<name>-entry.ts`, a check in `scripts/check-dist.mjs` (shared `WorkflowError` identity, factory name, config validator), a row in the API-surface file and a row in the README entry-point table listing its actual exports.
-- Methodology entries expose the same shape: the factory, the config validator and the public types; helper exports (`ceremonies`, `metrics`, `report`, `roles`, `rules`, `stages`) are either exported by all methodologies or documented as the exception in the README table.
+- A new entry point gets: an `exports` and `typesVersions` entry in `package.json`, a `tsup.config.ts` entry, a `scripts/measure-<name>-entry.ts`, a check in `scripts/check-dist.mjs` (shared `WorkflowError` identity, factory name, config validator), a row in the API-surface file and a row in the entry-point table (`docs/guide/entry-points.md`) listing its actual exports.
+- Methodology entries expose the same shape: the factory, the config validator and the public types; helper exports (`ceremonies`, `metrics`, `report`, `roles`, `rules`, `stages`) are either exported by all methodologies or documented as the exception in that table.
 
 ## 6. Size budgets
 
@@ -52,17 +52,17 @@ The conventions below are what the 1.0.0 release (Phase 7, design spec §23) est
 
 ## 7. Documentation
 
-**README** is written for users of the package, not for the project history. Each methodology has the same footprint, and a new one adds all of it in one change:
+**README and guide** are written for users of the package, not for the project history. The README is the short version; the details are in `docs/guide/`, one topic a page. Each methodology has the same footprint, and a new one adds all of it in one change:
 
-1. a column in the "Pick a methodology" table (roles, flow, ceremonies, metrics), or a paragraph below it when it does not share the core table;
-2. a quick-start section with a runnable SDK snippet, roles and stages;
-3. the `init` line in the CLI reference;
-4. `### <Name> (\`<Name>Config\`)` under Configuration with a `Key | Meaning` table, defaults and locked keys;
-5. a bold block under Ceremonies with one bullet per ceremony: name, input shape, caller role, effect;
-6. new error codes in Errors, new schema documents in JSON Schema;
-7. the entry-point row with its actual exports;
-8. the counts in Compatibility and versioning (schema documents, event kinds);
-9. the accepted limitations as bullets under Known limitations, written as what happens and what to do.
+1. a row in the README table and a column in `docs/guide/choosing.md` (roles, flow, ceremonies, metrics), or a paragraph below that one when it does not share the core table;
+2. a page `docs/guide/<name>.md`, linked from the guide index, with a runnable SDK snippet, roles and stages;
+3. the `init` line in `docs/guide/cli.md`;
+4. `## <Name> (\`<Name>Config\`)` in `docs/guide/configuration.md` with a `Key | Meaning` table, defaults and locked keys;
+5. a bold block in `docs/guide/ceremonies.md` with one bullet per ceremony: name, input shape, caller role, effect;
+6. new error codes in `docs/guide/errors.md`, new schema documents in `docs/guide/schema.md`;
+7. the row in `docs/guide/entry-points.md` with its actual exports;
+8. the counts in `docs/guide/compatibility.md` (schema documents, event kinds);
+9. the accepted limitations as bullets in `docs/guide/limitations.md`, written as what happens and what to do.
 
 The README has no Install section; the npm page carries the install command and the supported version. The README does not carry roadmaps, status history, publishing notes or the reasoning behind a limitation; the spec and the CHANGELOG do.
 
