@@ -29,6 +29,27 @@ export function investigationRules(): Rule[] {
       },
     },
     {
+      id: "investigation-item-drop",
+      severity: "error",
+      check(s, a) {
+        if (a.type !== "item.drop") return [];
+        const item = (a.payload as { item: string }).item;
+        const x = readInvestigation(s);
+        if (!x || x.phase === "closed") return [];
+        const question = x.item === item;
+        if (!question && !x.rounds.some((r) => r.item === item)) return [];
+        return [
+          {
+            rule: "investigation-item-drop",
+            item,
+            severity: "error",
+            message: `"${item}" is the ${question ? "question" : "active experiment"} of the open investigation (phase ${x.phase})`,
+            fix: "end the investigation with the ceremony stop {reason}; it drops its open items",
+          },
+        ];
+      },
+    },
+    {
       id: "investigation-execution-only",
       severity: "error",
       check(s, a) {

@@ -1,3 +1,4 @@
+import { UNKNOWN_USAGE } from "../../core/items/unknown-run.ts";
 import { isTerminalStage } from "../../core/items/stage.ts";
 import type { Methodology, Violation, WorkItem } from "../../core/types.ts";
 import { driveInvariants } from "./brief.ts";
@@ -9,7 +10,7 @@ import { driveMetrics, driveReport } from "./metrics.ts";
 import { readyOrder } from "./order.ts";
 import { driveRoles } from "./roles.ts";
 import { driveRules } from "./rules.ts";
-import { settle } from "./settle.ts";
+import { adopt, settle } from "./settle.ts";
 import { driveStages, MAY_START, WORK } from "./stages.ts";
 
 /** `drive` made of the given rule modules; `drive()` passes the real ones, a test may pass its own. */
@@ -103,6 +104,11 @@ export function composeDrive(
       return ctx ? driveInvariants(engine, ctx, item) : [];
     },
     afterComplete: (state, item, now) => settle(engine, state, now, item),
+    // the modules read the exit from the events at the next settle; only the turn is due now
+    afterLeave(state, item, exit) {
+      const ctx = exit.run && !exit.charged ? engine.context(state) : undefined;
+      return ctx ? adopt(ctx, item, UNKNOWN_USAGE) : state;
+    },
     ceremonies: driveCeremonies(engine, () => methodology as Methodology<unknown, "drive">),
     rules: driveRules(engine),
     metrics: driveMetrics,

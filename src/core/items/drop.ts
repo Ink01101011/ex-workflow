@@ -3,7 +3,9 @@ import { applyAction } from "../methodology.ts";
 import { appendEvent, nowOf } from "../state.ts";
 import type { ApplyResult, Methodology, WorkItem, WorkflowState } from "../types.ts";
 import { moveItem } from "./move.ts";
-import { getItem, patchItem } from "./record.ts";
+import { closeOpenEnds } from "./open-ends.ts";
+import { getItem } from "./record.ts";
+import { endUnknownRun, hasUnrecordedRun } from "./unknown-run.ts";
 
 export interface DropInput {
   item: string;
@@ -30,34 +32,12 @@ function settleDependents(state: WorkflowState<string>, id: string): void {
     );
 }
 
-/** Close what still waits on the item, so nothing can bring it back after the drop. */
-function settleOpenEnds<N extends string>(
-  state: WorkflowState<N>,
-  id: string,
-  by: string,
-  at: string,
-): WorkflowState<N> {
-  const reason = "item dropped";
-  const open = getItem(state, id).blockers.filter((b) => !b.clearedAt);
-  let s = open.length
-    ? patchItem(state, id, (i) => ({
-        ...i,
-        blockers: i.blockers.map((b) => (b.clearedAt ? b : { ...b, clearedAt: at })),
-      }))
-    : state;
-  for (const b of open)
-    s = appendEvent(s, "blocker.cleared", by, { id, blocker: b.id, reason }, at);
-  const pending = s.pending.filter((p) => p.item === id);
-  if (pending.length) s = { ...s, pending: s.pending.filter((p) => p.item !== id) };
-  for (const p of pending)
-    s = appendEvent(s, "pending.dropped", by, { id: p.id, item: id, reason }, at);
-  return s;
-}
-
 /**
  * Drop an item that will not be done, with a reason. No model or usage is asked for. An item in
- * progress is refused: complete or release it first, so that its run is recorded. Open blockers and
- * pending decisions of the item are closed with it; its open questions are named in a warning.
+ * progress is refused: complete or release it first, so that its run is recorded. A run that was
+ * stopped by a blocker or a decision raised past `complete()` is recorded here as `releaseItem` does.
+ * Open blockers and pending decisions of the item are closed with it; its open questions are named in
+ * a warning.
  */
 export function dropItem<N extends string>(
   state: WorkflowState<N>,
@@ -103,14 +83,20 @@ export function dropItem<N extends string>(
     state,
     methodology,
     { type: "item.drop", by, payload: { item: id, reason } },
-    (s) =>
-      appendEvent(
-        moveItem(settleOpenEnds(s, id, by, at), id, { status: "dropped" }, by, at),
+    (s) => {
+      const left = hasUnrecordedRun(s, item)
+        ? endUnknownRun(s, item, by, reason, at)
+        : { state: s, exit: { run: false, charged: false } };
+      const closed = closeOpenEnds(left.state, id, by, "item dropped", at);
+      const gone = appendEvent(
+        moveItem(closed, id, { status: "dropped" }, by, at),
         "item.dropped",
         by,
         { id, reason, from: item.status },
         at,
-      ),
+      );
+      return methodology.afterLeave?.(gone, id, left.exit, at) ?? gone;
+    },
   );
   const questions = Object.values(state.items)
     .filter((i) => i.type === "question" && i.parent === id && isOpen(i))

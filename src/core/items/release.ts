@@ -1,10 +1,10 @@
 import { fail } from "../errors.ts";
 import { applyAction } from "../methodology.ts";
-import { openIteration } from "../planner.ts";
-import { appendEvent, nowOf } from "../state.ts";
+import { nowOf } from "../state.ts";
 import type { ApplyResult, Methodology, WorkflowState } from "../types.ts";
 import { getItem } from "./record.ts";
-import { lastDispatch, returnToQueue } from "./requeue.ts";
+import { returnToQueue } from "./requeue.ts";
+import { endUnknownRun } from "./unknown-run.ts";
 
 export interface ReleaseInput {
   item: string;
@@ -17,7 +17,8 @@ export interface ReleaseInput {
  * Take back an in-progress item whose worker will not hand off (it died, or was stopped). The item
  * returns to where it was dispatched from and can be started again. The run is recorded in the
  * `item.released` event with unknown usage: it costs its iteration one turn, and no accounting line
- * is written, because an unknown figure is never recorded as 0 tokens. `afterComplete` does not run.
+ * is written, because an unknown figure is never recorded as 0 tokens. The methodology's `afterLeave`
+ * runs, not its `afterComplete`.
  */
 export function releaseItem<N extends string>(
   state: WorkflowState<N>,
@@ -56,31 +57,8 @@ export function releaseItem<N extends string>(
     methodology,
     { type: "item.release", by, payload: { item: id, reason } },
     (s) => {
-      const it = openIteration(s);
-      const next = returnToQueue(s, id, by, at);
-      const charged =
-        it && (it.committed.includes(id) || item.iteration === it.id)
-          ? {
-              ...next,
-              iterations: next.iterations.map((x) =>
-                x.id === it.id ? { ...x, spent: { ...x.spent, turns: x.spent.turns + 1 } } : x,
-              ),
-            }
-          : next;
-      return appendEvent(
-        charged,
-        "item.released",
-        by,
-        {
-          id,
-          role: item.role ?? null,
-          reason,
-          stage: item.stage,
-          startedAt: lastDispatch(item)?.at ?? null,
-          usage: "unknown",
-        },
-        at,
-      );
+      const left = endUnknownRun(returnToQueue(s, id, by, at), item, by, reason, at);
+      return methodology.afterLeave?.(left.state, id, left.exit, at) ?? left.state;
     },
   );
 }

@@ -118,3 +118,39 @@ test("preview leaves a dropped item out of every list", () => {
   const p = preview(s, flow);
   assert.deepEqual(p, { batches: [["B"]], ready: ["B"], held: [], width: 1, skipped: [] });
 });
+
+test("a drop that ends an unrecorded run writes item.released first and tells the methodology", () => {
+  const seen: unknown[] = [];
+  const m: typeof flow = {
+    ...flow,
+    afterLeave(s, id, exit, now) {
+      seen.push([id, getItem(s, id).status, exit, now]);
+      return patchItem(s, id, (i) => ({ ...i, tags: ["hook"] }));
+    },
+  };
+  const go = (s: WorkflowState) => dropItem(s, m, { item: "A", by: "po", reason: "cut" }, T1).state;
+  const s = go(raiseBlocker(started(), "A", "x", "lead", "lead", T0));
+  assert.deepEqual(getItem(s, "A").tags, ["hook"]);
+  assert.deepEqual(
+    s.events.slice(-4).map((e) => e.type),
+    ["item.released", "blocker.cleared", "item.transition", "item.dropped"],
+  );
+  assert.deepEqual(s.events.at(-4)!.payload, {
+    id: "A",
+    role: "dev",
+    reason: "cut",
+    stage: "todo",
+    startedAt: T0,
+    usage: "unknown",
+  });
+  assert.equal(s.iterations[0]!.spent.turns, 1);
+  go(waiting());
+  releaseItem(started(), m, { item: "A", by: "host", reason: "died" }, T1);
+  releaseItem({ ...started(), iterations: [] }, m, { item: "A", by: "host", reason: "died" }, T1);
+  assert.deepEqual(seen, [
+    ["A", "dropped", { run: true, charged: true }, T1],
+    ["A", "dropped", { run: false, charged: false }, T1],
+    ["A", "todo", { run: true, charged: true }, T1],
+    ["A", "todo", { run: true, charged: false }, T1],
+  ]);
+});
