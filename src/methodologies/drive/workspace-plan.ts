@@ -1,5 +1,5 @@
 // What the host may delete, and which declared paths are refused (spec 33.6).
-import { failInput } from "../../core/errors.ts";
+import { failInput, WorkflowError } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
 import type { Handoff, WorkItem } from "../../core/types.ts";
 import type { DriveContext } from "./hooks.ts";
@@ -164,18 +164,47 @@ export const stays = (ctx: DriveContext, id: string, { path }: WorkspaceEntry): 
     (e) => within(e.path, path) && resultOf(ctx, id, e.path)?.outcome === "kept",
   );
 
+/** Would the report of a kept path as removed be refused for what the path holds? */
+function holdsNeeded(ctx: DriveContext, id: string, path: string): boolean {
+  const mine = cleanupOf(ctx, id);
+  const { [path]: _kept, ...results } = mine.results!;
+  const cleanup = { ...ctx.drive.cleanup, [id]: { ...mine, results } };
+  try {
+    assertPaths({ ...ctx, drive: { ...ctx.drive, cleanup } });
+    return false;
+  } catch (e) {
+    if (e instanceof WorkflowError) return true;
+    throw e;
+  }
+}
+
+/** Is the entry still to be asked for? `listKept`: also when the host kept it, unless it must stay. */
+function isAsked(ctx: DriveContext, id: string, entry: WorkspaceEntry, listKept: boolean) {
+  const outcome = resultOf(ctx, id, entry.path)?.outcome;
+  if (!listKept) return outcome === undefined && !stays(ctx, id, entry);
+  // what is kept inside goes first and is reported first
+  const inner = entriesOf(ctx, id).some(
+    (e) =>
+      e.path !== entry.path &&
+      within(e.path, entry.path) &&
+      resultOf(ctx, id, e.path)?.outcome === "kept",
+  );
+  if (inner || outcome === "removed") return false;
+  return outcome === undefined || !holdsNeeded(ctx, id, entry.path);
+}
+
 /**
  * What the host may delete now: paths of units that ended, or whose last run ended with `partial` or
  * a release. A path inside another comes first. It holds for this state only: a unit that starts
- * takes its paths back.
+ * takes its paths back. A kept path is left out unless `listKept`.
  */
-export function removalPlan(ctx: DriveContext): Removal[] {
+export function removalPlan(ctx: DriveContext, listKept = false): Removal[] {
   assertPaths(ctx);
   const out: Removal[] = [];
   for (const id of Object.keys(ctx.drive.units)) {
     const item = getItem(ctx.state, id);
     for (const e of entriesOf(ctx, id))
-      if (mayGo(ctx, item, e) && !resultOf(ctx, id, e.path) && !stays(ctx, id, e))
+      if (mayGo(ctx, item, e) && isAsked(ctx, id, e, listKept))
         out.push({ item: id, path: e.path, kind: e.kind });
   }
   const depth = (r: Removal) => r.path.split("/").length;

@@ -227,9 +227,9 @@ export const workspace: DriveModule = {
 
   ceremonies: { cleanup },
 
-  /** `remove` is the removal plan. */
+  /** `remove` is the removal plan; with the fact `listKept` it has the kept paths too. */
   report: (ctx) => ({
-    remove: removalPlan(ctx),
+    remove: removalPlan(ctx, ctx.facts.listKept === true),
     kept: Object.keys(ctx.drive.units).flatMap((id) =>
       entriesOf(ctx, id).flatMap((e) => {
         const r = resultOf(ctx, id, e.path);

@@ -27,6 +27,11 @@ export interface DriveFacts {
   idleCpuPercent?: number;
   /** Hash of the tree the call is about: the unit's at a completion, the job's at `close`. */
   tree?: string;
+  /**
+   * A request, not a measurement: `report().workspace.remove` also lists the paths the host kept,
+   * for a host that wants to try them again.
+   */
+  listKept?: boolean;
 }
 
 /** What every hook receives. Read only: a hook returns a new state, it never changes this one. */
