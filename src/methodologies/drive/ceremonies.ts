@@ -167,7 +167,10 @@ export function driveCeremonies(
     },
     drop({ state }, input, call) {
       const end = ending("drop", input, call);
-      return { ...dropItem(state, methodology(), end, call.at), data: end };
+      let s = state;
+      for (const m of modules)
+        if (m.beforeDrop) s = m.beforeDrop(engine.opened(s), getItem(s, end.item), call);
+      return { ...dropItem(s, methodology(), end, call.at), data: end };
     },
     close(ctx, input, call) {
       checkInput("close", input, { cancel: is.flag, reason: is.text });
