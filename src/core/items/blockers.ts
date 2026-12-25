@@ -1,10 +1,9 @@
 import { failInput } from "../errors.ts";
 import { appendEvent, nowOf } from "../state.ts";
-import type { ItemStatus, Methodology, Transition, WorkItem, WorkflowState } from "../types.ts";
+import type { Methodology, Transition, WorkItem, WorkflowState } from "../types.ts";
 import { getItem, putItem } from "./record.ts";
-import { queueOf } from "./requeue.ts";
-import { stageOf } from "./stage.ts";
 import { endUnknownRun, hasUnrecordedRun } from "./unknown-run.ts";
+import { placeAfterWait } from "./waiting.ts";
 
 export function raiseBlocker<N extends string>(
   state: WorkflowState<N>,
@@ -58,15 +57,6 @@ export function raiseBlocker<N extends string>(
   );
 }
 
-/** The status the item had when it became blocked; a move between stages while blocked is skipped. */
-function statusBeforeBlock(item: WorkItem): ItemStatus {
-  for (let i = item.transitions.length - 1; i >= 0; i--) {
-    const { from, to } = item.transitions[i]!;
-    if (to.status === "blocked" && from.status !== "blocked") return from.status;
-  }
-  return "todo";
-}
-
 /**
  * Close one blocker. With the last one the item goes back to where it waited before: an item blocked
  * during a run returns to the queue it was dispatched from (`queueOf`). An item that is no longer
@@ -117,22 +107,16 @@ export function clearBlocker<N extends string>(
   const at = nowOf(now);
   const blockers = item.blockers.map((b, i) => (i === idx ? { ...b, clearedAt: at } : b));
   const leaves = item.status === "blocked" && blockers.every((b) => b.clearedAt);
-  const prev = statusBeforeBlock(item);
-  let to = { stage: item.stage, status: prev };
-  let dropRole = false;
-  if (prev === "in_progress") {
-    to = queueOf(item);
-  } else if (prev === "awaiting_human" && !state.pending.some((p) => p.item === id)) {
-    // a rejected human gate: the work is re-dispatched in the current stage
-    to.status = stageOf(state, item.stage).review ? "review" : "todo";
-    dropRole = true;
-  }
+  // one that was asked about meanwhile waits for that decision again
+  const { redo, ...after } = placeAfterWait(state, item);
+  const asked = redo && state.pending.some((p) => p.item === id);
+  const to = asked ? { stage: item.stage, status: "awaiting_human" as const } : after;
   const { role: _r, ...noRole } = item;
   const t: Transition | null = leaves
     ? { from: { stage: item.stage, status: "blocked" }, to, at, by }
     : null;
   const updated: WorkItem = {
-    ...(dropRole && leaves ? (noRole as WorkItem) : item),
+    ...(redo && !asked && leaves ? (noRole as WorkItem) : item),
     ...(leaves ? to : {}),
     blockers,
     transitions: t ? [...item.transitions, t] : item.transitions,

@@ -1,6 +1,7 @@
 // Two gate decisions about one item, in each methodology (design spec 33.15)
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   addItem,
   clearBlocker,
@@ -9,6 +10,7 @@ import {
   init,
   moveItem,
   next,
+  raiseBlocker,
   raisePending,
 } from "../src/index.ts";
 import type { Gate, Methodology, Stage, WorkflowState } from "../src/index.ts";
@@ -18,6 +20,7 @@ import { investigation } from "../src/methodologies/investigation/index.ts";
 import { kanban } from "../src/methodologies/kanban/index.ts";
 import { scrum } from "../src/methodologies/scrum/index.ts";
 import { waterfall } from "../src/methodologies/waterfall/index.ts";
+import { validate, workflowStateSchema } from "../src/schema/index.ts";
 
 const T0 = "2026-12-25T00:00:00.000Z";
 type Decision = "approve" | "reject";
@@ -229,4 +232,172 @@ test("a gate decision about another item, or about none, neither holds the item 
       decision,
     );
   }
+});
+
+const m4 = kanban();
+const raise = (kind: "gate" | "decision") => (s: WorkflowState) =>
+  raisePending(s, { kind, item: "A", question: "?" }, T0);
+const answer = (id: string, decision: Decision) => (s: WorkflowState) =>
+  decide(s, id, decision, "human", "n", T0, m4);
+const block = (s: WorkflowState) => raiseBlocker(s, "A", "b", "human", "human", T0);
+const unblock = (s: WorkflowState) =>
+  clearBlocker(
+    s,
+    "A",
+    getItem(s, "A").blockers.find((b) => !b.clearedAt)!.id,
+    "human",
+    T0,
+    undefined,
+    m4,
+  );
+const after = (s: WorkflowState, ...steps: Array<(s: WorkflowState) => WorkflowState>) =>
+  steps.reduce((x, step) => step(x), s);
+const starts = (s: WorkflowState) => next(s, m4, { now: T0 }).briefs.map((b) => b.item.id);
+
+test("an item whose last decision is no gate goes back to work", () => {
+  const ready = moveItem(
+    holding(m4, {}, "human"),
+    "A",
+    { stage: "ready", status: "todo" },
+    "human",
+    T0,
+  );
+  const run = next(ready, m4, { now: T0 }).state;
+  assert.equal(place(run), "dev/in_progress");
+  const ask = raise("decision");
+  for (const say of ["approve", "reject"] as const) {
+    // the run was stopped: it is started again from where it was pulled
+    const stopped = after(run, ask, answer("p1", say));
+    assert.equal(place(stopped), "ready/todo", say);
+    assert.equal(count(stopped, "item.released"), 1);
+    // a gate was rejected before: its stage is done again, by a role chosen anew
+    const both = after(run, raise("gate"), ask, answer("p1", "reject"), unblock);
+    assert.equal(place(both), "dev/awaiting_human");
+    assert.equal(getItem(both, "A").role, getItem(run, "A").role);
+    const redo = after(both, answer("p2", say));
+    assert.equal(place(redo), "dev/todo", say);
+    assert.equal(getItem(redo, "A").role, undefined);
+    assert.equal(place(after(run, ask, block, unblock, answer("p1", say))), "dev/todo", say);
+    // an open blocker still holds it
+    const held = after(run, block, ask, answer("p1", say));
+    assert.equal(place(held), "ready/blocked", say);
+    assert.deepEqual(starts(held), []);
+    assert.equal(place(unblock(held)), "ready/todo", say);
+    for (const s of [stopped, redo, unblock(held)]) assert.deepEqual(starts(s), ["A"], say);
+  }
+  // it did not run: it waits as before, also in a later stage than the one its last run began in
+  for (const status of ["todo", "review"] as const) {
+    const later = moveItem(run, "A", { stage: "review", status }, "human", T0);
+    assert.equal(place(after(later, ask, answer("p1", "approve"))), `review/${status}`);
+    assert.equal(place(after(later, ask, ask, answer("p1", "approve"))), "review/awaiting_human");
+    assert.equal(
+      place(after(later, block, ask, answer("p1", "reject"), unblock)),
+      `review/${status}`,
+    );
+  }
+  // without the methodology too
+  assert.equal(place(decide(ask(run), "p1", "approve", "human", "", T0)), "ready/todo");
+});
+
+test("a methodology that moves the item itself after a decision is not overruled", () => {
+  const own: Methodology = {
+    ...m4,
+    afterDecide: (s, { item }, _decision, by, _note, now) =>
+      moveItem(s, item!, { stage: "dev", status: "todo" }, by, now),
+  };
+  const s = raise("decision")(holding(m4, {}, "human"));
+  assert.equal(place(decide(s, "p1", "approve", "human", "", T0, own)), "dev/todo");
+});
+
+const m142 = scrum();
+const HUMAN: Gate = {
+  id: "ship",
+  requires: ["human"],
+  evidence: [],
+  onFail: { action: "block" },
+};
+/**
+ * A was moved on to its review by the first of two approvals, and `p2` is still open. B is `todo`
+ * since a blocker was cleared, and `p3` about it is open.
+ */
+const left142 = JSON.parse(
+  await readFile(new URL("fixtures/two-gates/scrum.json", import.meta.url), "utf8"),
+) as WorkflowState;
+
+test("a second gate decision that 1.4.2 left open skips no stage", () => {
+  assert.deepEqual(validate(workflowStateSchema, left142), []);
+  assert.equal(place(left142), "review/review");
+  const say = (s: WorkflowState, id: string, decision: Decision) =>
+    decide(s, id, decision, "human", "n", T0, m142);
+  const reviewed = next(left142, m142, { now: T0, items: ["A"] }).state;
+  assert.equal(place(reviewed), "review/in_progress");
+  for (const decision of ["approve", "reject"] as const)
+    for (const s of [left142, reviewed]) {
+      const later = say(s, "p2", decision);
+      assert.equal(place(later), place(s), decision);
+      assert.deepEqual(
+        later.pending.map((p) => p.id),
+        ["p3"],
+      );
+      assert.deepEqual(getItem(later, "A"), getItem(s, "A"));
+      assert.deepEqual(
+        later.events
+          .slice(s.events.length)
+          .map((e) => [e.type, (e.payload as { gate: null }).gate]),
+        [
+          ["pending.decided", null],
+          [decision === "approve" ? "gate.passed" : "gate.failed", null],
+        ],
+      );
+    }
+  // nor when something else holds the review meanwhile
+  const blocked = raiseBlocker(left142, "A", "b", "human", "human", T0);
+  assert.equal(place(say(blocked, "p2", "approve")), "review/blocked");
+  const asked = raisePending(left142, { kind: "decision", item: "A", question: "?" }, T0);
+  const p4 = asked.pending.at(-1)!.id;
+  const waits = say(asked, "p2", "approve");
+  assert.equal(place(waits), "review/awaiting_human");
+  assert.equal(place(say(waits, p4, "approve")), "review/review");
+  const again = raiseBlocker(left142, "B", "b", "human", "human", T0);
+  assert.equal(getItem(say(again, "p3", "approve"), "B").stage, getItem(left142, "B").stage);
+  // the gate of the stage the item is in now was not asked, so it did not pass
+  const stages = left142.stages.map((x) => (x.id === "review" ? { ...x, gate: HUMAN } : x));
+  const passed = say({ ...left142, stages }, "p2", "approve").events.at(-1)!;
+  assert.deepEqual([passed.type, passed.payload], ["gate.passed", { item: "A", gate: null }]);
+  // and it does not hold back the approval of a question about the review
+  const gate = raisePending(left142, { kind: "gate", item: "A", question: "?" }, T0);
+  assert.equal(place(say(gate, p4, "approve")), "done/done");
+});
+
+test("an answer that comes after the item went on is recorded only", () => {
+  const call = (s: WorkflowState, name: string) =>
+    m142.ceremonies[name]!(s, { by: "human", now: T0, items: ["B"], goalImpact: "none" }).state;
+  let s = raisePending(left142, { kind: "gate", item: "B", question: "?" }, T0);
+  const { id } = s.pending.at(-1)!;
+  s = call(call(s, "uncommit"), "commit");
+  s = next(s, m142, { now: T0, items: ["B"] }).state;
+  assert.equal(getItem(s, "B").status, "in_progress");
+  assert.ok(s.pending.some((p) => p.id === id));
+  for (const decision of ["approve", "reject"] as const)
+    assert.deepEqual(getItem(decide(s, id, decision, "human", "", T0, m142), "B"), getItem(s, "B"));
+});
+
+test("no answer changes an item that is done or dropped", () => {
+  for (const status of ["done", "dropped"] as const)
+    for (const [m, config, by] of EACH)
+      for (const decision of ["approve", "reject"] as const) {
+        let s = holding(m, config, by);
+        for (const kind of ["gate", "gate", "decision"] as const)
+          s = raisePending(s, { kind, item: "A", question: "?" }, T0);
+        const stage = status === "done" ? s.stages.at(-1)!.id : getItem(s, "A").stage;
+        s = moveItem(s, "A", { stage, status }, "human", T0);
+        for (const { id } of s.pending) {
+          const later = decide(s, id, decision, "human", "", T0, m);
+          assert.deepEqual(getItem(later, "A"), getItem(s, "A"), `${m.name} ${status} ${decision}`);
+          assert.equal(later.pending.length, 2, `${m.name}: only ${id} is answered`);
+          // nor in a state whose log does not say when it was asked
+          const bare = decide({ ...s, events: [] }, id, decision, "human", "", T0, m);
+          assert.deepEqual(getItem(bare, "A"), getItem(s, "A"), m.name);
+        }
+      }
 });

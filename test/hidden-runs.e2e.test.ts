@@ -174,8 +174,8 @@ test("a run stopped by raisePending is recorded and charged by the decision", ()
         let s = decide(run, "p1", decision, "human", "", T0, m);
         assert.deepEqual(spent(s), [1, 1], why);
         assert.ok(s.iterations[0]!.committed.includes(id), why);
-        // outside drive a decision that is no gate moves nothing, as before
-        if (kind === "decision") assert.equal(getItem(s, id).status, "awaiting_human", why);
+        // a decision that is no gate sends the item back to its queue
+        if (kind === "decision") assert.equal(getItem(s, id).status, "todo", why);
         else if (decision === "reject") {
           s = clearBlocker(s, id, getItem(s, id).blockers[0]!.id, "human", T0, undefined, m);
           assert.deepEqual(spent(s), [1, 1], why);

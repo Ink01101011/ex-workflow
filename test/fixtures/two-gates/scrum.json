@@ -1,0 +1,574 @@
+{
+  "version": 1,
+  "methodology": "scrum",
+  "config": {
+    "sprintBudget": {
+      "tokens": 100000
+    },
+    "productGoal": "ship",
+    "definitionOfDone": [],
+    "refinementSharePct": 10,
+    "allowMidSprintAdd": "po-only"
+  },
+  "items": {
+    "A": {
+      "type": "task",
+      "acceptance": ["ok"],
+      "dependsOn": [],
+      "id": "A",
+      "title": "A",
+      "weight": 1,
+      "stage": "review",
+      "status": "review",
+      "evidence": [],
+      "blockers": [],
+      "transitions": [
+        {
+          "from": {
+            "stage": "backlog",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "sprint",
+            "status": "todo"
+          },
+          "at": "2026-12-02T09:02:00.000Z",
+          "by": "scrum-master"
+        },
+        {
+          "from": {
+            "stage": "sprint",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "in_progress",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T09:03:00.000Z",
+          "by": "developer"
+        },
+        {
+          "from": {
+            "stage": "in_progress",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "in_progress",
+            "status": "awaiting_human"
+          },
+          "at": "2026-12-02T09:04:00.000Z",
+          "by": "system"
+        },
+        {
+          "from": {
+            "stage": "in_progress",
+            "status": "awaiting_human"
+          },
+          "to": {
+            "stage": "review",
+            "status": "review"
+          },
+          "at": "2026-12-02T09:05:00.000Z",
+          "by": "human"
+        }
+      ],
+      "iteration": "S1"
+    },
+    "B": {
+      "type": "task",
+      "acceptance": ["ok"],
+      "dependsOn": [],
+      "id": "B",
+      "title": "B",
+      "weight": 1,
+      "stage": "in_progress",
+      "status": "todo",
+      "evidence": [],
+      "blockers": [
+        {
+          "id": "B-b1",
+          "reason": "no access",
+          "owner": "human",
+          "raisedAt": "2026-12-02T09:07:00.000Z",
+          "clearedAt": "2026-12-02T09:08:00.000Z"
+        }
+      ],
+      "transitions": [
+        {
+          "from": {
+            "stage": "backlog",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "sprint",
+            "status": "todo"
+          },
+          "at": "2026-12-02T09:02:00.000Z",
+          "by": "scrum-master"
+        },
+        {
+          "from": {
+            "stage": "sprint",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "in_progress",
+            "status": "in_progress"
+          },
+          "at": "2026-12-02T09:03:00.000Z",
+          "by": "developer"
+        },
+        {
+          "from": {
+            "stage": "in_progress",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "in_progress",
+            "status": "awaiting_human"
+          },
+          "at": "2026-12-02T09:06:00.000Z",
+          "by": "system"
+        },
+        {
+          "from": {
+            "stage": "in_progress",
+            "status": "awaiting_human"
+          },
+          "to": {
+            "stage": "in_progress",
+            "status": "blocked"
+          },
+          "at": "2026-12-02T09:07:00.000Z",
+          "by": "human"
+        },
+        {
+          "from": {
+            "stage": "in_progress",
+            "status": "blocked"
+          },
+          "to": {
+            "stage": "in_progress",
+            "status": "todo"
+          },
+          "at": "2026-12-02T09:08:00.000Z",
+          "by": "human"
+        }
+      ],
+      "iteration": "S1"
+    }
+  },
+  "stages": [
+    {
+      "id": "backlog",
+      "name": "Product Backlog",
+      "entryPolicy": [],
+      "exitPolicy": [
+        {
+          "kind": "acceptance-written"
+        },
+        {
+          "kind": "estimate-present"
+        }
+      ]
+    },
+    {
+      "id": "sprint",
+      "name": "Sprint Backlog",
+      "entryPolicy": [],
+      "exitPolicy": []
+    },
+    {
+      "id": "in_progress",
+      "name": "In progress",
+      "entryPolicy": [
+        {
+          "kind": "dependencies-done"
+        }
+      ],
+      "exitPolicy": []
+    },
+    {
+      "id": "review",
+      "name": "Review",
+      "entryPolicy": [],
+      "exitPolicy": [],
+      "review": true
+    },
+    {
+      "id": "done",
+      "name": "Increment",
+      "entryPolicy": [],
+      "exitPolicy": []
+    }
+  ],
+  "roles": {
+    "product-owner": {
+      "id": "product-owner",
+      "name": "Product Owner",
+      "modelTier": "large",
+      "capabilities": ["order-backlog", "define-acceptance", "escalate"],
+      "canApprove": ["sprint-review"],
+      "inputs": ["stakeholder-needs", "product-goal"],
+      "outputs": ["ordered-backlog", "acceptance-criteria"],
+      "do_not": ["do not implement items yourself"]
+    },
+    "scrum-master": {
+      "id": "scrum-master",
+      "name": "Scrum Master",
+      "modelTier": "large",
+      "capabilities": ["facilitate", "escalate"],
+      "canApprove": [],
+      "inputs": ["board", "blockers"],
+      "outputs": ["ceremony-records", "lessons"],
+      "do_not": ["do not reorder the Product Backlog", "do not assign work; the planner pulls"]
+    },
+    "developer": {
+      "id": "developer",
+      "name": "Developer",
+      "modelTier": "small",
+      "capabilities": ["deliver", "review", "verify"],
+      "canApprove": [],
+      "inputs": ["brief"],
+      "outputs": ["code", "test-output"],
+      "do_not": ["do not change acceptance criteria", "do not touch items outside your brief"]
+    }
+  },
+  "iterations": [
+    {
+      "id": "S1",
+      "goal": "g",
+      "budget": {
+        "tokens": 100000
+      },
+      "spent": {
+        "tokens": 0,
+        "turns": 0,
+        "wallclockMs": 0
+      },
+      "startedAt": "2026-12-02T09:02:00.000Z",
+      "committed": ["A", "B"],
+      "carryover": []
+    }
+  ],
+  "events": [
+    {
+      "seq": 1,
+      "at": "2026-12-02T09:00:00.000Z",
+      "type": "state.created",
+      "by": "system",
+      "payload": {
+        "methodology": "scrum"
+      }
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-02T09:01:00.000Z",
+      "type": "item.added",
+      "by": "product-owner",
+      "payload": {
+        "id": "A",
+        "type": "task",
+        "stage": "backlog",
+        "weight": 1,
+        "priority": null,
+        "phase": null,
+        "parent": null
+      }
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-02T09:01:00.000Z",
+      "type": "item.added",
+      "by": "product-owner",
+      "payload": {
+        "id": "B",
+        "type": "task",
+        "stage": "backlog",
+        "weight": 1,
+        "priority": null,
+        "phase": null,
+        "parent": null
+      }
+    },
+    {
+      "seq": 4,
+      "at": "2026-12-02T09:02:00.000Z",
+      "type": "item.transition",
+      "by": "scrum-master",
+      "payload": {
+        "id": "A",
+        "from": {
+          "stage": "backlog",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "sprint",
+          "status": "todo"
+        }
+      }
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-02T09:02:00.000Z",
+      "type": "item.transition",
+      "by": "scrum-master",
+      "payload": {
+        "id": "B",
+        "from": {
+          "stage": "backlog",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "sprint",
+          "status": "todo"
+        }
+      }
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-02T09:02:00.000Z",
+      "type": "sprint.opened",
+      "by": "scrum-master",
+      "payload": {
+        "id": "S1",
+        "goal": "g",
+        "committed": ["A", "B"],
+        "committedWeight": 2,
+        "budget": {
+          "tokens": 100000
+        },
+        "skipped": [],
+        "resumed": []
+      }
+    },
+    {
+      "seq": 7,
+      "at": "2026-12-02T09:03:00.000Z",
+      "type": "item.transition",
+      "by": "developer",
+      "payload": {
+        "id": "B",
+        "from": {
+          "stage": "sprint",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "in_progress",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 8,
+      "at": "2026-12-02T09:03:00.000Z",
+      "type": "item.transition",
+      "by": "developer",
+      "payload": {
+        "id": "A",
+        "from": {
+          "stage": "sprint",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "in_progress",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 9,
+      "at": "2026-12-02T09:03:00.000Z",
+      "type": "planner.resolved",
+      "by": "planner",
+      "payload": {
+        "dispatched": ["B", "A"],
+        "reason": null,
+        "skipped": [],
+        "metrics": {
+          "schedulerMode": "level",
+          "rounds": 1,
+          "emittedNodes": 2,
+          "deferredNodes": 0,
+          "maxReadyQueueSize": 2,
+          "constraintHits": {
+            "concurrencyCap": 0,
+            "resourceCaps": 0
+          }
+        }
+      }
+    },
+    {
+      "seq": 10,
+      "at": "2026-12-02T09:04:00.000Z",
+      "type": "item.transition",
+      "by": "system",
+      "payload": {
+        "id": "A",
+        "from": {
+          "stage": "in_progress",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "in_progress",
+          "status": "awaiting_human"
+        }
+      }
+    },
+    {
+      "seq": 11,
+      "at": "2026-12-02T09:04:00.000Z",
+      "type": "pending.raised",
+      "by": "system",
+      "payload": {
+        "id": "p1",
+        "kind": "gate",
+        "item": "A",
+        "gate": null
+      }
+    },
+    {
+      "seq": 12,
+      "at": "2026-12-02T09:04:00.000Z",
+      "type": "pending.raised",
+      "by": "system",
+      "payload": {
+        "id": "p2",
+        "kind": "gate",
+        "item": "A",
+        "gate": null
+      }
+    },
+    {
+      "seq": 13,
+      "at": "2026-12-02T09:05:00.000Z",
+      "type": "pending.decided",
+      "by": "human",
+      "payload": {
+        "id": "p1",
+        "decision": "approve",
+        "note": "yes",
+        "item": "A",
+        "gate": null
+      }
+    },
+    {
+      "seq": 14,
+      "at": "2026-12-02T09:05:00.000Z",
+      "type": "item.transition",
+      "by": "human",
+      "payload": {
+        "id": "A",
+        "from": {
+          "stage": "in_progress",
+          "status": "awaiting_human"
+        },
+        "to": {
+          "stage": "review",
+          "status": "review"
+        }
+      }
+    },
+    {
+      "seq": 15,
+      "at": "2026-12-02T09:05:00.000Z",
+      "type": "gate.passed",
+      "by": "human",
+      "payload": {
+        "item": "A",
+        "gate": null
+      }
+    },
+    {
+      "seq": 16,
+      "at": "2026-12-02T09:06:00.000Z",
+      "type": "item.transition",
+      "by": "system",
+      "payload": {
+        "id": "B",
+        "from": {
+          "stage": "in_progress",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "in_progress",
+          "status": "awaiting_human"
+        }
+      }
+    },
+    {
+      "seq": 17,
+      "at": "2026-12-02T09:06:00.000Z",
+      "type": "pending.raised",
+      "by": "system",
+      "payload": {
+        "id": "p3",
+        "kind": "gate",
+        "item": "B",
+        "gate": null
+      }
+    },
+    {
+      "seq": 18,
+      "at": "2026-12-02T09:07:00.000Z",
+      "type": "blocker.raised",
+      "by": "human",
+      "payload": {
+        "id": "B",
+        "blocker": "B-b1",
+        "reason": "no access",
+        "owner": "human",
+        "transition": {
+          "from": {
+            "stage": "in_progress",
+            "status": "awaiting_human"
+          },
+          "to": {
+            "stage": "in_progress",
+            "status": "blocked"
+          }
+        }
+      }
+    },
+    {
+      "seq": 19,
+      "at": "2026-12-02T09:08:00.000Z",
+      "type": "blocker.cleared",
+      "by": "human",
+      "payload": {
+        "id": "B",
+        "blocker": "B-b1",
+        "transition": {
+          "from": {
+            "stage": "in_progress",
+            "status": "blocked"
+          },
+          "to": {
+            "stage": "in_progress",
+            "status": "todo"
+          }
+        },
+        "note": null
+      }
+    }
+  ],
+  "accounting": [],
+  "pending": [
+    {
+      "kind": "gate",
+      "item": "A",
+      "question": "is the cost right?",
+      "id": "p2",
+      "raisedAt": "2026-12-02T09:04:00.000Z"
+    },
+    {
+      "kind": "gate",
+      "item": "B",
+      "question": "is it safe?",
+      "id": "p3",
+      "raisedAt": "2026-12-02T09:06:00.000Z"
+    }
+  ],
+  "lessons": [],
+  "agreements": []
+}
