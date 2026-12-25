@@ -8,26 +8,20 @@ import { complete, init, next, WorkflowError } from "../src/index.ts";
 import type { Handoff } from "../src/index.ts";
 import { finish, T0 } from "../src/methodologies/drive/fixtures.ts";
 import { drive, validateDriveConfig } from "../src/methodologies/drive/index.ts";
-import type { DriveFacts, DriveWorkflow } from "../src/methodologies/drive/index.ts";
-import type { DriveAccounting, RunFacts } from "../src/methodologies/drive/usage-runs.ts";
+import type {
+  DriveAccounting,
+  DriveFacts,
+  DriveWorkflow,
+  RunFacts,
+} from "../src/methodologies/drive/index.ts";
 import { MODULES } from "../src/methodologies/drive/modules.ts";
 import { driveReader } from "../src/methodologies/drive/record.ts";
 import { methodologyFactory, registerMethodology } from "../src/registry.ts";
 import { DRIVE_DEFINITIONS } from "../src/schema/generated.ts";
-import { validate, workflowStateSchema } from "../src/schema/index.ts";
-
-// The state schema names the five built-ins (spec 26, "Custom methodology state"). A host that keeps
-// a drive state itself replaces that one definition.
-const stateSchema = {
-  ...workflowStateSchema,
-  definitions: {
-    ...workflowStateSchema.definitions,
-    MethodologyName: { type: "string", const: "drive" },
-  },
-};
+import { driveStateSchema, validate } from "../src/schema/index.ts";
 
 const store = (s: DriveWorkflow): DriveWorkflow => {
-  assert.deepEqual(validate(stateSchema, s), []);
+  assert.deepEqual(validate(driveStateSchema, s), []);
   const back = JSON.parse(JSON.stringify(s)) as DriveWorkflow;
   assert.deepEqual(back, s);
   return back;

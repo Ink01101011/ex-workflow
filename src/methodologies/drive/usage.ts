@@ -5,7 +5,7 @@ import { getItem } from "../../core/items/record.ts";
 import type { WorkItem } from "../../core/types.ts";
 import { readExt } from "../../interface/ext.ts";
 import { is, mapCheck, recordCheck, type ChecksOf, type FieldChecks } from "./fields.ts";
-import type { DriveContext, DriveModule, DriveWorkflow } from "./hooks.ts";
+import type { DriveContext, DriveExit, DriveModule, DriveWorkflow } from "./hooks.ts";
 import { unitOf } from "./record.ts";
 import type { DriveState } from "./state.ts";
 import { assignRun, bookExit, correctRun } from "./usage-book.ts";
@@ -135,12 +135,21 @@ function settle(
       `job.models allows role "${closed[0]}" no model, so none of its units could finish`,
       "name at least one model, or leave the role out to allow any",
     );
+  return bookExits(ctx, exits);
+}
+
+/** Books the exits in order; `past`: they are of runs from before the job came here (33.14). */
+export function bookExits(
+  ctx: DriveContext,
+  exits: readonly DriveExit[],
+  past = false,
+): DriveWorkflow {
   const again = (state: DriveWorkflow): DriveContext => ({
     ...ctx,
     state,
     drive: readExt<DriveState>(state, "drive")!,
   });
-  return exits.reduce((s, exit) => bookExit(again(s), exit, again), ctx.state);
+  return exits.reduce((s, exit) => bookExit(again(s), exit, again, past), ctx.state);
 }
 
 function checkInput(name: string, input: unknown, checks: FieldChecks, required: string[]) {
