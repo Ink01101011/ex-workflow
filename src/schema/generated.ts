@@ -5,7 +5,7 @@ import type { JsonSchema } from "./types.ts";
 const TEXT: JsonSchema = { type: "string" };
 const NUMBER: JsonSchema = { type: "number" };
 const BOOLEAN: JsonSchema = { type: "boolean" };
-const TEXTS: JsonSchema = { type: "array", items: { type: "string" } };
+const TEXTS: JsonSchema = { type: "array", items: TEXT };
 
 export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   Accounting: {

@@ -41,6 +41,9 @@ const LEAVES = {
 };
 const LEAF_NAMES = new Map(Object.entries(LEAVES).map(([name, leaf]) => [JSON.stringify(leaf), name]));
 
+/** A leaf as TypeScript; a list names the leaf of its items. */
+const leafSource = (leaf) => (leaf.items ? `{ type: "array", items: ${source(leaf.items)} }` : JSON.stringify(leaf));
+
 /** The definitions as TypeScript, with the name of a leaf in its place. The data is the same. */
 function source(definitions) {
   const named = JSON.stringify(
@@ -99,7 +102,7 @@ function render() {
     "// Do not edit. Run `pnpm schema:gen`; `pnpm schema:check` fails the build when this file is stale.",
     'import type { JsonSchema } from "./types.ts";',
     "",
-    ...Object.entries(LEAVES).map(([name, leaf]) => `const ${name}: JsonSchema = ${JSON.stringify(leaf)};`),
+    ...Object.entries(LEAVES).map(([name, leaf]) => `const ${name}: JsonSchema = ${leafSource(leaf)};`),
     "",
   ];
   for (const group of GROUPS) {
