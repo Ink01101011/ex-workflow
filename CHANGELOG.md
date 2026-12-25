@@ -6,10 +6,10 @@ A sixth methodology, `drive`: one job of many units with a dependency graph. The
 
 **Added: `drive`**
 
-- New entry `ex-workflow/drive`: `drive(facts?)`, `driveBrief`, `validateDriveConfig`, `assertId`. Stages `ready`, `work`, `done`; roles `planner`, `implementer`, `reviewer`; one iteration per job. Ceremonies `open`, `add`, `update`, `agree`, `release`, `drop`, `resolve`, `close`. It is not pre-registered and, as any custom methodology, is SDK-only.
+- New entry `ex-workflow/drive`: `drive(facts?)`, `driveBrief`, `validateDriveConfig`, `assertId`. Stages `ready`, `work`, `done`; roles `planner`, `implementer`, `reviewer`; one iteration per job. Ceremonies `open`, `add`, `update`, `agree`, `release`, `drop`, `resolve`, `close`. `update` takes `depends_on` for a unit that has not started, with the checks of a new unit; a job is not cancelled while units run. It is not pre-registered and, as any custom methodology, is SDK-only.
 - Claims and slots: a unit's `touches`, `touches_scope` and `slot`; `config.claims` limits heavy and light units and can ask for free memory and idle CPU.
 - Usage: a run can carry `agent_id`, a cumulative reading and a basis. Unknown usage is shown as unknown and charged at the estimate. `job.models` limits the models of a role. Ceremonies `assign` and `usage`.
-- Workspace: a unit declares its paths; `report().workspace.remove` lists what may be deleted and the ceremony `cleanup` records what the host did. `config.workspace.minFreeDiskBytes`.
+- Workspace: a unit declares its paths; `report().workspace.remove` lists what may be deleted and the ceremony `cleanup` records what the host did. A dropped unit that never ran is listed with its `temp` and `build` paths; `drive({ listKept: true })` lists the kept paths again, so that one can be removed later. `config.workspace.minFreeDiskBytes`.
 - Checks: named checks per tree hash, with a mutation run for a checker; rows of the definition of done; `lessons` and `brought_nothing` that are answered before the close. Ceremonies `check`, `measure`, `feedback`, `answer`.
 - Reviews: one review unit covers a batch of finished units; `config.review` opens it by count or by age. Ceremony `review`.
 - Import: the new entry `ex-workflow/drive-import` has `importDrive`, which builds the state of a job that began elsewhere. `ex-workflow/drive` does not load it.

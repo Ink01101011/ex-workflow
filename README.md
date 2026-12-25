@@ -213,11 +213,11 @@ The seven runs are six reports of 1,200 tokens and one released run, charged at 
 
 **Usage.** The accounting line of `complete()` may carry `run: { agent_id?, basis?, scope?, split?, toolUses?, waitedMs?, note? }`. With `scope: "cumulative"` the figures are the agent's total so far, and only the new part is counted. Usage that is unknown is shown as `"unknown"` and charged at the unit's estimate, or the planner's guess.
 
-**Disk.** The engine deletes nothing. `report().workspace.remove` is the list of paths that may go. Before you delete one, check on the machine: it lies really below the root, it is not a link, nothing uses it, it holds nothing unsaved, and a worktree is clean and merged. Then report it with `cleanup`, as `removed` or as `kept` with a reason. Do all of this under the lock that guards your `next()`.
+**Disk.** The engine deletes nothing. `report().workspace.remove` is the list of paths that may go. Before you delete one, check on the machine: it lies really below the root, it is not a link, nothing uses it, it holds nothing unsaved, and a worktree is clean and merged. Then report it with `cleanup`, as `removed` or as `kept` with a reason. A dropped unit that never ran is in the list with its `temp` and `build` paths. A kept path leaves the list; to try it again, take the list from `drive({ listKept: true })` and report `removed`. A path that holds a kept one is listed after that one is reported removed. Do all of this under the lock that guards your `next()`.
 
 **Reviews.** With `config.review`, a review unit `review-<n>` opens by itself for finished units without one. You can also plan one with `reviews`. The reviewer must not have worked on those units. Each finding is a follow-up whose `affects` names one of them; a review has no `rework`.
 
-**Close.** `close` refuses, and names everything, while a unit is open, a decision is pending, a workspace path is neither removed nor kept, a close check has not passed on `tree`, a row of the definition of done is not met, a lesson or `brought_nothing` entry is not answered (with `checks.feedback`, or not given), or a configured review rule has a finished unit without review. `close {cancel: true, reason}` closes anyway.
+**Close.** `close` refuses, and names everything, while a unit is open, a decision is pending, a workspace path is neither removed nor kept, a close check has not passed on `tree`, a row of the definition of done is not met, a lesson or `brought_nothing` entry is not answered (with `checks.feedback`, or not given), or a configured review rule has a finished unit without review. `close {cancel: true, reason}` closes anyway, except while a unit runs: release the running units first.
 
 **Keeping the state.** The file adapter and `exwf` refuse a `drive` state. Store it as JSON and check it with `driveStateSchema` from `ex-workflow/schema`. To use the registry, call `registerMethodology("drive", drive)` first.
 
@@ -626,7 +626,7 @@ Every config is validated at `init` (`config-invalid` names the key and an examp
 - `cleanup { workspaces }` by `coordinator`, after closure, records the host-confirmed release of workspaces.
 
 **drive** (the caller is `planner` or `human`, except for `resolve`)
-- `open { job, budget?, agreements?, units? }` opens the one job. `add { units }` adds more. `update { job?, budget?, units? }` changes them; `units` maps an item id to the fields to set.
+- `open { job, budget?, agreements?, units? }` opens the one job. `add { units }` adds more. `update { job?, budget?, units? }` changes them; `units` maps an item id to the fields to set; `depends_on` there replaces the dependencies of a unit that has not started (an unknown id, a cycle or a dropped unit is refused).
 - `agree { text?, replaces?, retire? }` adds, replaces or retires a working agreement.
 - `release { item, reason }` takes back a running unit. `drop { item, reason, dependents? }` drops an open one.
 - `resolve { item, text }` answers an open question at no cost. `by` may be any name, so offer it to people only. A running question is released first.
@@ -636,7 +636,7 @@ Every config is validated at `init` (`config-invalid` names the key and an examp
 - `measure { row, n, value?, closes? }` says where a row of the definition of done stands.
 - `feedback { item, lessons?, brought_nothing? }` takes a unit's report. `answer { adopt?, dismiss?, brought_nothing?: [{ id, answer, because, unit? }] }` answers it; `answer` is `done`, `unit` or `no`.
 - `review` opens the review of all finished units without one.
-- `close { cancel?, reason? }` closes the job.
+- `close { cancel?, reason? }` closes the job. `cancel` needs a reason and is refused while a unit is in progress.
 
 `drive(facts).report(state)` has one section each for `claims`, `usage`, `workspace`, `checks` and `review`.
 
