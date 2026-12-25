@@ -2,7 +2,7 @@
 // The hooks it may define are listed in hooks.ts.
 import { fail } from "../../core/errors.ts";
 import { editItem } from "../../core/items/record.ts";
-import type { Violation } from "../../core/types.ts";
+import type { Violation, WorkItem } from "../../core/types.ts";
 import { is, mapCheck, type ChecksOf } from "./fields.ts";
 import type { DriveContext, DriveModule } from "./hooks.ts";
 import { dependentsOf, dropReview, sync } from "./review-graph.ts";
@@ -35,6 +35,26 @@ const OTHER_ROLE =
 
 function jobEnded({ state, drive }: DriveContext): boolean {
   return state.iterations.some((it) => it.id === drive.job.id && it.endedAt !== undefined);
+}
+
+function unfinished(review: WorkItem, members: readonly WorkItem[]): string | undefined {
+  const open = members.filter(isOpen);
+  return open.length ? `"${review.id}" reviews ${names(open)}, not finished yet` : undefined;
+}
+
+/** While a review waited for its approval, an update may have given it other units. */
+function assertApprovable(ctx: DriveContext, item: WorkItem): void {
+  const members = membersOf(ctx, item.id);
+  if (members.length === 0) return;
+  const reason =
+    unfinished(item, members) ??
+    // without a role nobody ran it: the person who approves is the reviewer
+    (item.role === undefined ? undefined : refusal(ctx, item, item.role));
+  if (reason !== undefined)
+    fail("rule-violation", `the approval is refused: ${reason}`, "reject it, or change reviews", {
+      items: [item.id],
+      rule: "drive-review",
+    });
 }
 
 export const review: DriveModule = {
@@ -88,12 +108,9 @@ export const review: DriveModule = {
     if (verdict === "done" || verdict === "needs-review") {
       const reason = refusal(ctx, item, handoff.role);
       if (reason !== undefined) refuse(reason, `release the review, then ${OTHER_ROLE}`);
-      const open = members.filter(isOpen);
-      if (open.length)
-        refuse(
-          `"${item.id}" reviews ${names(open)}, not finished yet`,
-          "hand off as partial, or take the unit out of reviews",
-        );
+      const early = unfinished(item, members);
+      if (early !== undefined)
+        refuse(early, "hand off as partial, or take the unit out of reviews");
     }
     for (const f of handoff.follow_ups ?? []) {
       const affects: unknown = f.affects;
@@ -134,15 +151,16 @@ export const review: DriveModule = {
     return state;
   },
 
-  settle(ctx, { at, exits }) {
+  settle(ctx, { at, exits, mayAdd, approved }) {
     let now = ctx;
     const linked = Object.keys(ctx.drive.review_links ?? {});
     for (const id of new Set([...reviewsIn(ctx).map((r) => r.id), ...linked])) {
       now = sync(now, id, at);
       const item = now.state.items[id]!;
-      const ended = exits.some(
-        (e) => e.item === id && (e.how === "done" || e.how === "needs-review"),
-      );
+      const ended =
+        id === approved ||
+        exits.some((e) => e.item === id && (e.how === "done" || e.how === "needs-review"));
+      if (id === approved) assertApprovable(now, item);
       if (ended || item.status === "in_progress") assertOtherAgent(now, item, ended);
       // a blocked one goes when its blocker is cleared
       if (
@@ -152,8 +170,8 @@ export const review: DriveModule = {
       )
         now = { ...now, state: dropReview(now.state, item, at) };
     }
-    // only when something stopped: `close` settles too, and must not open work it then refuses
-    if (exits.length === 0 || jobEnded(ctx)) return now.state;
+    // not for `close`, which would then refuse the job for a review that nobody stored
+    if (!mayAdd || jobEnded(ctx)) return now.state;
     const waiting = unreviewed(now);
     return isDue(now, waiting, at) ? openReviews(now, waiting, at).state : now.state;
   },

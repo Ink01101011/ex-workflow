@@ -267,6 +267,7 @@
     "investigation.preregister",
     "investigation.review-rejected",
     "item.added",
+    "item.answered",
     "item.completed",
     "item.dropped",
     "item.edited",

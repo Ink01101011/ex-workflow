@@ -70,7 +70,8 @@ function statusBeforeBlock(item: WorkItem): ItemStatus {
 /**
  * Close one blocker. With the last one the item goes back to where it waited before: an item blocked
  * during a run returns to the queue it was dispatched from (`queueOf`). An item that is no longer
- * blocked, because something moved it meanwhile, stays where it is. A run that a blocker raised past
+ * blocked, because something moved it meanwhile, stays where it is; one that still has a pending
+ * decision waits for that again. A run that a blocker raised past
  * `complete()` had stopped is recorded as `releaseItem` does; pass the methodology, so that its
  * `afterLeave` can keep its own bookkeeping in step.
  */
@@ -122,7 +123,7 @@ export function clearBlocker<N extends string>(
   let dropRole = false;
   if (prev === "in_progress") {
     to = queueOf(item);
-  } else if (prev === "awaiting_human") {
+  } else if (prev === "awaiting_human" && !state.pending.some((p) => p.item === id)) {
     // a rejected human gate: the work is re-dispatched in the current stage
     to.status = stageOf(state, item.stage).review ? "review" : "todo";
     dropRole = true;

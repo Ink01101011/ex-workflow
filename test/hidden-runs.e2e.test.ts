@@ -1,14 +1,16 @@
-// Runs that a blocker hid and a Waterfall run that was charged twice (design spec section 33.12)
+// Runs that a blocker hid and a Waterfall run that was charged twice (design spec sections 33.12 and 33.13)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addItem,
   clearBlocker,
   complete,
+  decide,
   getItem,
   init,
   next,
   raiseBlocker,
+  raisePending,
 } from "../src/index.ts";
 import type { Methodology, WorkflowError, WorkflowState } from "../src/index.ts";
 import { drive } from "../src/methodologies/drive/index.ts";
@@ -151,4 +153,42 @@ test("investigation: a hidden run on the last turn closes it; without the method
   );
   call("stop", { reason: "spent" });
   assert.equal(s.investigation!.phase, "closed");
+});
+
+test("a run stopped by raisePending is recorded and charged by the decision", () => {
+  const { m, s: s0 } = phase(1);
+  const spent = (s: WorkflowState) => [
+    s.events.filter((e) => e.type === "item.released").length,
+    s.iterations[0]!.spent.turns,
+  ];
+  for (const id of ["A", "LATE", "OWN"])
+    for (const kind of ["gate", "decision"] as const)
+      for (const decision of ["approve", "reject"] as const) {
+        const why = `${id} ${kind} ${decision}`;
+        const run = raisePending(
+          next(s0, m, { now: T0, items: [id] }).state,
+          { kind, item: id, question: "go on?" },
+          T0,
+        );
+        assert.deepEqual(spent(run), [0, 0], why);
+        let s = decide(run, "p1", decision, "human", "", T0, m);
+        assert.deepEqual(spent(s), [1, 1], why);
+        assert.ok(s.iterations[0]!.committed.includes(id), why);
+        // outside drive a decision that is no gate moves nothing, as before
+        if (kind === "decision") assert.equal(getItem(s, id).status, "awaiting_human", why);
+        else if (decision === "reject") {
+          s = clearBlocker(s, id, getItem(s, id).blockers[0]!.id, "human", T0, undefined, m);
+          assert.deepEqual(spent(s), [1, 1], why);
+        }
+      }
+  // nothing ran: nothing is recorded
+  const idle = raisePending(s0, { kind: "decision", item: "A", question: "?" }, T0);
+  assert.deepEqual(spent(decide(idle, "p1", "approve", "human", "", T0, m)), [0, 0]);
+  // without the methodology the core still records and charges what it sees
+  const run = raisePending(
+    next(s0, m, { now: T0, items: ["A"] }).state,
+    { kind: "decision", item: "A", question: "?" },
+    T0,
+  );
+  assert.deepEqual(spent(decide(run, "p1", "approve", "human", "", T0)), [1, 1]);
 });

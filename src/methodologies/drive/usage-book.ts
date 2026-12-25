@@ -191,8 +191,10 @@ export function bookExit(
 ): DriveWorkflow {
   const { item: id, how, at } = exit;
   const item = ctx.state.items[id]!;
-  // dropping an item that waits ends no run
-  const waiting = how === "dropped" && item.transitions.at(-1)?.from.status !== "in_progress";
+  // dropping an item that waits ends no run, and neither does a person's answer
+  const waiting =
+    how === "answered" ||
+    (how === "dropped" && item.transitions.at(-1)?.from.status !== "in_progress");
   const startedAt = startOf(item, at) ?? at;
   const open = (ctx.drive.runs ?? []).find((r) => r.item === id && isRunning(r));
   // the open run stopped without an exit: the host raised a blocker or moved the item

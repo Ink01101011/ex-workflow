@@ -1,5 +1,6 @@
 import { remaining } from "./budget.ts";
 import { fail } from "./errors.ts";
+import { answerTo } from "./items/answer.ts";
 import { stageOf } from "./items/stage.ts";
 import { openIteration, plan, type PlanOptions, type PlanReason, type Skipped } from "./planner.ts";
 import { roleOf } from "./roles/lookup.ts";
@@ -80,6 +81,11 @@ export function synthesizeBrief<N extends string>(
     ...(item.type === "bug" || item.type === "change-request" ? (item.affects ?? []) : []),
   ];
   for (const dep of sources) {
+    const answer = answerTo(state, dep);
+    if (answer !== undefined) {
+      upstream.push({ item: dep, produced: [], notes: answer });
+      continue;
+    }
     const p = lastCompletion(state, dep);
     if (!p) continue;
     upstream.push({ item: dep, produced: p.produced, notes: p.notes });
