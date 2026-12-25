@@ -92,6 +92,8 @@ export interface DriveModule {
   brief?(ctx: DriveContext, item: WorkItem): string[];
   /** Role for an item that names none; the first module that answers wins. */
   roleFor?(ctx: DriveContext, item: WorkItem): string | undefined;
+  /** Tokens the item is expected to use; the first module that answers wins, else the planner guesses. */
+  tokensOf?(ctx: DriveContext, item: WorkItem): number | undefined;
   /** Tokens to keep back for running units; the modules' answers are added. */
   reservedTokens?(ctx: DriveContext): number;
   /** Checks a completion before it is accepted; an error refuses it. Sees no accounting. */

@@ -5,7 +5,7 @@ import { getItem } from "../../core/items/record.ts";
 import type { WorkItem } from "../../core/types.ts";
 import { readExt } from "../../interface/ext.ts";
 import { is, mapCheck, recordCheck, type ChecksOf, type FieldChecks } from "./fields.ts";
-import type { DriveContext, DriveHold, DriveModule, DriveWorkflow } from "./hooks.ts";
+import type { DriveContext, DriveModule, DriveWorkflow } from "./hooks.ts";
 import { unitOf } from "./record.ts";
 import type { DriveState } from "./state.ts";
 import { assignRun, bookExit, correctRun } from "./usage-book.ts";
@@ -47,19 +47,6 @@ const inProgress = ({ state }: DriveContext) =>
 
 const reserved = (ctx: DriveContext, items: WorkItem[]) =>
   items.reduce((sum, i) => sum + reservationOf(ctx, i), 0);
-
-/** The planner knows only its own guess from the weight; a unit with an estimate must fit with that. */
-function hold(ctx: DriveContext, item: WorkItem): DriveHold | undefined {
-  const needs = unitOf(ctx.drive, item.id).estimate?.tokens;
-  const job = ctx.state.iterations.find((it) => it.id === ctx.drive.job.id);
-  if (needs === undefined || job?.budget.tokens === undefined) return undefined;
-  const left = Math.max(0, job.budget.tokens - job.spent.tokens - reserved(ctx, inProgress(ctx)));
-  if (needs <= left) return undefined;
-  return {
-    reason: `is estimated at ${needs} tokens, ${left} are left in the job`,
-    fix: "wait for running units, raise the budget or correct the estimate with the ceremony update",
-  };
-}
 
 function brief({ drive, state, ...ctx }: DriveContext, item: WorkItem): string[] {
   const { models = {} } = drive.job;
@@ -170,8 +157,8 @@ export const usage: DriveModule = {
   job: { models: mapCheck(is.texts) } satisfies ChecksOf<UsageJob>,
   record: { runs: runsCheck } satisfies ChecksOf<UsageRecord>,
   config: { overEstimate: is.amount } satisfies ChecksOf<UsageConfig>,
-  hold,
   brief,
+  tokensOf: ({ drive }, item) => unitOf(drive, item.id).estimate?.tokens,
   reservedTokens: (ctx) => reserved(ctx, inProgress(ctx)),
   settle,
   ceremonies: {

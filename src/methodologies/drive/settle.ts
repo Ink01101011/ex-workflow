@@ -1,4 +1,5 @@
 import { addSpent } from "../../core/budget.ts";
+import { fail } from "../../core/errors.ts";
 import { jobIteration, type DriveEngine } from "./engine.ts";
 import type { Verdict } from "../../core/types.ts";
 import type { DriveContext, DriveExit, DriveWorkflow } from "./hooks.ts";
@@ -30,6 +31,18 @@ export function adopt(ctx: DriveContext, completed?: string): DriveWorkflow {
   };
 }
 
+/** Number of the last event; the record of what is settled must not be ahead of it. */
+function lastEvent(state: DriveWorkflow, settled: number): number {
+  const last = state.events.at(-1)?.seq ?? 0;
+  if (settled > last)
+    fail(
+      "invalid-input",
+      `ext.drive.settled is ${settled}, but the last event is ${last || "missing"}`,
+      "restore the state file; events and ext.drive belong together",
+    );
+  return last;
+}
+
 /** The exits recorded after event `after`. Read from the events, so one made by a core function counts too. */
 function exitsSince(state: DriveWorkflow, after: number): DriveExit[] {
   const out: DriveExit[] = [];
@@ -59,15 +72,23 @@ export function settle(
   const ctx = engine.context(state);
   if (!ctx) return state;
   let s = adopt(ctx, completed);
-  let exits: DriveExit[];
   do {
     const { drive } = engine.context(s)!;
-    exits = exitsSince(s, drive.settled);
-    const settled = s.events.at(-1)!.seq;
+    const settled = lastEvent(s, drive.settled);
+    const exits = exitsSince(s, drive.settled);
     if (exits.length) s = writeDrive(s, { ...drive, settled });
     for (const m of engine.modules) if (m.settle) s = m.settle(engine.context(s)!, { at, exits });
-  } while (exits.length > 0 && exitsSince(s, engine.context(s)!.drive.settled).length > 0);
+  } while (exitsSince(s, engine.context(s)!.drive.settled).length > 0);
   // what the last module wrote is checked here, not at the next call
   engine.context(s);
   return s;
+}
+
+/**
+ * Settles what core functions ended since the last time (`releaseItem`, `moveItem`), so that a
+ * ceremony sees the job as it is. Without such an exit the state is returned as it is.
+ */
+export function catchUp(engine: DriveEngine, state: DriveWorkflow, at: string): DriveWorkflow {
+  const drive = engine.context(state)?.drive;
+  return drive && exitsSince(state, drive.settled).length > 0 ? settle(engine, state, at) : state;
 }

@@ -36,6 +36,15 @@ export function composeDrive(
         : [];
     });
 
+  /** The answer of the first module that has one. */
+  function first<T>(ask: (m: DriveModule) => T | undefined): T | undefined {
+    for (const m of modules) {
+      const answer = ask(m);
+      if (answer !== undefined) return answer;
+    }
+    return undefined;
+  }
+
   function candidates(state: DriveWorkflow): WorkItem[] {
     const ctx = engine.context(state);
     if (!ctx || jobIteration(ctx).endedAt !== undefined) return [];
@@ -82,14 +91,10 @@ export function composeDrive(
         reservedTokens: ctx
           ? modules.reduce((sum, m) => sum + (m.reservedTokens?.(ctx) ?? 0), 0)
           : 0,
-        roleFor(item) {
-          if (ctx)
-            for (const m of modules) {
-              const role = m.roleFor?.(ctx, item);
-              if (role !== undefined) return role;
-            }
-          return undefined;
-        },
+        roleFor: (item) => first((m) => ctx && m.roleFor?.(ctx, item)),
+        tokensOf: (item) => first((m) => ctx && m.tokensOf?.(ctx, item)),
+        // nothing here counts plans, and a host may ask often while hundreds of units are held
+        shortRecord: true,
       };
     },
     candidates,

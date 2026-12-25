@@ -457,8 +457,8 @@ test("running units keep their estimate back, and a unit whose estimate does not
     r.briefs.map((b) => b.item.id),
     ["A"],
   );
-  assert.match(r.skipped[0]!.detail, /estimated at 40000 tokens, 30000 are left/);
-  assert.match(start(r.state, m).skipped[0]!.detail, /30000 are left/);
+  assert.match(r.skipped[0]!.detail, /needs about 40000 tokens, 30000 left/);
+  assert.match(start(r.state, m).skipped[0]!.detail, /30000 left/);
   const after = start(end(r.state, "A", { tokensIn: 60_000 }), m);
   assert.deepEqual(
     after.briefs.map((b) => b.item.id),
@@ -468,6 +468,58 @@ test("running units keep their estimate back, and a unit whose estimate does not
   const t = openJob([u("A", est(90_000)), u("C")], { budget: { tokens: 100_000 } });
   const first = start(t, m, 1).state;
   assert.match(start(first, m).skipped[0]!.detail, /needs about 20000 tokens, 10000 left/);
+});
+
+test("a small estimate lets a unit start near the end of the budget; without one the guess counts", () => {
+  const s = openJob([u("A"), u("B", est(3000))], { budget: { tokens: 5000 } });
+  const r = start(s, m);
+  assert.deepEqual(
+    r.briefs.map((b) => b.item.id),
+    ["B"],
+  );
+  assert.match(r.skipped.find((x) => x.id === "A")!.detail, /needs about 20000 tokens/);
+});
+
+test("usage that arrives after a cancel is added, never taken off", () => {
+  const run: RunFacts = { agent_id: "x", scope: "cumulative" };
+  const cancelled = (first: End) => {
+    const s = end(go(openJob([u("A"), u("B")]), "A", "B"), "A", first);
+    return call(s, m, "close", { cancel: true, reason: "r" });
+  };
+  let s = cancelled({ tokensIn: 100_000, run });
+  s = end(s, "B", { tokensIn: 150_000, durationMs: 1500, run });
+  assert.deepEqual([spent(s).tokens, spent(s).wallclockMs], [150_000, 1500]);
+  balanced(s);
+  s = end(cancelled({ tokensIn: 100 }), "B", { tokensIn: 30 });
+  assert.equal(spent(s).tokens, 130);
+  s = end(cancelled({ tokensIn: 100 }), "B", { tokensIn: 0, estimate: true });
+  assert.equal(spent(s).tokens, 20_100);
+  balanced(s);
+});
+
+test("a reading that covers an earlier placeholder records the change of that line", () => {
+  let s = go(openJob([u("A", est(1000))]), "A");
+  s = end(s, "A", { tokensIn: 0, estimate: true, verdict: "partial", run: { agent_id: "a" } });
+  assert.equal(s.events.filter((e) => e.type === "accounting.corrected").length, 0);
+  s = again(s, "A", { tokensIn: 700, run: { agent_id: "a", scope: "cumulative" } });
+  const events = s.events.filter((e) => e.type === "accounting.corrected");
+  assert.deepEqual(
+    events.map((e) => [e.by, e.payload]),
+    [
+      [
+        "implementer",
+        {
+          item: "A",
+          line: 1,
+          iteration: "job1",
+          before: { tokensIn: 1000, tokensOut: 0, durationMs: 1000, model: "m1" },
+          after: { tokensIn: 0, tokensOut: 0, durationMs: 1000, model: "m1" },
+          delta: { tokens: -1000, durationMs: 0 },
+        },
+      ],
+    ],
+  );
+  balanced(s);
 });
 
 test("an endless restart of an unknown run stops at the token budget", () => {

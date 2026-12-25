@@ -7,9 +7,10 @@ import { openDependencies } from "./items/dependencies.ts";
 import { moveItem } from "./items/move.ts";
 import { stageOf } from "./items/stage.ts";
 import { namedIds, refusedNamed, type NamedRefusal } from "./named-items.ts";
+import { recordPlan } from "./plan-record.ts";
 import { evaluatePolicies } from "./policies.ts";
 import { roleOf, rolesWith } from "./roles/lookup.ts";
-import { appendEvent, nowOf } from "./state.ts";
+import { nowOf } from "./state.ts";
 import type {
   ItemStatus,
   Iteration,
@@ -331,7 +332,7 @@ export function plan<N extends string>(
       continue;
     }
     if (tokensLeft !== undefined) {
-      const est = estimateTokens(state, item.weight, fallback, estimateMode);
+      const est = po.tokensOf?.(item) ?? estimateTokens(state, item.weight, fallback, estimateMode);
       if (est > tokensLeft) {
         reason = "budget-exhausted";
         skipped.push({
@@ -356,10 +357,8 @@ export function plan<N extends string>(
     reason = "policy-blocked";
   if (reason === undefined && dispatched.length < readyAll.length) reason = "wip-full";
   if (dispatched.length === 0 && reason === undefined) reason = "no-candidates";
-  next = appendEvent(
+  next = recordPlan(
     next,
-    "planner.resolved",
-    "planner",
     {
       dispatched: dispatched.map((d) => d.id),
       reason: reason ?? null,
@@ -367,6 +366,7 @@ export function plan<N extends string>(
       metrics: order.metrics,
     },
     at,
+    po.shortRecord,
   );
   return reason
     ? { state: next, dispatched, skipped, reason }

@@ -54,7 +54,7 @@ function chargeOf(was: DriveWorkflow, run: DriveRun, before: DriveRun | undefine
 
 /**
  * Stores `runs`, writes each share that `changed` moves into its line, and charges the job the
- * difference to what `was` carried. With `late` each moved line is an
+ * difference to what `was` carried. A line that was booked before and moves now is an
  * `accounting.corrected` event, as `correctAccounting` writes it.
  */
 function book(
@@ -63,7 +63,7 @@ function book(
   state: DriveWorkflow,
   runs: DriveRun[],
   changed: DriveRun,
-  late?: { by: string; at: string },
+  { by, at }: { by: string; at: string },
 ): DriveWorkflow {
   const before = new Map((ctx.drive.runs ?? []).map((r) => [r.id, r]));
   const old = before.get(changed.id);
@@ -73,6 +73,7 @@ function book(
     for (const [id, share] of sharesOf(state, sameAgent(runs, old))) shares.set(id, share);
 
   const jobId = ctx.drive.job.id;
+  const ended = state.iterations.find((it) => it.id === jobId)?.endedAt !== undefined;
   const accounting = [...state.accounting];
   const moved: Array<Record<string, unknown>> = [];
   let tokens = 0;
@@ -83,7 +84,9 @@ function book(
     const { coveredBy: _old, ...rest } = run;
     const now: DriveRun =
       share.coveredBy === undefined ? rest : { ...rest, coveredBy: share.coveredBy };
-    const carried = chargeOf(was, run, before.get(run.id));
+    // the line `complete()` has just written; core charged it, unless the job had ended
+    const fresh = before.get(run.id)?.line === undefined && positionOf(was, run) >= 0;
+    const carried = fresh && ended ? NOTHING : chargeOf(was, run, before.get(run.id));
     const position = positionOf(state, run);
     const line = accounting[position];
     const charged = line ? figures(share) : { ...NOTHING, tokensIn: share.tokensIn };
@@ -98,7 +101,7 @@ function book(
       const previous = was.accounting[position];
       const a = { ...charged, model: line.model };
       const b = previous && { ...figures(previous), model: previous.model };
-      if (b && !same(a, b))
+      if (b && !fresh && !same(a, b))
         moved.push({
           item: run.item,
           line: run.line,
@@ -129,7 +132,7 @@ function book(
     },
     { ...ctx.drive, runs: stored },
   );
-  if (late) for (const m of moved) s = appendEvent(s, "accounting.corrected", late.by, m, late.at);
+  for (const m of moved) s = appendEvent(s, "accounting.corrected", by, m, at);
   return s;
 }
 
@@ -164,11 +167,15 @@ function startOf(item: WorkItem, at?: string): string | undefined {
 }
 
 /** Ends a run that gave no usage: it is charged what it was expected to use. */
-function endUnknown(ctx: DriveContext, run: DriveRun, at: string): DriveWorkflow {
+function endUnknown(
+  ctx: DriveContext,
+  run: DriveRun,
+  call: { by: string; at: string },
+): DriveWorkflow {
   const reserved = reservationOf(ctx, ctx.state.items[run.item]!);
-  const ended: DriveRun = { ...run, endedAt: at, reserved };
+  const ended: DriveRun = { ...run, endedAt: call.at, reserved };
   const runs = [...(ctx.drive.runs ?? []).filter((r) => r.id !== run.id), ended];
-  return book(ctx, ctx.state, ctx.state, runs, ended);
+  return book(ctx, ctx.state, ctx.state, runs, ended, call);
 }
 
 /** Books one exit; `again` gives the context of a changed state. */
@@ -185,18 +192,19 @@ export function bookExit(
   const open = (ctx.drive.runs ?? []).find((r) => r.item === id && isRunning(r));
   // the open run stopped without an exit: the host raised a blocker or moved the item
   if (open && (waiting || open.startedAt !== startedAt))
-    return bookExit(again(endUnknown(ctx, open, at)), exit, again);
+    return bookExit(again(endUnknown(ctx, open, exit)), exit, again);
   if (waiting) return ctx.state;
   const runs = ctx.drive.runs ?? [];
   if (how === "released" || how === "dropped") {
     const role = item.role === undefined ? {} : { role: item.role };
-    return endUnknown(ctx, open ?? { id: nextId(runs, id), item: id, ...role, startedAt }, at);
+    return endUnknown(ctx, open ?? { id: nextId(runs, id), item: id, ...role, startedAt }, exit);
   }
-  return bookLine(ctx, open, id);
+  return bookLine(ctx, open, exit);
 }
 
 /** Books the accounting line that `complete()` has just written for the item. */
-function bookLine(ctx: DriveContext, open: DriveRun | undefined, id: string): DriveWorkflow {
+function bookLine(ctx: DriveContext, open: DriveRun | undefined, exit: DriveExit): DriveWorkflow {
+  const id = exit.item;
   const { state } = ctx;
   const runs = ctx.drive.runs ?? [];
   const line = 1 + Math.max(0, ...runs.map((r) => (r.item === id ? (r.line ?? 0) : 0)));
@@ -232,7 +240,14 @@ function bookLine(ctx: DriveContext, open: DriveRun | undefined, id: string): Dr
   const { estimate: _estimate, ...measured } = rest;
   const accounting = [...state.accounting];
   accounting[position] = basis === "actual" ? measured : { ...measured, estimate: true };
-  return book(ctx, state, { ...state, accounting }, [...runs.filter((r) => r !== open), run], run);
+  return book(
+    ctx,
+    state,
+    { ...state, accounting },
+    [...runs.filter((r) => r !== open), run],
+    run,
+    exit,
+  );
 }
 
 function checkSplit(id: string, split: RunFacts["split"], tokensOut: number) {

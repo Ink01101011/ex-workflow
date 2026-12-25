@@ -466,6 +466,14 @@ export interface PlannerOptions {
   estimateMode?: "per-weight" | "per-call";
   /** Tokens per weight unit when no accounting history exists; default 20000. PlanOptions.fallbackTokensPerWeight wins. */
   fallbackTokensPerWeight?: number;
+  /** Tokens this item is expected to use, when the methodology knows; undefined = estimateTokens. */
+  tokensOf?(item: WorkItem): number | undefined;
+  /**
+   * The `planner.resolved` event holds only the first refusals and a count of all by reason, and is
+   * not repeated by a plan that starts nothing and says the same again. The plan's answer is always
+   * complete. For a methodology that does not count these events.
+   */
+  shortRecord?: boolean;
 }
 
 /**

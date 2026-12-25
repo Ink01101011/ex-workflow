@@ -13,7 +13,7 @@ import { jobIteration, type DriveEngine } from "./engine.ts";
 import { is, isRecord, mapCheck, recordCheck, type FieldChecks } from "./fields.ts";
 import type { DriveCeremonyResult, DriveContext, DriveWorkflow } from "./hooks.ts";
 import { jobCheck, unitCheck, unitOf, writeDrive } from "./record.ts";
-import { adopt, settle } from "./settle.ts";
+import { adopt, catchUp, settle } from "./settle.ts";
 import type { DriveJob, DriveUnit } from "./state.ts";
 import { addUnits, newUnitsCheck, type NewDriveUnit } from "./units.ts";
 
@@ -231,11 +231,16 @@ export function driveCeremonies(
       return open(s, input, call);
     }),
   };
+  // `update` runs on the state as it is: it is the way out when a module refuses to settle
+  const settled = (s: DriveWorkflow, { at }: Call) =>
+    engine.opened(catchUp(engine, engine.opened(s).state, at));
   for (const [name, run] of Object.entries(inJob))
-    out[name] = wrap(name, "facilitate", (s, i, c) => run(engine.opened(s), i, c));
+    out[name] = wrap(name, "facilitate", (s, i, c) =>
+      run(name === "update" ? engine.opened(s) : settled(s, c), i, c),
+    );
   for (const m of modules)
     for (const [name, c] of Object.entries(m.ceremonies ?? {}))
-      out[name] = wrap(name, c.capability, (s, i, call) => c.run(engine.opened(s), i, call));
+      out[name] = wrap(name, c.capability, (s, i, call) => c.run(settled(s, call), i, call));
   return out;
 }
 
