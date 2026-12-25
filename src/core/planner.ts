@@ -2,8 +2,10 @@ import { ExFlow, ExFlowRuntimeError, type ExFlowOptions, type ExNode } from "ex-
 import { estimateTokens, remaining } from "./budget.ts";
 import { fail } from "./errors.ts";
 import { authorsOf } from "./authors.ts";
+import { openDependencies } from "./items/dependencies.ts";
 import { moveItem } from "./items/move.ts";
 import { stageOf } from "./items/stage.ts";
+import { namedIds, refusedNamed, type NamedRefusal } from "./named-items.ts";
 import { evaluatePolicies } from "./policies.ts";
 import { roleOf, rolesWith } from "./roles/lookup.ts";
 import { appendEvent, nowOf } from "./state.ts";
@@ -138,12 +140,28 @@ export interface PlanOptions {
   max?: number;
   now?: string;
   fallbackTokensPerWeight?: number;
+  /**
+   * Start only these items. The planner still decides the order and every limit applies; each named
+   * item that does not start is in `skipped` with its reason. An empty list starts nothing; an
+   * unknown id fails `unknown-item`.
+   */
+  items?: string[];
 }
 export type PlanReason = "no-candidates" | "budget-exhausted" | "wip-full" | "policy-blocked";
-/** A ready item the planner did not pull, and why. */
+/**
+ * An item the planner did not pull, and why. `not-candidate`, `dependency` and `concurrency-cap`
+ * answer only items named in `PlanOptions.items`; `later-call` comes only from `preview()`.
+ */
 export interface Skipped {
   id: string;
-  reason: "entry-policy" | "wip" | "resource-cap" | "budget";
+  reason:
+    | "entry-policy"
+    | "wip"
+    | "resource-cap"
+    | "budget"
+    | "concurrency-cap"
+    | "later-call"
+    | NamedRefusal["reason"];
   detail: string;
 }
 export interface PlanResult<N extends string = MethodologyName> {
@@ -171,15 +189,19 @@ export function plan<N extends string>(
   const at = nowOf(opts.now);
   // an item may enter the graph only if every dependency is done or is itself a candidate (so ex-flow orders it)
   const all = methodology.candidates(state);
+  const named = opts.items === undefined ? undefined : namedIds(state, opts.items);
+  const wanted = (i: WorkItem) => named === undefined || named.has(i.id);
+  const isReady = (i: WorkItem) => openDependencies(state, i).length === 0;
   const candidates = all.filter((i) =>
-    i.dependsOn.every((d) => state.items[d]?.status === "done" || all.some((c) => c.id === d)),
+    openDependencies(state, i).every((d) => all.some((c) => c.id === d)),
   );
-  const readyAll = all.filter((i) => i.dependsOn.every((d) => state.items[d]?.status === "done"));
-  if (candidates.length === 0)
+  const readyAll = all.filter((i) => wanted(i) && isReady(i));
+  const skipped: Skipped[] = named ? refusedNamed(state, named, all) : [];
+  if (candidates.length === 0 || named?.size === 0)
     return {
       state,
       dispatched: [],
-      skipped: [],
+      skipped,
       reason: openIteration(state)?.closing ? "budget-exhausted" : "no-candidates",
     };
 
@@ -198,13 +220,16 @@ export function plan<N extends string>(
     options.tieBreaker = (a, b) => tb(state.items[a.data.id]!, state.items[b.data.id]!);
   }
 
-  let firstBatch: string[];
+  let considered: string[];
   let metrics: unknown;
   try {
     const flow = new ExFlow<NodeData>(options);
     for (const n of toExNodes(candidates, state, po.priorityOf, po.roleFor)) flow.addEntity(n);
     const details = flow.resolveExecutionDetails();
-    firstBatch = (details.plan.batches[0] ?? []).map((r) => r.id);
+    // a cap may put a named item in a later batch behind items nobody asked for, so every batch
+    // counts then; the whole graph is still resolved, so a cycle is refused as without names
+    const batches = named ? details.plan.batches : details.plan.batches.slice(0, 1);
+    considered = batches.flatMap((b) => b.map((r) => r.id));
     metrics = details.metrics;
   } catch (e) {
     if (e instanceof ExFlowRuntimeError) {
@@ -218,10 +243,8 @@ export function plan<N extends string>(
     throw e;
   }
 
-  // ready = first batch, but only items whose deps are really done (deps inside the batch are impossible by construction)
-  const ready = firstBatch
-    .map((id) => state.items[id]!)
-    .filter((i) => i.dependsOn.every((d) => state.items[d]?.status === "done"));
+  // only items whose deps are really done (deps inside the first batch are impossible by construction)
+  const ready = considered.map((id) => state.items[id]!).filter((i) => wanted(i) && isReady(i));
   const inProgress = Object.values(state.items).filter((i) => i.status === "in_progress");
   const wipCounts = new Set<ItemStatus>(po.wipCounts ?? ["in_progress"]);
   const occupying = Object.values(state.items).filter((i) => wipCounts.has(i.status));
@@ -250,13 +273,18 @@ export function plan<N extends string>(
   const limit = Math.min(opts.max ?? Infinity, po.concurrencyCap ?? Infinity);
 
   const dispatched: WorkItem[] = [];
-  const skipped: Skipped[] = [];
   let reason: PlanReason | undefined;
   let next = state;
   for (const item of ready) {
     if (dispatched.length >= limit) {
       reason = "wip-full";
-      break;
+      if (!named) break;
+      skipped.push({
+        id: item.id,
+        reason: "concurrency-cap",
+        detail: `at most ${limit} item(s) start in one call`,
+      });
+      continue;
     }
     const pulledTo =
       typeof po.dispatchStage === "function" ? po.dispatchStage(item) : po.dispatchStage;

@@ -29,6 +29,11 @@ export function experimentationRules(): Rule[] {
           )
             errors.push("handoff must retain the exact submitted candidate SHA");
         }
+        if (
+          ["item.release", "item.drop"].includes(action.type) &&
+          Object.values(e?.candidates ?? {}).some((c) => c.item === payload?.item)
+        )
+          errors.push("a candidate's attempt ends through the terminate or stop ceremony");
         return errors.map((message) => ({
           rule: "experimentation-lifecycle",
           severity: "error" as const,

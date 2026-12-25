@@ -6,6 +6,7 @@ import { widenGate } from "./gate-escalation.ts";
 import { addEvidence } from "./items/evidence.ts";
 import { addItem, getItem, patchItem } from "./items/record.ts";
 import { advanceItem, clearRole, moveItem } from "./items/move.ts";
+import { returnToQueue } from "./items/requeue.ts";
 import { raiseBlocker } from "./items/blockers.ts";
 import { stageOf } from "./items/stage.ts";
 import { applyAction } from "./methodology.ts";
@@ -24,7 +25,14 @@ import type {
   WorkflowState,
 } from "./types.ts";
 
-const VERDICTS: readonly string[] = ["done", "needs-review", "rework", "blocked", "escalate"];
+const VERDICTS: readonly string[] = [
+  "done",
+  "needs-review",
+  "rework",
+  "blocked",
+  "escalate",
+  "partial",
+];
 const LESSON_SCOPES: readonly string[] = ["policy", "skill", "memory", "spec", "review"];
 
 const isObj = (x: unknown): x is Record<string, unknown> =>
@@ -319,6 +327,16 @@ function completeBody<N extends string>(
     s = moveItem(s, id, { stage: pulledFrom, status: "todo" }, role, at);
     s = patchItem(s, id, (x) => ({ ...x, dependsOn: [...x.dependsOn, qid] }));
     s = appendEvent(s, "item.escalated", role, { id, question: qid, to: thinker.id }, at);
+  } else if (verdict === "partial") {
+    if (!str(handoff.notes) || handoff.notes.trim() === "")
+      fail(
+        "handoff-invalid",
+        `partial on "${id}" needs notes`,
+        "say what is finished and what is left in handoff.notes",
+        { items: [id] },
+      );
+    // unfinished, not sent back: no item.rework event, so the evidence so far still counts
+    s = returnToQueue(s, id, role, at);
   }
 
   s = appendEvent(

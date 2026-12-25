@@ -1268,9 +1268,51 @@ Date: 2026-12-18. Branch `feat/adlc`. Status: experimental and internal, for own
 | Trusted host enforcement limit | The engine checks the consistency of what a trusted host reports: ids, digests, revisions, provenance labels, the trusted host list, grant fields and times. It cannot detect a compromised or lying trusted host, cannot tell that a digest matches any bytes, cannot enforce a grant (the host does), cannot see a side effect the host did not observe, and takes the injected `now` as given. In B2 a host id is trusted because the operator configures it, not because a signature proves it; transport authentication and receipt signing belong to C1 and C2. |
 | Out of scope | Host adapters, any bantamkit import or port binding, a new entry point or public export, `state.json` changes, CLI commands, publication, production rollout, automatic user-state migration, the Python run of the shared fixtures (gated on crabpot #27), and enforcing tuple lengths in the validator. |
 
-## 33. The `drive` methodology (job EG)
+## 33. Drive (job EG)
 
-### 33.3 Methodology skeleton and hook points (EG3)
+### 33.1 EG1: choose the items to start, and preview without starting
+
+Date: 2026-12-25. Branch `feat/drive-eg1`. Additive: without the new option `plan()` and `next()` answer as before, events included. No `state.json` field, schema document, event kind, error code or CLI change.
+
+| Topic | Decision |
+|---|---|
+| `PlanOptions.items` | `plan()` and `next()` start only the named items. Every limit still applies (entry policy, WIP, resource cap, concurrency cap, `max`, budget). The planner keeps its own order; the order of the list means nothing, and an id named twice counts once. |
+| Refusals | Each named item that does not start is in `skipped`, once. New reasons: `not-candidate` (the methodology does not offer it now; the detail gives status and stage), `dependency` (names each open dependency with its status) and `concurrency-cap`. An item nobody named is not reported. |
+| `reason` | Speaks of the named items only. When all of them are refused for `not-candidate` or `dependency` it is `no-candidates`. |
+| Unknown id | `unknown-item`, naming every unknown id, before anything starts. |
+| Empty list | Starts nothing, returns the same state and writes no event. It is not the same as leaving `items` out. |
+| Whole graph | ex-flow still resolves all candidates, so a cycle fails `planner-error` whether or not a named item is in it. A named item may sit in a later ex-flow batch only because a cap put unnamed items first; such an item starts. |
+| Aging | A call with names writes `planner.resolved` like any other, so Kanban counts it as a round for the cards that waited. |
+| `preview(state, methodology, opts?)` | Returns `{ batches, ready, held, width, skipped }`, writes no event and leaves the state alone. It runs `plan()` and drops the new state, so the limits exist once and `ready` is what `next()` with the same options starts. It throws exactly where `plan()` throws. `opts` is there because `max` and `items` change the answer. |
+| `batches`, `width` | All open items (not done, not dropped) by dependency, limits not counted; work under way is included. `width` is the largest batch. An item behind a dropped item or in a cycle is in no batch. |
+| `held` | `{ id, by, reason }` for each open item that waits for others; `reason` is `dependency` today and leaves room for more. |
+| `skipped` in a preview | Without `items`, also each unblocked candidate that `plan()` leaves out silently, with reason `later-call`: a cap leaves no room for it in this call. |
+| One dependency test | `openDependencies` in `src/core/items/dependencies.ts` answers for the planner, the refusals and the preview. Only `done` satisfies, as before. |
+| Out of scope | What a dropped dependency means (EG2), path claims in `held` (EG4), a CLI flag or verb, the README and CHANGELOG, the size budgets. |
+
+### 33.2 EG2: ending without completing (`partial`, `releaseItem`, `dropItem`)
+
+Date: 2026-12-25. Reproduced at `96f2ac0`: an in-progress item whose worker dies can only be ended by `complete()`, which wants a model and tokens nobody has; half-finished work can only be reported as `done` or `rework`; `moveItem` to `dropped` records no reason and leaves dependents waiting for ever.
+
+| Topic | Decision |
+|---|---|
+| `partial` | A sixth verdict of `complete()`: the work is unfinished and goes on later. `notes` are required (`handoff-invalid`). Accounting, evidence, lessons, follow-ups and the iteration's spend are recorded as for any verdict; exit policies and gates are not checked. The record is the `item.completed` event with verdict `partial`; there is no extra event kind. |
+| Partial is not rework | No `item.rework` event is written, so evidence recorded by the partial run still counts towards policies and gates, and its worker still counts as an author. |
+| Where the item returns to | To the stage its last dispatch took it from. Its status is `todo`, or `review` when it was pulled from `review`: as `todo`, Scrum would pull an unfinished review back into `in_progress`. Moving an item between stages while it is in progress is not a dispatch. The role is kept, so the same role is briefed again (as after `escalate` and `blocked`). `partial` and `releaseItem` share this (`core/items/requeue.ts`). |
+| The next brief | `priorHandoffs` holds the partial handoff as it holds every completion, plus its `open_questions`, which no other field of the brief carries. Its `do_not` joins the brief's `do_not` when the brief is for the same role. Entries of other verdicts are unchanged. |
+| `releaseItem(state, methodology, { item, by, reason }, now?)` | Takes back an item in progress whose worker will not hand off. Anything not in progress is `invalid-transition` (a second release, a pending gate), an empty reason `invalid-input`. It goes through `applyAction` as `item.release`, so methodology rules see it. |
+| Usage of a released run | Unknown, and never written as 0 (section 32): no accounting line. The `item.released` event holds the role, reason, stage, start time and `usage: "unknown"`. The iteration is charged one turn, because the run took place and a turns budget must stop an endless restart; tokens and wall clock are not charged. |
+| `afterComplete` after a release | Not called: it is the hook of `complete()`, and Waterfall's reads the last accounting line, which would be an older run. So releasing the last item in flight of an exhausted Scrum sprint leaves the sprint `closing`; the `review` or `cancel` ceremony closes it. |
+| `dropItem(state, methodology, { item, by, reason }, now?)` | Drops an open item with a required reason and no model or usage; recorded as `item.dropped` with the status it had. It goes through `applyAction` as `item.drop`. The stage is kept. An item in progress is refused: complete or release it first, so that its run is recorded. |
+| Open dependents | A drop is refused (`invalid-transition`) while open items list the item in `dependsOn`; the error names them, in `items` too. What else may happen to dependents is an open owner question; the choice has one place, `settleDependents` in `core/items/drop.ts`. The dependency test (`openDependencies`) is unchanged: only `done` satisfies a dependency. |
+| What a drop closes | The item's open blockers (`blocker.cleared`) and pending decisions (`pending.dropped`), as `closeSprint` does. Otherwise `clearBlocker` would bring the dropped item back and `decide` would fail on it for ever. |
+| Questions of a dropped item | Not dropped with it. The result carries a `dropped-item-questions` warning that names the open ones. |
+| Experimentation | Its lifecycle rule refuses `item.release` and `item.drop` for a candidate's item: a dropped one could never be closed by `terminate` or `stop`. Those ceremonies end an attempt. |
+| Public surface | Added: exports `releaseItem`, `dropItem`, types `ReleaseInput`, `DropInput`, verdict `partial`, event kinds `item.released`, `item.dropped`. `state.json` gains no field. |
+| ADLC contract | Its schema contains `Verdict` and `Brief`, so the fingerprint changes. `CONTRACT_VERSION` stays 1: the contract is internal and unreleased, and every reader is updated in the same change (section 32, Versioning). |
+| Out of scope | CLI verbs; late usage of a released run (`correctAccounting` finds no line for it, and without `line` would change the item's previous run); capability checks on `by`; `moveItem`, which still drops without a reason; `escalate` and `blocked` from a review stage, which still return the item as `todo`. |
+
+### 33.3 EG3: methodology skeleton and hook points (EG3)
 
 Date: 2026-12-25. Branch `feat/drive`. Input: sections 1 and 6 of the Shiftwork audit (unit J105-P2A). `drive` runs one job of many units with a dependency graph: a planner opens the job, implementers and reviewers finish units, the planner closes it. No core file changes, and the other methodologies answer as before.
 
