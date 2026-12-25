@@ -48,6 +48,8 @@ test("the checks of a new unit: unknown, itself, a cycle, a dropped one", () => 
   no({ D: { depends_on: ["D"] } }, "invalid-input", /"D" would wait for itself/);
   no({ A: { depends_on: ["C"] } }, "invalid-input", /"A" would wait for "C", which waits for "A"/);
   no({ A: { depends_on: ["D"] }, D: { depends_on: ["A"] } }, "invalid-input", /would wait for/);
+  // only the second list of the call closes the cycle
+  no({ D: { depends_on: ["A"] }, A: { depends_on: ["C"] } }, "invalid-input", /"A" would wait/);
   no({ D: { depends_on: "A" } }, "invalid-input", /depends_on/);
   assert.deepEqual(s, before);
   // judged as a whole: an edge may turn round in one call
