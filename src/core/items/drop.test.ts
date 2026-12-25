@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { next } from "../brief.ts";
 import { WorkflowError } from "../errors.ts";
 import { decide, raisePending } from "../gates.ts";
+import { preview } from "../preview.ts";
 import type { WorkflowState } from "../types.ts";
 import { clearBlocker, raiseBlocker } from "./blockers.ts";
 import { dropItem } from "./drop.ts";
@@ -110,4 +111,10 @@ test("dropping an item names its open questions; the question itself cannot go f
   );
   assert.match(res.warnings[0]!.message, /A-q1/);
   assert.deepEqual(drop(res.state, "A-q1").warnings, []);
+});
+
+test("preview leaves a dropped item out of every list", () => {
+  const s = drop(addItem(waiting(), { id: "B", title: "b" }, "po", T0)).state;
+  const p = preview(s, flow);
+  assert.deepEqual(p, { batches: [["B"]], ready: ["B"], held: [], width: 1, skipped: [] });
 });

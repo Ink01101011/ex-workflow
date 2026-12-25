@@ -5,6 +5,7 @@ import { next } from "../brief.ts";
 import { estimateTokens } from "../budget.ts";
 import { complete } from "../complete.ts";
 import { raisePending } from "../gates.ts";
+import { preview } from "../preview.ts";
 import type { Methodology, WorkflowState } from "../types.ts";
 import { addItem, getItem, patchItem } from "./record.ts";
 import { releaseItem } from "./release.ts";
@@ -111,5 +112,23 @@ test("a methodology rule sees item.release and may refuse it", () => {
   assert.throws(
     () => releaseItem(started(), strict, input, T1),
     (e) => code(e) === "rule-violation",
+  );
+});
+
+test("preview offers a released item again and still holds the items behind it", () => {
+  const s0 = addItem(started(), { id: "B", title: "b", dependsOn: ["A"] }, "po", T0);
+  assert.deepEqual(preview(s0, flow).ready, []);
+  const s = releaseItem(s0, flow, input, T1).state;
+  const before = structuredClone(s);
+  const p = preview(s, flow);
+  assert.deepEqual([p.batches, p.ready], [[["A"], ["B"]], ["A"]]);
+  assert.deepEqual(
+    p.held.map((h) => [h.id, h.by]),
+    [["B", ["A"]]],
+  );
+  assert.deepEqual(s, before);
+  assert.deepEqual(
+    go(s).briefs.map((b) => b.item.id),
+    p.ready,
   );
 });
