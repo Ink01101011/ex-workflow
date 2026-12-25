@@ -208,7 +208,8 @@ export function driveCeremonies(
       const reason = (input["reason"] ?? null) as string | null;
       if (cancel && reason === null) failInput("cancelling a job needs a reason", 'pass "reason"');
       const state = cancel ? ctx.state : settle(engine, ctx.state, call.at, { mayAdd: false });
-      if (!cancel) assertClosable(engine, engine.opened(state));
+      if (cancel) assertNothingRuns(ctx);
+      else assertClosable(engine, engine.opened(state));
       const { id } = jobIteration(ctx);
       const outcome = cancel ? ("cancelled" as const) : ("completed" as const);
       return {
@@ -290,6 +291,20 @@ function copied(name: string, input: Input): Input {
 function strandedBy({ items }: DriveWorkflow, item: WorkItem): string {
   const gone = item.dependsOn.filter((d) => items[d]?.status === "dropped");
   return gone.length ? `, waits for ${gone.join(", ")}, which was dropped` : "";
+}
+
+/** A cancelled job takes no completion, so what a running unit does would be lost. */
+function assertNothingRuns({ state, drive }: DriveContext): void {
+  const running = Object.values(state.items)
+    .filter((i) => i.status === "in_progress")
+    .map((i) => i.id);
+  if (running.length)
+    fail(
+      "rule-violation",
+      `job "${drive.job.id}" cannot be cancelled while units run: ${running.join(", ")}`,
+      "stop their workers and release them (ceremony release), then cancel",
+      { items: running, rule: "drive-close" },
+    );
 }
 
 function assertClosable(engine: DriveEngine, ctx: DriveContext): void {

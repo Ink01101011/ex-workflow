@@ -1,6 +1,6 @@
 // Random legal calls on a job with all five modules on, then a finisher that takes only legal steps:
 // the job must keep its books at every step, and there must always be a way to close it. Every fifth
-// seed is cancelled instead, and what still ran ends afterwards. The calls are the ceremonies and the
+// seed is cancelled instead, after what still ran has ended. The calls are the ceremonies and the
 // core functions a host may use past them.
 // EXWF_SEED=<n> runs one seed, EXWF_SEED=<from>-<to> a range.
 import { test } from "node:test";
@@ -452,9 +452,9 @@ class Host {
   }
   /** Cancels the job; the runs that were still going end afterwards, each in its own way. */
   cancel() {
-    this.call("close", { cancel: true, reason: "r" }, true);
-    this.cancelledAt = this.s.events.at(-1)!.seq;
-    this.spentAtCancel = this.s.iterations[0]!.spent.tokens;
+    const cancel = (must: boolean) => this.call("close", { cancel: true, reason: "r" }, must);
+    if (this.items("in_progress").length)
+      assert.ok(!cancel(false), "cancelled over a running unit");
     for (const { id } of this.items("in_progress"))
       if (this.random() < 0.3) this.release(id);
       else
@@ -463,6 +463,11 @@ class Host {
           this.pick(["done", "partial", "blocked"] as const),
           `agent${this.int(5)}`,
         );
+    // a completion that was refused leaves its unit running
+    for (const { id } of this.items("in_progress")) this.release(id);
+    cancel(true);
+    this.cancelledAt = this.s.events.at(-1)!.seq;
+    this.spentAtCancel = this.s.iterations[0]!.spent.tokens;
     this.decide();
     this.unblock(true);
     assert.equal(this.s.iterations[0]!.outcome, "cancelled");

@@ -10,7 +10,7 @@ import { WorkflowError } from "../../core/errors.ts";
 import type { Handoff } from "../../core/types.ts";
 import { DRIVE_DEFINITIONS } from "../../schema/generated.ts";
 import { validate } from "../../schema/index.ts";
-import { call, openJob, start, T0, type Drive } from "./fixtures.ts";
+import { call, ended, openJob, start, T0, type Drive } from "./fixtures.ts";
 import type { DriveWorkflow } from "./hooks.ts";
 import { drive } from "./index.ts";
 import type { DriveState, DriveUnit } from "./state.ts";
@@ -482,10 +482,7 @@ test("a small estimate lets a unit start near the end of the budget; without one
 
 test("usage that arrives after a cancel is added, never taken off", () => {
   const run: RunFacts = { agent_id: "x", scope: "cumulative" };
-  const cancelled = (first: End) => {
-    const s = end(go(openJob([u("A"), u("B")]), "A", "B"), "A", first);
-    return call(s, m, "close", { cancel: true, reason: "r" });
-  };
+  const cancelled = (first: End) => ended(end(go(openJob([u("A"), u("B")]), "A", "B"), "A", first));
   let s = cancelled({ tokensIn: 100_000, run });
   s = end(s, "B", { tokensIn: 150_000, durationMs: 1500, run });
   assert.deepEqual([spent(s).tokens, spent(s).wallclockMs], [150_000, 1500]);
