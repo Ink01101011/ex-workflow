@@ -1,0 +1,156 @@
+{
+  "width": 740,
+  "height": 634,
+  "background": "#FFFFFF",
+  "panels": [
+    {
+      "id": "job",
+      "x": 16,
+      "y": 16,
+      "w": 300,
+      "h": 140,
+      "theme": "slate",
+      "title": "One job",
+      "icon": "box",
+      "style": "columns",
+      "items": [
+        {
+          "label": "one goal",
+          "icon": "rocket"
+        }
+      ]
+    },
+    {
+      "id": "units",
+      "x": 424,
+      "y": 16,
+      "w": 300,
+      "h": 140,
+      "theme": "blue",
+      "title": "Units",
+      "icon": "network",
+      "style": "columns",
+      "items": [
+        {
+          "label": "dependencies",
+          "icon": "share"
+        },
+        {
+          "label": "claimed paths",
+          "icon": "folder"
+        }
+      ]
+    },
+    {
+      "id": "run",
+      "x": 16,
+      "y": 232,
+      "w": 300,
+      "h": 140,
+      "theme": "green",
+      "title": "Side by side",
+      "icon": "layers",
+      "style": "columns",
+      "items": [
+        {
+          "label": "ready",
+          "icon": "check"
+        },
+        {
+          "label": "no shared path",
+          "icon": "git"
+        }
+      ]
+    },
+    {
+      "id": "wait",
+      "x": 424,
+      "y": 232,
+      "w": 300,
+      "h": 140,
+      "theme": "orange",
+      "title": "Waits",
+      "icon": "clock",
+      "style": "columns",
+      "items": [
+        {
+          "label": "dependency",
+          "icon": "share"
+        },
+        {
+          "label": "same path",
+          "icon": "lock"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "x": 16,
+      "y": 448,
+      "w": 300,
+      "h": 166,
+      "theme": "purple",
+      "title": "Review",
+      "icon": "search",
+      "style": "columns",
+      "subtitle": "planned or by rule",
+      "items": [
+        {
+          "label": "not the author",
+          "icon": "users"
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "x": 424,
+      "y": 448,
+      "w": 300,
+      "h": 166,
+      "theme": "green",
+      "title": "Job closes",
+      "icon": "check",
+      "style": "solid",
+      "subtitle": "when nothing is owed"
+    }
+  ],
+  "edges": [
+    {
+      "from": "job",
+      "to": "units",
+      "label": "split"
+    },
+    {
+      "from": "units",
+      "to": "run",
+      "label": "may start",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "fromOffset": 0.2,
+      "toOffset": 0.5,
+      "midY": 194
+    },
+    {
+      "from": "units",
+      "to": "wait",
+      "label": "held",
+      "fromOffset": 0.7,
+      "toOffset": 0.7
+    },
+    {
+      "from": "wait",
+      "to": "run",
+      "label": "freed"
+    },
+    {
+      "from": "run",
+      "to": "review",
+      "label": "done"
+    },
+    {
+      "from": "review",
+      "to": "close",
+      "label": "join"
+    }
+  ]
+}

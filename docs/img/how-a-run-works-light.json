@@ -1,13 +1,14 @@
 {
-  "width": 1200,
+  "width": 884,
+  "height": 454,
   "background": "#FFFFFF",
   "panels": [
     {
       "id": "host",
-      "x": 20,
-      "y": 20,
-      "w": 300,
-      "h": 170,
+      "x": 16,
+      "y": 16,
+      "w": 216,
+      "h": 164,
       "theme": "slate",
       "title": "Your host",
       "icon": "code",
@@ -18,29 +19,28 @@
           "icon": "clipboard"
         },
         {
-          "label": "run ceremonies",
+          "label": "run\nceremonies",
           "icon": "users"
         }
       ]
     },
     {
       "id": "engine",
-      "x": 450,
-      "y": 20,
-      "w": 300,
-      "h": 170,
+      "x": 334,
+      "y": 16,
+      "w": 216,
+      "h": 164,
       "theme": "green",
       "title": "ex-workflow",
-      "subtitle": "decides what may move",
-      "icon": "gear",
-      "style": "solid"
+      "style": "solid",
+      "subtitle": "decides what may move"
     },
     {
       "id": "agents",
-      "x": 880,
-      "y": 20,
-      "w": 300,
-      "h": 170,
+      "x": 652,
+      "y": 16,
+      "w": 216,
+      "h": 164,
       "theme": "blue",
       "title": "Your agents",
       "icon": "cpu",
@@ -51,17 +51,17 @@
           "icon": "brain"
         },
         {
-          "label": "do the work",
+          "label": "do the\nwork",
           "icon": "wrench"
         }
       ]
     },
     {
       "id": "human",
-      "x": 20,
-      "y": 290,
-      "w": 300,
-      "h": 170,
+      "x": 16,
+      "y": 270,
+      "w": 200,
+      "h": 164,
       "theme": "orange",
       "title": "A human",
       "icon": "user",
@@ -75,22 +75,43 @@
     },
     {
       "id": "state",
-      "x": 450,
-      "y": 290,
-      "w": 300,
-      "h": 170,
+      "x": 256,
+      "y": 270,
+      "w": 216,
+      "h": 164,
       "theme": "teal",
       "title": "State",
       "icon": "database",
       "style": "columns",
       "items": [
         {
-          "label": "plain JSON",
+          "label": "plain\nJSON",
           "icon": "file"
         },
         {
-          "label": "event history",
+          "label": "event\nhistory",
           "icon": "clock"
+        }
+      ]
+    },
+    {
+      "id": "methods",
+      "x": 512,
+      "y": 270,
+      "w": 356,
+      "h": 164,
+      "theme": "purple",
+      "title": "Six methodologies",
+      "icon": "layers",
+      "style": "cards",
+      "items": [
+        {
+          "label": "Scrum\nKanban\nWaterfall",
+          "style": "solid"
+        },
+        {
+          "label": "Investigation\nExperimentation\ndrive",
+          "style": "solid"
         }
       ]
     }
@@ -117,18 +138,32 @@
     },
     {
       "from": "engine",
-      "to": "state",
-      "label": "records"
-    },
-    {
-      "from": "engine",
       "to": "human",
       "label": "pending",
       "fromSide": "bottom",
       "toSide": "top",
-      "fromOffset": 0.15,
+      "fromOffset": 0.12,
       "toOffset": 0.5,
-      "midY": 240
+      "midY": 225
+    },
+    {
+      "from": "engine",
+      "to": "state",
+      "label": "records",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "fromOffset": 0.4,
+      "toOffset": 0.7605
+    },
+    {
+      "from": "methods",
+      "to": "engine",
+      "label": "rules",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "fromOffset": 0.5,
+      "toOffset": 0.85,
+      "midY": 225
     }
   ]
 }
