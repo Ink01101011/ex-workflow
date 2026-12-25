@@ -9,6 +9,8 @@ export { assertId } from "./core/errors.ts";
 export { stageOf, nextStageOf, isTerminalStage } from "./core/items/stage.ts";
 export { getItem, addItem, editItem } from "./core/items/record.ts";
 export { moveItem } from "./core/items/move.ts";
+export { releaseItem } from "./core/items/release.ts";
+export type { ReleaseInput } from "./core/items/release.ts";
 export { addEvidence } from "./core/items/evidence.ts";
 export { raiseBlocker, clearBlocker } from "./core/items/blockers.ts";
 export type { ItemPatch } from "./core/types.ts";
