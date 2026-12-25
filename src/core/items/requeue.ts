@@ -1,4 +1,4 @@
-import type { Transition, WorkItem, WorkflowState } from "../types.ts";
+import type { ItemStatus, Transition, WorkItem, WorkflowState } from "../types.ts";
 import { moveItem } from "./move.ts";
 import { getItem } from "./record.ts";
 
@@ -13,9 +13,19 @@ export function returnToQueue<N extends string>(
   by: string,
   now: string,
 ): WorkflowState<N> {
-  const from = lastDispatch(getItem(state, itemId))?.from;
-  const status = from?.status === "review" ? "review" : "todo";
-  return moveItem(state, itemId, from ? { stage: from.stage, status } : { status }, by, now);
+  return moveItem(state, itemId, queueOf(getItem(state, itemId)), by, now);
+}
+
+/**
+ * Where an item that was in progress waits when its run ends without completing: the place its last
+ * dispatch took it from. The one answer for `partial`, `escalate`, `releaseItem` and a cleared blocker.
+ */
+export function queueOf(item: WorkItem): { stage: string; status: ItemStatus } {
+  const from = lastDispatch(item)?.from;
+  return {
+    stage: from?.stage ?? item.stage,
+    status: from?.status === "review" ? "review" : "todo",
+  };
 }
 
 /** The transition that started the item's current run; undefined when it was never dispatched. */

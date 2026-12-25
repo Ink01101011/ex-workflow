@@ -1311,3 +1311,17 @@ Date: 2026-12-25. Reproduced at `96f2ac0`: an in-progress item whose worker dies
 | Public surface | Added: exports `releaseItem`, `dropItem`, types `ReleaseInput`, `DropInput`, verdict `partial`, event kinds `item.released`, `item.dropped`. `state.json` gains no field. |
 | ADLC contract | Its schema contains `Verdict` and `Brief`, so the fingerprint changes. `CONTRACT_VERSION` stays 1: the contract is internal and unreleased, and every reader is updated in the same change (section 32, Versioning). |
 | Out of scope | CLI verbs; late usage of a released run (`correctAccounting` finds no line for it, and without `line` would change the item's previous run); capability checks on `by`; `moveItem`, which still drops without a reason; `escalate` and `blocked` from a review stage, which still return the item as `todo`. |
+
+### 33.9 EG9: two old faults of the core (the way back from a review, the state lock)
+
+Date: 2026-12-25. Both faults are in every release up to 1.4.2 and were reproduced at `bb16a7e` with failing tests. No `state.json` field, schema document, event kind, error code, export or CLI verb changes; the behaviour below does.
+
+| Topic | Decision |
+|---|---|
+| What was wrong: a review lost its place | A reviewer who ended with `escalate` or `blocked` got the item back as `todo` instead of `review`. In Scrum the planner then pulled the finished work into `in_progress` again instead of into its review; Kanban and Waterfall kept the stage but showed and planned a waiting review as open work. |
+| The rule now | An item whose run ends without completing waits where its last dispatch took it from, `review` included. `queueOf` in `core/items/requeue.ts` is the one answer for `partial`, `escalate`, `releaseItem` and `clearBlocker`. This replaces the last clause of the "Out of scope" row of 33.2. The role is kept, as before. |
+| Several blockers | Only clearing the last open one moves the item, whatever the order. An item blocked again after its return goes back to the same place each time. |
+| Cleared after the item was moved on | Found on the way: `clearBlocker` moved the item even when it was no longer blocked. An item that Scrum's `uncommit` had put back in the backlog jumped into the sprint stage, and a restarted item was taken from its worker. Now the blocker is closed and the item stays (`transition: null` in the event). |
+| Moved between stages while blocked | The status before the block counts, not the last transition; before, such an item stayed `blocked` with no open blocker. |
+| Experimentation, Investigation | Unchanged. Experimentation refuses both verdicts and its validation is a ceremony, not a dispatch; Investigation has no review stage. |
+| States already written | An item blocked in review by an older release returns to its review when it is cleared. One that an older release already returned as `todo` is not repaired. |

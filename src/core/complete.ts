@@ -6,7 +6,7 @@ import { widenGate } from "./gate-escalation.ts";
 import { addEvidence } from "./items/evidence.ts";
 import { addItem, getItem, patchItem } from "./items/record.ts";
 import { advanceItem, clearRole, moveItem } from "./items/move.ts";
-import { returnToQueue } from "./items/requeue.ts";
+import { queueOf, returnToQueue } from "./items/requeue.ts";
 import { raiseBlocker } from "./items/blockers.ts";
 import { stageOf } from "./items/stage.ts";
 import { applyAction } from "./methodology.ts";
@@ -312,7 +312,6 @@ function completeBody<N extends string>(
     const n = Object.keys(s.items).filter((k) => k.startsWith(`${id}-q`)).length + 1;
     const qid = `${id}-q${n}`;
     const parent = getItem(s, id);
-    const pulledFrom = pulledFromStage(parent);
     const q: NewItem = {
       id: qid,
       type: "question",
@@ -320,11 +319,11 @@ function completeBody<N extends string>(
       parent: id,
       role: thinker.id,
       priority: Number.MAX_SAFE_INTEGER,
-      stage: pulledFrom,
+      stage: queueOf(parent).stage,
     };
     if (parent.iteration !== undefined) q.iteration = parent.iteration;
     s = addItem(s, q, role, at);
-    s = moveItem(s, id, { stage: pulledFrom, status: "todo" }, role, at);
+    s = returnToQueue(s, id, role, at);
     s = patchItem(s, id, (x) => ({ ...x, dependsOn: [...x.dependsOn, qid] }));
     s = appendEvent(s, "item.escalated", role, { id, question: qid, to: thinker.id }, at);
   } else if (verdict === "partial") {
