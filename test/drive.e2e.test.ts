@@ -19,6 +19,7 @@ import { driveReader } from "../src/methodologies/drive/record.ts";
 import { methodologyFactory, registerMethodology } from "../src/registry.ts";
 import { DRIVE_DEFINITIONS } from "../src/schema/generated.ts";
 import { driveStateSchema, validate } from "../src/schema/index.ts";
+import type { JsonSchema } from "../src/schema/types.ts";
 
 const store = (s: DriveWorkflow): DriveWorkflow => {
   assert.deepEqual(validate(driveStateSchema, s), []);
@@ -288,9 +289,54 @@ const full = {
     notes: "n",
     do_not: ["x"],
     models: { implementer: ["m"] },
+    workspace_root: "/w/job",
+    checks: { lint: { command: "c", checker: true } },
+    close_checks: ["lint"],
+    done_rows: { R1: { text: "t", n: 0, of: 1, value: "v", closes: "A" } },
   },
   settled: 0,
   review_links: { A: ["B"] },
+  runs: [
+    {
+      id: "A#1",
+      item: "A",
+      line: 1,
+      role: "r",
+      model: "m",
+      startedAt: T0,
+      endedAt: T0,
+      agent_id: "a",
+      split: "unknown",
+      toolUses: 1,
+      waitedMs: 1,
+      note: "n",
+      total: { tokensIn: 1, tokensOut: 1, durationMs: 1 },
+      reserved: 1,
+      coveredBy: "A#2",
+    },
+  ],
+  cleanup: {
+    A: {
+      run: 1,
+      stopped: "partial",
+      results: { "/w/job/a": { outcome: "kept", bytes: 1, reason: "r" } },
+    },
+  },
+  check_results: [
+    {
+      check: "lint",
+      tree: "t",
+      command: "c",
+      passed: true,
+      runs: 1,
+      failures: 0,
+      mutants: { made: 1, caught: 1 },
+      by: "planner",
+      at: T0,
+    },
+  ],
+  feedback: { A: { lessons: true, brought_nothing: true } },
+  brought_nothing: [{ id: "N1", item: "A", text: "t", answer: "unit", because: "b", unit: "A" }],
   units: {
     A: {
       brief_path: "a.md",
@@ -298,6 +344,8 @@ const full = {
       irreversible: true,
       prove: "p",
       touches: ["src"],
+      touches_scope: "job",
+      slot: "heavy",
       estimate: { tokens: 1, durationMs: 1 },
       workspace: [{ path: "/w", kind: "worktree" }],
       checks: ["lint"],
@@ -305,6 +353,27 @@ const full = {
     },
   },
 };
+
+/** The names of all fields that a state of drive can have, as the schema lists them. */
+function fieldsOf(node: JsonSchema, seen = new Set<JsonSchema>()): string[] {
+  if (seen.has(node)) return [];
+  seen.add(node);
+  if (node.$ref) return fieldsOf(DRIVE_DEFINITIONS[node.$ref.split("/").at(-1)!]!, seen);
+  const below = [
+    ...Object.values(node.properties ?? {}),
+    node.items,
+    node.additionalProperties,
+  ].filter((x): x is JsonSchema => typeof x === "object");
+  return [...Object.keys(node.properties ?? {}), ...below.flatMap((x) => fieldsOf(x, seen))];
+}
+
+test("the sample below holds every field of the state", () => {
+  const text = JSON.stringify(full);
+  const missing = fieldsOf(DRIVE_DEFINITIONS["DriveState"]!).filter(
+    (k) => !text.includes(`"${k}":`),
+  );
+  assert.deepEqual(missing, []);
+});
 
 test("the generated schema and the record check agree on the shape", () => {
   assert.ok(bySchema("DriveState", full) && accepts(() => read(full)));
