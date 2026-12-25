@@ -359,7 +359,9 @@ export function investigationCeremonies(
       if (s.items[r.item]?.status !== "done")
         bad(
           "complete experiment execution before recording observations",
-          "dispatch and complete the active experiment item before calling observe",
+          isExhausted(investigationIteration(s).budget, investigationIteration(s).spent)
+            ? "the budget is spent, so the experiment cannot start again: call stop {reason}"
+            : "dispatch and complete the active experiment item before calling observe",
         );
       if (!freshOutputRefs(s, r.item).some((ref) => o.provenanceRefs.includes(ref)))
         bad(

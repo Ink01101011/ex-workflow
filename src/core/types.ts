@@ -506,8 +506,8 @@ export interface Methodology<C = unknown, N extends string = MethodologyName> {
   /** Called after complete(); lets the methodology react (e.g. close a sprint when the budget is gone). */
   afterComplete?(state: WorkflowState<N>, itemId: string, now: string): WorkflowState<N>;
   /**
-   * Called by releaseItem() and dropItem() after the item has left, where complete() would call
-   * afterComplete: lets the methodology keep its own bookkeeping in step. `itemId` may be dropped.
+   * Called by releaseItem(), dropItem() and a clearBlocker() that ends an unrecorded run, after the
+   * item has left, where complete() would call afterComplete: lets the methodology keep its own bookkeeping in step. `itemId` may be dropped.
    */
   afterLeave?(
     state: WorkflowState<N>,

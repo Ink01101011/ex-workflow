@@ -201,11 +201,11 @@ export function waterfall(): Methodology<WaterfallConfig> {
       return acc?.item === itemId ? joinPhase(state, itemId, acc) : state;
     },
     afterLeave: (state, itemId, exit) =>
-      exit.run && !exit.charged ? joinPhase(state, itemId, UNKNOWN_USAGE) : state,
+      exit.run ? joinPhase(state, itemId, UNKNOWN_USAGE) : state,
   };
 }
 
-/** An item added to the phase after kickoff is not in the iteration's committed list: its first run puts it there and is charged here. */
+/** An item added to the phase after kickoff is not in the iteration's committed list: its first run puts it there and is charged here, unless the item names the iteration itself: then core has charged it. */
 function joinPhase(
   state: WorkflowState,
   itemId: string,
@@ -220,7 +220,11 @@ function joinPhase(
     ...state,
     iterations: state.iterations.map((x) =>
       x.id === it.id
-        ? { ...x, committed: [...x.committed, itemId], spent: addSpent(x.spent, usage) }
+        ? {
+            ...x,
+            committed: [...x.committed, itemId],
+            spent: item.iteration === it.id ? x.spent : addSpent(x.spent, usage),
+          }
         : x,
     ),
   };

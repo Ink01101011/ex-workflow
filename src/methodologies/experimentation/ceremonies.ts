@@ -39,6 +39,11 @@ export function authorize(s: WorkflowState, by: string, capability: Capability):
 function completedUsage(s: WorkflowState, item?: string, author?: string): Spent {
   return s.events.reduce(
     (sum, event) => {
+      // a run that ended without a completion (its blocker was cleared) cost its turn
+      if (event.type === "item.released") {
+        const { id, role } = event.payload as { id: string; role: string };
+        return id === item && role === author ? { ...sum, turns: sum.turns + 1 } : sum;
+      }
       if (event.type !== "item.completed" || !object(event.payload)) return sum;
       const p = event.payload;
       if (

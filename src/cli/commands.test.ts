@@ -6,9 +6,12 @@ import { mkdtemp, writeFile, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { runCommand, parseArgs, USAGE } from "./commands.ts";
-import { saveState } from "../adapters/file.ts";
+import { loadState, saveState } from "../adapters/file.ts";
 import { appendEvent } from "../core/state.ts";
 import { addItem } from "../core/items/record.ts";
+import { raiseBlocker } from "../core/items/blockers.ts";
+import { next } from "../core/brief.ts";
+import { waterfall } from "../methodologies/waterfall/index.ts";
 import { moveItem } from "../core/items/move.ts";
 import { raisePending } from "../core/gates.ts";
 import { init } from "../core/methodology.ts";
@@ -769,6 +772,29 @@ test("unblock clears an open blocker with a note and re-queues the item", async 
   const state = JSON.parse(await readFile(path.join(root, ".workflow", "state.json"), "utf8"));
   const ev = state.events.filter((e: { type: string }) => e.type === "blocker.cleared").at(-1);
   assert.equal(ev.payload.note, "fixed");
+});
+
+test("unblock charges the run that the blocker stopped, for an item added after the kickoff too", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "exwf-cli-"));
+  const m = waterfall();
+  const config = { phases: [{ id: "requirements" }, { id: "verification" }] };
+  const now = T_RAISED;
+  let s = init({ methodology: m, config, now }).state;
+  const add = (id: string) =>
+    (s = addItem(
+      s,
+      { id, title: id, weight: 1, acceptance: ["ok"], phase: "requirements" },
+      "project-manager",
+      now,
+    ));
+  add("A");
+  s = m.ceremonies["kickoff"]!(s, { by: "project-manager", now, phase: "requirements" }).state;
+  add("LATE");
+  s = next(s, m, { now, items: ["LATE"] }).state;
+  await saveState(root, raiseBlocker(s, "LATE", "x", "human", "human", now));
+  assert.equal((await runCommand(["unblock", "LATE"], root)).exit, 0);
+  const saved = await loadState(root);
+  assert.equal(saved.iterations[0]!.spent.turns, 1);
 });
 
 test("unblock --blocker clears only the named open blocker; an unknown id is refused", async () => {
