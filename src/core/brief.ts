@@ -84,13 +84,19 @@ export function synthesizeBrief<N extends string>(
     upstream.push({ item: dep, produced: p.produced, notes: p.notes });
     for (const d of p.do_not) if (!doNot.includes(d)) doNot.push(d);
   }
-  const priorHandoffs: Brief["priorHandoffs"] = completions(state, item.id).map((p) => ({
+  const own = completions(state, item.id);
+  const priorHandoffs: Brief["priorHandoffs"] = own.map((p) => ({
     role: p.role,
     verdict: p.verdict,
     notes: p.notes,
     produced: p.produced,
     at: p.at,
+    ...(p.verdict === "partial" ? { open_questions: p.open_questions ?? [] } : {}),
   }));
+  // a role that continues its own partial run keeps what that run forbade
+  for (const p of own)
+    if (p.verdict === "partial" && p.role === item.role)
+      for (const d of p.do_not) if (!doNot.includes(d)) doNot.push(d);
   const touched = new Set([item.id, ...item.dependsOn]);
   const relatedBugs: Brief["relatedBugs"] = Object.values(state.items)
     .filter(

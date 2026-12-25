@@ -1373,7 +1373,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
   },
   Verdict: {
     type: "string",
-    enum: ["done", "blocked", "needs-review", "rework", "escalate"],
+    enum: ["done", "blocked", "needs-review", "rework", "escalate", "partial"],
   },
   WorkItem: {
     type: "object",
@@ -2500,6 +2500,12 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
             at: {
               type: "string",
             },
+            open_questions: {
+              type: "array",
+              items: {
+                type: "string",
+              },
+            },
           },
           required: ["role", "verdict", "notes", "produced", "at"],
           additionalProperties: false,
@@ -3458,7 +3464,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   },
   Verdict: {
     type: "string",
-    enum: ["done", "blocked", "needs-review", "rework", "escalate"],
+    enum: ["done", "blocked", "needs-review", "rework", "escalate", "partial"],
   },
   VerifierIdentity: {
     type: "object",

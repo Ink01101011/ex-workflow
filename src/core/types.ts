@@ -215,7 +215,7 @@ export interface Role {
 }
 
 // ---- handoff, accounting, events ------------------------------------
-export type Verdict = "done" | "blocked" | "needs-review" | "rework" | "escalate";
+export type Verdict = "done" | "blocked" | "needs-review" | "rework" | "escalate" | "partial";
 export interface Handoff {
   item: string;
   role: string;
@@ -407,6 +407,8 @@ export interface Brief {
     notes: string;
     produced: Handoff["produced"];
     at: string;
+    /** `partial` handoffs only: what the unfinished run left open */
+    open_questions?: string[];
   }>;
   /** open bug/change-request items whose `affects` touches this item or its dependsOn */
   relatedBugs: Array<{ id: string; title: string; affects: string[] }>;
