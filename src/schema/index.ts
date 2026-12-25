@@ -1,5 +1,6 @@
 import {
   CORE_DEFINITIONS,
+  DRIVE_DEFINITIONS,
   KANBAN_DEFINITIONS,
   SCRUM_DEFINITIONS,
   WATERFALL_DEFINITIONS,
@@ -33,6 +34,25 @@ export const experimentationConfigSchema = document(
   "ExperimentationConfig",
   EXPERIMENTATION_DEFINITIONS,
 );
+/**
+ * The state of a `drive` job: `workflowStateSchema` with `drive` as the only methodology, and with
+ * its config and `ext.drive` checked too. Pure: who does not import it does not carry it.
+ */
+export const driveStateSchema: JsonSchemaDocument = /* @__PURE__ */ (() => {
+  const { WorkflowState: state, WorkflowExt: records } = CORE_DEFINITIONS as Record<
+    string,
+    JsonSchema
+  >;
+  const config = { $ref: "#/definitions/DriveConfig" };
+  const drive = { $ref: "#/definitions/DriveState" };
+  return document("WorkflowState", {
+    ...CORE_DEFINITIONS,
+    ...DRIVE_DEFINITIONS,
+    MethodologyName: { type: "string", const: "drive" },
+    WorkflowState: { ...state, properties: { ...state!.properties, config } },
+    WorkflowExt: { ...records, properties: { ...records!.properties, drive } },
+  });
+})();
 
 export { validate, assertValid } from "./validate.ts";
 export type { JsonSchema, JsonSchemaDocument, SchemaError } from "./types.ts";
