@@ -2369,6 +2369,9 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
       job: {
         $ref: "#/definitions/DriveJob",
       },
+      settled: {
+        type: "number",
+      },
       units: {
         type: "object",
         additionalProperties: {
@@ -2376,7 +2379,7 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
         },
       },
     },
-    required: ["job", "units"],
+    required: ["job", "settled", "units"],
     additionalProperties: false,
   },
   DriveUnit: {

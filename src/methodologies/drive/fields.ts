@@ -60,6 +60,11 @@ export const is = {
     Number.isSafeInteger(v) && (v as number) >= 1
       ? undefined
       : " must be a whole number of at least 1") as FieldCheck,
+  /** A whole number of at least 0. */
+  whole: ((v) =>
+    Number.isSafeInteger(v) && (v as number) >= 0
+      ? undefined
+      : " must be a whole number of at least 0") as FieldCheck,
   /** A finite number above 0. */
   amount: ((v) =>
     typeof v === "number" && Number.isFinite(v) && v > 0

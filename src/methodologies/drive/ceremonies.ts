@@ -1,17 +1,19 @@
 import { applyAgreement, retireAgreement } from "../../core/agreements.ts";
 import { ZERO_SPENT } from "../../core/budget.ts";
 import { assertId, fail } from "../../core/errors.ts";
+import { dropItem } from "../../core/items/drop.ts";
 import { getItem } from "../../core/items/record.ts";
+import { releaseItem } from "../../core/items/release.ts";
 import { applyAction } from "../../core/methodology.ts";
 import { requireCap } from "../../core/roles/guards.ts";
 import { appendEvent, nowOf } from "../../core/state.ts";
-import type { Budget, Ceremony, CeremonyInput, Methodology } from "../../core/types.ts";
+import type { Budget, Ceremony, CeremonyInput, Methodology, Violation } from "../../core/types.ts";
 import { resolveDriveConfig } from "./config.ts";
 import { jobIteration, type DriveEngine } from "./engine.ts";
 import { is, isRecord, mapCheck, recordCheck, type FieldChecks } from "./fields.ts";
 import type { DriveCeremonyResult, DriveContext, DriveWorkflow } from "./hooks.ts";
 import { jobCheck, unitCheck, unitOf, writeDrive } from "./record.ts";
-import { settle } from "./settle.ts";
+import { adopt, settle } from "./settle.ts";
 import type { DriveJob, DriveUnit } from "./state.ts";
 import { addUnits, newUnitsCheck, type NewDriveUnit } from "./units.ts";
 
@@ -44,6 +46,11 @@ function agree(
       "retire or replace one, or raise maxAgreements before the job is opened",
     );
   return s;
+}
+
+function ending(name: string, input: Input, { by }: Call) {
+  checkInput(name, input, { item: is.text, reason: is.text }, ["item", "reason"]);
+  return { item: input["item"] as string, reason: input["reason"] as string, by };
 }
 
 /** The ceremonies of `drive` and of its modules. Each is one action, one `drive.changed` event, and settles the job. */
@@ -83,7 +90,13 @@ export function driveCeremonies(
     const texts = ((input["agreements"] ?? []) as string[]).map((text) => ({ text }));
     const max = resolveDriveConfig(modules, state.config).maxAgreements;
     return {
-      state: addUnits(agree(opened, texts, max, call), { job, units: {} }, units, call.by, call.at),
+      state: addUnits(
+        agree(opened, texts, max, call),
+        { job, settled: 0, units: {} },
+        units,
+        call.by,
+        call.at,
+      ),
       data: { job: job.id, units: units.map((u) => u.item.id) },
     };
   }
@@ -147,6 +160,15 @@ export function driveCeremonies(
         data: { text: text ?? null, retired: retire ?? replaces ?? null },
       };
     },
+    release({ state }, input, call) {
+      const end = ending("release", input, call);
+      const joined = adopt(engine.opened(state));
+      return { ...releaseItem(joined, methodology(), end, call.at), data: end };
+    },
+    drop({ state }, input, call) {
+      const end = ending("drop", input, call);
+      return { ...dropItem(state, methodology(), end, call.at), data: end };
+    },
     close(ctx, input, call) {
       checkInput("close", input, { cancel: is.flag, reason: is.text });
       const cancel = input["cancel"] === true;
@@ -180,16 +202,19 @@ export function driveCeremonies(
       const { by, now, ...rest } = raw;
       const call = { by, at: nowOf(now) };
       const input = copied(name, rest);
-      return applyAction(
+      let own: Violation[] = [];
+      const ruled = applyAction(
         state,
         methodology(),
         { type: `ceremony.${name}`, by, payload: raw satisfies CeremonyInput },
         (s) => {
-          const { state: changed, data = {} } = run(s, input, call);
+          const { state: changed, data = {}, warnings = [] } = run(s, input, call);
+          own = warnings;
           const settled = name === "close" ? changed : settle(engine, changed, call.at);
           return appendEvent(settled, "drive.changed", by, { ceremony: name, data }, call.at);
         },
       );
+      return { state: ruled.state, warnings: [...ruled.warnings, ...own] };
     };
 
   const out: Record<string, Ceremony<"drive">> = {

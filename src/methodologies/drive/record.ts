@@ -48,10 +48,10 @@ export const jobCheck = (modules: readonly DriveModule[]) =>
 const stateCheck = (modules: readonly DriveModule[]) =>
   recordCheck(
     merged(
-      { job: jobCheck(modules), units: mapCheck(unitCheck(modules)) },
+      { job: jobCheck(modules), settled: is.whole, units: mapCheck(unitCheck(modules)) },
       modules.map((m) => m.record),
     ),
-    ["job", "units"],
+    ["job", "settled", "units"],
   );
 
 const broken = (what: string): never =>

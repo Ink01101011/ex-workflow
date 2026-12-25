@@ -61,6 +61,11 @@ export function composeDrive(
         schedulerMode: "level",
         dispatchStage: WORK,
         tieBreaker: (a, b) => order.get(a.id)! - order.get(b.id)!,
+        // a cap ends the plan quietly; the limit on the stage names every unit that waits, which a
+        // job of hundreds would write into each planner event
+        ...(concurrency === undefined
+          ? {}
+          : { concurrencyCap: Math.max(1, concurrency - driveMetrics(state)["inProgress"]!) }),
         wipLimitOf: (stage) => (stage.id === WORK ? concurrency : stage.wipLimit),
         reservedTokens: ctx
           ? modules.reduce((sum, m) => sum + (m.reservedTokens?.(ctx) ?? 0), 0)

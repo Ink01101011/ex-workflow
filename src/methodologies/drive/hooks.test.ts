@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WorkflowError } from "../../core/errors.ts";
+import { moveItem } from "../../core/items/move.ts";
 import { addItem } from "../../core/items/record.ts";
+import { releaseItem } from "../../core/items/release.ts";
 import type { Violation } from "../../core/types.ts";
 import { is } from "./fields.ts";
 import { call, finish, openJob, start, T0 } from "./fixtures.ts";
@@ -32,7 +34,7 @@ test("the real modules share no field and no ceremony name", () => {
     unit: ["brief_path", "verify", "irreversible", "prove"],
     job: ["id", "goal", "done", "constraints", "repo", "files", "next", "notes", "do_not"],
     record: ["job", "units"],
-    ceremonies: ["open", "add", "update", "agree", "close"],
+    ceremonies: ["open", "add", "update", "agree", "release", "drop", "close"],
   };
   for (const slot of ["unit", "job", "record", "ceremonies"] as const) {
     const keys = [...own[slot], ...MODULES.flatMap((m) => Object.keys(m[slot] ?? {}))];
@@ -128,11 +130,11 @@ test("complete refuses with an error and passes a warning on", () => {
 });
 
 test("settle runs after completions and ceremonies and may add work", () => {
-  const seen: Array<string | undefined> = [];
+  const seen: string[] = [];
   const review = make("review", {
     record: { opened: is.count },
-    settle({ state, drive }, { at, completed }) {
-      seen.push(completed);
+    settle({ state, drive }, { at, exits }) {
+      seen.push(exits.map((e) => e.item).join());
       const done = Object.values(state.items).filter((i) => i.status === "done").length;
       if (done < 2 || Object.hasOwn(state.items, "R")) return state;
       const s = addItem(state, { id: "R", title: "review", iteration: "job1" }, "drive", at);
@@ -144,9 +146,75 @@ test("settle runs after completions and ceremonies and may add work", () => {
   s = finish(s, "A", {}, m).state;
   assert.ok(!Object.hasOwn(s.items, "R"));
   s = finish(s, "B", {}, m).state;
-  assert.deepEqual(seen, [undefined, "A", "B"]);
+  assert.deepEqual(seen, ["", "A", "B"]);
   assert.equal((s.ext!["drive"] as { opened?: number }).opened, 1);
   assert.equal(start(s, m).briefs[0]!.item.id, "R");
+});
+
+/** A workspace and a usage module that write down every exit they are given. */
+function watched() {
+  const seen: Record<string, string[]> = { workspace: [], usage: [] };
+  const watch = (id: "workspace" | "usage") =>
+    make(id, {
+      settle({ state }, { exits }) {
+        for (const e of exits) seen[id]!.push(`${e.item} ${e.how} by ${e.by}`);
+        return state;
+      },
+    });
+  return { seen, m: composeDrive([watch("usage"), watch("workspace")]) };
+}
+
+test("a partial, a released, a dropped and a done item each reach the workspace and usage hooks once", () => {
+  const { seen, m } = watched();
+  let s = start(openJob([unit("A"), unit("B"), unit("C")], { m }), m).state;
+  s = finish(s, "A", { verdict: "partial", notes: "half" }, m).state;
+  s = call(s, m, "release", { item: "B", reason: "worker died" });
+  assert.equal(s.items["B"]!.status, "todo");
+  s = call(s, m, "drop", { item: "B", reason: "not needed" });
+  s = finish(s, "C", {}, m).state;
+  // the same item stops again
+  s = finish(start(s, m).state, "A", {}, m).state;
+  s = call(s, m, "close");
+  const expected = [
+    "A partial by implementer",
+    "B released by planner",
+    "B dropped by planner",
+    "C done by implementer",
+    "A done by implementer",
+  ];
+  assert.deepEqual(seen, { workspace: expected, usage: expected });
+  // three completions, one released run: the released one costs a turn and no tokens
+  assert.deepEqual(s.iterations[0]!.spent, { tokens: 300, turns: 4, wallclockMs: 3000 });
+});
+
+test("an item released or dropped past the ceremonies reaches the hooks at the next change", () => {
+  const { seen, m } = watched();
+  let s = start(openJob([unit("A"), unit("B")], { m }), m).state;
+  s = releaseItem(s, m, { item: "A", by: "human", reason: "died" }, T0).state;
+  s = moveItem(s, "A", { status: "dropped" }, "human", T0);
+  assert.deepEqual(seen["usage"], []);
+  // through JSON and a new drive(), as a host would
+  s = finish(JSON.parse(JSON.stringify(s)), "B", {}, m).state;
+  assert.deepEqual(seen["usage"], [
+    "A released by human",
+    "A dropped by human",
+    "B done by implementer",
+  ]);
+});
+
+test("an exit that a module causes is settled in the same call", () => {
+  const seen: string[][] = [];
+  const review = make("review", {
+    settle({ state }, { at, exits }) {
+      seen.push(exits.map((e) => `${e.item} ${e.how}`));
+      return exits.some((e) => e.item === "A") && state.items["R"]!.status === "todo"
+        ? moveItem(state, "R", { status: "dropped" }, "drive", at)
+        : state;
+    },
+  });
+  const m = composeDrive([review]);
+  call(openJob([unit("A"), unit("R")], { m }), m, "drop", { item: "A", reason: "x" });
+  assert.deepEqual(seen, [[], ["A dropped"], ["R dropped"]]);
 });
 
 test("a later module settles on what an earlier one wrote", () => {

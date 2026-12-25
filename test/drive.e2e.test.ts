@@ -98,6 +98,7 @@ const full = {
     do_not: ["x"],
     models: { implementer: ["m"] },
   },
+  settled: 0,
   units: {
     A: {
       brief_path: "a.md",

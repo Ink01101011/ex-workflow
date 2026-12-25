@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { next } from "../../core/brief.ts";
 import { WorkflowError } from "../../core/errors.ts";
 import { decide, raisePending } from "../../core/gates.ts";
 import { addItem } from "../../core/items/record.ts";
 import { clearBlocker } from "../../core/items/blockers.ts";
+import { preview } from "../../core/preview.ts";
 import { changeConfig, init } from "../../core/methodology.ts";
 import { call, finish, openJob, start, T0 } from "./fixtures.ts";
 import type { DriveState } from "./index.ts";
@@ -87,6 +89,47 @@ test("an item added without the ceremony joins the job, and is charged once", ()
   assert.deepEqual(s.iterations[0]!.spent, { tokens: 200, turns: 2, wallclockMs: 2000 });
 });
 
+test("named items, a preview, partial, release and drop work on a job", () => {
+  const m = drive();
+  let s = openJob([unit("A"), unit("B"), unit("C", "A"), unit("D")]);
+  const before = structuredClone(s);
+  const p = preview(s, m, { now: T0 });
+  assert.deepEqual(s, before);
+  assert.deepEqual([p.batches, p.ready, p.width], [[["A", "B", "D"], ["C"]], ["A", "B", "D"], 3]);
+  const r = next(s, m, { now: T0, items: ["B", "C"] });
+  assert.deepEqual(ids(r.briefs), ["B"]);
+  assert.deepEqual(
+    r.skipped.map((x) => [x.id, x.reason]),
+    [["C", "dependency"]],
+  );
+  s = finish(r.state, "B", { verdict: "partial", notes: "half", open_questions: ["x?"] }).state;
+  const again = next(s, m, { now: T0, items: ["B"] });
+  assert.equal(again.briefs[0]!.priorHandoffs[0]!.verdict, "partial");
+  s = call(again.state, m, "release", { item: "B", reason: "worker died" });
+  assert.deepEqual([s.items["B"]!.stage, s.items["B"]!.status], ["ready", "todo"]);
+  assert.throws(
+    () => call(s, m, "drop", { item: "A", reason: "x" }),
+    refused("invalid-transition", /C depend on it/),
+  );
+  s = call(s, m, "drop", { item: "D", reason: "not needed" });
+  assert.throws(() => call(s, m, "release", { item: "B" }), refused("invalid-input", /reason/));
+  for (const id of ["B", "A", "C"]) {
+    s = finish(next(s, m, { now: T0, items: [id] }).state, id).state;
+  }
+  assert.equal(call(s, m, "close").iterations[0]!.outcome, "completed");
+});
+
+test("a drop passes on the warning about questions left open", () => {
+  const m = drive();
+  let s = start(openJob([unit("A")])).state;
+  s = finish(s, "A", { verdict: "escalate", open_questions: ["which?"] }).state;
+  const res = m.ceremonies["drop"]!(s, { by: "human", now: T0, item: "A", reason: "x" });
+  assert.deepEqual(
+    res.warnings.map((w) => w.rule),
+    ["dropped-item-questions"],
+  );
+});
+
 test("done with an open question is refused; needs-review ends the unit with a warning", () => {
   const s = start(openJob([unit("A")])).state;
   assert.throws(
@@ -115,9 +158,13 @@ test("concurrency counts running units, over one plan and over several", () => {
   const s = openJob([unit("A"), unit("B"), unit("C")], { config: { concurrency: 2 } });
   const r = start(s);
   assert.deepEqual(ids(r.briefs), ["A", "B"]);
-  assert.deepEqual(r.skipped[0]!.reason, "wip");
   assert.equal(r.reason, "wip-full");
-  assert.deepEqual(ids(start(r.state).briefs), []);
+  const full = start(r.state);
+  assert.deepEqual(ids(full.briefs), []);
+  assert.deepEqual(
+    full.skipped.map((x) => [x.id, x.reason]),
+    [["C", "wip"]],
+  );
   assert.deepEqual(ids(start(finish(r.state, "A").state).briefs), ["C"]);
 });
 
@@ -183,6 +230,7 @@ test("update changes the named fields only and never the state it was given", ()
   assert.deepEqual(s, before);
   assert.deepEqual(s2.ext!["drive"], {
     job: { id: "job1", goal: "Ship it", next: "B" },
+    settled: 0,
     units: { A: { verify: "run A", touches: ["src/a.ts"] }, B: { verify: "run B" } },
   });
   for (const [input, code, message] of [
@@ -286,7 +334,8 @@ test("a damaged record is refused with its path, not read as empty", () => {
   const good = s.ext!["drive"] as DriveState;
   for (const [record, message] of [
     [null, /ext\.drive must be an object/],
-    [{ job: good.job }, /ext\.drive\.units is required/],
+    [{ job: good.job, settled: 0 }, /ext\.drive\.units is required/],
+    [{ ...good, settled: -1 }, /ext\.drive\.settled/],
     [{ ...good, extra: 1 }, /unknown key "extra"/],
     [{ ...good, units: { A: { touches: ["a", ""] } } }, /units\["A"\]\.touches\[1\]/],
     [{ ...good, units: { B: {} } }, /units\["B"\] has no item/],

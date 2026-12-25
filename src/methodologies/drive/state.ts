@@ -34,6 +34,8 @@ export interface DriveJob extends ClaimsJob, UsageJob, WorkspaceJob, ChecksJob, 
 export interface DriveState
   extends ClaimsRecord, UsageRecord, WorkspaceRecord, ChecksRecord, ReviewRecord {
   job: DriveJob;
+  /** Sequence number of the last event whose exits the modules have settled. */
+  settled: number;
   /** Keyed by item id; an item without an entry has no extra facts. */
   units: Record<string, DriveUnit>;
 }

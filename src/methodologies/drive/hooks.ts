@@ -1,6 +1,13 @@
 // The contract between `drive` and its rule modules (spec 33.3, "Hook points"). A module is one
 // file of this directory: its types, its field checks and one `DriveModule` object. Types only.
-import type { Capability, Handoff, Violation, WorkItem, WorkflowState } from "../../core/types.ts";
+import type {
+  Capability,
+  Handoff,
+  Verdict,
+  Violation,
+  WorkItem,
+  WorkflowState,
+} from "../../core/types.ts";
 import type { ResolvedDriveConfig } from "./config.ts";
 import type { FieldChecks } from "./fields.ts";
 import type { DriveState } from "./state.ts";
@@ -37,10 +44,20 @@ export interface DriveHold {
   by?: string;
 }
 
+/** The end of a run, or of the item: one entry per time an item stopped, whoever stopped it. */
+export interface DriveExit {
+  item: string;
+  how: Verdict | "released" | "dropped";
+  /** Who ended it: the role that completed, or who released or dropped. */
+  by: string;
+  at: string;
+}
+
 export interface DriveCeremonyResult {
   state: DriveWorkflow;
   /** Recorded in the `drive.changed` event. */
   data?: Record<string, unknown>;
+  warnings?: Violation[];
 }
 export interface DriveCeremony {
   /** The caller must be `human` or hold this capability. */
@@ -73,11 +90,12 @@ export interface DriveModule {
   /** Checks a completion before it is accepted; an error refuses it. Sees no accounting. */
   complete?(ctx: DriveContext, item: WorkItem, handoff: Handoff): Violation[];
   /**
-   * Brings the module's records in step: after a completion (`completed` is its item), after a
-   * ceremony and before `close` is checked. Repeatable: a second call changes nothing. It may
-   * refuse the whole call by failing.
+   * Brings the module's records in step: after a completion, after a ceremony and before `close` is
+   * checked. `exits` holds each item that stopped since the last time, oldest first; every exit is
+   * given exactly once. With no exits a second call changes nothing. It may refuse the whole call by
+   * failing.
    */
-  settle?(ctx: DriveContext, call: { at: string; completed?: string }): DriveWorkflow;
+  settle?(ctx: DriveContext, call: { at: string; exits: readonly DriveExit[] }): DriveWorkflow;
   /** What must be answered before the job closes; an error refuses to close. */
   close?(ctx: DriveContext): Violation[];
   ceremonies?: Record<string, DriveCeremony>;
