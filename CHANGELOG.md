@@ -12,7 +12,7 @@ A sixth methodology, `drive`: one job of many units with a dependency graph. The
 - Workspace: a unit declares its paths; `report().workspace.remove` lists what may be deleted and the ceremony `cleanup` records what the host did. `config.workspace.minFreeDiskBytes`.
 - Checks: named checks per tree hash, with a mutation run for a checker; rows of the definition of done; `lessons` and `brought_nothing` that are answered before the close. Ceremonies `check`, `measure`, `feedback`, `answer`.
 - Reviews: one review unit covers a batch of finished units; `config.review` opens it by count or by age. Ceremony `review`.
-- Import: the new entry `ex-workflow/drive-import` has `importDrive`, which builds the state of a job that began elsewhere.
+- Import: the new entry `ex-workflow/drive-import` has `importDrive`, which builds the state of a job that began elsewhere. `ex-workflow/drive` does not load it.
 - `ex-workflow/schema` has `driveStateSchema`.
 
 **Added: all methodologies**
@@ -32,6 +32,8 @@ A sixth methodology, `drive`: one job of many units with a dependency graph. The
 - The state lock: only the holder of a lock removes it. `saveState`, `saveBrief` and `saveHandoff` inside `withStateLock` fail `invalid-input` and write nothing when the lock was lost or the call had ended. Who notices: commands that run longer than 60 s, and code that does not await a write.
 - Scrum: a sprint that closes carries the questions of carried items with their own questions, and drops a question that no open item waits for.
 - Waterfall: a late item is no longer charged twice when its `iteration` names the open phase.
+- Two gate decisions about one item: it stays `awaiting_human` until the last open one is approved. One rejection sends it back and closes the others (`pending.dropped`). Approving one about a finished item moves nothing. Who notices: a host that asks a second decision with `raisePending`. Before, the first approval moved the item on, and the second could skip a stage or could not be approved.
+- In the schema documents, equal parts are now one shared object. The JSON is the same. Who notices: a host that changes a document in place. Clone it first.
 - `Verdict` and `Skipped["reason"]` have new values. Who notices: TypeScript code with an exhaustive switch over them.
 
 Compatibility: `state.json` gains no field, and a `.workflow/state.json` written by any earlier release loads unchanged. Schema documents: eleven, `driveStateSchema` is new, and `handoffSchema` accepts `partial`. Event kinds: 75, new are `drive.changed`, `item.answered`, `item.dropped` and `item.released`. Exports: additions only (`dropItem`, `preview`, `releaseItem`, `driveStateSchema`, the entries `ex-workflow/drive` and `ex-workflow/drive-import`). CLI commands and flags: unchanged. Error codes: unchanged. Runtime dependencies: unchanged (`ex-flow`, `exsorted`). The deliberate behaviour changes are the ones above.
