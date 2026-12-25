@@ -25,6 +25,8 @@ export interface DriveFacts {
   freeMemoryBytes?: number;
   /** 0 to 100. */
   idleCpuPercent?: number;
+  /** Hash of the tree the call is about: the unit's at a completion, the job's at `close`. */
+  tree?: string;
 }
 
 /** What every hook receives. Read only: a hook returns a new state, it never changes this one. */

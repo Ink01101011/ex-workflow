@@ -1364,6 +1364,30 @@ What the hooks do not see: `hold` is not asked for question items (entry policie
 
 **Out of scope:** the rules of the five modules, README, CHANGELOG and version.
 
+### 33.7 EG7: checks, the definition of done, and what the units report back
+
+Date: 2026-12-25. Branch `feat/drive-eg7`. Input: rows 57 and 60 of the Shiftwork audit. The module `checks` has three topics, one file each: `check-results.ts`, `done-rows.ts`, `feedback.ts`; `checks.ts` joins them. The engine runs nothing: it says what must run and judges what the host recorded.
+
+| Topic | Decision |
+|---|---|
+| Which tree | A new fact, `drive({ tree })`: the hash of the tree the call is about. At a completion it is the unit's tree, at `close` the job's, at `next()` the tree the units start from. The host measures it, so a worker cannot claim another one. It is any text and is compared as it is. A missing tree never passes: a unit that names checks cannot finish without it. |
+| Named checks | `job.checks` is a map from name to `{command, checker?}`. `unit.checks` names what the unit must pass, `job.close_checks` what the job must pass on its last tree. A name that is not in `job.checks` is refused by `open`, `add` and `update`. |
+| Recording | Ceremony `check {check, tree, passed, mutants?}`, by the planner or a human as all ceremonies of `drive`; a worker does not record its own pass. |
+| What a result answers for | One check, one tree, one command. After the command of a check changes, its old results no longer count. `ext.drive.check_results` keeps one entry per check and tree, also for earlier trees, so going back to one asks for nothing again; every run is in the events. |
+| Not asked twice | `report().checks.tree` lists for the tree of the call what is `due`, `passed` and `failed`. A check with a result is never due again on that tree, a failed one included: the way out is another tree. The brief of a unit says when a check has already passed on the tree it starts from. |
+| Failed, then passed, on one tree | The last run counts. The call answers with the warning `drive-check-unstable`, and `report().checks.unstable` keeps showing the check with its runs and failures. |
+| Checkers | A check with `checker: true` counts only with `mutants: {made, caught}` on the same tree. None made is no mutation run: it is still due. Some made and none caught is a failure. A part caught passes, and the figures stay visible. The mutation run may be recorded later without `passed`; it is then no further run of the check. A later run on the same tree keeps it. |
+| At a completion | `done` and `needs-review` are refused until every named check has passed on the tree. The other verdicts need no check. |
+| How often each check will run | `report().checks.plan`: `{name, command, runs, recorded}`. `runs` counts one run for each open unit that names the check and one for the close. The run at the close is left out only when no unit is open and the tree of the call has its result; until then the last tree does not exist. It is an upper bound: two units may end on one tree. `preview()` is core and knows no checks, so a host shows both. |
+| Definition of done | `job.done_rows` is a map from id to `{text, n, of, value?, closes?}`: the row is at `n` of `of`, `value` says it in words, `closes` names the item that ends it. Ceremony `measure {row, n, value?, closes?}` says where it stands; an old `value` does not outlive a new `n`. The total and the text change only with `update`. |
+| A row that nobody closes | An open row whose item is done or dropped, or that names none, is shown as `stuck` with the reason. Dropping the item is not refused. |
+| Lessons | Lessons of a handoff are raised as before. Ceremony `feedback {item, lessons?, brought_nothing?}` takes the report fields apart from a completion. |
+| `brought_nothing` | Checks, rules or steps that were of no use, kept in `ext.drive.brought_nothing` with ids `N1`, `N2`. |
+| Answers | Ceremony `answer {adopt?, dismiss?, brought_nothing?: [{id, answer, because, unit?}]}`. The answer is `done`, `unit` (names the item that will change it) or `no`; `because` is required. Each entry is answered once. An adopted lesson becomes a working agreement only through `agree`. |
+| What holds the close | Every raised lesson, every open `brought_nothing` entry, every row that is not met and every close check without a pass on the tree, all named in one refusal. `cancel` closes anyway. |
+| Units that say nothing | With `config.checks.feedback: true` each finished unit must answer both fields, and an empty list is an answer. Without the setting a missing field holds nothing. An empty `lessons` list in a handoff leaves no trace in the state, so such a unit answers with `feedback`. Dropped units and questions owe nothing. |
+| Out of scope | `lessons` and `brought_nothing` as fields of the core `Handoff`; the reason of a dismissed lesson; raising an entry that two units name; a hash check of the format; README, CHANGELOG, size budgets. |
+
 ### 33.9 EG9: two old faults of the core (the way back from a review, the state lock)
 
 Date: 2026-12-25. Both faults are in every release up to 1.4.2 and were reproduced at `bb16a7e` with failing tests. No `state.json` field, schema document, event kind, error code, export or CLI verb changes; the behaviour below does.

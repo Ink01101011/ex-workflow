@@ -2276,12 +2276,73 @@ export const EXPERIMENTATION_DEFINITIONS: Record<string, JsonSchema> = {
 };
 
 export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
+  CheckResult: {
+    type: "object",
+    properties: {
+      check: {
+        type: "string",
+      },
+      tree: {
+        type: "string",
+      },
+      command: {
+        type: "string",
+      },
+      passed: {
+        type: "boolean",
+      },
+      runs: {
+        type: "number",
+      },
+      failures: {
+        type: "number",
+      },
+      mutants: {
+        $ref: "#/definitions/MutationRun",
+      },
+      by: {
+        type: "string",
+      },
+      at: {
+        type: "string",
+      },
+    },
+    required: ["check", "tree", "command", "passed", "runs", "failures", "by", "at"],
+    additionalProperties: false,
+  },
   ChecksConfig: {
     type: "object",
+    properties: {
+      feedback: {
+        type: "boolean",
+      },
+    },
     additionalProperties: false,
   },
   ClaimsConfig: {
     type: "object",
+    additionalProperties: false,
+  },
+  DoneRow: {
+    type: "object",
+    properties: {
+      text: {
+        type: "string",
+      },
+      n: {
+        type: "number",
+      },
+      of: {
+        type: "number",
+      },
+      value: {
+        type: "string",
+      },
+      closes: {
+        type: "string",
+      },
+    },
+    required: ["text", "n", "of"],
     additionalProperties: false,
   },
   DriveConfig: {
@@ -2314,6 +2375,24 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   DriveJob: {
     type: "object",
     properties: {
+      checks: {
+        type: "object",
+        additionalProperties: {
+          $ref: "#/definitions/NamedCheck",
+        },
+      },
+      close_checks: {
+        type: "array",
+        items: {
+          type: "string",
+        },
+      },
+      done_rows: {
+        type: "object",
+        additionalProperties: {
+          $ref: "#/definitions/DoneRow",
+        },
+      },
       models: {
         type: "object",
         additionalProperties: {
@@ -2366,6 +2445,24 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   DriveState: {
     type: "object",
     properties: {
+      check_results: {
+        type: "array",
+        items: {
+          $ref: "#/definitions/CheckResult",
+        },
+      },
+      feedback: {
+        type: "object",
+        additionalProperties: {
+          $ref: "#/definitions/UnitFeedback",
+        },
+      },
+      brought_nothing: {
+        type: "array",
+        items: {
+          $ref: "#/definitions/NothingEntry",
+        },
+      },
       job: {
         $ref: "#/definitions/DriveJob",
       },
@@ -2447,8 +2544,72 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
     },
     additionalProperties: false,
   },
+  MutationRun: {
+    type: "object",
+    properties: {
+      made: {
+        type: "number",
+      },
+      caught: {
+        type: "number",
+      },
+    },
+    required: ["made", "caught"],
+    additionalProperties: false,
+  },
+  NamedCheck: {
+    type: "object",
+    properties: {
+      command: {
+        type: "string",
+      },
+      checker: {
+        type: "boolean",
+      },
+    },
+    required: ["command"],
+    additionalProperties: false,
+  },
+  NothingEntry: {
+    type: "object",
+    properties: {
+      id: {
+        type: "string",
+      },
+      item: {
+        type: "string",
+      },
+      text: {
+        type: "string",
+      },
+      answer: {
+        type: "string",
+        enum: ["done", "unit", "no"],
+      },
+      because: {
+        type: "string",
+      },
+      unit: {
+        type: "string",
+      },
+    },
+    required: ["id", "item", "text"],
+    additionalProperties: false,
+  },
   ReviewConfig: {
     type: "object",
+    additionalProperties: false,
+  },
+  UnitFeedback: {
+    type: "object",
+    properties: {
+      lessons: {
+        type: "boolean",
+      },
+      brought_nothing: {
+        type: "boolean",
+      },
+    },
     additionalProperties: false,
   },
   UsageConfig: {
