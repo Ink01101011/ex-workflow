@@ -81,6 +81,11 @@ export interface DriveModule {
   defaults?: Record<string, unknown>;
   /** May this item start now? Asked for each ready item that is not a question. */
   hold?(ctx: DriveContext, item: WorkItem): DriveHold | undefined;
+  /**
+   * The order in which the ready items are looked at. Receives them by priority, then as added, and
+   * returns the same items. Items that a module holds go last afterwards.
+   */
+  order?(ctx: DriveContext, ready: readonly WorkItem[]): WorkItem[];
   /** Lines for the item's brief. */
   brief?(ctx: DriveContext, item: WorkItem): string[];
   /** Role for an item that names none; the first module that answers wins. */

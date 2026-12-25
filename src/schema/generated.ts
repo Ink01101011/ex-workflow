@@ -2282,6 +2282,23 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
   },
   ClaimsConfig: {
     type: "object",
+    properties: {
+      heavySlots: {
+        type: "number",
+      },
+      lightSlots: {
+        type: "number",
+      },
+      minFreeMemoryBytes: {
+        type: "number",
+      },
+      minIdleCpuPercent: {
+        type: "number",
+      },
+      maxWaitMs: {
+        type: "number",
+      },
+    },
     additionalProperties: false,
   },
   DriveConfig: {
@@ -2431,6 +2448,14 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
         items: {
           type: "string",
         },
+      },
+      touches_scope: {
+        type: "string",
+        enum: ["unit", "job"],
+      },
+      slot: {
+        type: "string",
+        enum: ["heavy", "light", "alone"],
       },
       brief_path: {
         type: "string",
