@@ -1283,5 +1283,9 @@ Date: 2026-12-25. Branch `feat/drive-eg1`. Additive: without the new option `pla
 | Empty list | Starts nothing, returns the same state and writes no event. It is not the same as leaving `items` out. |
 | Whole graph | ex-flow still resolves all candidates, so a cycle fails `planner-error` whether or not a named item is in it. A named item may sit in a later ex-flow batch only because a cap put unnamed items first; such an item starts. |
 | Aging | A call with names writes `planner.resolved` like any other, so Kanban counts it as a round for the cards that waited. |
+| `preview(state, methodology, opts?)` | Returns `{ batches, ready, held, width, skipped }`, writes no event and leaves the state alone. It runs `plan()` and drops the new state, so the limits exist once and `ready` is what `next()` with the same options starts. It throws exactly where `plan()` throws. `opts` is there because `max` and `items` change the answer. |
+| `batches`, `width` | All open items (not done, not dropped) by dependency, limits not counted; work under way is included. `width` is the largest batch. An item behind a dropped item or in a cycle is in no batch. |
+| `held` | `{ id, by, reason }` for each open item that waits for others; `reason` is `dependency` today and leaves room for more. |
+| `skipped` in a preview | Without `items`, also each unblocked candidate that `plan()` leaves out silently, with reason `later-call`: a cap leaves no room for it in this call. |
 | One dependency test | `openDependencies` in `src/core/items/dependencies.ts` answers for the planner, the refusals and the preview. Only `done` satisfies, as before. |
 | Out of scope | What a dropped dependency means (EG2), path claims in `held` (EG4), a CLI flag or verb, the README and CHANGELOG, the size budgets. |

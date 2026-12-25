@@ -150,7 +150,7 @@ export interface PlanOptions {
 export type PlanReason = "no-candidates" | "budget-exhausted" | "wip-full" | "policy-blocked";
 /**
  * An item the planner did not pull, and why. `not-candidate`, `dependency` and `concurrency-cap`
- * answer only items named in `PlanOptions.items`.
+ * answer only items named in `PlanOptions.items`; `later-call` comes only from `preview()`.
  */
 export interface Skipped {
   id: string;
@@ -160,6 +160,7 @@ export interface Skipped {
     | "resource-cap"
     | "budget"
     | "concurrency-cap"
+    | "later-call"
     | NamedRefusal["reason"];
   detail: string;
 }
