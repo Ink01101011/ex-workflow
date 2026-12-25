@@ -6,7 +6,7 @@ Every task below carries complete code. The whole sequence was run once in a scr
 
 Working rules for every task (implementer):
 
-- Worktree `/Users/kktest/Documents/Codex/adlc-wt/ex-workflow`, branch `feat/adlc`. Start from a clean tree at the previous task's commit (`git status --short` empty apart from ignored files).
+- Worktree of ex-workflow, branch `feat/adlc`. Start from a clean tree at the previous task's commit (`git status --short` empty apart from ignored files).
 - Copy the code exactly as given: same file names, same text. Do not rename files, add exports, edit other files or "improve" the code. If something in the plan is wrong, stop and report it instead of working around it.
 - Write the test first and see it fail, then add the implementation and see it pass.
 - Gates: the task's `verify` command. It ends with `pnpm run ci` (`pnpm format:check && pnpm lint && pnpm check:layers && pnpm typecheck && pnpm schema:check && pnpm test && pnpm minify && pnpm check:dist && pnpm size`), the repository's definition of green (there is no `.github/workflows`). `pnpm lint` may print existing warnings; it must print none for the files you add.
