@@ -4,8 +4,9 @@ import { driveInvariants } from "./brief.ts";
 import { driveCeremonies } from "./ceremonies.ts";
 import { resolveDriveConfig, type ResolvedDriveConfig } from "./config.ts";
 import { driveEngine, jobIteration } from "./engine.ts";
-import type { DriveContext, DriveFacts, DriveModule } from "./hooks.ts";
+import type { DriveContext, DriveFacts, DriveModule, DriveWorkflow } from "./hooks.ts";
 import { driveMetrics, driveReport } from "./metrics.ts";
+import { readyOrder } from "./order.ts";
 import { driveRoles } from "./roles.ts";
 import { driveRules } from "./rules.ts";
 import { settle } from "./settle.ts";
@@ -35,6 +36,16 @@ export function composeDrive(
         : [];
     });
 
+  function candidates(state: DriveWorkflow): WorkItem[] {
+    const ctx = engine.context(state);
+    if (!ctx || jobIteration(ctx).endedAt !== undefined) return [];
+    // a decision without an item is about the job: nothing starts until it is made
+    if (state.pending.some((p) => p.item === undefined)) return [];
+    return Object.values(state.items).filter(
+      (i) => i.status === "todo" && !isTerminalStage(state, i.stage),
+    );
+  }
+
   const methodology: Methodology<ResolvedDriveConfig, "drive"> = {
     name: "drive",
     vocabulary: {
@@ -55,12 +66,13 @@ export function composeDrive(
     plannerOptions(state) {
       const ctx = engine.context(state);
       const concurrency = ctx?.config.concurrency;
-      // equal units start in the order they were added
-      const order = new Map(Object.keys(state.items).map((id, i) => [id, i] as const));
+      const line = ctx ? readyOrder(modules, ctx, candidates(state)) : [];
+      const turn = new Map(line.map((i, at) => [i.id, line.length - at] as const));
       return {
         schedulerMode: "level",
         dispatchStage: WORK,
-        tieBreaker: (a, b) => order.get(a.id)! - order.get(b.id)!,
+        // an item that still waits for another is in no first batch, so its place does not matter
+        priorityOf: (item) => turn.get(item.id) ?? 0,
         // a cap ends the plan quietly; the limit on the stage names every unit that waits, which a
         // job of hundreds would write into each planner event
         ...(concurrency === undefined
@@ -80,15 +92,7 @@ export function composeDrive(
         },
       };
     },
-    candidates(state) {
-      const ctx = engine.context(state);
-      if (!ctx || jobIteration(ctx).endedAt !== undefined) return [];
-      // a decision without an item is about the job: nothing starts until it is made
-      if (state.pending.some((p) => p.item === undefined)) return [];
-      return Object.values(state.items).filter(
-        (i) => i.status === "todo" && !isTerminalStage(state, i.stage),
-      );
-    },
+    candidates,
     customPolicy(state, item, policy) {
       if (policy.id !== MAY_START) return undefined;
       const ctx = engine.context(state);

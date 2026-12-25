@@ -1365,6 +1365,30 @@ What the hooks do not see: `hold` is not asked for question items (entry policie
 
 **Out of scope:** the rules of the five modules, README, CHANGELOG and version.
 
+### 33.4 EG4: claims and slots
+
+Date: 2026-12-25. Branch `feat/drive-eg4`. The rule module `claims` decides which units may run side by side: by the paths they change and by the load they put on the machine. No new ceremony, event kind, export or stored record; `DriveUnit` and `DriveConfig` gain optional fields.
+
+| Topic | Decision |
+|---|---|
+| Fields | Unit: `touches`, `touches_scope` (`unit`, the default, or `job`), `slot` (`heavy`, `light` or `alone`). `config.claims`: `heavySlots`, `lightSlots`, `minFreeMemoryBytes`, `minIdleCpuPercent`, `maxWaitMs`. A limit that is left out does not apply. |
+| How long a claim lasts | While the unit is `in_progress`. Claims are read from the items and not stored, so done, partial, escalate, blocked, release and drop free them, also when the host calls the core function itself. |
+| When paths clash | When they are equal or one is a folder that holds the other: `src/a` and `src/a/b.ts` clash, `src/a` and `src/ab.ts` do not. `./src/a`, `src/a/`, `src//a`, `src\a` and `src/x/../a` are one path. A path is cut before its first `*` or `?`, so `src/*.ts` claims `src`: too much rather than too little. `.` claims the whole repository. Capitals count. An absolute path and a relative one never clash. |
+| Scope `job` | The unit works on the branch it shares with the rest of the job. Two such units may share paths, and the brief of each names the other. A unit of scope `unit` clashes with both kinds. There is one shared branch per state. |
+| Slots | `heavySlots` and `lightSlots` limit the running units of each class. A unit without a slot takes none. |
+| First come, first served | A unit comes to the queue when its last dependency is done or when it is put back. Priority decides when a class has its turn; within the class the unit that came first takes it. Units that came at the same time stand by priority, then as added. The order holds for what the planner may choose from: a host that names a unit (`PlanOptions.items`) chooses itself, and the limits still apply. |
+| `alone` | Waits until no other unit runs, and nothing starts beside it. While others run, a unit that came later does not start, named or not; one that came before it may. When nothing runs, it is looked at before everything that came later. Units without a slot count too. A question does not count, on either side: it is answered, and entry policies do not apply to it. |
+| Who keeps a place | Only a unit that could start but for the others: not one with an open dependency or blocker, or one that lacks a machine fact. It holds others back only while something runs. So a job never stands still because of the queue. |
+| Machine | Units with slot `heavy` or `alone` start only when the measured facts reach the configured minimum. A fact with a configured minimum that the host did not pass holds them, with a reason of its own. `light` units and units without a slot are not held by the machine. |
+| Age limit | A light unit may pass a heavy one that waits for the machine, and a narrow claim may pass a wide one. After `maxWaitMs` this ends: the unit that waited goes first, later units that want its paths wait, and when it waits for the machine, later units with a slot wait as long as a unit with a slot runs. Without `facts.now` the age is unknown and nobody passes. |
+| Who sees it | `next()` and `preview()` list the unit under `skipped` with reason `entry-policy` and `(held by "<id>")`. With a concurrency limit only the first few held units are listed; `report().claims` has all: `held` (`{id, by, reason}`), `slots` (used and limit) and `clashes`. |
+| `clashes` | Two running units whose claims clash, because `update` changed the claims of a running unit. Reported and not refused: the work has already begun. |
+| New hook `order` | `order(ctx, ready)` returns the ready items in the order the planner looks at them; the modules run one after the other. Afterwards the items that any module holds go last. Reason: under a concurrency or role limit the planner sees only the first few items, so held ones could hide a unit that can start, for ever when nothing runs. `plannerOptions` passes the place as `priorityOf`. Without claims the order is as before: priority, then as added. |
+
+**Known limits.** The facts are one measurement per call, so several heavy units may start on the same one; pass `max: 1` or set `heavySlots` where that matters. A unit that runs alone and is refused for another reason (budget, another module) keeps its place, so the others then run one after the other. An `update` cannot take a slot away, only change it.
+
+**Out of scope:** a queue for single commands (the host's), waiting time in the usage records (EG5), free disk (EG6), several shared branches in one job.
+
 ### 33.6 EG6: workspace and disk
 
 Date: 2026-12-25. Rows 54 and 55 of the Shiftwork audit. The module says which paths may be deleted and records what the host did. It never touches the disk. Who runs the plan, and when, is owner question Q6 and changes nothing here.
