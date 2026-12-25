@@ -4,8 +4,9 @@ import type { DriveContext, DriveModule } from "./hooks.ts";
 
 /**
  * The order in which the planner looks at the ready units: by priority, then as added; then each
- * module's `order`. Units that a module holds go last: a concurrency or role limit lets the planner
- * see only the first few, and units that cannot start must not hide one that can.
+ * module's `order`. Units that a module holds go last. This does not change what starts (a held unit
+ * takes no place, spec 33.10); it lets the plan end when the places are taken, before it has written
+ * every held unit into its event.
  */
 export function readyOrder(
   modules: readonly DriveModule[],

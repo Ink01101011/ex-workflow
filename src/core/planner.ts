@@ -1,5 +1,6 @@
-import { ExFlow, ExFlowRuntimeError, type ExFlowOptions, type ExNode } from "ex-flow";
+import type { ExFlowOptions, ExNode } from "ex-flow";
 import { estimateTokens, remaining } from "./budget.ts";
+import { dispatchOrder, inTurn } from "./dispatch-order.ts";
 import { fail } from "./errors.ts";
 import { authorsOf } from "./authors.ts";
 import { openDependencies } from "./items/dependencies.ts";
@@ -195,7 +196,8 @@ export function plan<N extends string>(
   const candidates = all.filter((i) =>
     openDependencies(state, i).every((d) => all.some((c) => c.id === d)),
   );
-  const readyAll = all.filter((i) => wanted(i) && isReady(i));
+  const ready = all.filter(isReady);
+  const readyAll = ready.filter(wanted);
   const skipped: Skipped[] = named ? refusedNamed(state, named, all) : [];
   if (candidates.length === 0 || named?.size === 0)
     return {
@@ -220,31 +222,12 @@ export function plan<N extends string>(
     options.tieBreaker = (a, b) => tb(state.items[a.data.id]!, state.items[b.data.id]!);
   }
 
-  let considered: string[];
-  let metrics: unknown;
-  try {
-    const flow = new ExFlow<NodeData>(options);
-    for (const n of toExNodes(candidates, state, po.priorityOf, po.roleFor)) flow.addEntity(n);
-    const details = flow.resolveExecutionDetails();
-    // a cap may put a named item in a later batch behind items nobody asked for, so every batch
-    // counts then; the whole graph is still resolved, so a cycle is refused as without names
-    const batches = named ? details.plan.batches : details.plan.batches.slice(0, 1);
-    considered = batches.flatMap((b) => b.map((r) => r.id));
-    metrics = details.metrics;
-  } catch (e) {
-    if (e instanceof ExFlowRuntimeError) {
-      fail(
-        "planner-error",
-        `ex-flow refused the graph: [${e.code}] ${e.message}`,
-        "fix the item graph (cycles, duplicate ids) with editItem; see diagnostics in the message",
-        { items: candidates.map((c) => c.id) },
-      );
-    }
-    throw e;
-  }
-
-  // only items whose deps are really done (deps inside the first batch are impossible by construction)
-  const ready = considered.map((id) => state.items[id]!).filter((i) => wanted(i) && isReady(i));
+  // the whole graph is resolved also when items are named, so a cycle is refused either way
+  const order = dispatchOrder(
+    toExNodes(candidates, state, po.priorityOf, po.roleFor),
+    options,
+    new Set(ready.map((i) => i.id)),
+  );
   const inProgress = Object.values(state.items).filter((i) => i.status === "in_progress");
   const wipCounts = new Set<ItemStatus>(po.wipCounts ?? ["in_progress"]);
   const occupying = Object.values(state.items).filter((i) => wipCounts.has(i.status));
@@ -275,7 +258,13 @@ export function plan<N extends string>(
   const dispatched: WorkItem[] = [];
   let reason: PlanReason | undefined;
   let next = state;
-  for (const item of ready) {
+  // the caps are applied below, where it is known which items start: one that does not start takes
+  // no place, and an item nobody named does not either (spec 33.10)
+  const turns = named
+    ? order.all().filter((id) => named.has(id))
+    : inTurn(order, () => skipped.length > 0);
+  for (const id of turns) {
+    const item = state.items[id]!;
     if (dispatched.length >= limit) {
       reason = "wip-full";
       if (!named) break;
@@ -371,7 +360,12 @@ export function plan<N extends string>(
     next,
     "planner.resolved",
     "planner",
-    { dispatched: dispatched.map((d) => d.id), reason: reason ?? null, skipped, metrics },
+    {
+      dispatched: dispatched.map((d) => d.id),
+      reason: reason ?? null,
+      skipped,
+      metrics: order.metrics,
+    },
     at,
   );
   return reason
