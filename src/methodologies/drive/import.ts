@@ -1,5 +1,6 @@
 // A job that began elsewhere (spec 33.14): its state as if `drive` had run it so far. This file is the
 // entry `ex-workflow/drive-import` (33.15); nothing that `ex-workflow/drive` loads may import it.
+import { failTransition, WorkflowError } from "../../core/errors.ts";
 import { raiseBlocker } from "../../core/items/blockers.ts";
 import { moveItem } from "../../core/items/move.ts";
 import { addItem, editItem, getItem, patchItem } from "../../core/items/record.ts";
@@ -83,6 +84,21 @@ function withoutParent({ parent: _parent, ...item }: ImportedUnit["item"]) {
   return item;
 }
 
+/** The ceremony offers a choice in `dependents`, which an import does not have. */
+function dropped<T>(state: DriveWorkflow, id: string, run: () => T): T {
+  try {
+    return run();
+  } catch (e) {
+    const waiting = (e instanceof WorkflowError && e.items) || [];
+    if (!waiting.length || !waiting.every((w) => getItem(state, w).dependsOn.includes(id))) throw e;
+    return failTransition(
+      (e as WorkflowError).message,
+      `take "${id}" out of the dependsOn of ${waiting.join(", ")}, or import them as dropped too`,
+      { items: waiting },
+    );
+  }
+}
+
 /** Drops the units, those that wait for another one of them first. */
 function drop(
   state: DriveWorkflow,
@@ -97,7 +113,9 @@ function drop(
     const needed = new Set(left.flatMap((u) => getItem(s, u.item.id).dependsOn));
     const free = left.filter((u) => !needed.has(u.item.id));
     for (const { item, reason = "dropped before the import" } of free) {
-      const r = past.ceremonies["drop"]!(s, { by, now: at, item: item.id, reason });
+      const r = dropped(s, item.id, () =>
+        past.ceremonies["drop"]!(s, { by, now: at, item: item.id, reason }),
+      );
       s = r.state;
       for (const w of r.warnings) note("still open", w.message);
     }

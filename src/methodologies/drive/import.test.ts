@@ -555,3 +555,20 @@ test("what an import refuses, and by which name", () => {
     assert.equal(JSON.stringify(input), before);
   }
 });
+
+test("the refusal of a dropped unit that an open one waits for names a way out that works", () => {
+  const input = base([unit("A", "dropped"), unit("B", "todo", ["A"]), unit("C", "blocked", ["A"])]);
+  assert.throws(
+    () => importDrive(input),
+    (e) =>
+      refused("invalid-transition", /open item\(s\) B, C depend on it/)(e) &&
+      (e as WorkflowError).fix ===
+        'take "A" out of the dependsOn of B, C, or import them as dropped too',
+  );
+  const [A, B, C] = [unit("A", "dropped"), unit("B"), unit("C", "dropped", ["A"])];
+  const { items } = importDrive(base([A, B, C])).state;
+  assert.deepEqual(
+    ["A", "B", "C"].map((id) => items[id]!.status),
+    ["dropped", "todo", "dropped"],
+  );
+});
