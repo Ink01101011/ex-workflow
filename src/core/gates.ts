@@ -4,11 +4,13 @@ import { advanceItem, clearRole, moveItem } from "./items/move.ts";
 import { freshEvidence } from "./items/evidence.ts";
 import { getItem } from "./items/record.ts";
 import { raiseBlocker } from "./items/blockers.ts";
+import { endUnknownRun, hasUnrecordedRun } from "./items/unknown-run.ts";
 import { authorsOf } from "./authors.ts";
 import { approverIds } from "./roles/lookup.ts";
 import { appendEvent, nowOf } from "./state.ts";
 import type {
   Gate,
+  LeaveExit,
   Methodology,
   PendingHuman,
   Violation,
@@ -205,6 +207,14 @@ export function decide<N extends string>(
     { id: pendingId, decision, note, item: entry.item ?? null, gate: entry.gate ?? null },
     at,
   );
+  // raised past complete(): the decision ends a run that nothing has recorded
+  const stopped =
+    entry.item !== undefined && Object.hasOwn(state.items, entry.item)
+      ? state.items[entry.item]!
+      : undefined;
+  let exit: LeaveExit | undefined;
+  if (stopped && hasUnrecordedRun(state, stopped))
+    ({ state: next, exit } = endUnknownRun(next, stopped, by, entry.question, at));
   if (item0) {
     const id = item0.id;
     const gateId = entry.gate ?? gate?.id ?? null;
@@ -227,6 +237,7 @@ export function decide<N extends string>(
       next = appendEvent(next, "gate.failed", by, { item: id, gate: gateId, note }, at);
     }
   }
+  if (exit && stopped) next = methodology?.afterLeave?.(next, stopped.id, exit, at) ?? next;
   if (methodology?.afterDecide) next = methodology.afterDecide(next, entry, decision, by, note, at);
   return next;
 }

@@ -5,6 +5,9 @@ import { clearBlocker, raiseBlocker } from "./blockers.ts";
 import { moveItem } from "./move.ts";
 import type { WorkflowState } from "../types.ts";
 import { T0, base, code } from "./fixtures.ts";
+import { next } from "../brief.ts";
+import { decide, raisePending } from "../gates.ts";
+import { flow, started } from "./run.fixtures.ts";
 
 test("blockers", () => {
   let s = addItem(base(), { id: "A", title: "First" }, "po", T0);
@@ -89,4 +92,17 @@ test("clearing the blocker of a rejected gate does not take the role from an ite
   s = moveItem(s, "A", { stage: "doing", status: "in_progress" }, "dev", T0);
   s = clearBlocker(s, "A", "A-b1", "po", T0);
   assert.deepEqual([getItem(s, "A").status, getItem(s, "A").role], ["in_progress", "dev"]);
+});
+
+test("an item that was blocked while it waited for a decision waits for it again", () => {
+  const asked = raisePending(started(), { kind: "gate", item: "A", question: "?" }, T0);
+  let s = raiseBlocker(asked, "A", "x", "po", "dev", T0);
+  s = clearBlocker(s, "A", "A-b1", "po", T0);
+  assert.equal(getItem(s, "A").status, "awaiting_human");
+  assert.deepEqual(next(s, flow, { now: T0 }).briefs, []);
+  s = decide(s, "p1", "approve", "human", "", T0, flow);
+  assert.equal(getItem(s, "A").stage, "review");
+  // its run is recorded once, whoever ended it
+  assert.equal(s.events.filter((e) => e.type === "item.released").length, 1);
+  assert.equal(s.iterations[0]!.spent.turns, 1);
 });
