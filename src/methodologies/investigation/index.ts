@@ -8,11 +8,31 @@ import { investigationRules } from "./rules.ts";
 import { investigationRoles } from "./roles.ts";
 import { investigationStages } from "./stages.ts";
 import { isExhausted } from "../../core/budget.ts";
-import type { Methodology } from "../../core/types.ts";
+import type { Methodology, WorkflowState } from "../../core/types.ts";
 import { validateInvestigationConfig, type InvestigationConfig } from "./config.ts";
 export { validateInvestigationConfig };
 export type { InvestigationConfig };
 export type * from "./state.ts";
+/** The active experiment ended a run unfinished and the budget is gone: no step is left, so the investigation closes. */
+function closeWhenExhausted(state: WorkflowState, item: string, now: string): WorkflowState {
+  const x = readInvestigation(state);
+  const iteration = state.iterations.find((it) => it.id === "investigation");
+  if (
+    x?.phase !== "observe" ||
+    x.rounds.at(-1)?.item !== item ||
+    state.items[item]?.status === "done" ||
+    !iteration ||
+    !isExhausted(iteration.budget, iteration.spent)
+  )
+    return state;
+  return closeInvestigation(
+    state,
+    x,
+    { by: "investigation", now },
+    "stopped",
+    `budget exhausted before experiment item "${item}" completed; start a new investigation with sufficient budget`,
+  );
+}
 export function investigation(): Methodology<InvestigationConfig> {
   return {
     name: "investigation",
@@ -81,25 +101,8 @@ export function investigation(): Methodology<InvestigationConfig> {
           )
         : [];
     },
-    afterComplete: (state, item, now) => {
-      const x = readInvestigation(state);
-      const iteration = state.iterations.find((it) => it.id === "investigation");
-      if (
-        x?.phase !== "observe" ||
-        x.rounds.at(-1)?.item !== item ||
-        state.items[item]?.status === "done" ||
-        !iteration ||
-        !isExhausted(iteration.budget, iteration.spent)
-      )
-        return state;
-      return closeInvestigation(
-        state,
-        x,
-        { by: "investigation", now },
-        "stopped",
-        `budget exhausted before experiment item "${item}" completed; start a new investigation with sufficient budget`,
-      );
-    },
+    afterComplete: closeWhenExhausted,
+    afterLeave: (state, item, _exit, now) => closeWhenExhausted(state, item, now),
     invariants: (s) => [
       `Question: ${(s.config as InvestigationConfig).question}`,
       "Execute only the preregistered procedure; retain raw observation provenance; report invalid runs.",

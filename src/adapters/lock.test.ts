@@ -303,3 +303,23 @@ test("a claim left by a process that died names the lock to delete; deleting it 
   await unlink(lock);
   assert.equal(await withStateLock(root, async () => "free", { retries: 0 }), "free");
 });
+
+test("a write that outlives its withStateLock is refused and told so, not that the lock was taken", async () => {
+  const { root } = await newRoot();
+  const end = signal();
+  let late!: Promise<unknown>;
+  await withStateLock(root, async () => {
+    late = end.fired.then(() => saveState(root, state("LATE")));
+    await saveState(root, state("A"));
+  });
+  end.fire();
+  await assert.rejects(late, (e) => {
+    assert.ok(e instanceof WorkflowError);
+    assert.equal(e.code, "invalid-input");
+    assert.match(e.message, /had already ended/);
+    assert.doesNotMatch(e.message + e.fix, /took the lock over|staleMs|deleted/);
+    assert.match(e.fix, /await the write/);
+    return true;
+  });
+  assert.deepEqual(await itemsOf(root), ["A"]);
+});

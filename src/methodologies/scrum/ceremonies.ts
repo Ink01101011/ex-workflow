@@ -25,6 +25,7 @@ import type {
   WorkItem,
   WorkflowState,
 } from "../../core/types.ts";
+import { questionsOf } from "./questions.ts";
 import { closeSprint, configOf, resumeStageOf } from "./index.ts";
 
 const STATUSES: ItemStatus[] = [
@@ -140,7 +141,7 @@ function assertCommittable(state: WorkflowState, id: string): void {
   assertPolicies(state, item, stageOf(state, "backlog").exitPolicy, "enter the Sprint Backlog");
 }
 
-/** Open questions raised by the given parents travel with them into the sprint (they carry no weight). */
+/** The open questions of the given items (`questionsOf`) travel with them into the sprint (they carry no weight). */
 function attachQuestions(
   state: WorkflowState,
   parentIds: string[],
@@ -149,15 +150,8 @@ function attachQuestions(
   now: string,
 ): WorkflowState {
   let s = state;
-  for (const q of Object.values(state.items)) {
-    if (
-      q.type !== "question" ||
-      q.parent === undefined ||
-      !parentIds.includes(q.parent) ||
-      q.status === "done" ||
-      q.status === "dropped"
-    )
-      continue;
+  for (const id of questionsOf(state, parentIds)) {
+    const q = getItem(s, id);
     if (q.stage !== "sprint" || q.status !== "todo")
       s = moveItem(s, q.id, { stage: "sprint", status: "todo" }, by, now);
     s = patchItem(s, q.id, (it) => ({ ...it, iteration: iterationId }));

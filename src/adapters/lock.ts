@@ -17,6 +17,8 @@ interface Held {
   dir: string;
   /** What this holder wrote into the lock file; no other holder ever writes the same. */
   mark: string;
+  /** `withStateLock` has returned, or is about to: its lock is given back. */
+  ended: boolean;
   /** The writes under this lock, one after another. */
   writes: Promise<unknown>;
 }
@@ -127,10 +129,11 @@ export async function withStateLock<T>(
       `check that ${path.dirname(lock)} is a writable directory`,
     );
   }
-  const held: Held = { lock, dir, mark, writes: Promise.resolve() };
+  const held: Held = { lock, dir, mark, ended: false, writes: Promise.resolve() };
   try {
     return await holding.run([held, ...(holding.getStore() ?? [])], fn);
   } finally {
+    held.ended = true;
     await held.writes;
     await claiming(lock, mark, () => unlink(lock)).catch(() => undefined);
   }
@@ -155,12 +158,19 @@ export async function writeUnderLock(
 ): Promise<void> {
   const held = await heldFor(root);
   if (!held) return write();
+  const late = held.ended;
   const run = held.writes.then(() => claiming(held.lock, held.mark, write));
   held.writes = run.catch(() => undefined);
-  if (!(await run))
+  if (await run) return;
+  if (late)
     fail(
       "invalid-input",
-      `${file} was not written: this process no longer holds ${held.lock}`,
-      "run the command again, so that it starts from the current state; another process took the lock over (it was older than staleMs) or the file was deleted",
+      `${file} was not written: the withStateLock call it belongs to had already ended`,
+      "await the write inside the function passed to withStateLock",
     );
+  fail(
+    "invalid-input",
+    `${file} was not written: this process no longer holds ${held.lock}`,
+    "run the command again, so that it starts from the current state; another process took the lock over (it was older than staleMs) or the file was deleted",
+  );
 }

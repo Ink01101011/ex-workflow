@@ -1,5 +1,6 @@
 import { isExhausted, remaining } from "../../core/budget.ts";
-import { getItem, patchItem } from "../../core/items/record.ts";
+import { closeOpenEnds } from "../../core/items/open-ends.ts";
+import { getItem } from "../../core/items/record.ts";
 import { moveItem, stripItemFields } from "../../core/items/move.ts";
 import { openIteration } from "../../core/planner.ts";
 import { appendEvent } from "../../core/state.ts";
@@ -13,6 +14,7 @@ import type {
 import { scrumCeremonies, setDod } from "./ceremonies.ts";
 import { validateScrumConfig, type ScrumConfig } from "./config.ts";
 import { scrumMetrics, type ScrumMetrics } from "./metrics.ts";
+import { orphanQuestions, questionsOf } from "./questions.ts";
 import { scrumRoles } from "./roles.ts";
 import { scrumRules } from "./rules.ts";
 import { scrumStages } from "./stages.ts";
@@ -54,32 +56,7 @@ export function resumeStageOf(item: WorkItem, state?: WorkflowState): string | u
 
 /** Send an item back to the backlog: clear its open blockers and pending decisions, strip iteration and role. */
 function toBacklog(state: WorkflowState, id: string, now: string): WorkflowState {
-  let s = state;
-  const open = getItem(s, id).blockers.filter((b) => !b.clearedAt);
-  if (open.length) {
-    s = patchItem(s, id, (it) => ({
-      ...it,
-      blockers: it.blockers.map((b) => (b.clearedAt ? b : { ...b, clearedAt: now })),
-    }));
-    for (const b of open)
-      s = appendEvent(
-        s,
-        "blocker.cleared",
-        "system",
-        { id, blocker: b.id, reason: "sprint closed" },
-        now,
-      );
-  }
-  for (const p of s.pending.filter((x) => x.item === id)) {
-    s = { ...s, pending: s.pending.filter((x) => x.id !== p.id) };
-    s = appendEvent(
-      s,
-      "pending.dropped",
-      "system",
-      { id: p.id, item: id, reason: "sprint closed" },
-      now,
-    );
-  }
+  let s = closeOpenEnds(state, id, "system", "sprint closed", now);
   const cur = getItem(s, id);
   if (cur.stage !== "backlog" || cur.status !== "todo")
     s = moveItem(s, id, { stage: "backlog", status: "todo" }, "system", now);
@@ -101,18 +78,34 @@ export function closeSprint(
   const carryover = committed
     .filter((i) => i.status !== "done" && i.status !== "dropped")
     .map((i) => i.id);
+  const orphans = orphanQuestions(state, it);
+  const travelling = questionsOf(state, carryover);
+  // an uncommitted item's question still belongs to the sprint it was asked in
   const carriedQuestions = Object.values(state.items)
     .filter(
       (i) =>
         i.type === "question" &&
-        i.parent !== undefined &&
-        carryover.includes(i.parent) &&
         i.status !== "done" &&
-        i.status !== "dropped",
+        i.status !== "dropped" &&
+        !orphans.includes(i.id) &&
+        !carryover.includes(i.id) &&
+        (i.iteration === it.id || travelling.includes(i.id)),
     )
     .map((i) => i.id);
   let s: WorkflowState = state;
   for (const id of [...carryover, ...carriedQuestions]) s = toBacklog(s, id, now);
+  for (const id of orphans) {
+    const from = getItem(s, id).status;
+    s = closeOpenEnds(s, id, "system", "sprint closed", now);
+    s = moveItem(s, id, { status: "dropped" }, "system", now);
+    s = appendEvent(
+      s,
+      "item.dropped",
+      "system",
+      { id, reason: "sprint closed; no open item waits for the answer", from },
+      now,
+    );
+  }
   const weightOf = (ids: string[]) =>
     ids.reduce((sum, id) => sum + (state.items[id]?.weight ?? 0), 0);
   s = {

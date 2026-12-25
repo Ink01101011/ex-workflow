@@ -480,6 +480,14 @@ export interface PlannerOptions {
  * A methodology. `N` is its name: the default `MethodologyName` is the five built-ins; a custom
  * methodology declares `Methodology<MyConfig, "my-name">` (design spec section 26).
  */
+/** How an item left without a completion. */
+export interface LeaveExit {
+  /** A run ended with it. Its usage is unknown, so there is no accounting line. */
+  run: boolean;
+  /** The open iteration has been charged one turn for that run; when false, only the methodology can. */
+  charged: boolean;
+}
+
 export interface Methodology<C = unknown, N extends string = MethodologyName> {
   name: N;
   vocabulary: Record<CoreTerm, string>;
@@ -497,6 +505,16 @@ export interface Methodology<C = unknown, N extends string = MethodologyName> {
   humanDefaults: { gates: "all" | "none" | string[] };
   /** Called after complete(); lets the methodology react (e.g. close a sprint when the budget is gone). */
   afterComplete?(state: WorkflowState<N>, itemId: string, now: string): WorkflowState<N>;
+  /**
+   * Called by releaseItem() and dropItem() after the item has left, where complete() would call
+   * afterComplete: lets the methodology keep its own bookkeeping in step. `itemId` may be dropped.
+   */
+  afterLeave?(
+    state: WorkflowState<N>,
+    itemId: string,
+    exit: LeaveExit,
+    now: string,
+  ): WorkflowState<N>;
   /** Config keys that cannot change after init (changeConfig refuses them). */
   lockedConfigKeys?: string[];
   /** Called by changeConfig after the new config is stored; keeps derived state (e.g. stage policies) in step. */

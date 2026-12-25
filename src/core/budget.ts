@@ -7,7 +7,9 @@ export const ZERO_SPENT: Required<Budget> = /* @__PURE__ */ Object.freeze({
   wallclockMs: 0,
 });
 
-export function addSpent(spent: Required<Budget>, acc: Accounting): Required<Budget> {
+type Usage = Pick<Accounting, "tokensIn" | "tokensOut" | "durationMs">;
+
+export function addSpent(spent: Required<Budget>, acc: Usage): Required<Budget> {
   return {
     tokens: spent.tokens + acc.tokensIn + acc.tokensOut,
     turns: spent.turns + 1,
