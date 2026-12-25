@@ -10,6 +10,7 @@ export default defineConfig({
     "investigation/index": "src/methodologies/investigation/index.ts",
     "experimentation/index": "src/methodologies/experimentation/index.ts",
     "drive/index": "src/methodologies/drive/index.ts",
+    "drive-import/index": "src/methodologies/drive/import.ts",
     "schema/index": "src/schema/index.ts",
     "registry/index": "src/registry.ts",
     "policies/index": "src/policies/index.ts",

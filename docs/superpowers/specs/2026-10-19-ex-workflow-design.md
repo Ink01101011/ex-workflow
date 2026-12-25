@@ -1630,3 +1630,13 @@ Date: 2026-12-25. Branch `feat/drive-egv2`. Input: section 10, gaps 2 to 4, of t
 | Out of scope | Reading a foreign format; a unit in progress; old check results and cleanup results; a choice for the units that wait for a dropped one (33.12); README, CHANGELOG, budgets. |
 
 | Out of scope | CLI verbs for drop and release. |
+
+### 33.15 EGV3: the import as an entry of its own, and two gate decisions about one item
+
+Date: 2026-12-25. Branch `feat/drive-egv3`. Input: the open points of 33.13 and 33.14. One new entry point; no event kind, error code, `state.json` field, schema document or CLI change.
+
+| Topic | Decision |
+|---|---|
+| `ex-workflow/drive-import` | `importDrive` and its input types (`DriveImport`, `ImportedUnit`, `ImportedRun`, `ImportedHandoff`, `ImportedLesson`, `ImportedQuestion`) leave `ex-workflow/drive`, which was never published with them. A host imports a job once; before, every host loaded that code each time. The source of the entry is `drive/import.ts`. |
+| What stays | The types of a run (`DriveAccounting`, `DriveRun`, `RunFacts`) in `ex-workflow/drive`, `driveStateSchema` in `ex-workflow/schema`. This replaces the entry named in 33.14 and its row "Size". |
+| Not loaded | `ex-workflow/drive` loads no file of the import: `test/drive-entries.test.ts` follows the source imports, `check:dist` the built chunks. |

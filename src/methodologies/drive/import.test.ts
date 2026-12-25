@@ -8,16 +8,10 @@ import { init } from "../../core/methodology.ts";
 import type { Handoff } from "../../core/types.ts";
 import { driveStateSchema, validate } from "../../schema/index.ts";
 import { call, finish, type Drive } from "./fixtures.ts";
-import { drive, importDrive } from "./index.ts";
-import type {
-  DriveAccounting,
-  DriveImport,
-  DriveState,
-  DriveWorkflow,
-  ImportedHandoff,
-  ImportedRun,
-  ImportedUnit,
-} from "./index.ts";
+import { importDrive } from "./import.ts";
+import type { DriveImport, ImportedHandoff, ImportedRun, ImportedUnit } from "./import.ts";
+import { drive } from "./index.ts";
+import type { DriveAccounting, DriveState, DriveWorkflow } from "./index.ts";
 
 const m: Drive = drive();
 /** Minute `n` of the old job. */
