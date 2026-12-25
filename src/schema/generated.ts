@@ -2393,6 +2393,9 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
           $ref: "#/definitions/DoneRow",
         },
       },
+      workspace_root: {
+        type: "string",
+      },
       models: {
         type: "object",
         additionalProperties: {
@@ -2463,6 +2466,12 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
           $ref: "#/definitions/NothingEntry",
         },
       },
+      cleanup: {
+        type: "object",
+        additionalProperties: {
+          $ref: "#/definitions/WorkspaceCleanup",
+        },
+      },
       job: {
         $ref: "#/definitions/DriveJob",
       },
@@ -2497,18 +2506,7 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
       workspace: {
         type: "array",
         items: {
-          type: "object",
-          properties: {
-            path: {
-              type: "string",
-            },
-            kind: {
-              type: "string",
-              enum: ["temp", "build", "worktree", "evidence"],
-            },
-          },
-          required: ["path", "kind"],
-          additionalProperties: false,
+          $ref: "#/definitions/WorkspaceEntry",
         },
       },
       estimate: {
@@ -2616,8 +2614,60 @@ export const DRIVE_DEFINITIONS: Record<string, JsonSchema> = {
     type: "object",
     additionalProperties: false,
   },
+  WorkspaceCleanup: {
+    type: "object",
+    properties: {
+      stopped: {
+        type: "string",
+        enum: ["partial", "released"],
+      },
+      results: {
+        type: "object",
+        additionalProperties: {
+          $ref: "#/definitions/WorkspaceResult",
+        },
+      },
+    },
+    additionalProperties: false,
+  },
   WorkspaceConfig: {
     type: "object",
+    properties: {
+      minFreeDiskBytes: {
+        type: "number",
+      },
+    },
+    additionalProperties: false,
+  },
+  WorkspaceEntry: {
+    type: "object",
+    properties: {
+      path: {
+        type: "string",
+      },
+      kind: {
+        type: "string",
+        enum: ["temp", "build", "worktree", "evidence"],
+      },
+    },
+    required: ["path", "kind"],
+    additionalProperties: false,
+  },
+  WorkspaceResult: {
+    type: "object",
+    properties: {
+      outcome: {
+        type: "string",
+        enum: ["removed", "kept"],
+      },
+      bytes: {
+        type: "number",
+      },
+      reason: {
+        type: "string",
+      },
+    },
+    required: ["outcome"],
     additionalProperties: false,
   },
 };

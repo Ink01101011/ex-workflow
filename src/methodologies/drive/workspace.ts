@@ -1,31 +1,230 @@
-// Rule module `workspace` (spec 33.3; rules: EG6). What a unit leaves on disk, and the room it needs.
-// The hooks it may define are listed in hooks.ts.
-import { is, listCheck, recordCheck, type ChecksOf } from "./fields.ts";
-import type { DriveModule } from "./hooks.ts";
+// Rule module `workspace` (spec 33.3; rules: 33.6). What a unit leaves on disk, and the room it needs.
+// The engine deletes nothing: it says what may be deleted, and the host reports back what it did.
+import { fail } from "../../core/errors.ts";
+import { getItem } from "../../core/items/record.ts";
+import { is, listCheck, mapCheck, recordCheck, type ChecksOf } from "./fields.ts";
+import type { DriveCeremony, DriveContext, DriveModule } from "./hooks.ts";
+import { writeDrive } from "./record.ts";
+import { absolutePath, rootPath, within } from "./workspace-paths.ts";
+import { assertPaths, entriesOf, mayGo, removalPlan, resultOf, stays } from "./workspace-plan.ts";
 
+export interface WorkspaceEntry {
+  /** Absolute, below the job's `workspace_root`, with `/` between its parts. */
+  path: string;
+  /** `evidence` is never offered for removal. */
+  kind: "temp" | "build" | "worktree" | "evidence";
+}
+/** What the host did with a path. */
+export interface WorkspaceResult {
+  outcome: "removed" | "kept";
+  /** Size of what was removed, or of what stays. */
+  bytes?: number;
+  /** Why it stays. */
+  reason?: string;
+}
+export interface WorkspaceCleanup {
+  /** Set while the item waits for another run after one that ended this way. */
+  stopped?: "partial" | "released";
+  /** By path. A new run forgets what was removed, not what was kept. */
+  results?: Record<string, WorkspaceResult>;
+}
 /** The module's fields of a unit. */
 export interface WorkspaceUnit {
   /** Paths the unit creates outside the change itself. */
-  workspace?: Array<{ path: string; kind: "temp" | "build" | "worktree" | "evidence" }>;
+  workspace?: WorkspaceEntry[];
 }
 /** The module's fields of the job. */
-export interface WorkspaceJob {}
+export interface WorkspaceJob {
+  /** Absolute folder that holds every workspace path of the job. */
+  workspace_root?: string;
+}
 /** The module's fields at the top of `ext.drive`. */
-export interface WorkspaceRecord {}
+export interface WorkspaceRecord {
+  /** By item id. */
+  cleanup?: Record<string, WorkspaceCleanup>;
+}
 /** `config.workspace`. */
-export interface WorkspaceConfig {}
+export interface WorkspaceConfig {
+  /** Nothing starts with less free disk than this; no limit when left out. */
+  minFreeDiskBytes?: number;
+}
+
+const RESULT = {
+  outcome: is.oneOf("removed", "kept"),
+  bytes: is.whole,
+  reason: is.text,
+} satisfies ChecksOf<WorkspaceResult>;
+
+/** Refuses a report that the state contradicts, so that a plan is never answered for a running unit. */
+function assertResult(ctx: DriveContext, id: string, path: string, r: WorkspaceResult): void {
+  const refuse = (why: string, fix: string): never =>
+    fail("invalid-input", `"${path}" of "${id}" ${why}`, fix, { items: [id] });
+  const item = getItem(ctx.state, id);
+  const entry = entriesOf(ctx, id).find((e) => e.path === path);
+  if (!entry)
+    return refuse("is not a declared workspace path", "report paths as the plan names them");
+  if (entry.kind === "evidence") refuse("is evidence, which always stays", "leave it out");
+  if (resultOf(ctx, id, path)?.outcome === "removed")
+    refuse("is already recorded as removed", "leave it out");
+  if (r.outcome === "kept") {
+    if (r.reason === undefined) refuse("is kept without a reason", 'pass "reason"');
+    return;
+  }
+  if (r.bytes === undefined)
+    refuse("is removed without its size", 'pass "bytes"; 0 when nothing was there');
+  if (!mayGo(ctx, item, entry))
+    refuse(
+      `may not be removed: the unit is ${item.status}`,
+      "delete only what the current plan lists; keep it, or finish or drop the unit first",
+    );
+  if (entriesOf(ctx, id).some((e) => e.path !== path && within(e.path, path) && stays(ctx, id, e)))
+    refuse("holds a path that is kept", "report the inner path first");
+}
+
+const RESULTS = listCheck(
+  recordCheck({ item: is.text, path: absolutePath, ...RESULT }, ["item", "path", "outcome"]),
+);
+
+const cleanup: DriveCeremony = {
+  capability: "facilitate",
+  run(ctx, input) {
+    const problem = recordCheck({ results: RESULTS }, ["results"])(input);
+    if (problem !== undefined)
+      fail(
+        "invalid-input",
+        `cleanup input${problem}`,
+        'correct the input of the ceremony "cleanup"',
+      );
+    const results = input["results"] as Array<WorkspaceResult & { item: string; path: string }>;
+    if (results.length === 0)
+      fail("no-op", "cleanup reports nothing", "pass one result for each path of the plan");
+    assertPaths(ctx);
+    let now = ctx;
+    const named = new Set<string>();
+    for (const { item, path, ...result } of results) {
+      if (named.has(path))
+        fail("invalid-input", `"${path}" is reported twice`, "pass one result for each path");
+      named.add(path);
+      assertResult(now, item, path, result);
+      const all: Record<string, WorkspaceCleanup> = now.drive.cleanup ?? {};
+      const mine = Object.hasOwn(all, item) ? all[item]! : {};
+      const drive = {
+        ...now.drive,
+        cleanup: {
+          ...all,
+          [item]: { ...mine, results: { ...mine.results, [path]: result } },
+        },
+      };
+      now = { ...now, drive };
+    }
+    return { state: writeDrive(ctx.state, now.drive), data: { results } };
+  },
+};
+
+/** Bytes the host has reported as removed over the whole job, read from the events. */
+function removedBytes({ state }: DriveContext): number {
+  let sum = 0;
+  for (const { type, payload } of state.events) {
+    if (type !== "drive.changed") continue;
+    const { ceremony, data } = payload as { ceremony: string; data: { results?: unknown } };
+    if (ceremony !== "cleanup") continue;
+    for (const r of data.results as WorkspaceResult[]) if (r.outcome === "removed") sum += r.bytes!;
+  }
+  return sum;
+}
 
 export const workspace: DriveModule = {
   id: "workspace",
   unit: {
     workspace: listCheck(
-      recordCheck({ path: is.text, kind: is.oneOf("temp", "build", "worktree", "evidence") }, [
+      recordCheck({ path: absolutePath, kind: is.oneOf("temp", "build", "worktree", "evidence") }, [
         "path",
         "kind",
       ]),
     ),
   } satisfies ChecksOf<WorkspaceUnit>,
-  job: {} satisfies ChecksOf<WorkspaceJob>,
-  record: {} satisfies ChecksOf<WorkspaceRecord>,
-  config: {} satisfies ChecksOf<WorkspaceConfig>,
+  job: { workspace_root: rootPath } satisfies ChecksOf<WorkspaceJob>,
+  record: {
+    cleanup: mapCheck(
+      recordCheck({
+        stopped: is.oneOf("partial", "released"),
+        results: mapCheck(recordCheck(RESULT, ["outcome"])),
+      } satisfies ChecksOf<WorkspaceCleanup>),
+    ),
+  } satisfies ChecksOf<WorkspaceRecord>,
+  config: { minFreeDiskBytes: is.count } satisfies ChecksOf<WorkspaceConfig>,
+
+  hold({ config, facts }) {
+    const min = config.workspace.minFreeDiskBytes;
+    if (min === undefined) return undefined;
+    const free = facts.freeDiskBytes;
+    if (free === undefined || !Number.isFinite(free))
+      return {
+        reason: `free disk is not known; at least ${min} bytes are needed`,
+        fix: "measure it and pass it as freeDiskBytes",
+      };
+    if (free >= min) return undefined;
+    return {
+      reason: `free disk is ${free} bytes; at least ${min} are needed`,
+      fix: "delete what report().workspace.remove lists, or free space another way",
+    };
+  },
+
+  brief(ctx, item) {
+    return entriesOf(ctx, item.id).map((e) => {
+      const line = `Your ${e.kind} path: ${e.path}`;
+      if (e.kind === "evidence" || stays(ctx, item.id, e)) return `${line} (stays)`;
+      const gone = resultOf(ctx, item.id, e.path)?.outcome === "removed";
+      const when = e.kind === "worktree" ? "the unit is finished" : "this run ends";
+      return `${line} (may be deleted once ${when}${gone ? "; deleted after an earlier run" : ""})`;
+    });
+  },
+
+  settle(ctx, { exits }) {
+    assertPaths(ctx);
+    const all = { ...ctx.drive.cleanup };
+    let changed = false;
+    for (const { item: id, how } of exits) {
+      const old = Object.hasOwn(all, id) ? all[id]! : undefined;
+      if (!old && entriesOf(ctx, id).length === 0) continue;
+      changed = true;
+      // a drop ends no run, unless the item was moved there out of one
+      const last = getItem(ctx.state, id).transitions.at(-1);
+      const ran = how !== "dropped" || last?.from.status === "in_progress";
+      const results = Object.entries(old?.results ?? {}).filter(
+        ([, r]) => !ran || r.outcome === "kept",
+      );
+      delete all[id];
+      const next: WorkspaceCleanup = {
+        ...(how === "partial" || how === "released" ? { stopped: how } : {}),
+        ...(results.length ? { results: Object.fromEntries(results) } : {}),
+      };
+      if (Object.keys(next).length) all[id] = next;
+    }
+    return changed ? writeDrive(ctx.state, { ...ctx.drive, cleanup: all }) : ctx.state;
+  },
+
+  close(ctx) {
+    return removalPlan(ctx).map(({ item, path, kind }) => ({
+      rule: "drive-workspace",
+      severity: "error" as const,
+      item,
+      message: `the ${kind} path "${path}" of "${item}" is neither removed nor kept`,
+      fix: `delete "${path}" or keep it with a reason, and report it with the ceremony cleanup`,
+    }));
+  },
+
+  ceremonies: { cleanup },
+
+  /** `remove` is the removal plan. */
+  report: (ctx) => ({
+    remove: removalPlan(ctx),
+    kept: Object.keys(ctx.drive.units).flatMap((id) =>
+      entriesOf(ctx, id).flatMap((e) => {
+        const r = resultOf(ctx, id, e.path);
+        return r?.outcome === "kept" ? [{ item: id, ...e, ...r }] : [];
+      }),
+    ),
+    removedBytes: removedBytes(ctx),
+  }),
 };
