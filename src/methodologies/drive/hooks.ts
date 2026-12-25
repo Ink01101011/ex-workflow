@@ -105,10 +105,15 @@ export interface DriveModule {
   /**
    * Brings the module's records in step: after a completion, after a ceremony and before `close` is
    * checked. `exits` holds each item that stopped since the last time, oldest first; every exit is
-   * given exactly once. With no exits a second call changes nothing. It may refuse the whole call by
-   * failing.
+   * given exactly once. `mayAdd`: new work may be added now, because something stopped or was decided
+   * and the call is not one that would refuse the job for it. Without exits and `mayAdd` a second call
+   * changes nothing. `approved`: the unit that a person's decision has just finished. It may refuse
+   * the whole call by failing.
    */
-  settle?(ctx: DriveContext, call: { at: string; exits: readonly DriveExit[] }): DriveWorkflow;
+  settle?(
+    ctx: DriveContext,
+    call: { at: string; exits: readonly DriveExit[]; mayAdd: boolean; approved?: string },
+  ): DriveWorkflow;
   /** What must be answered before the job closes; an error refuses to close. */
   close?(ctx: DriveContext): Violation[];
   ceremonies?: Record<string, DriveCeremony>;

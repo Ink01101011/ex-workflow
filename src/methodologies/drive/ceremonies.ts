@@ -9,6 +9,7 @@ import { requireCap } from "../../core/roles/guards.ts";
 import { appendEvent, nowOf } from "../../core/state.ts";
 import type {
   Budget,
+  Capability,
   Ceremony,
   CeremonyInput,
   Methodology,
@@ -194,7 +195,7 @@ export function driveCeremonies(
       const reason = (input["reason"] ?? null) as string | null;
       if (cancel && reason === null)
         fail("invalid-input", "cancelling a job needs a reason", 'pass "reason"');
-      const state = cancel ? ctx.state : settle(engine, ctx.state, call.at);
+      const state = cancel ? ctx.state : settle(engine, ctx.state, call.at, { mayAdd: false });
       if (!cancel) assertClosable(engine, engine.opened(state));
       const { id } = jobIteration(ctx);
       const outcome = cancel ? ("cancelled" as const) : ("completed" as const);
@@ -213,8 +214,10 @@ export function driveCeremonies(
   const wrap =
     (
       name: string,
-      capability: Parameters<typeof requireCap>[2],
+      capability: Capability,
       run: (s: DriveWorkflow, input: Input, call: Call) => DriveCeremonyResult,
+      /** What core functions ended before is settled first. */
+      late = (s: DriveWorkflow, _at: string) => s,
     ): Ceremony<"drive"> =>
     (state, raw) => {
       requireCap(state, raw.by, capability);
@@ -227,9 +230,11 @@ export function driveCeremonies(
         methodology(),
         { type: `ceremony.${name}`, by, payload: raw satisfies CeremonyInput },
         (s) => {
-          const { state: changed, data = {}, warnings = [] } = run(s, input, call);
+          const ready = late(s, call.at);
+          const { state: changed, data = {}, warnings = [] } = run(ready, input, call);
           own = warnings;
-          const settled = name === "close" ? changed : settle(engine, changed, call.at);
+          const mayAdd = ready === s ? undefined : true;
+          const settled = name === "close" ? changed : settle(engine, changed, call.at, { mayAdd });
           return appendEvent(settled, "drive.changed", by, { ceremony: name, data }, call.at);
         },
       );
@@ -248,15 +253,17 @@ export function driveCeremonies(
     }),
   };
   // `update` runs on the state as it is: it is the way out when a module refuses to settle
-  const settled = (s: DriveWorkflow, { at }: Call) =>
-    engine.opened(catchUp(engine, engine.opened(s).state, at));
+  const late = (s: DriveWorkflow, at: string) => catchUp(engine, engine.opened(s).state, at);
   for (const [name, run] of Object.entries(inJob))
-    out[name] = wrap(name, "facilitate", (s, i, c) =>
-      run(name === "update" ? engine.opened(s) : settled(s, c), i, c),
+    out[name] = wrap(
+      name,
+      "facilitate",
+      (s, i, c) => run(engine.opened(s), i, c),
+      name === "update" ? undefined : late,
     );
   for (const m of modules)
     for (const [name, c] of Object.entries(m.ceremonies ?? {}))
-      out[name] = wrap(name, c.capability, (s, i, call) => c.run(settled(s, call), i, call));
+      out[name] = wrap(name, c.capability, (s, i, call) => c.run(engine.opened(s), i, call), late);
   return out;
 }
 

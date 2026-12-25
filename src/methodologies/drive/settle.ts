@@ -64,13 +64,18 @@ function exitsSince(state: DriveWorkflow, after: number): DriveExit[] {
 
 /**
  * Brings the job in step after a change: late items join, then each module settles its records. An
- * exit that a module itself causes is settled in a further round.
+ * exit that a module itself causes is settled in a further round. Modules may add work when there is an
+ * exit; `mayAdd` says so without one, or forbids it.
  */
 export function settle(
   engine: DriveEngine,
   state: DriveWorkflow,
   at: string,
-  completed?: string,
+  {
+    completed,
+    mayAdd,
+    approved,
+  }: { completed?: string; mayAdd?: boolean | undefined; approved?: string } = {},
 ): DriveWorkflow {
   const ctx = engine.context(state);
   if (!ctx) return state;
@@ -80,7 +85,13 @@ export function settle(
     const settled = lastEvent(s, drive.settled);
     const exits = exitsSince(s, drive.settled);
     if (exits.length) s = writeDrive(s, { ...drive, settled });
-    for (const m of engine.modules) if (m.settle) s = m.settle(engine.context(s)!, { at, exits });
+    const call = {
+      at,
+      exits,
+      mayAdd: mayAdd ?? exits.length > 0,
+      ...(approved !== undefined && { approved }),
+    };
+    for (const m of engine.modules) if (m.settle) s = m.settle(engine.context(s)!, call);
   } while (exitsSince(s, engine.context(s)!.drive.settled).length > 0);
   // what the last module wrote is checked here, not at the next call
   engine.context(s);
@@ -89,9 +100,12 @@ export function settle(
 
 /**
  * Settles what core functions ended since the last time (`releaseItem`, `moveItem`), so that a
- * ceremony sees the job as it is. Without such an exit the state is returned as it is.
+ * ceremony sees the job as it is. Without such an exit the state is returned as it is. It adds no
+ * work: when the ceremony then refuses, it must not be for work that was never stored.
  */
 export function catchUp(engine: DriveEngine, state: DriveWorkflow, at: string): DriveWorkflow {
   const drive = engine.context(state)?.drive;
-  return drive && exitsSince(state, drive.settled).length > 0 ? settle(engine, state, at) : state;
+  return drive && exitsSince(state, drive.settled).length > 0
+    ? settle(engine, state, at, { mayAdd: false })
+    : state;
 }
