@@ -6,7 +6,7 @@ import { authorsOf } from "./authors.ts";
 import { openDependencies } from "./items/dependencies.ts";
 import { moveItem } from "./items/move.ts";
 import { stageOf } from "./items/stage.ts";
-import { namedIds, refusedNamed, type NamedRefusal } from "./named-items.ts";
+import { namedIds, refusedNamed, keptWaiting, type NamedRefusal } from "./named-items.ts";
 import { recordPlan } from "./plan-record.ts";
 import { evaluatePolicies } from "./policies.ts";
 import { roleOf, rolesWith } from "./roles/lookup.ts";
@@ -151,8 +151,9 @@ export interface PlanOptions {
 }
 export type PlanReason = "no-candidates" | "budget-exhausted" | "wip-full" | "policy-blocked";
 /**
- * An item the planner did not pull, and why. `not-candidate`, `dependency` and `concurrency-cap`
- * answer only items named in `PlanOptions.items`; `later-call` comes only from `preview()`.
+ * An item the planner did not pull, and why. `not-candidate` and `concurrency-cap` answer only items
+ * named in `PlanOptions.items`, and so does `dependency`, except for a candidate that a drop has left
+ * waiting (choice `keep`): that one is always told. `later-call` comes only from `preview()`.
  */
 export interface Skipped {
   id: string;
@@ -200,11 +201,13 @@ export function plan<N extends string>(
   const ready = all.filter(isReady);
   const readyAll = ready.filter(wanted);
   const skipped: Skipped[] = named ? refusedNamed(state, named, all) : [];
+  // told in the answer only: they change with no plan, so the event of each plan need not repeat them
+  const stranded = named ? [] : keptWaiting(state, all);
   if (candidates.length === 0 || named?.size === 0)
     return {
       state,
       dispatched: [],
-      skipped,
+      skipped: [...skipped, ...stranded],
       reason: openIteration(state)?.closing ? "budget-exhausted" : "no-candidates",
     };
 
@@ -368,7 +371,6 @@ export function plan<N extends string>(
     at,
     po.shortRecord,
   );
-  return reason
-    ? { state: next, dispatched, skipped, reason }
-    : { state: next, dispatched, skipped };
+  const answer = { state: next, dispatched, skipped: [...skipped, ...stranded] };
+  return reason ? { ...answer, reason } : answer;
 }
