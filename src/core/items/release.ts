@@ -1,3 +1,4 @@
+import { atWork } from "./running.ts";
 import { failInput, failTransition } from "../errors.ts";
 import { applyAction } from "../methodology.ts";
 import { nowOf } from "../state.ts";
@@ -40,7 +41,7 @@ export function releaseItem<N extends string>(
 ): ApplyResult<N> {
   const { item: id, by, reason } = input;
   const item = getItem(state, id);
-  if (item.status !== "in_progress")
+  if (!atWork(item))
     failTransition(
       `item "${id}" is ${item.status}, not in_progress`,
       "only a dispatched item can be released",

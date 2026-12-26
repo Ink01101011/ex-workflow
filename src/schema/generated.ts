@@ -359,6 +359,7 @@ export const CORE_DEFINITIONS: Record<string, JsonSchema> = {
           additionalProperties: false,
         },
       },
+      run: NUMBER,
     },
     required: ["item", "role", "produced", "notes", "do_not", "open_questions"],
     additionalProperties: false,
@@ -2085,6 +2086,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       item: {
         $ref: "#/definitions/WorkItem",
       },
+      run: NUMBER,
       role: {
         $ref: "#/definitions/Role",
       },
@@ -2100,6 +2102,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
           type: "object",
           properties: {
             item: TEXT,
+            by: TEXT,
             produced: {
               type: "array",
               items: {
@@ -2618,6 +2621,7 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
           additionalProperties: false,
         },
       },
+      run: NUMBER,
     },
     required: ["item", "role", "produced", "notes", "do_not", "open_questions"],
     additionalProperties: false,

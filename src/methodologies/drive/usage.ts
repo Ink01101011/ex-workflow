@@ -1,3 +1,5 @@
+import { atWork } from "../../core/items/running.ts";
+import { violation } from "../../core/violation.ts";
 // Rule module `usage` (spec 33.3 and 33.5). What runs cost, and which models a role may use. The
 // book of runs is in usage-book.ts; the hooks a module may define are listed in hooks.ts.
 import { failInput } from "../../core/errors.ts";
@@ -13,6 +15,7 @@ import {
   allShares,
   basisOf,
   CORRECTION,
+  isRunning,
   lineOf,
   reservationOf,
   runsCheck,
@@ -42,8 +45,7 @@ export interface UsageConfig {
 
 const factorOf = ({ config }: DriveContext) => config.usage.overEstimate ?? 2;
 
-const inProgress = ({ state }: DriveContext) =>
-  Object.values(state.items).filter((i) => i.status === "in_progress");
+const inProgress = ({ state }: DriveContext) => Object.values(state.items).filter(atWork);
 
 const reserved = (ctx: DriveContext, items: WorkItem[]) =>
   items.reduce((sum, i) => sum + reservationOf(ctx, i), 0);
@@ -115,6 +117,21 @@ function report(ctx: DriveContext): Record<string, unknown> {
   };
 }
 
+/** Does this agent report late: was it released from the item, whose run now names another one? */
+function releasedFrom({ state, drive }: DriveContext, id: string, agent: string): boolean {
+  const runs = (drive.runs ?? []).filter((r) => r.item === id);
+  const now = runs.find(isRunning)?.agent_id;
+  // a released agent may be resumed: without a name nothing says that this is another run
+  if (now === undefined || now === agent) return false;
+  const own = runs.filter((r) => r.agent_id === agent);
+  // a run whose usage was given later has its end in its line
+  const ends = own.map((r) => r.endedAt ?? lineOf(state, r)?.endedAt);
+  return state.events.some(
+    ({ type, at, payload }) =>
+      type === "item.released" && (payload as { id: string }).id === id && ends.includes(at),
+  );
+}
+
 function settle(
   ctx: DriveContext,
   { exits }: Parameters<NonNullable<DriveModule["settle"]>>[1],
@@ -167,6 +184,29 @@ export const usage: DriveModule = {
   brief,
   tokensOf: ({ drive }, item) => unitOf(drive, item.id).estimate?.tokens,
   reservedTokens: (ctx) => reserved(ctx, inProgress(ctx)),
+  complete(ctx, { id }, { role, run }, accounting) {
+    if (accounting.item !== id || accounting.role !== role)
+      return [
+        violation(
+          "drive-accounting",
+          `the accounting is of "${accounting.item}" as "${accounting.role}", the handoff of "${id}" as "${role}"`,
+          "pass the accounting of the run that is handed off",
+          id,
+        ),
+      ];
+    const agent = accounting.run?.agent_id;
+    // the number of the run says more than who did it
+    return agent === undefined || run !== undefined || !releasedFrom(ctx, id, agent)
+      ? []
+      : [
+          violation(
+            "drive-released",
+            `agent "${agent}" was released from "${id}"`,
+            "drop its late handoff; if it was started again, name it with the ceremony assign or give the run of its brief in handoff.run",
+            id,
+          ),
+        ];
+  },
   settle,
   ceremonies: {
     assign: {

@@ -1,4 +1,5 @@
 import type { Accounting, Budget, WorkflowState } from "./types.ts";
+import { validWeight } from "./weight.ts";
 
 /** Frozen: shared by every caller; copy it (`{ ...ZERO_SPENT }`) to get a mutable record. */
 export const ZERO_SPENT: Required<Budget> = /* @__PURE__ */ Object.freeze({
@@ -54,7 +55,7 @@ export function estimateTokens(
   fallbackPerWeight = 20000,
   mode: EstimateMode = "per-weight",
 ): number {
-  const w = weight ?? 1;
+  const w = validWeight(weight) ?? 1;
   const samples: number[] = [];
   for (const a of state.accounting) {
     if (a.estimate === true) continue;
@@ -63,8 +64,8 @@ export function estimateTokens(
       samples.push(total);
       continue;
     }
-    const iw = state.items[a.item]?.weight;
-    if (iw === undefined || iw <= 0) continue;
+    const iw = validWeight(state.items[a.item]?.weight);
+    if (iw === undefined) continue;
     samples.push(total / iw);
   }
   if (samples.length === 0) return mode === "per-call" ? fallbackPerWeight : fallbackPerWeight * w;

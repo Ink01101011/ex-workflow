@@ -41,41 +41,79 @@ function aged({ config, facts }: DriveContext, view: ClaimsView, item: WorkItem)
   return Number.isNaN(now) ? undefined : now - view.since(item) > limit;
 }
 
+/** A waiting unit that a later one may not pass, and what the later one must want for that. */
+interface Ahead {
+  first: WorkItem;
+  /** It runs alone, so nobody passes it. */
+  alone: boolean;
+  /** It waited too long for a path that is claimed. */
+  path: boolean;
+  /** It waited too long for the machine. */
+  machine: boolean;
+}
+
+const lines = new WeakMap<DriveContext, Ahead[]>();
+
+/** The units that others wait for, as they were added; made once for all units of a call. */
+function aheadOf(ctx: DriveContext, view: ClaimsView): Ahead[] {
+  let line = lines.get(ctx);
+  if (line) return line;
+  const room = machine(ctx);
+  // without an age limit only a unit that runs alone keeps its place
+  const limited = ctx.config.claims.maxWaitMs !== undefined;
+  const earliest = new Map<string, WorkItem>();
+  const loaded = view.running.some((r) => view.unit(r.id).slot !== undefined);
+  line = (limited ? view.waiting : view.waitingAlone)
+    .map((first) => {
+      const { slot } = view.unit(first.id);
+      // without the fact it cannot start at all, so nobody waits for it
+      const canRun = !(room?.missing && needsMachine(view, first));
+      // an unknown age counts as too old: without the time nobody passes
+      const old = limited && aged(ctx, view, first) !== false;
+      return {
+        first,
+        alone: slot === "alone" && canRun,
+        path: old && canRun && view.running.some((r) => view.sharedPath(first.id, r.id)),
+        machine: old && slot === "heavy" && room?.missing === false && loaded,
+      };
+    })
+    .filter(({ first, ...ahead }) => {
+      if (!ahead.alone && !ahead.path && !ahead.machine) return false;
+      // of units that want the same, whoever has to wait for a later one waits for the earliest too
+      const { touches, touches_scope } = view.unit(first.id);
+      const key = JSON.stringify([touches, touches_scope, ahead]);
+      const before = earliest.get(key);
+      if (before && view.compare(before, first) < 0) return false;
+      earliest.set(key, first);
+      return true;
+    });
+  lines.set(ctx, line);
+  return line;
+}
+
 /** A unit that came earlier and that this one may not pass. It counts only while others run: they end. */
 function passed(ctx: DriveContext, view: ClaimsView, item: WorkItem): DriveHold | undefined {
   if (view.running.length === 0) return undefined;
   const { slot } = view.unit(item.id);
-  const room = machine(ctx);
-  // without an age limit only a unit that runs alone keeps its place
-  const limited = ctx.config.claims.maxWaitMs !== undefined;
-  for (const first of limited ? view.waiting : view.waitingAlone) {
-    const { slot: wanted, touches } = view.unit(first.id);
-    if (first.id === item.id || (wanted === undefined && !touches?.length)) continue;
-    // without the fact it cannot start at all, so nobody waits for it
-    const canRun = !(room?.missing && needsMachine(view, first));
-    if (wanted === "alone" && canRun && view.compare(first, item) < 0)
+  for (const { first, ...ahead } of aheadOf(ctx, view)) {
+    if (first.id === item.id || view.compare(first, item) > 0) continue;
+    const by = first.id;
+    if (ahead.alone)
       return {
         reason: "a unit that runs alone came first",
         fix: "wait until it has run, or drop it",
-        by: first.id,
+        by,
       };
-    // an unknown age counts as too old: without the time nobody passes
-    if (!limited || aged(ctx, view, first) === false) continue;
-    if (view.compare(first, item) > 0) continue;
-    const path = view.sharedPath(item.id, first.id);
-    if (path && canRun && view.running.some((r) => view.sharedPath(first.id, r.id)))
+    const fix = "wait until the earlier unit has run";
+    const path = ahead.path && view.sharedPath(item.id, by);
+    if (path)
       return {
         reason: `it wants ${shown(path.mine)}, and an earlier unit has waited too long for ${shown(path.theirs)}`,
-        fix: "wait until the earlier unit has run",
-        by: first.id,
+        fix,
+        by,
       };
-    const loaded = view.running.some((r) => view.unit(r.id).slot !== undefined);
-    if (slot !== undefined && wanted === "heavy" && room && !room.missing && loaded)
-      return {
-        reason: "an earlier heavy unit has waited too long for the machine",
-        fix: "wait until the earlier unit has run",
-        by: first.id,
-      };
+    if (slot !== undefined && ahead.machine)
+      return { reason: "an earlier heavy unit has waited too long for the machine", fix, by };
   }
   return undefined;
 }

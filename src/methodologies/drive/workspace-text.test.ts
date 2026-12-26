@@ -3,14 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { foldersOf, onTheWay, placesBelow } from "./workspace-text.ts";
+import { foldersBelow, foldersOf } from "./workspace-text.ts";
 
 /** May the text name `dir`, or something in it? */
 function names(text: string, dir: string, root: string, bases: string[] = []): boolean {
-  const wanted = `/${foldersOf(dir).slice(foldersOf(root).length).join("/")}`;
-  return placesBelow(text, foldersOf(root), bases.map(foldersOf)).some((place) =>
-    [...onTheWay(place)].includes(wanted),
-  );
+  const wanted = foldersOf(dir).slice(foldersOf(root).length);
+  const found = foldersBelow(text, foldersOf(root), bases.map(foldersOf), wanted.length);
+  return found.has(`/${wanted.join("/")}`);
 }
 
 test("one folder in every spelling", () => {
@@ -85,6 +84,43 @@ test("one folder in every spelling", () => {
   assert.ok(names("dist/o", "/w/job/wt/dist", root, ["/w/job/wt"]));
   // the same letters in another Unicode form
   assert.ok(names("/w/cafe\u0301/t/o", "/w/caf\u00e9/t", "/w/caf\u00e9"));
+});
+
+test("codes within codes: the steps between the first and the last name folders too", () => {
+  const [root, dir] = ["/w/job", "/w/job/t"];
+  const chain = (depth: number, code: string) => `%${"25".repeat(depth)}${code}`;
+  for (const text of [
+    // only the second of three steps ends the name after "t"
+    "/w/job/%2574%25252578",
+    `/w/job${chain(9, "2f")}t${chain(12, "78")}`,
+    `/w/job/${chain(3, "74")}${chain(5, "78")}${chain(9, "79")}`,
+    // a digit of a code that is a code itself
+    "/w/job/%%37%34/o",
+    "/w/job/%%%33%37%34",
+    // `..` that shows only at the end
+    `/w/job/x/${chain(20, "2e")}${chain(20, "2e")}/t`,
+    // a step at which the text starts with a variable
+    "%25%41%25%5ct",
+    "file:%2541%%5ct",
+    // a letter is made of two codes, and one of them of more
+    `/w/job/t/%c3${chain(4, "a9")}`,
+  ])
+    assert.ok(names(text, dir, root), text);
+  for (const text of [`/w/job/${chain(5, "74")}x`, `/w/job/t${chain(5, "2f")}..`.replace("t", "u")])
+    assert.ok(!names(text, dir, root), text);
+  assert.ok(names(`/w/caf%c3${chain(3, "a9")}/t`, "/w/caf\u00e9/t", "/w/caf\u00e9"));
+});
+
+test("codes within codes: the folder a step shows, and only below its own parent", () => {
+  const root = "/w/job";
+  for (const [text, dir] of [
+    ["file:%a9%25252525/./%%32577", "/w/job/W"],
+    ["%TEMP%\\%2532", "/w/job/2"],
+    ["%252fw", "/w/job/w"],
+    ["x%252fb", "/w/job/x"],
+  ] as const)
+    assert.ok(names(text, dir, root, [root]), text);
+  assert.ok(!names("x%252fb", "/w/job/b", root, [root]));
 });
 
 /** Numbers from a fixed start, so that a failure can be repeated. */

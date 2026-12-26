@@ -1,8 +1,11 @@
 // Rule module `review` (spec 33.3; rules: 33.8). Reviews that cover a batch of units.
 // The hooks it may define are listed in hooks.ts.
+import { atWork } from "../../core/items/running.ts";
+import { violation } from "../../core/violation.ts";
 import { isOpen } from "../../core/items/dependents.ts";
 import { fail, failInput } from "../../core/errors.ts";
 import { editItem } from "../../core/items/record.ts";
+import { oneLine } from "../../core/one-line.ts";
 import type { Violation, WorkItem } from "../../core/types.ts";
 import { is, mapCheck, type ChecksOf } from "./fields.ts";
 import type { DriveContext, DriveModule } from "./hooks.ts";
@@ -86,10 +89,12 @@ export const review: DriveModule = {
     if (members.length === 0) return [];
     const agents = agentsOn(ctx, members);
     return [
-      `Review these finished units together: ${members.map((m) => `${m.id} (${m.title})`).join(", ")}`,
+      oneLine(
+        `Review these finished units together: ${members.map((m) => `${m.id} (${m.title})`).join(", ")}`,
+      ),
       "Hand off each finding as a follow-up whose affects names the unit it was found in",
       ...(agents.length
-        ? [`Agents that worked on them and may not do this review: ${agents.join(", ")}`]
+        ? [oneLine(`Agents that worked on them and may not do this review: ${agents.join(", ")}`)]
         : []),
     ];
   },
@@ -131,7 +136,7 @@ export const review: DriveModule = {
         const members = membersOf(ctx, r.id);
         return (
           isOpen(r) &&
-          r.status !== "in_progress" &&
+          !atWork(r) &&
           members.some((m) => m.id === item.id) &&
           members.every((m) => m.id === item.id || m.status === "dropped") &&
           dependentsOf(ctx, r.id).some((d) => d.id !== item.id)
@@ -162,7 +167,7 @@ export const review: DriveModule = {
         id === approved ||
         exits.some((e) => e.item === id && (e.how === "done" || e.how === "needs-review"));
       if (id === approved) assertApprovable(now, item);
-      if (ended || item.status === "in_progress") assertOtherAgent(now, item, ended);
+      if (ended || atWork(item)) assertOtherAgent(now, item, ended);
       // a blocked one goes when its blocker is cleared
       if (
         item.status === "todo" &&
@@ -182,12 +187,11 @@ export const review: DriveModule = {
     const waiting = everyMerges === undefined && everyMs === undefined ? [] : unreviewed(ctx);
     return waiting.length
       ? [
-          {
-            rule: "drive-review",
-            severity: "error",
-            message: `not reviewed: ${names(waiting)}`,
-            fix: 'run the ceremony "review" to open their review',
-          },
+          violation(
+            "drive-review",
+            `not reviewed: ${names(waiting)}`,
+            'run the ceremony "review" to open their review',
+          ),
         ]
       : [];
   },

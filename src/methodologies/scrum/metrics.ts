@@ -1,5 +1,6 @@
 import { openIteration } from "../../core/planner.ts";
 import type { Budget, WorkflowState } from "../../core/types.ts";
+import { validWeight } from "../../core/weight.ts";
 
 interface Closed {
   id?: string;
@@ -80,7 +81,8 @@ export function scrumMetrics(state: WorkflowState): ScrumMetrics {
 function currentSprint(state: WorkflowState): Record<string, number> {
   const it = openIteration(state);
   const items = (it?.committed ?? []).map((id) => state.items[id]).filter((i) => i !== undefined);
-  const weight = (list: typeof items) => list.reduce((sum, i) => sum + (i.weight ?? 0), 0);
+  const weight = (list: typeof items) =>
+    list.reduce((sum, i) => sum + (validWeight(i.weight) ?? 0), 0);
   const committedWeight = weight(items);
   const doneWeight = weight(items.filter((i) => i.status === "done"));
   const spentTokens = it?.spent.tokens ?? 0;

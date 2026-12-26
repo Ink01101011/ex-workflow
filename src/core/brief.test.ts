@@ -82,9 +82,9 @@ test("synthesizeBrief merges role do_not with upstream handoffs and exposes the 
   const b = synthesizeBrief(s, m(), s.items["B"]!);
   assert.equal(b.role.id, "dev");
   assert.equal(b.modelTier, "small");
-  assert.deepEqual(b.do_not, ["no force-push", "do not rename a()"]);
+  assert.deepEqual(b.do_not, ["no force-push", 'From "A" (dev): do not rename a()']);
   assert.deepEqual(b.upstream, [
-    { item: "A", produced: [{ kind: "code", ref: "src/a.ts" }], notes: "A done" },
+    { item: "A", by: "dev", produced: [{ kind: "code", ref: "src/a.ts" }], notes: "A done" },
   ]);
   assert.deepEqual(b.priorHandoffs, []);
   assert.deepEqual(b.relatedBugs, []);
@@ -186,7 +186,7 @@ test("a question brief carries its parent's handoff and do_not; other briefs hav
     open_questions: ["q1", "q2"],
     do_not: ["touch b"],
   });
-  assert.ok(q.do_not.includes("touch b"));
+  assert.ok(q.do_not.includes('From "A" (dev): touch b'));
 });
 
 // ---- #36 brief context (design spec section 27) ------------------------
@@ -222,4 +222,40 @@ test("#36: synthesizeBrief carries the methodology's briefContext; without one t
   // a hook answering undefined leaves the key out
   const none: Methodology = { ...m(), briefContext: () => undefined };
   assert.equal("context" in synthesizeBrief(s, none, s.items["A"]!), false);
+});
+
+test("a brief takes the latest handoff and the first answer, and names open bugs of other items", () => {
+  let s = createState({ methodology: "kanban", config: {}, stages, roles: [dev], now: T0 });
+  const add = (id: string, more: object = {}) => {
+    s = addItem(s, { id, title: id, role: "dev", ...more }, "po", T0);
+  };
+  add("A");
+  add("Q", { type: "question" });
+  add("B", { type: "bug", dependsOn: ["A", "Q"], affects: [] });
+  // an older release could store a bug that affects itself
+  s = { ...s, items: { ...s.items, B: { ...s.items["B"]!, affects: ["B"] } } };
+  add("open", { type: "bug", affects: ["B"] });
+  add("closed", { type: "bug", affects: ["B"] });
+  add("other", { type: "bug", affects: ["closed"] });
+  const handoff = { id: "A", role: "dev", verdict: "done", produced: [], do_not: [] };
+  for (const notes of ["first", "second"])
+    s = appendEvent(s, "item.completed", "dev", { ...handoff, notes }, T0);
+  for (const text of ["yes", "no"])
+    s = appendEvent(s, "item.answered", "Ann", { id: "Q", text }, T0);
+  for (const id of ["A", "Q", "closed"])
+    s = moveItem(s, id, { stage: "done", status: "done" }, "dev", T0);
+  const { briefs } = next(s, m(), { now: T0, items: ["B"] });
+  const [brief] = briefs;
+  assert.deepEqual(
+    brief!.upstream.map((u) => [u.item, u.by, u.notes]),
+    [
+      ["A", "dev", "second"],
+      ["Q", "Ann", "yes"],
+    ],
+  );
+  assert.deepEqual(
+    brief!.relatedBugs.map((b) => b.id),
+    ["open"],
+  );
+  assert.deepEqual(synthesizeBrief(s, m(), s.items.B!).relatedBugs, brief!.relatedBugs);
 });

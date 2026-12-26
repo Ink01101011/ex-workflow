@@ -210,6 +210,10 @@ test("next pulls from ready into dev, respects dev WIP, and expedite goes first 
   assert.match(inv[0]!, /Development/);
   assert.match(inv[1]!, /expedite/);
   assert.match(inv[2]!, /WIP limit/);
+  // each state has its own count, and a card that waits is not active
+  assert.match(inv[2]!, /active now: 4\)/);
+  assert.match(m.invariants(s, getItem(s, "E"))[2]!, /WIP limit of "Ready": 4 \(active now: 0\)/);
+  assert.match(m.invariants(s, getItem(s, "A"))[2]!, /active now: 3\)/);
 });
 
 test("a second expedite waits while one is active (maxExpedite)", () => {

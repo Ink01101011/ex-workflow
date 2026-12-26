@@ -1,3 +1,4 @@
+import { atWork } from "./items/running.ts";
 import type { ExFlowOptions, ExNode } from "ex-flow";
 import { estimateTokens, remaining } from "./budget.ts";
 import { dispatchOrder, inTurn } from "./dispatch-order.ts";
@@ -5,12 +6,13 @@ import { fail } from "./errors.ts";
 import { authorsOf } from "./authors.ts";
 import { openDependencies } from "./items/dependencies.ts";
 import { moveItem } from "./items/move.ts";
+import { patchItem } from "./items/record.ts";
 import { stageOf } from "./items/stage.ts";
 import { namedIds, refusedNamed, keptWaiting, type NamedRefusal } from "./named-items.ts";
 import { recordPlan } from "./plan-record.ts";
 import { evaluatePolicies } from "./policies.ts";
 import { roleOf, rolesWith } from "./roles/lookup.ts";
-import { roleIds } from "./roles/require.ts";
+import { assertRoleId, firstWith, roleIds } from "./roles/require.ts";
 import { nowOf } from "./state.ts";
 import type {
   ItemStatus,
@@ -21,6 +23,7 @@ import type {
   WorkItem,
   WorkflowState,
 } from "./types.ts";
+import { validWeight } from "./weight.ts";
 
 type NodeData = { id: string };
 
@@ -45,6 +48,17 @@ export function assignRole(
   item: WorkItem,
   roleFor?: (item: WorkItem) => string | undefined,
 ): Role {
+  const role = pickRole(state, item, roleFor);
+  assertRoleId(role.id);
+  return role;
+}
+
+function pickRole(
+  state: WorkflowState<string>,
+  item: WorkItem,
+  roleFor?: (item: WorkItem) => string | undefined,
+): Role {
+  const about = { items: [item.id] };
   if (item.role) {
     const r = roleOf(state, item.role);
     if (!r)
@@ -63,35 +77,21 @@ export function assignRole(
         "unknown-role",
         `the methodology picked unknown role "${picked}" for item "${item.id}"`,
         `registered roles: ${roleIds(state)}`,
-        { items: [item.id] },
+        about,
       );
     return r;
   }
   if (item.status === "review") {
     // a reviewer that did none of the work the gate guards (spec 28, #48)
     const authors = authorsOf(state, item);
-    const reviewers = rolesWith(state, "review");
     // with none, the first reviewer: the gate then refuses it (conflict-of-interest) and names
     // human, rather than the planner failing the whole batch (spec 28, #48 G2 finding 1)
-    const r = reviewers.find((x) => !authors.includes(x.id)) ?? reviewers[0];
-    if (!r)
-      fail(
-        "missing-capability",
-        `no role has capability "review" for item "${item.id}"`,
-        "register a role with capability review",
-        { items: [item.id] },
-      );
-    return r;
-  }
-  const r = rolesWith(state, "deliver")[0];
-  if (!r)
-    fail(
-      "missing-capability",
-      `no role has capability "deliver" for item "${item.id}"`,
-      "register a role with capability deliver",
-      { items: [item.id] },
+    return (
+      rolesWith(state, "review").find((x) => !authors.includes(x.id)) ??
+      firstWith(state, "review", "for item", item.id)
     );
-  return r;
+  }
+  return firstWith(state, "deliver", "for item", item.id);
 }
 
 export function resourceCapsFor(state: WorkflowState<string>): Record<string, number>;
@@ -133,7 +133,8 @@ export function toExNodes(
     };
     const pr = priorityOf ? priorityOf(i) : i.priority;
     if (pr !== undefined) node.priority = pr;
-    if (i.weight !== undefined) node.weight = i.weight;
+    const weight = validWeight(i.weight);
+    if (weight !== undefined) node.weight = weight;
     if (i.deadline !== undefined) node.deadline = Date.parse(i.deadline);
     return node;
   });
@@ -196,9 +197,8 @@ export function plan<N extends string>(
   const named = opts.items === undefined ? undefined : namedIds(state, opts.items);
   const wanted = (i: WorkItem) => named === undefined || named.has(i.id);
   const isReady = (i: WorkItem) => openDependencies(state, i).length === 0;
-  const candidates = all.filter((i) =>
-    openDependencies(state, i).every((d) => all.some((c) => c.id === d)),
-  );
+  const offered = new Set(all.map((i) => i.id));
+  const candidates = all.filter((i) => openDependencies(state, i).every((d) => offered.has(d)));
   const ready = all.filter(isReady);
   const readyAll = ready.filter(wanted);
   const skipped: Skipped[] = named ? refusedNamed(state, named, all) : [];
@@ -233,9 +233,12 @@ export function plan<N extends string>(
     options,
     new Set(ready.map((i) => i.id)),
   );
-  const inProgress = Object.values(state.items).filter((i) => i.status === "in_progress");
+  const inProgress = Object.values(state.items).filter(atWork);
   const wipCounts = new Set<ItemStatus>(po.wipCounts ?? ["in_progress"]);
-  const occupying = Object.values(state.items).filter((i) => wipCounts.has(i.status));
+  /** How many items take a place in each stage. */
+  const taken = new Map<string, number>();
+  const take = (stage: string) => taken.set(stage, (taken.get(stage) ?? 0) + 1);
+  for (const i of Object.values(state.items)) if (wipCounts.has(i.status)) take(i.stage);
   const perClass: Record<string, number> = {};
   for (const i of inProgress) {
     const r = i.role ? roleOf(state, i.role) : undefined;
@@ -249,9 +252,7 @@ export function plan<N extends string>(
     left.tokens === undefined ? undefined : Math.max(0, left.tokens - (po.reservedTokens ?? 0));
   const inFlight = iteration
     ? Object.values(state.items).filter(
-        (i) =>
-          (i.iteration === iteration.id || iteration.committed.includes(i.id)) &&
-          i.status === "in_progress",
+        (i) => (i.iteration === iteration.id || iteration.committed.includes(i.id)) && atWork(i),
       ).length
     : 0;
   let turnsLeft = left.turns === undefined ? undefined : left.turns - inFlight;
@@ -263,6 +264,8 @@ export function plan<N extends string>(
   const dispatched: WorkItem[] = [];
   let reason: PlanReason | undefined;
   let next = state;
+  const skip = (id: string, why: Skipped["reason"], detail: string) =>
+    skipped.push({ id, reason: why, detail });
   // the caps are applied below, where it is known which items start: one that does not start takes
   // no place, and an item nobody named does not either (spec 33.10)
   const turns = named
@@ -273,11 +276,7 @@ export function plan<N extends string>(
     if (dispatched.length >= limit) {
       reason = "wip-full";
       if (!named) break;
-      skipped.push({
-        id: item.id,
-        reason: "concurrency-cap",
-        detail: `at most ${limit} item(s) start in one call`,
-      });
+      skip(item.id, "concurrency-cap", `at most ${limit} item(s) start in one call`);
       continue;
     }
     const pulledTo =
@@ -286,75 +285,56 @@ export function plan<N extends string>(
     const stage = stageOf(state, target);
     // questions are answered, not delivered: like exit policies and gates, entry policies do not apply
     const violations =
-      item.type === "question" ? [] : evaluatePolicies(next, item, stage.entryPolicy, methodology);
+      item.type === "question"
+        ? []
+        : evaluatePolicies(next, item, stage.entryPolicy, methodology, state);
     if (violations.length > 0) {
-      skipped.push({
-        id: item.id,
-        reason: "entry-policy",
-        detail: violations.map((v) => v.message).join("; "),
-      });
+      skip(item.id, "entry-policy", violations.map((v) => v.message).join("; "));
       continue;
     }
     const limitHere = po.wipLimitOf ? po.wipLimitOf(stage, item) : stage.wipLimit;
-    if (
-      limitHere !== undefined &&
-      occupying.filter((i) => i.stage === stage.id && i.id !== item.id).length +
-        dispatched.filter((d) => d.stage === stage.id).length >=
-        limitHere
-    ) {
+    const own = item.stage === stage.id && wipCounts.has(item.status) ? 1 : 0;
+    if (limitHere !== undefined && (taken.get(stage.id) ?? 0) - own >= limitHere) {
       reason = "wip-full";
-      skipped.push({
-        id: item.id,
-        reason: "wip",
-        detail: `stage "${stage.id}" is at its WIP limit of ${limitHere}`,
-      });
+      skip(item.id, "wip", `stage "${stage.id}" is at its WIP limit of ${limitHere}`);
       continue;
     }
     const role = assignRole(state, item, po.roleFor);
     const cls = role.resourceClass ?? role.id;
     if (caps[cls] !== undefined && (perClass[cls] ?? 0) >= caps[cls]!) {
       reason = "wip-full";
-      skipped.push({
-        id: item.id,
-        reason: "resource-cap",
-        detail: `resource class "${cls}" is at its cap of ${caps[cls]}`,
-      });
+      skip(item.id, "resource-cap", `resource class "${cls}" is at its cap of ${caps[cls]}`);
       continue;
     }
     if (turnsLeft !== undefined && turnsLeft <= 0) {
       reason = "budget-exhausted";
-      skipped.push({
-        id: item.id,
-        reason: "budget",
-        detail: `turns budget spent: ${iteration!.spent.turns} used + ${inFlight + dispatched.length} in flight of ${iteration!.budget.turns}`,
-      });
+      skip(
+        item.id,
+        "budget",
+        `turns budget spent: ${iteration!.spent.turns} used + ${inFlight + dispatched.length} in flight of ${iteration!.budget.turns}`,
+      );
       continue;
     }
     if (clockOut) {
       reason = "budget-exhausted";
-      skipped.push({ id: item.id, reason: "budget", detail: "wall-clock budget spent" });
+      skip(item.id, "budget", "wall-clock budget spent");
       continue;
     }
     if (tokensLeft !== undefined) {
       const est = po.tokensOf?.(item) ?? estimateTokens(state, item.weight, fallback, estimateMode);
-      if (est > tokensLeft) {
+      // no estimate, however small or wrong, passes a spent budget or gives budget back
+      if (!(est <= tokensLeft && tokensLeft > 0)) {
         reason = "budget-exhausted";
-        skipped.push({
-          id: item.id,
-          reason: "budget",
-          detail: `needs about ${est} tokens, ${tokensLeft} left in the iteration`,
-        });
+        skip(item.id, "budget", `needs about ${est} tokens, ${tokensLeft} left in the iteration`);
         continue;
       }
-      tokensLeft -= est;
+      tokensLeft -= Math.max(0, est);
     }
     perClass[cls] = (perClass[cls] ?? 0) + 1;
     if (turnsLeft !== undefined) turnsLeft -= 1;
+    take(target);
     next = moveItem(next, item.id, { stage: target, status: "in_progress" }, role.id, at);
-    next = {
-      ...next,
-      items: { ...next.items, [item.id]: { ...next.items[item.id]!, role: role.id } },
-    };
+    next = patchItem(next, item.id, (i) => ({ ...i, role: role.id }));
     dispatched.push(next.items[item.id]!);
   }
   if (reason === undefined && skipped.some((x) => x.reason === "entry-policy"))

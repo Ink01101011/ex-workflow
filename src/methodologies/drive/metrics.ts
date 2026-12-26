@@ -1,3 +1,4 @@
+import { atWork } from "../../core/items/running.ts";
 import type { ItemStatus } from "../../core/types.ts";
 import { jobIteration, type DriveEngine } from "./engine.ts";
 import type { DriveWorkflow } from "./hooks.ts";
@@ -31,7 +32,7 @@ export function driveReport(engine: DriveEngine, state: DriveWorkflow): Record<s
   const out: Record<string, unknown> = {
     job: { id, goal, outcome: outcome ?? null, endedAt: endedAt ?? null },
     inProgress: Object.values(state.items)
-      .filter((i) => i.status === "in_progress")
+      .filter(atWork)
       .map((i) => i.id),
     /** Decisions without an item stop the whole job. */
     stoppedBy: state.pending.filter((p) => p.item === undefined).map((p) => p.id),

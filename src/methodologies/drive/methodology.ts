@@ -1,3 +1,4 @@
+import { violation } from "../../core/violation.ts";
 import { moveItem } from "../../core/items/move.ts";
 import { getItem } from "../../core/items/record.ts";
 import { queueOf } from "../../core/items/requeue.ts";
@@ -42,14 +43,12 @@ export function composeDrive(
       const hold = m.hold?.(ctx, item);
       return hold
         ? [
-            {
-              rule: `drive-${m.id}`,
-              severity: "error" as const,
-              item: item.id,
-              message:
-                hold.by === undefined ? hold.reason : `${hold.reason} (held by "${hold.by}")`,
-              fix: hold.fix,
-            },
+            violation(
+              `drive-${m.id}`,
+              hold.by === undefined ? hold.reason : `${hold.reason} (held by "${hold.by}")`,
+              hold.fix,
+              item.id,
+            ),
           ]
         : [];
     });

@@ -1,4 +1,5 @@
-import { assertId, fail } from "./errors.ts";
+import { fail } from "./errors.ts";
+import { assertRoleId } from "./roles/require.ts";
 import type { Event, MethodologyName, Role, Stage, WorkflowState } from "./types.ts";
 
 export function nowOf(now?: string): string {
@@ -28,7 +29,7 @@ export function createState<N extends string>(input: CreateStateInput<N>): Workf
   }
   const roles: Record<string, Role> = {};
   for (const r of input.roles) {
-    assertId(r.id, "role id");
+    assertRoleId(r.id);
     if (Object.hasOwn(roles, r.id))
       fail("duplicate-role", `duplicate role id "${r.id}"`, "give every role a unique id");
     roles[r.id] = r;

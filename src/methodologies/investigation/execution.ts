@@ -1,3 +1,4 @@
+import { atWork } from "../../core/items/running.ts";
 import type { Handoff, Verdict, WorkflowState } from "../../core/types.ts";
 
 interface Completion {
@@ -16,7 +17,7 @@ export function executionActors(state: WorkflowState, item: string): string[] {
         )
         .map((event) => event.by),
       ...(state.items[item]?.transitions ?? [])
-        .filter((transition) => transition.to.status === "in_progress")
+        .filter((transition) => atWork(transition.to))
         .map((transition) => transition.by),
     ]),
   ];

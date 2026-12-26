@@ -11,6 +11,7 @@ import type {
 import type { ResolvedDriveConfig } from "./config.ts";
 import type { FieldChecks } from "./fields.ts";
 import type { DriveState } from "./state.ts";
+import type { DriveAccounting } from "./usage-runs.ts";
 
 export type DriveWorkflow = WorkflowState<"drive">;
 
@@ -101,8 +102,13 @@ export interface DriveModule {
   tokensOf?(ctx: DriveContext, item: WorkItem): number | undefined;
   /** Tokens to keep back for running units; the modules' answers are added. */
   reservedTokens?(ctx: DriveContext): number;
-  /** Checks a completion before it is accepted; an error refuses it. Sees no accounting. */
-  complete?(ctx: DriveContext, item: WorkItem, handoff: Handoff): Violation[];
+  /** Checks a completion before it is accepted; an error refuses it. The accounting is as given, not checked yet. */
+  complete?(
+    ctx: DriveContext,
+    item: WorkItem,
+    handoff: Handoff,
+    accounting: DriveAccounting,
+  ): Violation[];
   /** Open items that cannot stay when the item is dropped; the ceremony `drop` drops them with it. */
   leavesWith?(ctx: DriveContext, item: WorkItem): string[];
   /** Before the ceremony `drop` drops an item: removes what would hold it, or refuses the drop by failing. */

@@ -1,3 +1,4 @@
+import { atWork } from "./running.ts";
 import { failInput, failTransition } from "../errors.ts";
 import { applyAction } from "../methodology.ts";
 import { appendEvent, nowOf } from "../state.ts";
@@ -37,7 +38,7 @@ interface Leaving {
 }
 
 function assertDroppable(item: WorkItem, first: string): void {
-  if (item.status !== "in_progress") return;
+  if (!atWork(item)) return;
   if (item.id === first)
     failTransition(
       `item "${item.id}" is in progress and cannot be dropped`,

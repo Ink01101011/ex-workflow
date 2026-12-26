@@ -1,3 +1,4 @@
+import { violation } from "./violation.ts";
 import { authorOf } from "./authors.ts";
 import { approverIds } from "./roles/lookup.ts";
 import { separationLost } from "./roles/guards.ts";
@@ -40,13 +41,12 @@ export function coreRulesFor<N extends string = MethodologyName>(
       if (authorOf(state, item) !== handoff.role) return [];
       const others = approverIds(state, gate.id, undefined, handoff.role);
       return [
-        {
-          rule: "conflict-of-interest",
-          severity: "error",
-          item: item.id,
-          message: `role "${handoff.role}" authored "${item.id}" and may not pass gate "${gate.id}" on it`,
-          fix: `hand the gate to another approver: ${others.join(", ") || "(register one)"}`,
-        },
+        violation(
+          "conflict-of-interest",
+          `role "${handoff.role}" authored "${item.id}" and may not pass gate "${gate.id}" on it`,
+          `hand the gate to another approver: ${others.join(", ") || "(register one)"}`,
+          item.id,
+        ),
       ];
     },
   };

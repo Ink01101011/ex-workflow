@@ -440,3 +440,58 @@ test("random jobs: no rule is broken, and every job comes to its end", () => {
     }
   }
 });
+
+test("who may not be passed: the earliest of units that want the same, and each that wants something else", () => {
+  const claims = { maxWaitMs: 1, minFreeMemoryBytes: 1 };
+  const facts = { now: at(60), freeMemoryBytes: 5 };
+  const waits = (units: NewDriveUnit[]) => {
+    const s = go(job(units, claims), { now: T0, freeMemoryBytes: 5 }, { max: 2 }).state;
+    return go(s, facts).why.find((w) => w.startsWith("last"));
+  };
+  const run = [
+    unit("R1", { touches: ["a"] }, { priority: 9 }),
+    unit("R2", { touches: ["b"] }, { priority: 9 }),
+  ];
+  const last = (touches: string[], more: ClaimsUnit = {}) =>
+    unit("last", { touches, ...more }, { priority: 1 });
+  // the earliest is the one with the higher priority, not the one added first
+  assert.match(
+    waits([
+      ...run,
+      unit("W1", { touches: ["a", "c"] }),
+      unit("W2", { touches: ["a", "c"] }, { priority: 2 }),
+      last(["c"]),
+    ])!,
+    /"c", and an earlier unit has waited too long for "c" \(held by "W2"\)/,
+  );
+  // other paths
+  assert.match(
+    waits([
+      ...run,
+      unit("W1", { touches: ["a", "c"] }, { priority: 2 }),
+      unit("W2", { touches: ["b", "d"] }, { priority: 2 }),
+      last(["d"]),
+    ])!,
+    /held by "W2"/,
+  );
+  // the same path, but the second runs alone
+  assert.match(
+    waits([
+      ...run,
+      unit("W1", { touches: ["a"] }, { priority: 2 }),
+      unit("W2", { touches: ["a"], slot: "alone" }, { priority: 2 }),
+      last(["e"]),
+    ])!,
+    /runs alone came first \(held by "W2"\)/,
+  );
+  // the same path: a unit on the job's branch keeps nobody of that branch waiting, the other one does
+  assert.match(
+    waits([
+      ...run,
+      unit("W1", { touches: ["a", "c"], touches_scope: "job" }, { priority: 2 }),
+      unit("W2", { touches: ["a", "c"] }, { priority: 2 }),
+      last(["c"], { touches_scope: "job" }),
+    ])!,
+    /held by "W2"/,
+  );
+});

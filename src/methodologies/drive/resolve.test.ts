@@ -47,7 +47,7 @@ test("the answer closes the question and is in the next brief; nothing ran and n
   const r = start(JSON.parse(JSON.stringify(s)) as DriveWorkflow);
   assert.deepEqual(
     r.briefs.map((b) => [b.item.id, b.upstream]),
-    [["A", [{ item: "A-q1", produced: [], notes: "Use B" }]]],
+    [["A", [{ item: "A-q1", by: "Ada", produced: [], notes: "Use B" }]]],
   );
   assert.equal(call(finish(r.state, "A").state, m, "close").iterations[0]!.outcome, "completed");
 });

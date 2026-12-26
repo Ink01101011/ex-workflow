@@ -1,3 +1,4 @@
+import { isOpen } from "../../core/items/dependents.ts";
 import { ZERO_SPENT } from "../../core/budget.ts";
 import { fail, failInput, failTransition } from "../../core/errors.ts";
 import { raisePending } from "../../core/gates.ts";
@@ -222,7 +223,7 @@ export function waterfallCeremonies(methodology: () => Methodology): Record<stri
         "only change-request items go through the board",
         { items: [id] },
       );
-    if (cr.status === "done" || cr.status === "dropped")
+    if (!isOpen(cr))
       failTransition(
         `change "${id}" is already ${cr.status === "done" ? "approved" : "rejected"}`,
         "raise a new change-request",

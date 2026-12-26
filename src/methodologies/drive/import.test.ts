@@ -270,7 +270,7 @@ test("an imported job goes on like any other, to its close", () => {
   );
   const brief = first.briefs[2]!;
   assert.deepEqual(brief.upstream, [
-    { item: "A", produced: [{ kind: "code", ref: "a.ts" }], notes: "A is in" },
+    { item: "A", by: "implementer", produced: [{ kind: "code", ref: "a.ts" }], notes: "A is in" },
   ]);
   assert.deepEqual(
     brief.priorHandoffs.map((h) => [h.verdict, h.notes, h.at]),

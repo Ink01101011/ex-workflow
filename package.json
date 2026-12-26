@@ -1,6 +1,6 @@
 {
   "name": "ex-workflow",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Methodology engine for AI teams: Scrum, Kanban, Waterfall, Investigation, Experimentation and Drive as data-driven state machines on top of ex-flow",
   "license": "MIT",
   "type": "module",

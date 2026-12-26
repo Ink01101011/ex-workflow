@@ -594,3 +594,20 @@ test("#48: when every reviewer is an author, assignRole picks the first; it neve
   s = moveItem(s, "A", { stage: "review", status: "review" }, "qa", T0);
   assert.equal(assignRole(s, getItem(s, "A")).id, "dev");
 });
+
+test("items queued in the stage they start in: the limit counts those that started", () => {
+  let s = createState({
+    methodology: "kanban",
+    config: {},
+    stages: hookStages,
+    roles: [devRole],
+    now: H0,
+  });
+  for (const id of ["A", "B"]) s = addItem(s, { id, title: id, stage: "work" }, "h", H0);
+  const res = plan(s, hooked({}), { now: H0 });
+  assert.equal(res.dispatched.length, 1);
+  assert.deepEqual(
+    res.skipped.map((x) => x.reason),
+    ["wip"],
+  );
+});

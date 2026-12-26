@@ -1,12 +1,15 @@
 // What the host may delete, and which declared paths are refused (spec 33.6).
+import { isOpen } from "../../core/items/dependents.ts";
+import { atWork } from "../../core/items/running.ts";
 import { failInput, WorkflowError } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
+import { runOf } from "../../core/items/requeue.ts";
 import type { Handoff, WorkItem } from "../../core/types.ts";
 import type { DriveContext } from "./hooks.ts";
 import { unitOf } from "./record.ts";
 import type { WorkspaceCleanup, WorkspaceEntry, WorkspaceResult } from "./workspace.ts";
 import { above, keyOf, outsideRoot, within } from "./workspace-paths.ts";
-import { absoluteFolders, foldersOf, MAX_TEXT, onTheWay, placesBelow } from "./workspace-text.ts";
+import { absoluteFolders, foldersBelow, foldersOf, MAX_TEXT } from "./workspace-text.ts";
 
 /** One path the host may delete, after its own checks (spec 33.6). */
 export interface Removal extends WorkspaceEntry {
@@ -15,14 +18,9 @@ export interface Removal extends WorkspaceEntry {
 
 export const entriesOf = (ctx: DriveContext, id: string) => unitOf(ctx.drive, id).workspace ?? [];
 
-/** How often the item was started; what was recorded about an earlier run no longer counts. */
-export const runsOf = (item: WorkItem): number =>
-  item.transitions.filter((t) => t.to.status === "in_progress" && t.from.status !== "in_progress")
-    .length;
-
-/** What is recorded about the item's latest run, and what is kept from any run. */
+/** What is recorded about the item's latest run, and what is kept from any run; the rest no longer counts. */
 export function cleanupOf(ctx: DriveContext, id: string): WorkspaceCleanup {
-  const run = runsOf(getItem(ctx.state, id));
+  const run = runOf(getItem(ctx.state, id));
   const all = ctx.drive.cleanup ?? {};
   const own = Object.hasOwn(all, id) ? all[id]! : { run };
   if (own.run === run) return own;
@@ -72,6 +70,7 @@ export function assertPaths(ctx: DriveContext): void {
     }
   if (root === undefined || seen.size === 0) return;
   const top = foldersOf(root);
+  const deepest = Math.max(...[...seen.keys()].map((key) => foldersOf(key).length)) - top.length;
   const worktreesOf = (id: string) =>
     Object.hasOwn(ctx.state.items, id)
       ? entriesOf(ctx, id).flatMap((e) => (e.kind === "worktree" ? [foldersOf(e.path)] : []))
@@ -89,11 +88,10 @@ export function assertPaths(ctx: DriveContext): void {
         `${what.slice(0, 80)}... has ${text.length} characters: too long to compare with the workspace paths`,
         `use at most ${MAX_TEXT}`,
       );
-    for (const place of placesBelow(text, top, bases))
-      for (const dir of onTheWay(place)) {
-        const holder = seen.get(keyOf(root) + dir);
-        if (holder && holds(holder)) refuse(holder.item, holder.path, `holds ${what}`, fix);
-      }
+    for (const dir of foldersBelow(text, top, bases, deepest)) {
+      const holder = seen.get(keyOf(root) + dir);
+      if (holder && holds(holder)) refuse(holder.item, holder.path, `holds ${what}`, fix);
+    }
   };
   const goes = (e: Removal) => (e.kind === "temp" || e.kind === "build") && !stays(ctx, e.item, e);
   if (repo !== undefined)
@@ -137,20 +135,21 @@ export function assertPaths(ctx: DriveContext): void {
 export function openReviewOf(ctx: DriveContext, id: string): string | undefined {
   const dropped = getItem(ctx.state, id).status === "dropped";
   return Object.keys(ctx.drive.units).find((r) => {
-    const { status } = getItem(ctx.state, r);
-    const reads = dropped ? status === "in_progress" : status !== "done" && status !== "dropped";
-    return reads && unitOf(ctx.drive, r).reviews?.includes(id);
+    return (
+      (dropped ? atWork : isOpen)(getItem(ctx.state, r)) &&
+      unitOf(ctx.drive, r).reviews?.includes(id)
+    );
   });
 }
 
 /** May the path go, as far as the item is concerned? What was reported about it is not looked at. */
 export function mayGo(ctx: DriveContext, item: WorkItem, { kind }: WorkspaceEntry): boolean {
   if (kind === "evidence") return false;
-  if (item.status === "done" || item.status === "dropped") {
+  if (!isOpen(item)) {
     // the host may have prepared the folders of a unit that was then dropped; a worktree is asked
     // for by a run, and a review may still read it
-    if (kind !== "worktree") return item.status === "dropped" || runsOf(item) > 0;
-    return runsOf(item) > 0 && openReviewOf(ctx, item.id) === undefined;
+    if (kind !== "worktree") return item.status === "dropped" || runOf(item) > 0;
+    return runOf(item) > 0 && openReviewOf(ctx, item.id) === undefined;
   }
   // the worktree of an unfinished unit may hold its only copy of the work
   if (kind === "worktree") return false;

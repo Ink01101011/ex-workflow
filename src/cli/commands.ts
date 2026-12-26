@@ -9,6 +9,7 @@ import {
   statePath,
   withStateLock,
 } from "../adapters/file.ts";
+import { readRegular, shownError } from "../adapters/read.ts";
 import { next as planNext, openQuestions } from "../core/brief.ts";
 import { complete } from "../core/complete.ts";
 import { correctAccounting, type AccountingPatch } from "../core/accounting.ts";
@@ -90,7 +91,9 @@ export function parseArgs(argv: string[]): Parsed {
 
 async function readJson<T>(file: string): Promise<T> {
   try {
-    return JSON.parse(await readFile(file, "utf8")) as T;
+    // a pipe is read only when the caller names one of its own: `exwf add /dev/stdin`, `<(...)`
+    const own = /^\/dev\/(stdin|fd\/\d+)$/.test(file);
+    return JSON.parse(await (own ? readFile(file, "utf8") : readRegular(file))) as T;
   } catch (e) {
     return failInput(
       `cannot read JSON from ${file}: ${(e as Error).message}`,
@@ -137,6 +140,7 @@ const WRITERS = new Set([
 ]);
 
 export async function runCommand(argv: string[], cwd: string): Promise<CommandResult> {
+  const files: string[] = [];
   try {
     const [cmd, sub] = parseArgs(argv).positional;
     const writes =
@@ -144,18 +148,27 @@ export async function runCommand(argv: string[], cwd: string): Promise<CommandRe
       (WRITERS.has(cmd) ||
         (cmd === "role" && sub === "add") ||
         (cmd === "config" && sub === "set"));
-    return writes ? await withStateLock(cwd, () => execute(argv, cwd)) : await execute(argv, cwd);
-  } catch (e) {
+    return writes
+      ? await withStateLock(cwd, () => execute(argv, cwd, files))
+      : await execute(argv, cwd, files);
+  } catch (caught) {
+    const e = await shownError(cwd, files, caught);
     if (e instanceof WorkflowError) return { exit: 1, out: { ok: false, error: e.toJSON() } };
     throw e;
   }
 }
 
-async function execute(argv: string[], cwd: string): Promise<CommandResult> {
+/** `files` receives the path of every input file that is read. */
+async function execute(argv: string[], cwd: string, files: string[]): Promise<CommandResult> {
   const { positional, flags } = parseArgs(argv);
   const [cmd, ...rest] = positional;
   const by = flags["by"] ?? "human";
   const now = new Date().toISOString();
+  const read = <T>(name: string): Promise<T> => {
+    const file = path.resolve(cwd, name);
+    files.push(file);
+    return readJson<T>(file);
+  };
   switch (cmd) {
     case "init": {
       const [name] = rest;
@@ -168,10 +181,8 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
         if (e instanceof WorkflowError) throw e;
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       }
-      const config = await readJson<unknown>(path.resolve(cwd, flags["config"]));
-      const roles = flags["roles"]
-        ? await readJson<Role[]>(path.resolve(cwd, flags["roles"]))
-        : undefined;
+      const config = await read<unknown>(flags["config"]);
+      const roles = flags["roles"] ? await read<Role[]>(flags["roles"]) : undefined;
       if (roles !== undefined) {
         if (!Array.isArray(roles))
           failInput(
@@ -202,7 +213,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
     case "add": {
       if (!rest[0]) return { exit: 2, out: { ok: false, usage: USAGE } };
       const state = await loadState(cwd);
-      const item = await readJson<NewItem>(path.resolve(cwd, rest[0]));
+      const item = await read<NewItem>(rest[0]);
       assertValid(newItemSchema, item, `item file ${rest[0]}`);
       const res = applyAction(
         state,
@@ -224,7 +235,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
       if (!rest[0] || !rest[1]) return { exit: 2, out: { ok: false, usage: USAGE } };
       const state = await loadState(cwd);
       const id = rest[0];
-      const patch = await readJson<ItemPatch>(path.resolve(cwd, rest[1]));
+      const patch = await read<ItemPatch>(rest[1]);
       assertValid(itemPatchSchema, patch, `patch file ${rest[1]}`);
       const res = applyAction(
         state,
@@ -266,7 +277,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
     case "complete": {
       if (!rest[0] || !rest[1]) return { exit: 2, out: { ok: false, usage: USAGE } };
       const state = await loadState(cwd);
-      const handoff = await readJson<Handoff>(path.resolve(cwd, rest[1]));
+      const handoff = await read<Handoff>(rest[1]);
       assertValid(handoffSchema, handoff, `handoff file ${rest[1]}`);
       if (handoff.item !== rest[0])
         fail(
@@ -335,9 +346,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
           `"${rest[0]}" is not a ${m.name} ceremony`,
           `available: ${Object.keys(m.ceremonies).join(", ")}`,
         );
-      const input = rest[1]
-        ? await readJson<Record<string, unknown>>(path.resolve(cwd, rest[1]))
-        : {};
+      const input = rest[1] ? await read<Record<string, unknown>>(rest[1]) : {};
       const res = c(state, { ...input, by, now });
       await saveState(cwd, res.state);
       return {
@@ -352,7 +361,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
     case "config": {
       if (rest[0] !== "set" || !rest[1]) return { exit: 2, out: { ok: false, usage: USAGE } };
       const state = await loadState(cwd);
-      const patch = await readJson<Record<string, unknown>>(path.resolve(cwd, rest[1]));
+      const patch = await read<Record<string, unknown>>(rest[1]);
       const res = changeConfig(state, methodologyOf(state), patch, by, now);
       await saveState(cwd, res.state);
       return {
@@ -472,7 +481,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
     case "validate": {
       if (!rest[0]) return { exit: 2, out: { ok: false, usage: USAGE } };
       const state = await loadState(cwd);
-      const action = await readJson<Action>(path.resolve(cwd, rest[0]));
+      const action = await read<Action>(rest[0]);
       if (
         typeof action !== "object" ||
         action === null ||
@@ -503,7 +512,7 @@ async function execute(argv: string[], cwd: string): Promise<CommandResult> {
           },
         };
       if (rest[0] === "add" && rest[1]) {
-        const manifest = await readJson<Role>(path.resolve(cwd, rest[1]));
+        const manifest = await read<Role>(rest[1]);
         assertValid(roleSchema, manifest, `role manifest ${rest[1]}`);
         const s2 = registerRole(state, manifest, by, now);
         await saveState(cwd, s2);

@@ -1,4 +1,4 @@
-export const VERSION = "1.5.0";
+export const VERSION = "1.5.1";
 export * from "./core/types.ts";
 export { WorkflowError, fail } from "./core/errors.ts";
 export { createState, appendEvent, lastEvent, nowOf } from "./core/state.ts";
@@ -31,7 +31,7 @@ export type { Held, Preview } from "./core/preview.ts";
 export { synthesizeBrief, next, openQuestions } from "./core/brief.ts";
 export type { NextResult } from "./core/brief.ts";
 export { complete } from "./core/complete.ts";
-export { correctAccounting } from "./core/accounting.ts";
+export { correctAccounting } from "./interface/accounting.ts";
 export type { AccountingPatch } from "./core/accounting.ts";
 export { coreRulesFor } from "./core/rules.ts";
 export { applyAction, validateAction, init, changeConfig } from "./core/methodology.ts";

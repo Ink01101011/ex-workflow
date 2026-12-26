@@ -1,3 +1,4 @@
+import { isOpen } from "../../core/items/dependents.ts";
 import { readInvestigation, writeInvestigation } from "./record.ts";
 import { executionActors, freshOutputRefs } from "./execution.ts";
 import { independenceConflicts } from "../../common/independence.ts";
@@ -86,7 +87,7 @@ export function closeInvestigation(
   for (const item of Object.values(n.items).filter(
     (candidate) => candidate.id === x.item || x.rounds.some((r) => r.item === candidate.id),
   ))
-    if (item.status !== "done" && item.status !== "dropped")
+    if (isOpen(item))
       n = moveItem(
         n,
         item.id,

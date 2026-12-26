@@ -1,6 +1,7 @@
 // Who worked on an item (design spec section 27, F1 G1-1): the independence checks of the
 // risk-adaptive gate and the context-grounded policy compare an assessor or a snapshot's recorder
 // against every one of them, not only the last author.
+import { atWork } from "../core/items/running.ts";
 import { authorOf } from "../core/authors.ts";
 import type { WorkItem, WorkflowState } from "../core/types.ts";
 import { eventIndex, sinceRework } from "../core/event-index.ts";
@@ -20,7 +21,7 @@ export function workersOf(state: WorkflowState<string>, item: WorkItem): string[
   const after = sinceRework(index, item.id, at);
   const ts = after === undefined || at.length !== all.length ? all : all.slice(all.length - after);
   const out = new Set<string>();
-  for (const t of ts) if (t.to.status === "in_progress") out.add(t.by);
+  for (const t of ts) if (atWork(t.to)) out.add(t.by);
   for (const w of [item.role, authorOf(state, item)]) if (w !== undefined) out.add(w);
   return [...out];
 }

@@ -13,6 +13,7 @@ import { approverIds } from "../../core/roles/lookup.ts";
 import { canDo, requireCap } from "../../core/roles/guards.ts";
 export { canDo };
 import { appendEvent, nowOf } from "../../core/state.ts";
+import { validWeight } from "../../core/weight.ts";
 import type {
   Budget,
   Ceremony,
@@ -71,7 +72,7 @@ export function dailyReport(state: WorkflowState): DailyReport {
     const item = Object.hasOwn(state.items, id) ? state.items[id] : undefined;
     if (!item) continue;
     byStatus[item.status] += 1;
-    if (item.status !== "done") remainingWeight += item.weight ?? 0;
+    if (item.status !== "done") remainingWeight += validWeight(item.weight) ?? 0;
     for (const b of item.blockers)
       if (!b.clearedAt)
         blockers.push({ item: id, blocker: b.id, owner: b.owner, reason: b.reason });
@@ -236,7 +237,7 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
       );
     for (const id of reestimate) {
       const it = getItem(state, id);
-      if (it.stage !== "backlog" || it.status !== "todo" || it.weight === undefined)
+      if (it.stage !== "backlog" || it.status !== "todo" || validWeight(it.weight) === undefined)
         failInput(
           `item "${id}" has no weight to confirm in the Product Backlog`,
           "refine it with a patch { weight } instead",
@@ -312,7 +313,10 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
         s = patchItem(s, w, (it) => ({ ...it, iteration: id }));
       }
       s = attachQuestions(s, wanted, id, input.by, now);
-      const committedWeight = wanted.reduce((sum, w) => sum + (s.items[w]?.weight ?? 0), 0);
+      const committedWeight = wanted.reduce(
+        (sum, w) => sum + (validWeight(s.items[w]?.weight) ?? 0),
+        0,
+      );
       s = {
         ...s,
         iterations: [

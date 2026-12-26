@@ -21,4 +21,4 @@ Run from the directory that holds `.workflow/`. Every command prints JSON on std
 | `metrics` | `{ ok, metrics }` |
 | `pending` / `lessons` | the arrays |
 | `validate <action.json>` | `{ ok: true, violations }`, a dry run of the rules |
-| `role add <manifest.json>` / `role list` | `{ ok, roles }` |
+| `role add <manifest.json>` / `role list` | `{ ok, roles }`. `human` and `system` are no role ids, also in a file of `.workflow/roles/`. |

@@ -1675,3 +1675,56 @@ Date: 2026-12-25. Input: owner request before 1.5.0 is published. Documentation 
 | Footprint of a methodology | The same parts as before; CONTRIBUTING section 7 names the page of each. |
 
 **Out of scope:** new claims, measurements, a documentation site.
+
+## 35. 1.5.1 the rules a run is held to
+
+Date: 2026-12-26. Input: a review of 1.5.0. A state that an earlier release wrote loads unchanged.
+
+| Topic | Decision |
+|---|---|
+| Weight | `addItem` and `editItem` take only a finite number above 0, also for a follow-up, a lesson's item and an imported unit (`invalid-input`). A stored weight that is none counts as if it was left out: 1 for an estimate and the scheduler, 0 in the points of a sprint, no sample for later estimates (`core/weight.ts`). The `estimate-present` policy still takes it as an estimate, so an old item does not get stuck. |
+| Token budget | Nothing starts when no token is left, however small the estimate, and an estimate below 0 or one that is no number gives nothing back. |
+| A question is no work | `drive` refuses a handoff with a follow-up of type `question` (`rule-violation`, rule `drive-follow-up-question`): no check, claim or review looks at a question, so work under that name would pass them all. A worker asks with the verdict `escalate`, a planner adds a question with `add`. |
+| A question needs an answer | In every methodology a question ends as `done` only with an answer in `notes` (`handoff-invalid`). A person's `resolve` already asks for a text. |
+| Reserved role ids | `human` and `system` are no role ids (`assertRoleId`): gates and ceremonies trust `human` as a person, the engine writes `system`. `init`, `createState` and `registerRole` refuse them, and with them the roles file and `exwf role add` (`invalid-input`). A stored state with such a role loads; `next` and `complete` refuse work of that role with a sentence that names the way out: register the role under another id, release and edit its items, `retireRole`. |
+| Number of the run | A brief has `run`: which run of the item it starts, from 1. A handoff may give it back; when it is not the run that is going on, the handoff is refused (`handoff-invalid`). So a worker that was released cannot finish the run of the next one, in every methodology. `run` is optional: without it a handoff is taken as before. The handoff schema has it; `state.json` does not. |
+| A released agent in `drive` | A completion whose `run.agent_id` was released from the unit is refused while the run going on names another agent (`rule-violation`, rule `drive-released`). A run that names nobody still takes it, because a released agent may be resumed under its own id (33.5); there the number of the run tells. A handoff with the right number is always taken. An import does not ask. |
+| ADLC contract | Its schema contains `Brief` and `Handoff`, so the fingerprint changes; `CONTRACT_VERSION` stays 1 for the reason in 33. |
+| Text of a worker stays text | The title of a follow-up and of an escalated question is stored as one line; `parent.open_questions` keeps the questions as asked. Titles, reasons and agent ids that a brief writes into its own `invariants` are one line there, also from an older state (`core/one-line.ts`). |
+| Who says so | What an earlier worker forbade stands in `Brief.do_not` as `From "A" (implementer): ...`, in one line; the role's own list and the job's stay as they are. `parent.do_not` and the events keep the words. Each entry of `Brief.upstream` has `by`: the role that handed off, or the name of the person who answered (`resolve`, `answerQuestion`). A role cannot be called `human`, so a reader can tell the two apart as far as the host names people truly. |
+| Accounting of the handoff | `drive` refuses a completion whose accounting names another item or another role than the handoff (`rule-violation`, rule `drive-accounting`). So `job.models` always applies to the role that ran. The other methodologies take the item and role from the handoff, as before. |
+| Length of a ref | At most 4,096 characters at every handoff of `drive` (`rule-violation`, rule `drive-workspace`), not only while a unit has a `temp` or `build` path. Before, a longer one was taken and no such path could be declared later. An import keeps one and notes it. |
+
+**Out of scope:** the accounting of another item or role in the five other methodologies; a late handoff that gives neither `run` nor an agent.
+
+## 36. 1.5.1 work that grows with its input
+
+Date: 2026-12-26. Input: a review of 1.5.0 that counted executed blocks. No answer, event, error or stored state changes, except the row on a corrected model.
+
+| Topic | Decision |
+|---|---|
+| Texts compared with workspace paths | The places a text may name are the same as in 33.6; they are read in one pass from the end of the text for each reading. Codes within codes: every step is still read whose names differ from those of the step before; a step that only shortens a code is left out. |
+| Events of an item | Fresh evidence, completions, answers and releases by a drop are looked up in the index of the event log (`core/event-index.ts`), built once per log, not by a scan per item. A plan asks the log it started from: its own moves say nothing about the evidence of an item it has not moved. Evidence is looked at only when a policy asks. |
+| Places in a stage | The planner counts the items of a stage once and adds what it starts. `next` collects the open bugs once for all its briefs, and the Kanban board counts the active cards of a column once per state. |
+| Cumulative flow | Each day adds its first entries to the sum of the day before. |
+| Units that wait for a claim | Who may not be passed is worked out once per call (`claim-rules.ts`). Of the units with the same claim only the earliest counts: whoever waits for a later one waits for it too. The reason and the unit it names are the same. |
+| Lines of a run | The accounting lines of each item are listed once per book, so `report` and a completion do not search the book for each run. |
+| A corrected model | `correctAccounting` of the package refuses a new model that `job.models` of a `drive` job does not allow for the role of the line (`accounting-invalid`), as the ceremony `usage` does. The core may not read `state.ext` (section 26), so the check is around it, in `src/interface/accounting.ts`. A correction of the figures alone asks nothing. The CLI holds no `drive` state, so nothing changes there. |
+
+**Out of scope:** `next` that starts all units of a `drive` job at once: each started unit is a new state, and the rules look at all units of it (still about four times the work for twice the units); the schedule of `ex-flow`; a hook that reads the events for each start.
+
+## 37. 1.5.1 the state folder
+
+Date: 2026-12-26. Input: a review of 1.5.0. `state.json`, the schema, the exports and the CLI verbs do not change.
+
+| Topic | Decision |
+|---|---|
+| Where a write may go | Every write of the file adapter and the lock stays in `.workflow/` (`adapters/folder.ts`, `adapters/write.ts`). `briefs` and `handoffs` must be folders, not links (`invalid-input`). A link in the place of a file is replaced by the file. `.workflow` itself may be a link to a folder inside the project; when it leads out, writes are refused and reading works. Who keeps the state elsewhere on purpose uses the folder that holds it as the root. |
+| A folder replaced during a write | The folder is compared before content is written and again before the file gets its name. Node cannot open a name relative to an opened folder, so an empty file may still appear elsewhere (`docs/guide/limitations.md`, `state.md`). |
+| What is read | Only regular files (`adapters/read.ts`): a pipe, device or folder is refused at once. The CLI reads `/dev/stdin` and `/dev/fd/<n>` when the user names them. |
+| What an error shows | No text of a state file or manifest that is not JSON, and for a file reached through a link only that it was refused. |
+| Mode | A write keeps the mode of the file it replaces; a new file follows the umask. |
+| Leftovers | The next `withStateLock` removes the lock, the claim and the temp files of a process that has ended (`adapters/owner.ts`, `sweep.ts`). Ended is judged only for the same host name and, on Linux, the same boot and process namespace; any other lock is taken over after 60 s, as before. A lock or claim is removed only under a claim on its own content. |
+| Role manifests | `loadState` refuses a manifest whose role id is `human` or `system` (section 35) and names the file. The other id rules still do not apply to a manifest (section 26). When the state holds such a role already, it loads as before and the core refuses the role's work. |
+
+**Out of scope:** a heartbeat for the lock; programs that may write to `.workflow/` and do so against the user.

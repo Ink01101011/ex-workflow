@@ -37,7 +37,7 @@ test("an answer tells the methodology only about a run that it ended", () => {
     ["item.released", "blocker.cleared", "item.transition", "item.answered"],
   );
   const brief = synthesizeBrief(s, m, { ...getItem(s, "B"), role: "dev" });
-  assert.deepEqual(brief.upstream, [{ item: "A", produced: [], notes: "yes" }]);
+  assert.deepEqual(brief.upstream, [{ item: "A", by: "Ada", produced: [], notes: "yes" }]);
 });
 
 test("a decision about an answered question can no longer be made", () => {

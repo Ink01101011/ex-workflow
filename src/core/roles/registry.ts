@@ -1,8 +1,8 @@
-import { assertId, fail } from "../errors.ts";
+import { fail } from "../errors.ts";
 import { appendEvent } from "../state.ts";
 import type { Role, WorkflowState } from "../types.ts";
 import { roleOf } from "./lookup.ts";
-import { requireRole } from "./require.ts";
+import { assertRoleId, requireRole } from "./require.ts";
 
 const OPEN: ReadonlySet<string> = new Set(["in_progress", "review", "blocked"]);
 
@@ -24,7 +24,7 @@ export function registerRole<N extends string>(
   by: string,
   now?: string,
 ): WorkflowState<N> {
-  assertId(role.id, "role id");
+  assertRoleId(role.id);
   if (roleOf(state, role.id))
     fail(
       "duplicate-role",

@@ -104,22 +104,26 @@ export function kanbanMetrics(state: WorkflowState): KanbanMetrics {
       agingWipMs[i.id] = ms(i.stays[i.stays.length - 1]!.enteredAt, r.lastAt);
   }
 
-  const firstEntry = new Map<string, Map<string, string>>();
-  for (const i of items)
-    for (const st of i.stays) {
-      const per = firstEntry.get(st.stage) ?? new Map<string, string>();
-      if (!per.has(i.id)) per.set(i.id, st.enteredAt);
-      firstEntry.set(st.stage, per);
+  /** How many items entered a column for the first time on a day, by `day:column`. */
+  const entered = new Map<string, number>();
+  for (const i of items) {
+    const seen = new Set<string>();
+    for (const { stage, enteredAt } of i.stays) {
+      const key = `${enteredAt.slice(0, 10)}:${stage}`;
+      if (!seen.has(stage)) entered.set(key, (entered.get(key) ?? 0) + 1);
+      seen.add(stage);
     }
+  }
   const days = timSort([...new Set(state.events.map((e) => e.at.slice(0, 10)))], (x, y) =>
     x < y ? -1 : x > y ? 1 : 0,
   );
   const cumulativeFlow: Record<string, number> = {};
+  const sums = columns.map(() => 0);
   for (const day of days)
-    for (const col of columns)
-      cumulativeFlow[`${day}:${col}`] = [...(firstEntry.get(col)?.values() ?? [])].filter(
-        (at) => at.slice(0, 10) <= day,
-      ).length;
+    columns.forEach((col, i) => {
+      const key = `${day}:${col}`;
+      cumulativeFlow[key] = sums[i]! += entered.get(key) ?? 0;
+    });
 
   const sleCompliance: Record<string, number> = {};
   for (const [cls, entry] of Object.entries(cfg.classesOfService)) {

@@ -1,3 +1,4 @@
+import { violation } from "./violation.ts";
 import { fail } from "./errors.ts";
 import { freshEvidence } from "./items/evidence.ts";
 import type { Methodology, Policy, Violation, WorkItem, WorkflowState } from "./types.ts";
@@ -8,6 +9,8 @@ const GROUNDED = "context-grounded";
 /** The part of a methodology policy evaluation reads: its `customPolicy` hook (spec 27, #36). */
 type PolicyHook<N extends string> = Pick<Methodology<unknown, N>, "customPolicy">;
 
+// `log`: a state from before other items moved. Its events say the same about this item's evidence, and
+// their index serves every candidate of one plan.
 // The optional trailing methodology is on the wide first overload only; the 1.1 signature stays
 // last so Parameters<typeof evaluatePolicies> reads the 1.1 shape (spec 27, #36).
 export function evaluatePolicies<N extends string>(
@@ -15,6 +18,7 @@ export function evaluatePolicies<N extends string>(
   item: WorkItem,
   policies: Policy[],
   methodology?: PolicyHook<N>,
+  log?: WorkflowState<N>,
 ): Violation[];
 export function evaluatePolicies(
   state: WorkflowState,
@@ -26,15 +30,17 @@ export function evaluatePolicies(
   item: WorkItem,
   policies: Policy[],
   methodology?: PolicyHook<string>,
+  log = state,
 ): Violation[] {
   const out: Violation[] = [];
-  const fresh = freshEvidence(state, item);
+  // read only when a policy asks
+  const lacks = (kind: string) => !freshEvidence(log, item).some((e) => e.kind === kind);
   const v = (rule: string, message: string, fix: string) =>
-    out.push({ rule, severity: "error", item: item.id, message, fix });
+    out.push(violation(rule, message, fix, item.id));
   for (const p of policies) {
     switch (p.kind) {
       case "evidence":
-        if (!fresh.some((e) => e.kind === p.evidenceKind))
+        if (lacks(p.evidenceKind))
           v(
             "policy:evidence",
             `item "${item.id}" has no evidence of kind "${p.evidenceKind}"`,
@@ -88,7 +94,7 @@ export function evaluatePolicies(
             `item "${item.id}" cannot be checked for "${GROUNDED}" without the context-grounding hook (evidence "policy:${GROUNDED}" does not satisfy it)`,
             `plan and complete through a methodology wrapped with withContextGrounding (ex-workflow/policies) and record a snapshot with recordContextSnapshot; a ceremony that checks stage policies does not consult the hook`,
           );
-        else if (!fresh.some((e) => e.kind === `policy:${p.id}`))
+        else if (lacks(`policy:${p.id}`))
           v(
             `policy:custom:${p.id}`,
             `item "${item.id}" has not satisfied "${p.description}"`,
