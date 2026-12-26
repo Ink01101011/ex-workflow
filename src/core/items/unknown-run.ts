@@ -1,7 +1,7 @@
-import { addSpent } from "../budget.ts";
-import { openIteration } from "../planner.ts";
+import { atWork } from "./running.ts";
 import { appendEvent } from "../state.ts";
 import type { LeaveExit, WorkItem, WorkflowState } from "../types.ts";
+import { charge } from "./charge.ts";
 import { lastDispatch } from "./requeue.ts";
 
 /** What such a run adds to a spend with `addSpent`: its turn, and no invented figure. */
@@ -23,16 +23,7 @@ export function endUnknownRun<N extends string>(
   reason: string,
   at: string,
 ): { state: WorkflowState<N>; exit: LeaveExit } {
-  const it = openIteration(state);
-  const charged = it !== undefined && (it.committed.includes(item.id) || item.iteration === it.id);
-  const next = charged
-    ? {
-        ...state,
-        iterations: state.iterations.map((x) =>
-          x.id === it.id ? { ...x, spent: addSpent(x.spent, UNKNOWN_USAGE) } : x,
-        ),
-      }
-    : state;
+  const { state: next, charged } = charge(state, item, UNKNOWN_USAGE);
   return {
     state: appendEvent(
       next,
@@ -69,7 +60,7 @@ export function hasUnrecordedRun(state: WorkflowState<string>, item: WorkItem): 
     const p = payload as { id?: unknown; to?: { status?: unknown } } | null;
     if (p?.id !== item.id) continue;
     if (type === "item.completed" || type === "item.released") return false;
-    if (type === "item.transition" && p.to?.status === "in_progress") return true;
+    if (type === "item.transition" && atWork(p.to)) return true;
   }
   return false;
 }

@@ -8,6 +8,7 @@ import fsp, {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   symlink,
   unlink,
   utimes,
@@ -33,7 +34,8 @@ const state = (item: string) =>
   );
 const itemsOf = async (root: string) => Object.keys((await loadState(root)).items);
 const newRoot = async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "exwf-lock-"));
+  // the lock is used, and named in errors, by its real path
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "exwf-lock-")));
   await mkdir(path.join(root, ".workflow"));
   return { root, lock: path.join(root, ".workflow", "state.lock") };
 };

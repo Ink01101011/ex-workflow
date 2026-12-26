@@ -1,3 +1,4 @@
+import { atWork } from "../../core/items/running.ts";
 import { isOpen } from "../../core/items/dependents.ts";
 import { isExhausted, remaining } from "../../core/budget.ts";
 import { closeOpenEnds } from "../../core/items/open-ends.ts";
@@ -5,6 +6,7 @@ import { getItem } from "../../core/items/record.ts";
 import { moveItem, stripItemFields } from "../../core/items/move.ts";
 import { openIteration } from "../../core/planner.ts";
 import { appendEvent } from "../../core/state.ts";
+import { validWeight } from "../../core/weight.ts";
 import type {
   CoreTerm,
   Methodology,
@@ -106,7 +108,7 @@ export function closeSprint(
     );
   }
   const weightOf = (ids: string[]) =>
-    ids.reduce((sum, id) => sum + (state.items[id]?.weight ?? 0), 0);
+    ids.reduce((sum, id) => sum + (validWeight(state.items[id]?.weight) ?? 0), 0);
   s = {
     ...s,
     iterations: s.iterations.map((x) => {
@@ -190,11 +192,7 @@ export function scrum(): Methodology<ScrumConfig> {
         reason: it?.closing ? "budget" : null,
         inFlight: it
           ? Object.values(state.items)
-              .filter(
-                (i) =>
-                  (i.iteration === it.id || it.committed.includes(i.id)) &&
-                  i.status === "in_progress",
-              )
+              .filter((i) => (i.iteration === it.id || it.committed.includes(i.id)) && atWork(i))
               .map((i) => i.id)
           : [],
       };
@@ -207,7 +205,7 @@ export function scrum(): Methodology<ScrumConfig> {
       const it = openIteration(state);
       if (!it || (!it.closing && !isExhausted(it.budget, it.spent))) return state;
       const inFlight = Object.values(state.items).some(
-        (i) => (i.iteration === it.id || it.committed.includes(i.id)) && i.status === "in_progress",
+        (i) => (i.iteration === it.id || it.committed.includes(i.id)) && atWork(i),
       );
       if (!inFlight && configOf(state).autoClose !== false)
         return closeSprint(state, "budget", now);

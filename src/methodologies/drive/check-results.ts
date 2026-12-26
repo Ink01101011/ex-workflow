@@ -1,3 +1,4 @@
+import { violation } from "../../core/violation.ts";
 // Named checks and their results (module `checks`, spec 33.7). A result belongs to one tree and one
 // command: it answers for nothing else, and the same question is not asked twice.
 import { failInput } from "../../core/errors.ts";
@@ -105,32 +106,28 @@ const WORDS = {
 /** Why the named checks do not all count as passed on the tree of the call. */
 function unmet(ctx: DriveContext, names: readonly string[], who: string, item?: string) {
   if (names.length === 0) return [];
-  const about = item === undefined ? {} : { item };
   const { tree } = ctx.facts;
   if (tree === undefined)
     return [
-      {
-        rule: "drive-checks",
-        severity: "error" as const,
-        ...about,
-        message: `${who} must pass ${names.join(", ")}, and the call does not say on which tree`,
-        fix: "pass the hash of the tree: drive({ tree })",
-      },
+      violation(
+        "drive-checks",
+        `${who} must pass ${names.join(", ")}, and the call does not say on which tree`,
+        "pass the hash of the tree: drive({ tree })",
+        item,
+      ),
     ];
   return [...new Set(names)].flatMap((name): Violation[] => {
     const now = standing(ctx, name, tree);
     if (now.is === "passed") return [];
     return [
-      {
-        rule: "drive-checks",
-        severity: "error",
-        ...about,
-        message: `check "${name}" ${now.is === "due" ? WORDS[now.need] : now.why} on tree ${tree}`,
-        fix:
-          now.is === "due"
-            ? `run ${JSON.stringify(checkOf(ctx, name).command)} and record it with the ceremony "check"`
-            : "correct the work or the check, and record the result of the new tree",
-      },
+      violation(
+        "drive-checks",
+        `check "${name}" ${now.is === "due" ? WORDS[now.need] : now.why} on tree ${tree}`,
+        now.is === "due"
+          ? `run ${JSON.stringify(checkOf(ctx, name).command)} and record it with the ceremony "check"`
+          : "correct the work or the check, and record the result of the new tree",
+        item,
+      ),
     ];
   });
 }

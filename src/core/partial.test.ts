@@ -26,7 +26,7 @@ test("partial returns the item to todo, records the run and evidence, and the ne
   assert.equal(again.briefs.length, 1);
   const b = again.briefs[0]!;
   assert.equal(b.item.id, "A");
-  assert.deepEqual(b.do_not, ["touch src/b.ts"]);
+  assert.deepEqual(b.do_not, ['From "A" (dev): touch src/b.ts']);
   assert.deepEqual(b.priorHandoffs, [
     {
       role: "dev",
@@ -61,7 +61,7 @@ test("two partial runs in a row are both kept, each with its own usage", () => {
     b.priorHandoffs.map((p) => p.notes),
     ["parser done", "half"],
   );
-  assert.deepEqual(b.do_not, ["x", "y"]);
+  assert.deepEqual(b.do_not, ['From "A" (dev): x', 'From "A" (dev): y']);
   assert.equal(s.iterations[0]!.spent.turns, 2);
 });
 
@@ -74,7 +74,7 @@ test("partial from a review stage waits for review again, for the same reviewer"
   assert.deepEqual([a.stage, a.status, a.role], ["review", "review", "qa"]);
   const b = go(s).briefs[0]!;
   assert.equal(b.role.id, "qa");
-  assert.deepEqual(b.do_not, ["qa"]);
+  assert.deepEqual(b.do_not, ['From "A" (qa): qa']);
   // sent back later, the author is not bound by the reviewer's partial run
   s = complete(go(s).state, flow, handoff({ role: "qa", verdict: "rework" }), acc(), T0).state;
   const dev = go(s).briefs[0]!;

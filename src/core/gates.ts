@@ -1,3 +1,4 @@
+import { violation } from "./violation.ts";
 import { fail, failInput } from "./errors.ts";
 import { resolvedGate } from "./gate-escalation.ts";
 import { advanceItem, clearRole, moveItem } from "./items/move.ts";
@@ -42,13 +43,14 @@ export function checkGate(
   const fresh = freshEvidence(state, item);
   for (const kind of gate.evidence) {
     if (!fresh.some((e) => e.kind === kind)) {
-      violations.push({
-        rule: "gate:evidence",
-        severity: "error",
-        item: item.id,
-        message: `gate "${gate.id}" needs evidence "${kind}" on item "${item.id}"`,
-        fix: `attach evidence { kind: "${kind}" } before approving`,
-      });
+      violations.push(
+        violation(
+          "gate:evidence",
+          `gate "${gate.id}" needs evidence "${kind}" on item "${item.id}"`,
+          `attach evidence { kind: "${kind}" } before approving`,
+          item.id,
+        ),
+      );
     }
   }
   if (violations.length) return { outcome: "fail", violations };
@@ -62,28 +64,30 @@ export function checkGate(
     }
     const ok = approverIds(state, gate.id, req.capability).includes(by);
     if (!ok) {
-      violations.push({
-        rule: "gate:capability",
-        severity: "error",
-        item: item.id,
-        message: `"${by}" may not approve gate "${gate.id}" (needs capability "${req.capability}" and canApprove "${gate.id}")`,
-        fix: `approve as one of: ${approverIds(state, gate.id, req.capability).join(", ") || "(no role qualifies; register one)"}`,
-      });
+      violations.push(
+        violation(
+          "gate:capability",
+          `"${by}" may not approve gate "${gate.id}" (needs capability "${req.capability}" and canApprove "${gate.id}")`,
+          `approve as one of: ${approverIds(state, gate.id, req.capability).join(", ") || "(no role qualifies; register one)"}`,
+          item.id,
+        ),
+      );
       continue;
     }
     if ((authors ??= authorsOf(state, item)).includes(by)) {
       const others = approverIds(state, gate.id, req.capability).filter(
         (r) => !authors!.includes(r),
       );
-      violations.push({
-        rule: "conflict-of-interest",
-        severity: "error",
-        item: item.id,
-        message: `role "${by}" did the work on "${item.id}" and may not approve it`,
-        fix: others.length
-          ? `approve as a role that did none of the work: ${others.join(", ")}`
-          : `register a role that did none of the work with capability "${req.capability}" and canApprove "${gate.id}"`,
-      });
+      violations.push(
+        violation(
+          "conflict-of-interest",
+          `role "${by}" did the work on "${item.id}" and may not approve it`,
+          others.length
+            ? `approve as a role that did none of the work: ${others.join(", ")}`
+            : `register a role that did none of the work with capability "${req.capability}" and canApprove "${gate.id}"`,
+          item.id,
+        ),
+      );
     }
   }
   if (violations.length) return { outcome: "fail", violations };

@@ -1,3 +1,4 @@
+import { isOpen } from "./dependents.ts";
 import { fail, failTransition } from "../errors.ts";
 import { appendEvent, nowOf } from "../state.ts";
 import type { ItemStatus, WorkItem, WorkflowState } from "../types.ts";
@@ -28,7 +29,7 @@ export function moveItem<N extends string>(
   const item = getItem(state, id);
   const toStage = to.stage ?? item.stage;
   stageOf(state, toStage);
-  if (item.status === "done" || item.status === "dropped") {
+  if (!isOpen(item)) {
     failTransition(
       `item "${id}" is ${item.status} and cannot move`,
       "create a new item (or a change-request) instead of reopening a finished one",

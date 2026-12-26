@@ -1,4 +1,5 @@
 // What a unit waits for, changed after it was added (spec 33.16).
+import { atWork } from "../../core/items/running.ts";
 import { isOpen } from "../../core/items/dependents.ts";
 import { failInput } from "../../core/errors.ts";
 import { editItem, getItem } from "../../core/items/record.ts";
@@ -30,7 +31,7 @@ export function setDependencies(
   for (const [id, dependsOn] of changes) {
     const item = getItem(s, id);
     if (JSON.stringify(item.dependsOn) === JSON.stringify(dependsOn)) continue;
-    if (!isOpen(item) || item.status === "in_progress")
+    if (!isOpen(item) || atWork(item))
       failInput(
         `"${id}" is ${item.status}, so its dependencies cannot change`,
         "leave depends_on out, or add the work as a new unit",

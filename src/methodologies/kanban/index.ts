@@ -1,5 +1,12 @@
 import { timSort } from "exsorted";
-import type { CoreTerm, Methodology, PlannerOptions, Policy, WorkItem } from "../../core/types.ts";
+import type {
+  CoreTerm,
+  Methodology,
+  PlannerOptions,
+  Policy,
+  WorkItem,
+  WorkflowState,
+} from "../../core/types.ts";
 import { cadencesDue } from "./board.ts";
 import { kanbanCeremonies } from "./ceremonies.ts";
 import { ACTIVE, activeExpedites, commitmentColumn, enteredStageAt, onBoard } from "./columns.ts";
@@ -122,6 +129,16 @@ function describePolicies(policies: Policy[]): string {
 }
 
 export function kanban(): Methodology<KanbanConfig> {
+  // the briefs of one call ask for the cards of the same state once per card
+  let last: { items: WorkflowState["items"]; active: Map<string, number> } | undefined;
+  const activeIn = ({ items }: WorkflowState, stage: string): number => {
+    if (last?.items !== items) {
+      last = { items, active: new Map() };
+      for (const i of Object.values(items))
+        if (ACTIVE.has(i.status)) last.active.set(i.stage, (last.active.get(i.stage) ?? 0) + 1);
+    }
+    return last.active.get(stage) ?? 0;
+  };
   return {
     name: "kanban",
     vocabulary: KANBAN_VOCABULARY,
@@ -199,13 +216,10 @@ export function kanban(): Methodology<KanbanConfig> {
       const st = state.stages.find((s) => s.id === item.stage)!;
       const cos = item.classOfService ?? "standard";
       const sle = cfg.classesOfService[cos]?.sle;
-      const active = Object.values(state.items).filter(
-        (i) => i.stage === st.id && ACTIVE.has(i.status),
-      ).length;
       return [
         `Column "${st.name}" exit policies: ${describePolicies(st.exitPolicy)}`,
         `Class of service: ${cos}${item.deadline ? `; deadline ${item.deadline}` : ""}${sle ? `; service level p${sle.percentile} <= ${sle.targetMs} ms` : ""}`,
-        `WIP limit of "${st.name}": ${st.wipLimit ?? "none"} (active now: ${active}); finish this card before pulling another`,
+        `WIP limit of "${st.name}": ${st.wipLimit ?? "none"} (active now: ${activeIn(state, st.id)}); finish this card before pulling another`,
         `Do not change the scope of "${item.id}" or its acceptance criteria; raise open_questions instead`,
       ];
     },

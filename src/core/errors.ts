@@ -87,3 +87,6 @@ export function assertId(id: unknown, what: string): void {
       "use at most 128 letters, digits, - _ . (e.g. CART-12), not a reserved name such as toString or CON",
     );
 }
+
+/** A name under which a person or the engine acts, so no role may have it. */
+export const isReserved = (id: string): boolean => id === "human" || id === "system";

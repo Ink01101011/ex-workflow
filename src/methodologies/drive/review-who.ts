@@ -1,4 +1,5 @@
 // Who may do a review (spec 33.8): not a role, nor a named agent, that worked on one of its units.
+import { atWork } from "../../core/items/running.ts";
 import { fail } from "../../core/errors.ts";
 import { hasCapability, roleOf, rolesWith } from "../../core/roles/lookup.ts";
 import type { WorkItem } from "../../core/types.ts";
@@ -9,9 +10,7 @@ import { isRunning } from "./usage-runs.ts";
 
 /** Every role that started, finished or gave back a run of the item. */
 export const workersOn = (item: WorkItem): string[] =>
-  item.transitions
-    .filter((t) => t.from.status === "in_progress" || t.to.status === "in_progress")
-    .map((t) => t.by);
+  item.transitions.filter((t) => atWork(t.from) || atWork(t.to)).map((t) => t.by);
 
 /** Why this role may not do the review, or nothing. */
 export function refusal(ctx: DriveContext, review: WorkItem, role: string): string | undefined {
@@ -47,7 +46,7 @@ function finishedSince({ state }: DriveContext, review: string): Set<string> {
   for (const { type, payload } of [...state.events].reverse()) {
     if (type !== "item.transition") continue;
     const { id, to } = payload as { id: string; to: { status: string } };
-    if (id === review && to.status === "in_progress") break;
+    if (id === review && atWork(to)) break;
     if (to.status === "done") out.add(id);
   }
   return out;

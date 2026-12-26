@@ -228,6 +228,8 @@ export interface Handoff {
   follow_ups?: NewItem[];
   /** raised by the worker the moment it happens, e.g. "spec was vague here" */
   lessons?: Array<{ text: string; scope: Lesson["scope"] }>;
+  /** `run` of the brief that was worked on: a handoff of an earlier run is then refused */
+  run?: number;
 }
 
 export interface Accounting {
@@ -394,12 +396,15 @@ export interface ApplyResult<N extends string = MethodologyName> {
 
 export interface Brief {
   item: WorkItem;
+  /** Which run of the item this is, counted from 1; the handoff may give it back. */
+  run?: number;
   role: Role;
   modelTier: ModelTier;
   invariants: string[];
   do_not: string[];
   acceptance: string[];
-  upstream: Array<{ item: string; produced: Handoff["produced"]; notes: string }>;
+  /** `by`: the role of the worker that handed off, or the name of the person who answered */
+  upstream: Array<{ item: string; by?: string; produced: Handoff["produced"]; notes: string }>;
   /** earlier completions of THIS item (rework feedback) */
   priorHandoffs: Array<{
     role: string;

@@ -1,7 +1,8 @@
-import { assertId, fail } from "../errors.ts";
+import { assertId, fail, failInput } from "../errors.ts";
 import { appendEvent } from "../state.ts";
 import { requireRole } from "../roles/require.ts";
 import type { ItemPatch, NewItem, WorkItem, WorkflowState } from "../types.ts";
+import { validWeight } from "../weight.ts";
 import { stageOf } from "./stage.ts";
 
 export type { ItemPatch };
@@ -47,6 +48,16 @@ function assertKnownItems(state: WorkflowState<string>, ids: string[], what: str
     );
 }
 
+/** A weight of 0 or less would start work that no budget pays for, or give budget back. */
+function assertWeight(id: string, of: ItemPatch): void {
+  if (of.weight !== undefined && validWeight(of.weight) === undefined)
+    failInput(
+      `item "${id}" has the weight ${String(of.weight)}`,
+      "give a number above 0, or leave weight out",
+      { items: [id] },
+    );
+}
+
 export function addItem<N extends string>(
   state: WorkflowState<N>,
   input: NewItem,
@@ -83,6 +94,7 @@ export function addItem<N extends string>(
   if (input.parent !== undefined)
     assertKnownItems(state, [input.parent], `item "${input.id}".parent`);
   if (input.role !== undefined) requireRole(state, input.role);
+  assertWeight(input.id, input);
 
   const { stage: _s, ...rest } = input;
   const item: WorkItem = {
@@ -142,6 +154,7 @@ export function editItem<N extends string>(
   if (patch.affects) assertKnownItems(state, patch.affects, `item "${id}".affects`);
   if (patch.parent !== undefined) assertKnownItems(state, [patch.parent], `item "${id}".parent`);
   if (patch.role !== undefined) requireRole(state, patch.role);
+  assertWeight(id, patch);
   const changed = (Object.keys(patch) as Array<keyof ItemPatch>).filter(
     (k) => JSON.stringify(patch[k]) !== JSON.stringify(item[k]),
   );

@@ -1,6 +1,8 @@
 // The book of runs (spec 33.5): what the job is charged when a run ends, and when its usage is
 // corrected later. The hooks and ceremonies that call it are in usage.ts.
+import { atWork } from "../../core/items/running.ts";
 import { fail, failInput, failTransition } from "../../core/errors.ts";
+import { assertModel } from "../../interface/accounting.ts";
 import { appendEvent } from "../../core/state.ts";
 import type { Accounting, WorkItem } from "../../core/types.ts";
 import { readExt } from "../../interface/ext.ts";
@@ -12,6 +14,7 @@ import {
   FACTS,
   isRunning,
   lineOf,
+  NOTHING,
   positionOf,
   reservationOf,
   sharesOf,
@@ -21,16 +24,6 @@ import {
   type Figures,
   type RunFacts,
 } from "./usage-runs.ts";
-
-function assertModel({ drive }: DriveContext, role: string | undefined, model: string) {
-  const { models = {} } = drive.job;
-  if (role === undefined || !Object.hasOwn(models, role) || models[role]!.includes(model)) return;
-  fail(
-    "accounting-invalid",
-    `role "${role}" may not run on model "${model}"; allowed: ${models[role]!.join(", ")}`,
-    "name the model that ran; if it is right, allow it with the ceremony update (job.models)",
-  );
-}
 
 /** The runs that share a total with `run`: its agent's, or itself alone. */
 const sameAgent = (runs: readonly DriveRun[], run: DriveRun) =>
@@ -43,7 +36,6 @@ const figures = ({ tokensIn, tokensOut, durationMs }: Figures): Figures => ({
   tokensOut,
   durationMs,
 });
-const NOTHING: Figures = { tokensIn: 0, tokensOut: 0, durationMs: 0 };
 
 /** What the job carries for a run in `was`: its line, else what was charged in its place. */
 function chargeOf(was: DriveWorkflow, run: DriveRun, before: DriveRun | undefined): Figures {
@@ -159,9 +151,8 @@ const nextId = (runs: readonly DriveRun[], item: string) =>
 function startOf(item: WorkItem, at?: string): string | undefined {
   let ended = at === undefined;
   for (const t of [...item.transitions].reverse()) {
-    if (t.from.status === "in_progress" && t.to.status !== "in_progress")
-      ended ||= Date.parse(t.at) <= Date.parse(at!);
-    else if (ended && t.to.status === "in_progress" && t.from.status !== "in_progress") return t.at;
+    if (atWork(t.from) && !atWork(t.to)) ended ||= Date.parse(t.at) <= Date.parse(at!);
+    else if (ended && atWork(t.to) && !atWork(t.from)) return t.at;
   }
   return undefined;
 }
@@ -193,8 +184,7 @@ export function bookExit(
   const item = ctx.state.items[id]!;
   // dropping an item that waits ends no run, and neither does a person's answer
   const waiting =
-    how === "answered" ||
-    (how === "dropped" && item.transitions.at(-1)?.from.status !== "in_progress");
+    how === "answered" || (how === "dropped" && !atWork(item.transitions.at(-1)?.from));
   const startedAt = startOf(item, at) ?? at;
   const open = (ctx.drive.runs ?? []).find((r) => r.item === id && isRunning(r));
   // the open run stopped without an exit: the host raised a blocker or moved the item
@@ -236,7 +226,7 @@ function bookLine(
       'give the tokens with basis "actual" or "estimated", or 0 tokens with "unknown"',
     );
   checkSplit(id, facts.split, rest.tokensOut);
-  if (!past) assertModel(ctx, rest.role, rest.model);
+  if (!past) assertModel(ctx.state, rest.role, rest.model);
   const { basis: _basis, scope, ...about } = facts;
   const kept = open && { agent_id: open.agent_id, note: open.note };
   const run = withFigures(
@@ -278,13 +268,13 @@ export function assignRun(
   who: Pick<DriveRun, "agent_id" | "model" | "note">,
 ): { state: DriveWorkflow; run: string } {
   const item = ctx.state.items[id]!;
-  if (item.status !== "in_progress")
+  if (!atWork(item))
     failTransition(
       `item "${id}" is ${item.status}, not in_progress`,
       "start it with next() first",
       { items: [id] },
     );
-  if (who.model !== undefined) assertModel(ctx, item.role, who.model);
+  if (who.model !== undefined) assertModel(ctx.state, item.role, who.model);
   const runs = ctx.drive.runs ?? [];
   const startedAt = startOf(item)!;
   const open = runs.find((r) => r.item === id && isRunning(r) && r.startedAt === startedAt);
@@ -341,7 +331,7 @@ export function correctRun(
   if (given && patch.split === undefined) delete run.split;
   checkSplit(old.item, run.split, raw.tokensOut);
   const ranOn = model ?? line?.model ?? old.model;
-  if (model !== undefined) assertModel(ctx, line?.role ?? old.role, model);
+  if (model !== undefined) assertModel(ctx.state, line?.role ?? old.role, model);
 
   const accounting = [...state.accounting];
   if (line || known) {

@@ -239,12 +239,16 @@ test("another spelling does not bring the repository, a brief or proof into the 
   assert.ok(off("B", "dist/out.js"));
   assert.throws(() => off("A", "../job1/a/tmp/x"), refused(/tmp" of "B"/));
   assert.ok(off("A", "src/a.ts"));
-  // a text too long to compare is refused, not passed; without a path that can go nothing is compared
-  assert.throws(() => off("A", "x/".repeat(3000)), refused(/6000 characters: too long/));
-  assert.ok(
-    finish(start(open([unit("A", [E, "evidence"])])).state, "A", {
-      produced: [{ kind: "f", ref: "x/".repeat(3000) }],
-    }),
+  // a text too long to compare is refused at every handoff, also while no path can go
+  const tooLong = (e: unknown) =>
+    e instanceof WorkflowError &&
+    e.rule === "drive-workspace" &&
+    /6000 characters: too long/.test(e.message);
+  assert.throws(() => off("A", "x/".repeat(3000)), tooLong);
+  const kept = start(open([unit("A", [E, "evidence"])])).state;
+  assert.throws(
+    () => finish(kept, "A", { produced: [{ kind: "f", ref: "x/".repeat(3000) }] }),
+    tooLong,
   );
 });
 

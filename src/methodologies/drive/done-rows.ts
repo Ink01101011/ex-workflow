@@ -1,5 +1,7 @@
 // The definition of done as rows that can be counted (module `checks`, spec 33.7): where each row
 // stands, and which item closes it.
+import { isOpen } from "../../core/items/dependents.ts";
+import { violation } from "../../core/violation.ts";
 import { failInput } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
 import type { Violation, WorkItem } from "../../core/types.ts";
@@ -49,8 +51,8 @@ function verify(ctx: DriveContext): void {
 /** Why an unmet row will stay unmet, when no work under way closes it. */
 function stuck({ state }: DriveContext, { closes }: DoneRow): string | undefined {
   if (closes === undefined) return "no item closes it";
-  const { status } = getItem(state, closes);
-  return status === "done" || status === "dropped" ? `"${closes}" is ${status}` : undefined;
+  const item = getItem(state, closes);
+  return isOpen(item) ? undefined : `"${closes}" is ${item.status}`;
 }
 
 function close(ctx: DriveContext): Violation[] {
@@ -58,15 +60,13 @@ function close(ctx: DriveContext): Violation[] {
     if (row.n === row.of) return [];
     const why = stuck(ctx, row);
     return [
-      {
-        rule: "drive-done-rows",
-        severity: "error",
-        message: `row "${id}" is at ${row.n} of ${row.of}${why === undefined ? "" : ` and ${why}`}`,
-        fix:
-          why === undefined
-            ? `finish "${row.closes}"`
-            : "name an item that closes it, or measure again",
-      },
+      violation(
+        "drive-done-rows",
+        `row "${id}" is at ${row.n} of ${row.of}${why === undefined ? "" : ` and ${why}`}`,
+        why === undefined
+          ? `finish "${row.closes}"`
+          : "name an item that closes it, or measure again",
+      ),
     ];
   });
 }

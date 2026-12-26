@@ -1,32 +1,15 @@
-import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { WorkflowError, fail, failInput } from "../core/errors.ts";
+import { fail, failInput, isReserved } from "../core/errors.ts";
 import { withLegacyMirrors, withoutLegacyMirrors } from "../interface/ext.ts";
 import { assertValid, roleSchema, workflowStateSchema } from "../schema/index.ts";
-import { writeUnderLock } from "./lock.ts";
 import { WORKFLOW_DIR, statePath } from "./paths.ts";
+import { NotAFile, parseJson, readRegular, shownError } from "./read.ts";
+import { writeAtomic } from "./write.ts";
 import type { Brief, Handoff, Role, WorkflowState } from "../core/types.ts";
 
 export { WORKFLOW_DIR, statePath };
 export { withStateLock, type LockOptions } from "./lock.ts";
-
-async function writeAtomic(root: string, file: string, content: string): Promise<void> {
-  const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
-  try {
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(tmp, content, "utf8");
-    await writeUnderLock(root, file, () => rename(tmp, file));
-  } catch (e) {
-    // best effort: remove the temp file if it was created; ignore failure
-    await unlink(tmp).catch(() => undefined);
-    if (e instanceof WorkflowError) throw e;
-    failInput(
-      `cannot write ${file}: ${(e as Error).message}`,
-      "check the directory exists and is writable",
-    );
-  }
-}
 
 /** Runs `fn`, turning the stack overflow a pathologically deep value causes into a WorkflowError. */
 function notTooDeep<T>(what: string, fn: () => T): T {
@@ -54,41 +37,26 @@ export async function saveState(root: string, state: WorkflowState): Promise<voi
   await writeAtomic(root, statePath(root), json);
 }
 
-export async function loadState(root: string): Promise<WorkflowState> {
-  const file = statePath(root);
-  let raw: string;
+/** Run `fn`, which judges the content of `file`; its refusal shows nothing of a linked file. */
+async function judging<T>(root: string, file: string, fn: () => T | Promise<T>): Promise<T> {
   try {
-    raw = await readFile(file, "utf8");
-  } catch {
-    failInput(
-      `no workflow state at ${file}`,
-      "run `exwf init <scrum|kanban|waterfall> --config <file>` in this directory first",
-    );
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
+    return await fn();
   } catch (e) {
-    if (e instanceof RangeError)
-      notTooDeep(file, () => {
-        throw e;
-      });
-    failInput(
-      `${file} is not valid JSON: ${(e as Error).message}`,
-      "restore it from git or re-run exwf init",
-    );
+    throw await shownError(root, [file], e);
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    failInput(
-      `${file} does not contain a workflow state object`,
-      "restore it from git or re-run exwf init",
-    );
-  }
+}
+
+function readState(file: string, raw: string): WorkflowState {
+  const restore = "restore it from git or re-run exwf init";
+  const parsed = notTooDeep(file, () => parseJson(raw, file, restore));
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+    failInput(`${file} does not contain a workflow state object`, restore);
   const state = parsed as WorkflowState;
-  if (state.version !== 1)
+  const version: unknown = state.version;
+  if (version !== 1)
     fail(
       "state-version",
-      `${file} has schema version ${String(state.version)}; this ex-workflow reads version 1`,
+      `${file} has ${typeof version === "number" ? `schema version ${version}` : "no schema version (a number)"}; this ex-workflow reads version 1`,
       "upgrade ex-workflow, or run the migration this version documents in its changelog",
     );
   notTooDeep(file, () => assertValid(workflowStateSchema, parsed, file));
@@ -98,6 +66,26 @@ export async function loadState(root: string): Promise<WorkflowState> {
         `${file}: /items/${key} holds item id ${JSON.stringify(item.id)}`,
         `make the key and the id the same at /items/${key}, or restore the file from git`,
       );
+  return state;
+}
+
+export async function loadState(root: string): Promise<WorkflowState> {
+  const file = statePath(root);
+  let raw: string;
+  try {
+    raw = await readRegular(file);
+  } catch (e) {
+    if (e instanceof NotAFile)
+      failInput(
+        `cannot read ${file}: ${e.message}`,
+        "put the state file in its place, or delete it",
+      );
+    failInput(
+      `no workflow state at ${file}`,
+      "run `exwf init <scrum|kanban|waterfall> --config <file>` in this directory first",
+    );
+  }
+  const state = await judging(root, file, () => readState(file, raw));
   const rolesDir = path.join(root, WORKFLOW_DIR, "roles");
   let manifests: string[] = [];
   try {
@@ -108,16 +96,19 @@ export async function loadState(root: string): Promise<WorkflowState> {
   const roles = { ...state.roles };
   for (const f of manifests) {
     const manifestPath = path.join(rolesDir, f);
-    let role: Role;
-    try {
-      role = JSON.parse(await readFile(manifestPath, "utf8")) as Role;
-    } catch (e) {
-      failInput(
-        `role manifest ${manifestPath} is not valid JSON: ${(e as Error).message}`,
-        "fix or delete that manifest",
+    const what = `role manifest ${manifestPath}`;
+    const role = await judging(root, manifestPath, async () => {
+      const text = await readRegular(manifestPath).catch((e: Error) =>
+        failInput(`cannot read ${what}: ${e.message}`, "fix or delete that manifest"),
       );
-    }
-    assertValid(roleSchema, role, `role manifest ${manifestPath}`);
+      const value = notTooDeep(what, () => parseJson(text, what, "fix or delete that manifest"));
+      notTooDeep(what, () => assertValid(roleSchema, value, what));
+      const { id } = value as Role;
+      // a role that the state holds already stays: the core refuses its work and names the way out
+      if (isReserved(id) && !Object.hasOwn(roles, id))
+        failInput(`${what}: role id "${id}" is reserved`, "give the role another id there");
+      return value as Role;
+    });
     // an existing manifest keeps the 1.1 id rules (spec 26, "Role manifests"); as in 1.1.1 the id
     // "__proto__" is skipped, since assigning it would set the prototype of roles
     if (role.id === "__proto__") continue;

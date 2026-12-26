@@ -1,3 +1,4 @@
+import { atWork } from "./running.ts";
 import type { ItemStatus, WorkItem, WorkflowState } from "../types.ts";
 import { clearRole, moveItem } from "./move.ts";
 import { getItem } from "./record.ts";
@@ -22,7 +23,7 @@ export function placeAfterWait(
   for (let i = transitions.length - 1; i >= 0; i--) {
     const { from, to } = transitions[i]!;
     if (to.status !== now || from.status === now) continue;
-    if (from.status === "in_progress") return queueOf(item);
+    if (atWork(from)) return queueOf(item);
     if (!waits(from.status)) return { stage, status: from.status };
     if (now === "blocked")
       return { stage, status: stageOf(state, stage).review ? "review" : "todo", redo: true };

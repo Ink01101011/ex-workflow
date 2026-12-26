@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.5.1 (2026-12-26)
+
+A security and reliability release. Update if you run `exwf`, or the file adapter, in a repository that somebody else prepared. The design is in the spec, sections 35 to 37.
+
+**Security**
+
+- Writes stay inside `.workflow/`. In 1.5.0 and earlier, a `briefs` or `handoffs` folder that is a link made `exwf next` or `exwf complete` write outside the project and could overwrite a file there. A linked folder is now refused, and a link in the place of a file is replaced while its target stays as it is. `.workflow` itself may be a link to a folder inside the project; one that leads out of it can be read but not written, and the error names the way out.
+- Only regular files are read as state, briefs and manifests. An error no longer quotes a file that is not a state file.
+- A write keeps the mode of the file: a private `state.json` stays private.
+
+**Fixed: the rules hold against a worker's text**
+
+- The weight of an item must be above 0. An item that an earlier release stored with another weight counts as 1.
+- A question needs an answer before it is `done`. `drive` refuses a follow-up of type `question`.
+- `human` and `system` are reserved role ids. A project whose only trace of such a role is a manifest in `.workflow/roles/` must rename it; the error names the file.
+- `drive` refuses accounting of another item or role, and a ref of more than 4,096 characters. `correctAccounting` refuses a model that the job does not allow.
+- A brief keeps titles and agent ids on one line and names who forbade what: `From "A" (implementer): ...`.
+
+**Fixed: time**
+
+- A long or nested `produced.ref` no longer stalls a `drive` handoff.
+- `next`, `report`, replenishment and the Kanban metrics grow with the job, not with its square.
+- Lock, claim and temporary files of a killed process are removed by the next command that writes.
+
+**Added**
+
+- `Brief.run` and the optional `Handoff.run`: a handoff that carries the number of an earlier run is refused. Send it, so that a released worker cannot answer for a new one.
+- `Brief.upstream[].by`: the role, or the person who answered.
+
+Compatibility: a state written by any earlier release loads unchanged. CLI commands and flags, error codes and runtime dependencies are unchanged. `VERSION` is `"1.5.1"`.
+
 ## 1.5.0 (2026-12-25)
 
 A sixth methodology, `drive`: one job of many units with a dependency graph. The core gains ways to choose what starts and to end a run that does not complete, and several old faults are fixed for all methodologies. No issue; the decisions are in the design spec, section 33.

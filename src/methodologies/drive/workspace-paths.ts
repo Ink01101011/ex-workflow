@@ -14,16 +14,18 @@ function segments(path: string): string[] | undefined {
   return m ? m[1]!.split("/") : undefined;
 }
 
+const got = (v: unknown) => `, got ${JSON.stringify(v)}`;
+
 /** An absolute path with `/` between its parts and nothing that has to be resolved. */
 export const absolutePath: FieldCheck = (v) => {
   if (typeof v !== "string" || v.trim() === "") return " must be a text that is not empty";
   const parts = segments(v);
-  if (!parts) return ` must be an absolute path with "/", got ${JSON.stringify(v)}`;
+  if (!parts) return ` must be an absolute path with "/"${got(v)}`;
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f\\]|\p{Cf}/u.test(v))
-    return ` must not hold "\\", a control or an invisible character, got ${JSON.stringify(v)}`;
+    return ` must not hold "\\", a control or an invisible character${got(v)}`;
   if (parts.some((p) => p === "" || /[. ]$/.test(p)))
-    return ` must not hold an empty part, "." or "..", or a part that ends in a dot or a space, got ${JSON.stringify(v)}`;
+    return ` must not hold an empty part, "." or "..", or a part that ends in a dot or a space${got(v)}`;
   return undefined;
 };
 
@@ -32,9 +34,9 @@ export const rootPath: FieldCheck = (v) => {
   const problem = absolutePath(v);
   if (problem !== undefined) return problem;
   const parts = segments(v as string)!;
-  if (parts.length < 2) return ` must lie at least two folders deep, got ${JSON.stringify(v)}`;
+  if (parts.length < 2) return ` must lie at least two folders deep${got(v)}`;
   const own = protectedPart(parts);
-  return own === undefined ? undefined : ` must not go into "${own}", got ${JSON.stringify(v)}`;
+  return own === undefined ? undefined : ` must not go into "${own}"${got(v)}`;
 };
 
 /** Why `path` may not be a workspace below `root`; both have passed their field checks. */

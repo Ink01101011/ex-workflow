@@ -14,6 +14,8 @@ export interface Figures {
   durationMs: number;
 }
 
+export const NOTHING: Figures = { tokensIn: 0, tokensOut: 0, durationMs: 0 };
+
 /** What a host knows about a run beside its accounting line. */
 export interface RunFacts {
   /** Who ran it; the same id again is the same agent, resumed. */
@@ -107,11 +109,27 @@ export const isRunning = (run: DriveRun) => run.line === undefined && run.endedA
 export const reservationOf = ({ state, drive }: DriveContext, item: WorkItem): number =>
   unitOf(drive, item.id).estimate?.tokens ?? estimateTokens(state, item.weight);
 
-/** Position of the run's line in `state.accounting`; -1 when it has none. */
-export function positionOf(state: DriveWorkflow, run: DriveRun): number {
-  let left = run.line ?? 0;
-  return left === 0 ? -1 : state.accounting.findIndex((a) => a.item === run.item && --left === 0);
+const books = new WeakMap<object, { size: number; lines: Map<string, number[]> }>();
+
+/** Positions of the item's lines in `state.accounting`; read once per book, also for many runs. */
+function linesOf({ accounting }: DriveWorkflow, item: string): number[] {
+  let book = books.get(accounting);
+  if (book?.size !== accounting.length) {
+    book = { size: accounting.length, lines: new Map() };
+    for (const [at, line] of accounting.entries()) {
+      const own = book.lines.get(line.item);
+      if (own) own.push(at);
+      else book.lines.set(line.item, [at]);
+    }
+    books.set(accounting, book);
+  }
+  return book.lines.get(item) ?? [];
 }
+
+/** Position of the run's line in `state.accounting`; -1 when it has none. */
+export const positionOf = (state: DriveWorkflow, run: DriveRun): number =>
+  run.line === undefined ? -1 : (linesOf(state, run.item)[run.line - 1] ?? -1);
+
 export function lineOf(state: DriveWorkflow, run: DriveRun): Accounting | undefined {
   const line = state.accounting[positionOf(state, run)];
   if (run.line !== undefined && !line)
@@ -145,7 +163,7 @@ export function sharesOf(state: DriveWorkflow, runs: readonly DriveRun[]): Map<s
   for (const run of runs) {
     if (isRunning(run)) continue;
     const line = lineOf(state, run);
-    const raw = run.total ?? line ?? { tokensIn: 0, tokensOut: 0, durationMs: 0 };
+    const raw = run.total ?? line ?? NOTHING;
     const part = (key: keyof typeof sum, value: number) => {
       const own = run.total ? Math.max(0, value - sum[key]) : value;
       sum[key] += own;

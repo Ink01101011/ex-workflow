@@ -1,3 +1,4 @@
+import { violation as v } from "../../core/violation.ts";
 import { authorsOf } from "../../core/authors.ts";
 import { approverIds, rolesWith } from "../../core/roles/lookup.ts";
 import type { Action, NewItem, Phase, Rule, Violation, WorkflowState } from "../../core/types.ts";
@@ -12,10 +13,6 @@ import {
 } from "./phases.ts";
 import { missingTraces } from "./traceability.ts";
 
-const v = (rule: string, message: string, fix: string, item?: string): Violation =>
-  item
-    ? { rule, severity: "error", item, message, fix }
-    : { rule, severity: "error", message, fix };
 const payloadOf = (a: Action): Record<string, unknown> =>
   (a.payload ?? {}) as Record<string, unknown>;
 const isObj = (x: unknown): x is Record<string, unknown> =>

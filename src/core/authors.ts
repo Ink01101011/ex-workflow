@@ -1,6 +1,7 @@
 // Who did the work a gate guards (design spec section 28, #48): `authorOf`, the 1.0 rule (the last
 // dispatch from an earlier stage), and `authorsOf`, every such dispatch since the item's last
 // rework, which the conflict-of-interest check of `checkGate` and the planner's reviewer choice use.
+import { atWork } from "./items/running.ts";
 import { eventIndex, sinceRework } from "./event-index.ts";
 import type { Transition, WorkItem, WorkflowState } from "./types.ts";
 
@@ -20,7 +21,7 @@ export function lastDispatchBefore(
   for (let i = item.transitions.length - 1; i >= 0; i--) {
     const t = item.transitions[i]!;
     const from = order.get(t.from.stage);
-    if (t.to.status === "in_progress" && from !== undefined && from < here) return t;
+    if (atWork(t.to) && from !== undefined && from < here) return t;
   }
   return undefined;
 }
@@ -33,7 +34,7 @@ export function authorOf(state: WorkflowState<string>, item: WorkItem): string |
   if (before) return before.by;
   for (let i = item.transitions.length - 1; i >= 0; i--) {
     const t = item.transitions[i]!;
-    if (t.to.status === "in_progress") return t.by;
+    if (atWork(t.to)) return t.by;
   }
   return undefined;
 }
@@ -70,9 +71,8 @@ export function authorsOf(state: WorkflowState<string>, item: WorkItem): string[
   const limit = here ?? Infinity;
   // a dispatch from a stage state.stages does not list counts (fail closed, gate G1-5)
   const from = (t: Transition) => order.get(t.from.stage) ?? -Infinity;
-  for (const t of pre)
-    if (t.to.status === "in_progress" && from(t) < Math.min(limit, landing)) out.add(t.by);
-  for (const t of ts) if (t.to.status === "in_progress" && from(t) < limit) out.add(t.by);
+  for (const t of pre) if (atWork(t.to) && from(t) < Math.min(limit, landing)) out.add(t.by);
+  for (const t of ts) if (atWork(t.to) && from(t) < limit) out.add(t.by);
   const author = authorOf(state, item);
   if (author !== undefined) out.add(author);
   return [...out];

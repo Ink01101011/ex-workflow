@@ -1,4 +1,7 @@
+import { isOpen } from "./dependents.ts";
+import { atWork } from "./running.ts";
 import { failInput, failTransition } from "../errors.ts";
+import { eventIndex } from "../event-index.ts";
 import { appendEvent } from "../state.ts";
 import type { Methodology, WorkflowState } from "../types.ts";
 import { moveItem } from "./move.ts";
@@ -33,13 +36,13 @@ export function answerQuestion<N extends string>(
       "name an open question; other work is finished with complete()",
       about,
     );
-  if (item.status === "done" || item.status === "dropped")
+  if (!isOpen(item))
     failTransition(
       `question "${id}" is already ${item.status}`,
       "only an open question can be answered; add a new item for what changed",
       about,
     );
-  if (item.status === "in_progress")
+  if (atWork(item))
     failTransition(
       `question "${id}" is being worked on by "${item.role}"`,
       "release it first, so that its run is recorded, then answer it; or wait for the answer of that run",
@@ -60,12 +63,11 @@ export function answerQuestion<N extends string>(
   return (left.exit && methodology.afterLeave?.(next, id, left.exit, at)) ?? next;
 }
 
-/** The answer a person gave to the question, if one did. */
-export function answerTo(state: WorkflowState<string>, id: string): string | undefined {
-  for (const { type, payload } of state.events) {
-    if (type !== "item.answered") continue;
-    const answer = payload as { id: string; text: string };
-    if (answer.id === id) return answer.text;
-  }
-  return undefined;
+/** The answer a person gave to the question, if one did, and who it was. */
+export function answerTo(
+  state: WorkflowState<string>,
+  id: string,
+): { by: string; text: string } | undefined {
+  const event = state.events[eventIndex(state).answered.get(id) ?? -1];
+  return event && { by: event.by, text: (event.payload as { text: string }).text };
 }

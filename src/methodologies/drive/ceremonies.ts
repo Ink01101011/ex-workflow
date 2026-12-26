@@ -1,3 +1,4 @@
+import { atWork } from "../../core/items/running.ts";
 import { isOpen } from "../../core/items/dependents.ts";
 import { applyAgreement, retireAgreement } from "../../core/agreements.ts";
 import { ZERO_SPENT } from "../../core/budget.ts";
@@ -303,7 +304,7 @@ function strandedBy({ items }: DriveWorkflow, item: WorkItem): string {
 /** A cancelled job takes no completion, so what a running unit does would be lost. */
 function assertNothingRuns({ state, drive }: DriveContext): void {
   const running = Object.values(state.items)
-    .filter((i) => i.status === "in_progress")
+    .filter(atWork)
     .map((i) => i.id);
   if (running.length)
     fail(

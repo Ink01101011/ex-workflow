@@ -1,4 +1,5 @@
 // What the rules of `claims` read from a state (spec 33.4): who runs, who waits, and since when.
+import { atWork } from "../../core/items/running.ts";
 import { openDependencies } from "../../core/items/dependencies.ts";
 import { isTerminalStage } from "../../core/items/stage.ts";
 import type { WorkItem } from "../../core/types.ts";
@@ -72,7 +73,7 @@ function makeView({ state, drive }: DriveContext): ClaimsView {
       openDependencies(state, i).length === 0,
   );
   return {
-    running: units.filter((i) => i.status === "in_progress"),
+    running: units.filter(atWork),
     waiting,
     waitingAlone: waiting.filter((i) => unit(i.id).slot === "alone"),
     unit,

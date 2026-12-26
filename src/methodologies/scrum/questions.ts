@@ -1,3 +1,4 @@
+import { atWork } from "../../core/items/running.ts";
 import { isOpen } from "../../core/items/dependents.ts";
 import { hasUnrecordedRun } from "../../core/items/unknown-run.ts";
 import type { Iteration, WorkItem, WorkflowState } from "../../core/types.ts";
@@ -32,10 +33,7 @@ export function orphanQuestions(state: WorkflowState, sprint: Iteration): string
   return open
     .filter(
       (i) =>
-        i.iteration === sprint.id &&
-        !wanted.has(i.id) &&
-        i.status !== "in_progress" &&
-        !hasUnrecordedRun(state, i),
+        i.iteration === sprint.id && !wanted.has(i.id) && !atWork(i) && !hasUnrecordedRun(state, i),
     )
     .map((i) => i.id);
 }

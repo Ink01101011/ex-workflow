@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   stat,
   writeFile,
   mkdir,
@@ -236,7 +237,7 @@ test("loadState refuses a role manifest that fails the schema and does not merge
 });
 
 test("withStateLock does not unlink a stale lock that was replaced after the first stat (B01)", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "exwf-"));
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "exwf-")));
   await mkdir(path.join(root, ".workflow"));
   const lock = path.join(root, ".workflow", "state.lock");
   await writeFile(lock, "123 old\n");
@@ -305,7 +306,7 @@ test("loadState refuses a malformed ext.investigation or ext.experimentation rec
 });
 
 test("withStateLock gives up on a stale lock it cannot remove, naming the lock (U9 P2)", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "exwf-"));
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "exwf-")));
   await mkdir(path.join(root, ".workflow"));
   const lock = path.join(root, ".workflow", "state.lock");
   await writeFile(lock, "123 old\n");

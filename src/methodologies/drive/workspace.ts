@@ -1,5 +1,7 @@
 // Rule module `workspace` (spec 33.3; rules: 33.6). What a unit leaves on disk, and the room it needs.
 // The engine deletes nothing: it says what may be deleted, and the host reports back what it did.
+import { atWork } from "../../core/items/running.ts";
+import { violation } from "../../core/violation.ts";
 import { fail, failInput } from "../../core/errors.ts";
 import { getItem } from "../../core/items/record.ts";
 import { is, listCheck, mapCheck, recordCheck, type ChecksOf } from "./fields.ts";
@@ -16,6 +18,7 @@ import {
   resultOf,
   stays,
 } from "./workspace-plan.ts";
+import { MAX_TEXT } from "./workspace-text.ts";
 
 export interface WorkspaceEntry {
   /** Absolute, below the job's `workspace_root`, with `/` between its parts. */
@@ -193,6 +196,21 @@ export const workspace: DriveModule = {
     });
   },
 
+  // at each handoff: a longer ref would only be refused once a unit declares a temp or build path
+  complete: (_ctx, { id }, { produced }) =>
+    produced.flatMap(({ ref }) =>
+      ref.length > MAX_TEXT
+        ? [
+            violation(
+              "drive-workspace",
+              `the ref "${ref.slice(0, 80)}..." of "${id}" has ${ref.length} characters: too long`,
+              `use at most ${MAX_TEXT}; put a long text into a file and hand off its path`,
+              id,
+            ),
+          ]
+        : [],
+    ),
+
   settle(ctx, { exits }) {
     assertPaths(ctx);
     const all = { ...ctx.drive.cleanup };
@@ -203,9 +221,7 @@ export const workspace: DriveModule = {
       const { run, results } = cleanupOf(ctx, id);
       // the item may have started again before this call, and even have ended that run
       const { transitions } = getItem(ctx.state, id);
-      const last = transitions
-        .filter((t) => (t.from.status === "in_progress") !== (t.to.status === "in_progress"))
-        .at(-1);
+      const last = transitions.filter((t) => atWork(t.from) !== atWork(t.to)).at(-1);
       const waits = last?.to.status === "todo" || last?.to.status === "review";
       const stopped = (how === "partial" || how === "released") && waits ? how : undefined;
       delete all[id];
@@ -216,13 +232,14 @@ export const workspace: DriveModule = {
   },
 
   close(ctx) {
-    return removalPlan(ctx).map(({ item, path, kind }) => ({
-      rule: "drive-workspace",
-      severity: "error" as const,
-      item,
-      message: `the ${kind} path "${path}" of "${item}" is neither removed nor kept`,
-      fix: `delete "${path}" or keep it with a reason, and report it with the ceremony cleanup`,
-    }));
+    return removalPlan(ctx).map(({ item, path, kind }) =>
+      violation(
+        "drive-workspace",
+        `the ${kind} path "${path}" of "${item}" is neither removed nor kept`,
+        `delete "${path}" or keep it with a reason, and report it with the ceremony cleanup`,
+        item,
+      ),
+    );
   },
 
   ceremonies: { cleanup },

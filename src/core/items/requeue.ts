@@ -1,3 +1,4 @@
+import { atWork } from "./running.ts";
 import type { ItemStatus, Transition, WorkItem, WorkflowState } from "../types.ts";
 import { moveItem } from "./move.ts";
 import { getItem } from "./record.ts";
@@ -28,11 +29,15 @@ export function queueOf(item: WorkItem): { stage: string; status: ItemStatus } {
   };
 }
 
+/** The number of the item's latest run, counted from 1; 0 before the first. */
+export const runOf = (item: WorkItem): number =>
+  item.transitions.filter((t) => atWork(t.to) && !atWork(t.from)).length;
+
 /** The transition that started the item's current run; undefined when it was never dispatched. */
 export function lastDispatch(item: WorkItem): Transition | undefined {
   for (let i = item.transitions.length - 1; i >= 0; i--) {
     const t = item.transitions[i]!;
-    if (t.to.status === "in_progress" && t.from.status !== "in_progress") return t;
+    if (atWork(t.to) && !atWork(t.from)) return t;
   }
   return undefined;
 }

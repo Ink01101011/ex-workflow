@@ -1,3 +1,4 @@
+import { violation } from "../../core/violation.ts";
 // What the units report back (module `checks`, spec 33.7): lessons, and work that brought nothing.
 // Every entry gets an answer before the job closes; otherwise it is collected and never used.
 import { fail, failInput } from "../../core/errors.ts";
@@ -79,13 +80,8 @@ function missing({ state, drive, config }: DriveContext, item: WorkItem): string
   ];
 }
 
-const error = (message: string, fix: string, item?: string): Violation => ({
-  rule: "drive-feedback",
-  severity: "error",
-  ...(item !== undefined && { item }),
-  message,
-  fix,
-});
+const error = (message: string, fix: string, item?: string): Violation =>
+  violation("drive-feedback", message, fix, item);
 const quote = (id: string, item: string | undefined, text: string) =>
   `${id}${item === undefined ? "" : ` of "${item}"`} (${text})`;
 

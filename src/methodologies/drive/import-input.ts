@@ -25,7 +25,7 @@ export interface ImportedRun extends Correction {
  * How a run ended. The handoffs of a unit belong to its last runs, in order. A follow-up is not
  * listed here: it is a unit of its own.
  */
-export interface ImportedHandoff extends Partial<Omit<Handoff, "item" | "follow_ups">> {
+export interface ImportedHandoff extends Partial<Omit<Handoff, "item" | "follow_ups" | "run">> {
   item: string;
 }
 export interface ImportedLesson extends Pick<Lesson, "text" | "scope"> {

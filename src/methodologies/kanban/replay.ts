@@ -1,3 +1,4 @@
+import { atWork } from "../../core/items/running.ts";
 import type { ClassOfService, Event, ItemStatus } from "../../core/types.ts";
 
 export interface Stay {
@@ -59,7 +60,7 @@ export function replay(events: Event[], commitment: string, delivery: string): R
     to: { stage: string; status: ItemStatus },
     at: string,
   ) => {
-    if (it.since.status === "in_progress") it.activeMs += ms(it.since.at, at);
+    if (atWork(it.since)) it.activeMs += ms(it.since.at, at);
     if (it.since.status === "blocked") it.blockedMs += ms(it.since.at, at);
     it.since = { status: to.status, at };
     if (to.stage !== it.stage) {

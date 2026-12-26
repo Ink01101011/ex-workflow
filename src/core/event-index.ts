@@ -18,6 +18,12 @@ export interface EventIndex {
   transitions: Map<unknown, number[]>;
   /** Item id -> position of its last `item.rework` event. */
   rework: Map<unknown, number>;
+  /** Item id -> positions of its `item.completed` events, ascending. */
+  completed: Map<unknown, number[]>;
+  /** Question id -> position of its first `item.answered` event. */
+  answered: Map<unknown, number>;
+  /** Item id -> positions of the `item.dropped` events that released it, ascending. */
+  released: Map<unknown, number[]>;
   /** Path -> `[position, index in the event's paths]` of each listing in a `repo.changed`, ascending. */
   changed: Map<string, [number, number][]>;
 }
@@ -35,15 +41,29 @@ function build(events: WorkflowState<string>["events"]): EventIndex {
     evidence: new Map(),
     transitions: new Map(),
     rework: new Map(),
+    completed: new Map(),
+    answered: new Map(),
+    released: new Map(),
     changed: new Map(),
   };
   for (let i = 0; i < events.length; i++) {
     const ev = events[i]!;
-    const p = ev.payload as { id?: unknown; paths?: unknown; transition?: unknown } | null;
+    const p = ev.payload as {
+      id?: unknown;
+      paths?: unknown;
+      transition?: unknown;
+      dependents?: object;
+    } | null;
     if (ev.type === "item.evidence") push(index.evidence, p?.id, i);
     else if (ev.type === "item.transition" || p?.transition) push(index.transitions, p?.id, i);
     else if (ev.type === "item.rework") index.rework.set(p?.id, i);
-    else if (ev.type === "repo.changed" && Array.isArray(p?.paths)) {
+    else if (ev.type === "item.completed") push(index.completed, p?.id, i);
+    else if (ev.type === "item.answered") {
+      if (!index.answered.has(p?.id)) index.answered.set(p?.id, i);
+    } else if (ev.type === "item.dropped") {
+      for (const [id, choice] of Object.entries(p?.dependents ?? {}))
+        if (choice === "release") push(index.released, id, i);
+    } else if (ev.type === "repo.changed" && Array.isArray(p?.paths)) {
       // a path listed twice in one event keeps both entries; readers take the first after a position
       const paths: unknown[] = p.paths;
       for (let j = 0; j < paths.length; j++)

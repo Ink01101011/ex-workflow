@@ -1,3 +1,4 @@
+import { atWork } from "../../core/items/running.ts";
 import { readExperimentation, writeExperimentation } from "./record.ts";
 import { independenceConflicts } from "../../common/independence.ts";
 import { frozenChanges } from "../../common/frozen.ts";
@@ -125,14 +126,14 @@ export function totalSpent(s: WorkflowState, e = experimentOf(s)): Spent {
 }
 export function runningCount(s: WorkflowState): number {
   return Object.values(readExperimentation(s)?.candidates ?? {}).filter(
-    (c) => c.status === "running" || s.items[c.item]?.status === "in_progress",
+    (c) => c.status === "running" || atWork(s.items[c.item]),
   ).length;
 }
 /** Remaining token capacity after reserving estimates for currently dispatched work. */
 export function reservedTokens(s: WorkflowState): number {
   return Object.values(readExperimentation(s)?.candidates ?? {}).reduce((sum, c) => {
     const item = s.items[c.item];
-    return sum + (item?.status === "in_progress" ? estimateTokens(s, item.weight, 1) : 0);
+    return sum + (item && atWork(item) ? estimateTokens(s, item.weight, 1) : 0);
   }, 0);
 }
 export function unreservedTokens(s: WorkflowState): number | undefined {
@@ -350,7 +351,7 @@ export function experimentationCeremonies(): Record<string, Ceremony> {
       if (exhausted(s)) invalid("total experiment budget exhausted");
       const cfg = validateExperimentationConfig(s.config);
       const running = Object.values(e.candidates).filter(
-        (x) => x.status === "running" || s.items[x.item]?.status === "in_progress",
+        (x) => x.status === "running" || atWork(s.items[x.item]),
       ).length;
       if (running >= cfg.concurrencyCap) invalid("candidate concurrency cap reached");
       if (!assignedAuthor(s, c))
@@ -362,10 +363,7 @@ export function experimentationCeremonies(): Record<string, Ceremony> {
       const cls = role.resourceClass ?? role.id;
       const cap = resourceCapsFor(s)[cls];
       const occupied = Object.values(s.items).filter(
-        (w) =>
-          w.status === "in_progress" &&
-          w.role &&
-          (roleOf(s, w.role)?.resourceClass ?? w.role) === cls,
+        (w) => atWork(w) && w.role && (roleOf(s, w.role)?.resourceClass ?? w.role) === cls,
       ).length;
       if (cap !== undefined && occupied >= cap) invalid("role resource capacity reached");
       const work = getItem(s, c.item);
@@ -395,7 +393,7 @@ export function experimentationCeremonies(): Record<string, Ceremony> {
       const c = candidate(e, i);
       const work = getItem(s, c.item);
       if (
-        (c.status !== "running" && !(c.status === "ready" && work.status === "in_progress")) ||
+        (c.status !== "running" && !(c.status === "ready" && atWork(work))) ||
         c.author !== i.by ||
         work.role !== i.by
       )
@@ -479,7 +477,7 @@ export function experimentationCeremonies(): Record<string, Ceremony> {
           object(event.payload) &&
           event.payload.candidate === c.id,
       );
-      if (!started && getItem(s, c.item).status === "in_progress")
+      if (!started && atWork(getItem(s, c.item)))
         failInput(
           `candidate "${c.id}" item "${c.item}" is still in progress under the planner`,
           `complete item "${c.item}" with the builder's handoff (candidate-sha ${c.sha}) and accounting before validating`,
@@ -616,10 +614,7 @@ export function experimentationCeremonies(): Record<string, Ceremony> {
       const reason = text(i.reason, "reason");
       if (
         Object.values(e.candidates).some(
-          (c) =>
-            c.status === "running" ||
-            c.status === "submitted" ||
-            s.items[c.item]?.status === "in_progress",
+          (c) => c.status === "running" || c.status === "submitted" || atWork(s.items[c.item]),
         )
       )
         invalid("terminate active attempts with final usage and log before stopping");
