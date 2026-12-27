@@ -3156,6 +3156,2638 @@
         "codes": ["invalid-shape"],
         "totals": ["/book/items/T-1/subjects/0/by/actor"]
       }
+    },
+    {
+      "name": "recover: an attempt that is not running is let go",
+      "check": "recover-step",
+      "why": "Only a running attempt is recovered: a queued one has sent no start (W2).",
+      "input": {
+        "attempt": {
+          "state": "issued"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "running"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "let-go"
+      }
+    },
+    {
+      "name": "recover: an attempt that has ended is let go",
+      "check": "recover-step",
+      "why": "An outcome is stored, so nothing is left to find out.",
+      "input": {
+        "attempt": {
+          "state": "running",
+          "outcome": "unknown"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "finished"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "let-go"
+      }
+    },
+    {
+      "name": "recover: status unreachable below the limit waits",
+      "check": "recover-step",
+      "why": "One second short of unreachableMs: no answer is no word about the run (X10).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "unreachable"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:14:59.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "wait"
+      }
+    },
+    {
+      "name": "recover: status unreachable at the limit is unknown",
+      "check": "recover-step",
+      "why": "At unreachableMs nobody can say what the run did, so it ends as unknown and a person is asked (X10).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "unreachable"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:15:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: cancel unreachable below the limit waits",
+      "check": "recover-step",
+      "why": "One second short of unreachableMs: no answer is no word about the run (X10).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "cancel",
+          "answer": {
+            "kind": "unreachable"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:14:59.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "wait"
+      }
+    },
+    {
+      "name": "recover: cancel unreachable at the limit is unknown",
+      "check": "recover-step",
+      "why": "At unreachableMs nobody can say what the run did, so it ends as unknown and a person is asked (X10).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "cancel",
+          "answer": {
+            "kind": "unreachable"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:15:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: receipt unreachable below the limit waits",
+      "check": "recover-step",
+      "why": "One second short of unreachableMs: no answer is no word about the run (X10).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "receipt",
+          "answer": {
+            "kind": "unreachable"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:14:59.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "wait"
+      }
+    },
+    {
+      "name": "recover: receipt unreachable at the limit is unknown",
+      "check": "recover-step",
+      "why": "At unreachableMs nobody can say what the run did, so it ends as unknown and a person is asked (X10).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "receipt",
+          "answer": {
+            "kind": "unreachable"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:15:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: a clock that went back waits",
+      "check": "recover-step",
+      "why": "The time since the first bad answer is below 0; the wait begins again and nothing ends early.",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "unreachable"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:83:20.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "wait"
+      }
+    },
+    {
+      "name": "recover: no receipt within the grace waits",
+      "check": "recover-step",
+      "why": "A receipt may still come: one second short of receiptGraceMs, the shorter limit of the two.",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "receipt",
+          "answer": {
+            "kind": "none"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:59.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "wait"
+      }
+    },
+    {
+      "name": "recover: no receipt at the grace is unknown",
+      "check": "recover-step",
+      "why": "The host said the run finished and gave no receipt for receiptGraceMs (W6).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "receipt",
+          "answer": {
+            "kind": "none"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:01:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: a lost receipt is unknown at once",
+      "check": "recover-step",
+      "why": "`lost` says it ended and nobody knows how (C3-spec section 1).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "receipt",
+          "answer": {
+            "kind": "lost"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: status fenced is let go",
+      "check": "recover-step",
+      "why": "A higher fence was seen: another runner holds the attempt.",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "fenced"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "let-go"
+      }
+    },
+    {
+      "name": "recover: status finished reads the receipt",
+      "check": "recover-step",
+      "why": "The run is over; its receipt says how (W5, W8).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "finished"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "read-receipt"
+      }
+    },
+    {
+      "name": "recover: cancel fenced is let go",
+      "check": "recover-step",
+      "why": "A higher fence was seen: another runner holds the attempt.",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "cancel",
+          "answer": {
+            "kind": "fenced"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "let-go"
+      }
+    },
+    {
+      "name": "recover: cancel finished reads the receipt",
+      "check": "recover-step",
+      "why": "The run is over; its receipt says how (W5, W8).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "cancel",
+          "answer": {
+            "kind": "finished"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "read-receipt"
+      }
+    },
+    {
+      "name": "recover: status running is supervised",
+      "check": "recover-step",
+      "why": "The run is alive: it is watched, never started again (W6).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "running"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "supervise"
+      }
+    },
+    {
+      "name": "recover: status absent on a sealing host of the same table is sealed",
+      "check": "recover-step",
+      "why": "A start may still be on its way, so a cancel seals it before anything is concluded (W4).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "absent"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "seal"
+      }
+    },
+    {
+      "name": "recover: status absent on a host that does not seal is unknown",
+      "check": "recover-step",
+      "why": "With seals false, never started cannot be known (C3-spec section 3).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "absent"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": false,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: status absent of another table is unknown",
+      "check": "recover-step",
+      "why": "A new table knows nothing of what the old one started (X53).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "absent"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": false
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: status absent with seals that is no boolean is unknown",
+      "check": "recover-step",
+      "why": "Only `true` proves it: a truthy text is no proof (fail closed).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "absent"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": "yes",
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: status unknown is unknown",
+      "check": "recover-step",
+      "why": "The host knows that it does not know (X56).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "status",
+          "answer": {
+            "kind": "unknown",
+            "message": "m"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: cancel stopping waits",
+      "check": "recover-step",
+      "why": "The host is stopping the run; its receipt says how it ended.",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "cancel",
+          "answer": {
+            "kind": "stopping"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "wait"
+      }
+    },
+    {
+      "name": "recover: cancel never-started is ended unstarted",
+      "check": "recover-step",
+      "why": "Sealed by the same table: the run never was and never will be (W4).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "cancel",
+          "answer": {
+            "kind": "never-started"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unstarted"
+      }
+    },
+    {
+      "name": "recover: cancel never-started of a host that does not seal is unknown",
+      "check": "recover-step",
+      "why": "Without seals the answer proves nothing (W4 turns into W6).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "cancel",
+          "answer": {
+            "kind": "never-started"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": false,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: cancel never-started of another table is unknown",
+      "check": "recover-step",
+      "why": "Another table never saw the key, which says nothing about the old one (X53).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "cancel",
+          "answer": {
+            "kind": "never-started"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": false
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "recover: cancel unknown is unknown",
+      "check": "recover-step",
+      "why": "Nobody knows what became of the run (X56).",
+      "input": {
+        "attempt": {
+          "state": "running"
+        },
+        "seen": {
+          "from": "cancel",
+          "answer": {
+            "kind": "unknown",
+            "message": "m"
+          }
+        },
+        "clock": {
+          "now": "2026-12-27T09:00:00.000Z",
+          "since": "2026-12-27T09:00:00.000Z"
+        },
+        "limits": {
+          "unreachableMs": 900000,
+          "receiptGraceMs": 60000
+        },
+        "host": {
+          "seals": true,
+          "sameTable": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "end-unknown"
+      }
+    },
+    {
+      "name": "ingest: a good receipt is committed, charged once",
+      "check": "ingest",
+      "why": "One report of exactly this attempt: the item moves, 500 measured tokens are booked (C3-spec section 6, step 5).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "accepted",
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 review"],
+            "booked": [500],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: figures of the agent are charged as the reservation",
+      "check": "ingest",
+      "why": "Only the reporting trusted host attests figures; others are unknown usage and keep the 700 reserved (C3-spec section 5).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "usage": {
+              "kind": "actual",
+              "tokensIn": 1,
+              "tokensOut": 0,
+              "durationMs": 1,
+              "model": "model-x",
+              "provenance": {
+                "source": "agent",
+                "actor": "agent-7"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "accepted",
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 700
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 review"],
+            "booked": [700],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: unknown usage is charged as the reservation",
+      "check": "ingest",
+      "why": "Unknown usage is charged as the reservation (D3).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "usage": {
+              "kind": "unknown",
+              "reason": "r",
+              "provenance": {
+                "source": "host",
+                "hostId": "host-1"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "accepted",
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 700
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 review"],
+            "booked": [700],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: evidence of another commit is not accepted, paid and asked",
+      "check": "ingest",
+      "why": "The run is over but its evidence is not of the subject: not-accepted, charged, one question (C3-spec section 6, step 3).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "receipt": {
+            "artifact": {
+              "hostId": "host-1",
+              "commit": "2222222222222222222222222222222222222222",
+              "artifactDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "not-accepted",
+                "why": "ended as succeeded, and its evidence was refused: stale-evidence at /evidence/0/commit",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [500],
+            "questions": 1,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: no artifact of the host is not accepted",
+      "check": "ingest",
+      "why": "An older subject must not vouch for this run (C3-spec section 6, step 2).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "receipt": {
+            "artifact": null
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "not-accepted",
+                "why": "ended as succeeded, and its evidence was refused: invalid-shape at /subject",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [500],
+            "questions": 1,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a failed run with the verdict rework is accepted",
+      "check": "ingest",
+      "why": "`failed` with a handoff that says the work is not finished goes to complete() (table of section 6).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "result": "failed",
+            "handoff": {
+              "item": "T-1",
+              "role": "worker",
+              "verdict": "rework",
+              "produced": [],
+              "notes": "again",
+              "do_not": [],
+              "open_questions": []
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "accepted",
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 todo"],
+            "booked": [500],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a crashed run is not accepted and asked",
+      "check": "ingest",
+      "why": "`crashed` is a handoff made by the runtime, not-accepted, and a person is asked.",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "state": "crashed",
+            "result": null,
+            "handoff": null
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "crashed",
+                "outcome": "not-accepted",
+                "why": "crashed",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [500],
+            "questions": 1,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a cancelled run is booked as cancelled",
+      "check": "ingest",
+      "why": "`cancelled` ends as cancelled and a person is asked.",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "state": "cancelled",
+            "result": null,
+            "handoff": null
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "cancelled",
+                "outcome": "cancelled",
+                "why": "was cancelled",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [500],
+            "questions": 1,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a handoff of another item is not given to complete",
+      "check": "ingest",
+      "why": "It would end the run of that item; it is booked as partial and asked.",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "handoff": {
+              "item": "T-9",
+              "role": "worker",
+              "produced": [],
+              "notes": "n",
+              "do_not": [],
+              "open_questions": []
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "not-accepted",
+                "why": "ended with a handoff of another item; the run reported: \"T-9\"",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [500],
+            "questions": 1,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a report of another actor changes only a note",
+      "check": "ingest",
+      "why": "It is no report of this attempt: noted, the run goes on (step 3).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "identity": {
+              "runId": "run-1",
+              "dispatchId": "d-a",
+              "itemId": "T-1",
+              "attemptId": "a",
+              "role": "worker",
+              "actor": "agent-8"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "ignored",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["wrong-dispatch", "stale-evidence", "wrong-artifact"]]
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a report of another host changes only a note",
+      "check": "ingest",
+      "why": "A report that no trusted host stands for is foreign (forged-attestation).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "reportedBy": {
+              "hostId": "host-9"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "ignored",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["forged-attestation", "stale-evidence", "wrong-artifact"]]
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a report of another input changes only a note",
+      "check": "ingest",
+      "why": "The run did not get the text of this attempt (wrong-dispatch).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "inputDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "ignored",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["wrong-dispatch", "stale-evidence", "wrong-artifact"]]
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a report that is still running is foreign",
+      "check": "ingest",
+      "why": "A run that has not ended ends no attempt.",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "state": "running",
+            "result": null,
+            "handoff": null
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "ignored",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["unsupported-transition"]]
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: an unreadable report is noted, the run goes on",
+      "check": "ingest",
+      "why": "A document that cannot be read is no report of this attempt.",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "contractVersion": 2
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "ignored",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["unknown-schema"]]
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a foreign report does not block the right one",
+      "check": "ingest",
+      "why": "After the note the attempt still runs, and its own receipt ends it.",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "report": {
+            "inputDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        },
+        {
+          "op": "ingest",
+          "at": 21
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "ignored",
+              "wrote": true
+            },
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "accepted",
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 review"],
+            "booked": [500],
+            "questions": 0,
+            "noted": [["wrong-dispatch", "stale-evidence", "wrong-artifact"]]
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: an attempt that the state does not know is ignored",
+      "check": "ingest",
+      "why": "Not ours to write or to acknowledge (section 17).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "attemptId": "b"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "ignored",
+              "wrote": false
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a digest that is no sha256 is refused",
+      "check": "ingest",
+      "why": "The receipt is stored by its digest; a malformed one is invalid-shape and writes nothing.",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "digest": "sha256:xyz"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": {
+          "steps": [
+            {
+              "answer": ["invalid-shape /digest"],
+              "wrote": false
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: without a hold a waiting receipt is refused",
+      "check": "ingest",
+      "why": "Ending a running attempt needs the lease (section 4, Compare).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "hold": null
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["stale-lease"],
+        "totals": {
+          "steps": [
+            {
+              "answer": ["stale-lease /hold"],
+              "wrote": false
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a token of another takeover is refused",
+      "check": "ingest",
+      "why": "The stored lease is token 1; another token is stale-lease.",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "hold": {
+            "attemptId": "a",
+            "holder": "h-1",
+            "token": 2
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["stale-lease"],
+        "totals": {
+          "steps": [
+            {
+              "answer": ["stale-lease /hold"],
+              "wrote": false
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a receipt of an attempt that was never launched is refused",
+      "check": "ingest",
+      "why": "The state may be an older copy, so nothing is written or acknowledged (step 4).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20,
+          "hold": null
+        }
+      ],
+      "launched": false,
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-transition"],
+        "totals": {
+          "steps": [
+            {
+              "answer": ["unsupported-transition /receipt"],
+              "wrote": false
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "issued",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: the same receipt twice is one commit",
+      "check": "ingest",
+      "why": "The stored digest says it is in the state: `already`, nothing written, with or without a hold (step 1).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20
+        },
+        {
+          "op": "ingest",
+          "at": 21
+        },
+        {
+          "op": "ingest",
+          "at": 22,
+          "hold": null
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            },
+            {
+              "answer": "already",
+              "wrote": false
+            },
+            {
+              "answer": "already",
+              "wrote": false
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "accepted",
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 review"],
+            "booked": [500],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a second receipt after the end is seen and books nothing",
+      "check": "ingest",
+      "why": "The attempt ended with a receipt: another one is kept as late and costs nothing (section 5).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20
+        },
+        {
+          "op": "ingest",
+          "at": 30,
+          "hold": null,
+          "report": {
+            "usage": {
+              "kind": "actual",
+              "tokensIn": 9000,
+              "tokensOut": 0,
+              "durationMs": 9000,
+              "model": "model-x",
+              "provenance": {
+                "source": "host",
+                "hostId": "host-1"
+              }
+            }
+          }
+        },
+        {
+          "op": "ingest",
+          "at": 31,
+          "hold": null,
+          "report": {
+            "usage": {
+              "kind": "actual",
+              "tokensIn": 9000,
+              "tokensOut": 0,
+              "durationMs": 9000,
+              "model": "model-x",
+              "provenance": {
+                "source": "host",
+                "hostId": "host-1"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            },
+            {
+              "answer": "seen",
+              "wrote": true
+            },
+            {
+              "answer": "already",
+              "wrote": false
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "accepted",
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": true,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 review"],
+            "booked": [500],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a third receipt is counted once",
+      "check": "ingest",
+      "why": "It is counted in `refused` once; repeating it writes nothing (step 4).",
+      "steps": [
+        {
+          "op": "ingest",
+          "at": 20
+        },
+        {
+          "op": "ingest",
+          "at": 30,
+          "hold": null,
+          "report": {
+            "usage": {
+              "kind": "actual",
+              "tokensIn": 9000,
+              "tokensOut": 0,
+              "durationMs": 9000,
+              "model": "model-x",
+              "provenance": {
+                "source": "host",
+                "hostId": "host-1"
+              }
+            }
+          }
+        },
+        {
+          "op": "ingest",
+          "at": 32,
+          "hold": null,
+          "report": {
+            "usage": {
+              "kind": "actual",
+              "tokensIn": 1,
+              "tokensOut": 0,
+              "durationMs": 9000,
+              "model": "model-x",
+              "provenance": {
+                "source": "host",
+                "hostId": "host-1"
+              }
+            }
+          }
+        },
+        {
+          "op": "ingest",
+          "at": 33,
+          "hold": null,
+          "report": {
+            "usage": {
+              "kind": "actual",
+              "tokensIn": 1,
+              "tokensOut": 0,
+              "durationMs": 9000,
+              "model": "model-x",
+              "provenance": {
+                "source": "host",
+                "hostId": "host-1"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            },
+            {
+              "answer": "seen",
+              "wrote": true
+            },
+            {
+              "answer": "seen",
+              "wrote": true
+            },
+            {
+              "answer": "seen",
+              "wrote": false
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "completed",
+                "outcome": "accepted",
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": true,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 review"],
+            "booked": [500],
+            "questions": 0,
+            "noted": [["duplicate-usage"]]
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: late usage after an unknown end replaces the reservation once",
+      "check": "ingest",
+      "why": "The first receipt after `unknown` may replace the 700 by the measured 500; the item does not move (section 5, Late usage).",
+      "steps": [
+        {
+          "op": "lose",
+          "at": 15
+        },
+        {
+          "op": "ingest",
+          "at": 30,
+          "hold": null
+        },
+        {
+          "op": "ingest",
+          "at": 31,
+          "hold": null,
+          "report": {
+            "usage": {
+              "kind": "actual",
+              "tokensIn": 9000,
+              "tokensOut": 0,
+              "durationMs": 9000,
+              "model": "model-x",
+              "provenance": {
+                "source": "host",
+                "hostId": "host-1"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "late",
+              "wrote": true
+            },
+            {
+              "answer": "seen",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "crashed",
+                "outcome": "unknown",
+                "why": "was lost by its host",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": true,
+                "refused": 1,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [500],
+            "questions": 1,
+            "noted": [["duplicate-usage"]]
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: late unknown usage keeps the reservation, and was the only chance",
+      "check": "ingest",
+      "why": "The first late receipt is the only one: unknown keeps 700, and a later measured one books nothing.",
+      "steps": [
+        {
+          "op": "lose",
+          "at": 15
+        },
+        {
+          "op": "ingest",
+          "at": 30,
+          "hold": null,
+          "report": {
+            "usage": {
+              "kind": "unknown",
+              "reason": "r",
+              "provenance": {
+                "source": "host",
+                "hostId": "host-1"
+              }
+            }
+          }
+        },
+        {
+          "op": "ingest",
+          "at": 31,
+          "hold": null
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "seen",
+              "wrote": true
+            },
+            {
+              "answer": "seen",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "crashed",
+                "outcome": "unknown",
+                "why": "was lost by its host",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": true,
+                "refused": 1,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 700
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [700],
+            "questions": 1,
+            "noted": [["duplicate-usage"]]
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a late foreign report books nothing",
+      "check": "ingest",
+      "why": "A report of another input is no report of the attempt: seen.",
+      "steps": [
+        {
+          "op": "lose",
+          "at": 15
+        },
+        {
+          "op": "ingest",
+          "at": 30,
+          "hold": null,
+          "report": {
+            "inputDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "seen",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "crashed",
+                "outcome": "unknown",
+                "why": "was lost by its host",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": true,
+                "refused": 0,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 700
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [700],
+            "questions": 1,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: late measured zero gives the reservation back",
+      "check": "ingest",
+      "why": "0 attested tokens replace the reservation; nothing is added.",
+      "steps": [
+        {
+          "op": "lose",
+          "at": 15
+        },
+        {
+          "op": "ingest",
+          "at": 30,
+          "hold": null,
+          "report": {
+            "usage": {
+              "kind": "actual",
+              "tokensIn": 0,
+              "tokensOut": 0,
+              "durationMs": 9000,
+              "model": "model-x",
+              "provenance": {
+                "source": "host",
+                "hostId": "host-1"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "late",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "crashed",
+                "outcome": "unknown",
+                "why": "was lost by its host",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": true,
+                "refused": 0,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [0],
+            "questions": 1,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a receipt of an item that a person took out is one commit",
+      "check": "ingest",
+      "why": "settleLeft ends the attempt and the receipt's usage goes into the same write (step 4).",
+      "steps": [
+        {
+          "op": "release",
+          "at": 10
+        },
+        {
+          "op": "ingest",
+          "at": 20
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "committed",
+              "wrote": true
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "crashed",
+                "outcome": "left",
+                "why": "lost its item: another hand ended the run",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": true,
+                "late": false,
+                "refused": 0,
+                "asked": true
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reconciled",
+                "charged": 500
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 awaiting_human"],
+            "booked": [500],
+            "questions": 1,
+            "noted": []
+          }
+        }
+      }
+    },
+    {
+      "name": "ingest: a damaged record is refused",
+      "check": "ingest",
+      "why": "A record that cannot be read is input like any other: nothing is decided from it (fail closed).",
+      "steps": [
+        {
+          "op": "damage"
+        },
+        {
+          "op": "ingest",
+          "at": 20
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-record"],
+        "totals": {
+          "steps": [
+            {
+              "answer": [
+                "invalid-record /ext/integrated/runId",
+                "invalid-record /ext/integrated/fence",
+                "invalid-record /ext/integrated/attempts",
+                "invalid-record /ext/integrated/ledger",
+                "invalid-record /ext/integrated/v"
+              ],
+              "wrote": false
+            }
+          ],
+          "after": {
+            "attempts": [],
+            "ledger": [],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          }
+        }
+      }
     }
   ]
 }
