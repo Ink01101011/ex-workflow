@@ -490,40 +490,49 @@ A **verify attempt** ends without `complete()`: its report goes through steps 1 
 | I10 | Every receipt is either committed or stays readable; none is acknowledged before the commit. For a receipt of an ended attempt the commit is the write that stores its digest or counts it.                   |
 | I11 | The item's status, the budget and the approval are read from the state only; no host answer replaces them.                                                                                                    |
 | I12 | Ended attempts stay in the record, with outcome and reason.                                                                                                                                                   |
+| I13 | Nothing stops in silence: when nothing moves any more, the job is finished, or a question or a problem says why. An item that could start does start.                                                         |
+| I14 | The runtime cancels a run only on a person's word, at its deadline or because an approved text changed. A grant that only ran out cancels nothing.                                                            |
 
 ## 10. Model (C3-M, `scripts/model-adlc-recovery.ts`)
 
 A small model without product code, in the form of `test/drive-random.test.ts`: mulberry32, one seed is one schedule. It imports nothing from `src/`.
 
-- **Actors**: two runners, one host, one person, one clock with a skew for each runner, one other writer (`exwf`: edits the spec, ends a run by hand, cancels the sprint). The person also asks for a verification at an open gate.
+- **Actors**: two runners, one host, one person, one clock with a skew for each runner, one other writer (`exwf`: edits the spec, ends a run by hand, cancels the sprint, moves a waiting item back to its queue). The person also asks for a verification at an open gate.
 - **Atomic steps**: load; save with compare; start sent; start arrives; host begins; effect asked; effect done; host ends and stores a receipt; receipt read; acknowledge; status; cancel; renew; takeover; approve; revoke; edit; answer; clock moves. Between any two of them any other actor may step.
-- **Faults**: a runner dies after any step and returns with a new holder id; a runner stalls; an answer is lost before or after its effect; a start arrives late; the host forgets an attempt; the host loses its whole table and gets a new `tableId`; the host cannot be reached for a while; the store throws after it saved.
-- **Checks**: I1 to I10 after each step. At the end, with faults off, every attempt has ended or waits for a person.
+- **Faults**: a runner dies after any step and returns with a new holder id; a runner stalls; an answer is lost before or after its effect; a start arrives late; the host forgets an attempt; the host loses its whole table and gets a new `tableId`; the host cannot be reached for a while; the store throws after it saved; an older copy of the state is put back; a clock is far ahead for a while; the host hears a cancel and does not stop; a used grant runs out during the run.
+- **Checks**: I1 to I10 and I14 after each step, I13 at each stop. At the end, with faults off, every attempt has ended or waits for a person.
 - **Use**: `pnpm exec tsx scripts/model-adlc-recovery.ts [--seeds <from>-<to>] [--variant <name>|all]`. Default 20,000 seeds, 3 items, at most 200 steps. Prints the first failing seed with its steps. Exit 1 when the right protocol breaks an invariant or a broken variant breaks none.
 
-| Broken variant                                                            | Must break                 |
-| ------------------------------------------------------------------------- | -------------------------- |
-| `no-intent`: start before the launch is saved                             | I4                         |
-| `no-cas`: save without compare                                            | I1 or I2                   |
-| `no-fencing`: token not compared                                          | I7                         |
-| `two-writes`: step and charge in two saves                                | I2 or I8                   |
-| `retry-unknown`: an unknown attempt goes back to the queue                | I3                         |
-| `lease-is-life`: takeover starts the run again                            | I3                         |
-| `absent-is-sealed`: `absent` counts as never started                      | I3 (the late start)        |
-| `consume-after-start`                                                     | I5                         |
-| `consume-at-launch`: effect grants consumed with the launch               | I5 (revoke during the run) |
-| `check-without-write`: effect allowed from a state that was only read     | I5                         |
-| `free-unknown`: unknown usage charged 0                                   | I8                         |
-| `held-ignored`: planner not told what is held                             | I6                         |
-| `ack-first`                                                               | I10                        |
-| `late-adds`: late usage added, not corrected                              | I2                         |
-| `dropped-question`: a dropped decision counts as an answer                | I3                         |
-| `left-not-asked`: an attempt that `left` raises no question               | I3                         |
-| `forget-is-absent`: a host that lost one entry says `absent`              | I3 or I8                   |
-| `sealed-stays-charged`: sealed after its end, the line stays              | I8                         |
-| `holds-from-answers`: the loop supervises the holds that calls returned   | the end check              |
-| `wipe-is-absent`: the table id is not compared                            | I3 or I8                   |
-| `table-read-first`: the table id is read before the answer it vouches for | I3 or I8                   |
+| Broken variant                                                                | Must break                 |
+| ----------------------------------------------------------------------------- | -------------------------- |
+| `no-intent`: start before the launch is saved                                 | I4                         |
+| `no-cas`: save without compare                                                | I1 or I2                   |
+| `no-fencing`: token not compared                                              | I7                         |
+| `two-writes`: step and charge in two saves                                    | I2 or I8                   |
+| `retry-unknown`: an unknown attempt goes back to the queue                    | I3                         |
+| `lease-is-life`: takeover starts the run again                                | I3                         |
+| `absent-is-sealed`: `absent` counts as never started                          | I3 (the late start)        |
+| `consume-after-start`                                                         | I5                         |
+| `consume-at-launch`: effect grants consumed with the launch                   | I5 (revoke during the run) |
+| `check-without-write`: effect allowed from a state that was only read         | I5                         |
+| `free-unknown`: unknown usage charged 0                                       | I8                         |
+| `held-ignored`: planner not told what is held                                 | I6                         |
+| `ack-first`                                                                   | I10                        |
+| `late-adds`: late usage added, not corrected                                  | I2                         |
+| `dropped-question`: a dropped decision counts as an answer                    | I3                         |
+| `left-not-asked`: an attempt that `left` raises no question                   | I3                         |
+| `forget-is-absent`: a host that lost one entry says `absent`                  | I3 or I8                   |
+| `sealed-stays-charged`: sealed after its end, the line stays                  | I8                         |
+| `holds-from-answers`: the loop supervises the holds that calls returned       | the end check              |
+| `wipe-is-absent`: the table id is not compared                                | I3 or I8                   |
+| `table-read-first`: the table id is read before the answer it vouches for     | I3 or I8                   |
+| `moved-goes-on`: a waiting item that a role moved starts again                | I3                         |
+| `restored-lets-go`: `fenced` is let go though the lease in the state is ours  | I13                        |
+| `lease-from-ahead`: a lease of a clock that was ahead is kept                 | I13                        |
+| `ahead-at-once`: such a lease is taken at once, not after it stayed unchanged | I13 (two live runners)     |
+| `deadline-from-ahead`: the takeover keeps its deadline                        | I13                        |
+| `cancel-once`: a cancel is sent only once                                     | I13                        |
+| `expiry-cancels`: a used grant that ran out cancels its run                   | I14                        |
 
 ## 11. Negative and crash cases
 
