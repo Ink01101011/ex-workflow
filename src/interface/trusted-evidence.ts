@@ -21,7 +21,7 @@ import type {
 } from "../core/types.ts";
 import { violation } from "../core/violation.ts";
 import { changesConfig, changesPlan } from "./config-events.ts";
-import { assessorIn } from "./evidence-independence.ts";
+import { assessorIn, independentIn } from "./evidence-independence.ts";
 import {
   EVIDENCE_KEY,
   trustedEvidence,
@@ -100,10 +100,6 @@ const ofAnother = (data: unknown, { commit, artifactDigest }: ArtifactSubject): 
   data.subject !== commit &&
   data.subject !== artifactDigest;
 
-/** Every kind that counts as a review under these options. */
-const reviewKinds = (o: TrustedEvidenceSettings): string[] =>
-  [o.review, ...(o.reviews ?? [])].map((r) => r.kind);
-
 /**
  * The risk assessments made of the item as it is now, by a role that made nothing of it: only these
  * may lower the level (D41, D41a).
@@ -156,6 +152,18 @@ function riskOf(
   return { level, factor: factor ?? null, high };
 }
 
+/**
+ * Whose review of a further kind is independent. A run sent into the author's run for this kind alone
+ * makes nobody an author here; for every other review and for the risk it does, or one more review in
+ * the settings would make a helper independent (D34b).
+ */
+function reviewerOf(state: State, item: WorkItem, kind: string) {
+  const book = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
+  // the caller has read the evidence of the item from it
+  if (!book.ok) return () => false;
+  return independentIn(state, item, book.value.items[item.id]!, kind);
+}
+
 const rankOf = (level: RiskLevel) => RISK_LEVELS.indexOf(level);
 
 /** Does a requirement hold that is asked from this level on? High risk by a factor is at least high. */
@@ -197,7 +205,7 @@ function judge(
   const reports = new Set<string>();
   const bad = (what: string, fix: string) =>
     problems.push(violation(RULE, `gate "${gate}" on "${item.id}": ${what}`, fix, item.id));
-  const read = trustedEvidence(state, item, stage, reviewKinds(o));
+  const read = trustedEvidence(state, item, stage, o.review.kind);
   if (!read.ok) {
     const why = read.rejections.map((r) => `${r.path} ${r.message}`).join("; ");
     bad(`the evidence cannot be read: ${why}`, "repair the evidence book or the event it names");
@@ -281,18 +289,23 @@ function judge(
   const { review } = o;
   // the main review is asked at high risk whatever its level says
   const main = risk.high || (review.from !== undefined && askedFrom(review.from, risk));
+  const further = (o.reviews ?? []).map(({ kind, from }) => {
+    const mayReview = reviewerOf(state, { ...item, stage }, kind);
+    const free = (x: TrustedItem) => mayReview(x.evidence.verifier);
+    return { kind, asked: askedFrom(from, risk), free };
+  });
   const reviews = [
-    { kind: review.kind, asked: main },
-    ...(o.reviews ?? []).map((r) => ({ kind: r.kind, asked: askedFrom(r.from, risk) })),
+    { kind: review.kind, asked: main, free: (x: TrustedItem) => x.independent },
+    ...further,
   ];
-  for (const { kind, asked } of reviews) {
+  for (const { kind, asked, free } of reviews) {
     if (!asked) {
       const ended = failed.filter((f) => failedLook(f, kind));
-      unanswered(kind, (x) => x.independent, ended);
+      unanswered(kind, free, ended);
       continue;
     }
     const x = deciding(kind);
-    if (x && !x.independent)
+    if (x && !free(x))
       bad(
         `the review by "${x.evidence.verifier.role}" is not independent of the authors`,
         "let another role and another actor review it",

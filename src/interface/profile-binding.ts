@@ -158,11 +158,28 @@ function makers(
   return item.role === undefined ? rolesWith(state, "deliver").map((r) => r.id) : [item.role];
 }
 
+/**
+ * On the stage of the author a review runs inside the author's run and frees its worker for that one
+ * kind only (C5 D34b), so each kind needs a reviewer role of its own. A higher level asks for every
+ * kind that a lower one asks for, so the most kinds at one level are all of them.
+ */
+function tooFewIssue(
+  gate: string,
+  kinds: readonly string[],
+  free: readonly string[],
+): string | undefined {
+  if (free.length >= kinds.length) return undefined;
+  const names = (list: readonly string[]) => list.map((r) => `"${r}"`).join(", ");
+  return `gate "${gate}" is on the stage of the author, where each kind of review needs a reviewer role of its own: the plan asks for ${kinds.length} kinds (${names(kinds)}) and the binding names ${free.length} that can review the item (${names(free)}); name ${kinds.length - free.length} more registered in reviewers`;
+}
+
 /** Why no reviewer of the binding could review the item; each run would be paid for nothing. */
 function reviewerIssue(
   binding: ProfileBinding,
   state: WorkflowState<string>,
   itemId: string,
+  kinds: readonly string[],
+  own: string | undefined,
 ): string | undefined {
   const { reviewers } = binding;
   const names = (list: readonly string[]) => list.map((r) => `"${r}"`).join(", ");
@@ -170,7 +187,8 @@ function reviewerIssue(
   if (!known.length)
     return `no reviewer of the binding is a registered role (${names(reviewers)}): register the role, or name a registered one in reviewers`;
   const made = makers(binding, state, itemId);
-  if (known.some((r) => !made.includes(r))) return undefined;
+  const free = known.filter((r) => !made.includes(r));
+  if (free.length) return own === undefined ? undefined : tooFewIssue(own, kinds, free);
   return `every reviewer of the binding works on "${itemId}" (${names(known)}): name in reviewers a registered role that does not work on it`;
 }
 
@@ -181,9 +199,10 @@ export function planFits(
 ): (plan: ResolvedPlan) => Rejection[] {
   const own = binding.gates.find((g) => !state.stages.find((s) => s.id === g.stage)?.review);
   return ({ item, requirements }) => {
-    const issue = requirements.some((r) => r.practice.kind === "review")
-      ? reviewerIssue(binding, state, item)
-      : undefined;
+    const kinds = requirements.flatMap(({ practice: p }) =>
+      p.kind === "review" ? [p.evidence] : [],
+    );
+    const issue = kinds.length ? reviewerIssue(binding, state, item, kinds, own?.id) : undefined;
     const rows = requirements.flatMap(({ practice }, i) => {
       const no = (why: string) => [rejection("invalid-shape", `/requirements/${i}`, why)];
       if (practice.kind === "check" && !Object.hasOwn(binding.harness, practice.evidence))

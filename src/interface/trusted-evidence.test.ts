@@ -1375,9 +1375,14 @@ test("a run sent for a review and a check at once makes its worker an author of 
   const LEAD = { role: "lead", actor: "agent-9" };
   const sent = (kinds: string[] | undefined) =>
     report(audit(start(), LEAD), "review", QA, undefined, kinds ? { kinds } : {});
-  for (const kinds of [["review"], ["review", "audit"]])
-    assert.equal(stageNow(finish(sent(kinds), using(both))), "verify", String(kinds));
-  for (const kinds of [undefined, ["review", "test-run"], ["review", "audit", "lint"]])
+  assert.equal(stageNow(finish(sent(["review"]), using(both))), "verify");
+  // sent for a further review too: without that one in the settings it was more than the review
+  for (const kinds of [
+    undefined,
+    ["review", "test-run"],
+    ["review", "audit"],
+    ["review", "audit", "lint"],
+  ])
     refuses(sent(kinds), (x) => finish(x, using(both)), /review by "qa" is not independent/);
   // a kind that is no review of these options frees nobody
   const one = using({ review: { kind: "review", from: "low" } });
@@ -1724,24 +1729,45 @@ test("N126: who was sent into the run of the author does not lower the risk", ()
 
 const AUDITED = using({ reviews: [{ kind: "audit", from: "medium" }] });
 
-test("N131: who was sent into the author's run for a further review lowers no risk", () => {
+test("N131: a further review in the settings makes nobody independent who was sent for it", () => {
   for (const kinds of [["audit"], ["review", "audit"]]) {
+    const helped = send(inWork(), QA, undefined, kinds);
+    // the helper brings the main review afterwards
+    const s = audit(review(assess(helped, "high")), LEAD);
+    refuses(s, (x) => finish(x, AUDITED), /review by "qa" is not independent/);
+    refuses(s, (x) => finish(x), /review by "qa" is not independent/);
     const low = assess(send(inWork(), ASSESSOR, undefined, kinds), "low");
     assert.equal(levelOf(low, AUDITED), "critical", String(kinds));
-    refuses(low, (x) => finish(x, AUDITED), unreviewed);
-    assert.equal(stageNow(finish(assess(low, "low", [], "human"), AUDITED)), "verify");
+  }
+  // nor does one further review free the worker of another one
+  const two = using({
+    reviews: [
+      { kind: "audit", from: "medium" },
+      { kind: "design", from: "critical" },
+    ],
+  });
+  // and who was sent for the main one is a maker for a further one too
+  for (const kind of ["design", "review"]) {
+    const s = audit(send(assess(inWork(), "medium"), QA, undefined, [kind]), QA);
+    refuses(s, (x) => finish(x, two), /review by "qa" is not independent/);
   }
 });
 
-test("P33: a further review inside the author's run still counts as one", () => {
-  assert.equal(stageNow(finish(audit(assess(inWork(), "medium"), QA), AUDITED)), "verify");
+test("P33: a further review inside the author's run counts, and another role brings the main one", () => {
+  const medium = audit(assess(inWork(), "medium"), QA);
+  assert.equal(stageNow(finish(medium, AUDITED)), "verify");
+  const high = audit(assess(inWork(), "high"), QA);
+  refuses(review(high), (x) => finish(x, AUDITED), /review by "qa" is not independent/);
+  const waiting = finish(review(high, LEAD), AUDITED);
+  assert.equal(getItem(waiting, "T-1").status, "awaiting_human");
+  assert.equal(stageNow(approve(waiting, AUDITED)), "verify");
 });
 
-test("N131: property: one review more never lowers the level found", () => {
+test("N131: property: one review more never opens a gate and never lowers a level", () => {
   const pick = seeded(61);
   const one = <T>(xs: readonly T[]): T => xs[pick(xs.length)]!;
   const KINDS = ["review", "audit", "design", "lint"];
-  const seen = new Map<unknown, number>();
+  const seen = { refused: 0, passed: 0, stricter: 0 };
   for (let i = 0; i < 1500; i++) {
     const rest = ["review", "audit", "design"];
     const kinds = [3, 2, 1].flatMap((n) => rest.splice(pick(n), 1));
@@ -1765,11 +1791,21 @@ test("N131: property: one review more never lowers the level found", () => {
       }
     }
     s = assess(s, one(LEVELS), [], one(["qa", "lead", "assessor", "human"]));
-    const level = levelOf(s, small);
-    assert.equal(levelOf(s, large), level, `case ${i}`);
-    seen.set(level, (seen.get(level) ?? 0) + 1);
+    const opens = (meth: Methodology) => {
+      try {
+        finish(s, meth);
+        return true;
+      } catch (e) {
+        assert.ok(e instanceof WorkflowError);
+        return false;
+      }
+    };
+    const [before, after] = [opens(small), opens(large)];
+    assert.ok(before || !after, `case ${i}: the larger settings open what the smaller refuse`);
+    assert.equal(levelOf(s, large), levelOf(s, small), `case ${i}`);
+    seen[after ? "passed" : before ? "stricter" : "refused"]++;
   }
-  for (const level of LEVELS) assert.ok(seen.get(level)! > 50, level);
+  for (const [name, n] of Object.entries(seen)) assert.ok(n > 50, `${name}: ${n}`);
 });
 
 test("P32: an independent assessor or a person lowers what a maker could not", () => {
