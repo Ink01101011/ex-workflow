@@ -1624,6 +1624,11 @@ const inWork = () => {
   return check(subject(dispatch(addItem(s, { id: "T-1", title: "T-1" }, "human", NOW), "dev")));
 };
 const unreviewed = /"review" is missing/;
+/** A second registered role that may assess. */
+const withSecond = (s: WorkflowState) => {
+  const second = { ...s.roles["assessor"]!, id: "second" };
+  return { ...s, roles: { ...s.roles, second } } as WorkflowState;
+};
 
 test("N126: who delivered the artifact does not lower its risk, under any actor", () => {
   // nobody delivered anything yet, so there is nothing to assess
@@ -1704,13 +1709,22 @@ test("P32: an independent assessor or a person lowers what a maker could not", (
   const s = assess(check(subject(inVerify(), { by: ASSESSOR })), "low");
   refuses(s, (x) => finish(x), unreviewed);
   assert.equal(stageNow(finish(assess(s, "low", [], "human"))), "ship");
-  const roles = { ...s.roles, second: { ...s.roles["assessor"]!, id: "second" } };
-  const two = { ...s, roles } as WorkflowState;
-  assert.equal(stageNow(finish(assess(two, "low", [], "second"))), "ship");
+  assert.equal(stageNow(finish(assess(withSecond(s), "low", [], "second"))), "ship");
   // or the review and the person that the level asks for
   assert.equal(stageNow(through(review(s), m)), "ship");
   // sent into the guarded stage behind the work: the same role may review there too
   assert.equal(levelOf(assess(send(checked(), ASSESSOR), "low")), "low");
+});
+
+test("N132: the author's actor does not lower the risk under a second role", () => {
+  const s = withSecond(send(checked(), { ...ASSESSOR, actor: DEV.actor }));
+  const low = assess(s, "low");
+  assert.equal(levelOf(low), "critical");
+  refuses(low, (x) => finish(x), unreviewed);
+  // the role still raises it, and a person or a third role leads out
+  assert.equal(levelOf(assess(assess(s, "high"), "low", [], "human")), "high");
+  for (const by of ["human", "second"])
+    assert.equal(stageNow(finish(assess(low, "low", [], by))), "ship", by);
 });
 
 test("P32: a maker still raises the level", () => {
