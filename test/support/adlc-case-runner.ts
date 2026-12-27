@@ -2,6 +2,7 @@
 // to Python (scripts/adlc-parity), so neither side writes it again. Pure: no node: or test import.
 import {
   acceptReport,
+  failsKind,
   standing,
   type AcceptanceContext,
   type StandingFacts,
@@ -16,7 +17,13 @@ import {
   type AuthorizationRecord,
 } from "../../src/common/adlc/authorization.ts";
 import { briefText, profileText, type ProfileInput } from "../../src/common/adlc/canonical.ts";
-import type { AcceptedReport, ArtifactSubject } from "../../src/common/adlc/evidence-book.ts";
+import {
+  readEvidenceBook,
+  type AcceptedReport,
+  type ArtifactSubject,
+  type DispatchRecord,
+  type LogEvent,
+} from "../../src/common/adlc/evidence-book.ts";
 import { checkGrant } from "../../src/common/adlc/grant.ts";
 import {
   ledgerTotals,
@@ -48,8 +55,10 @@ export interface Base {
   request: AuthorizationRequest;
   record: AuthorizationRecord;
   subject: ArtifactSubject;
+  dispatched?: DispatchRecord;
   profile: ProfileInput;
   standing: { record: AcceptedReport; facts: StandingFacts };
+  evidence: { book?: unknown; log: LogEvent[] };
 }
 type AuthorizationStep =
   | { op: "request"; set?: Record<string, unknown> }
@@ -79,7 +88,9 @@ export interface Case {
     | "profile-text"
     | "authorization"
     | "acceptance"
-    | "standing";
+    | "standing"
+    | "fails-kind"
+    | "evidence-book";
   document?: ContractDocumentName;
   set?: Record<string, unknown>;
   remove?: string[];
@@ -87,6 +98,9 @@ export interface Case {
   facts?: Record<string, unknown>;
   seq?: number;
   scope?: string[];
+  /** fails-kind: what the run was started for, and the kind asked about */
+  kinds?: string[];
+  kind?: string;
   now?: string;
   consumed?: unknown;
   offered?: unknown;
@@ -215,6 +229,7 @@ function acceptanceCheck(c: Case, b: Base): Outcome {
     subject: b.subject,
     seq: c.seq!,
   };
+  if (b.dispatched !== undefined) context.dispatched = b.dispatched;
   if (c.scope !== undefined) context.scope = c.scope;
   const r = acceptReport(b.report, context);
   return {
@@ -226,6 +241,18 @@ function acceptanceCheck(c: Case, b: Base): Outcome {
 function standingCheck(b: Base): Outcome {
   const stale = standing(b.standing.record, b.standing.facts);
   return { result: { ok: true, value: stale }, extra: { totals: stale } };
+}
+
+function failsKindCheck(c: Case, b: Base): Outcome {
+  const fails = failsKind(b.standing.record, c.kinds, c.kind!);
+  return { result: { ok: true, value: fails }, extra: { totals: fails } };
+}
+
+/** The stored book against the log; `totals` is where the faults are, or the items read. */
+function evidenceBookCheck(b: Base): Outcome {
+  const r = readEvidenceBook(b.evidence.book, b.evidence.log);
+  const totals = r.ok ? Object.keys(r.value.items) : r.rejections.map((x) => x.path);
+  return { result: r, extra: { totals } };
 }
 
 /** The one place a new check kind is added. An unknown kind is an error, never a pass. */
@@ -253,6 +280,10 @@ function dispatchCheck(c: Case, b: Base): Outcome {
       return acceptanceCheck(c, b);
     case "standing":
       return standingCheck(b);
+    case "fails-kind":
+      return failsKindCheck(c, b);
+    case "evidence-book":
+      return evidenceBookCheck(b);
     default:
       throw new Error("unknown check in case " + c.name);
   }

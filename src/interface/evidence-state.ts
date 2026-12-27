@@ -9,13 +9,16 @@ import {
   type StaleReason,
   type StandingFacts,
 } from "../common/adlc/acceptance.ts";
+import { RELEVANT_ITEM_FIELDS } from "../common/adlc/canonical.ts";
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
 import {
   plainCopy,
   readEvidenceBook,
+  reservedKind,
   type AcceptedEvidence,
   type AcceptedReport,
   type ArtifactSubject,
+  type DispatchRecord,
   type EvidenceBook,
   type ItemEvidence,
   type WorkerActor,
@@ -31,27 +34,17 @@ import type {
   Timestamp,
 } from "../common/adlc/types.ts";
 import { repoPathIssue } from "../common/context/snapshot.ts";
-import { authorsOf } from "../core/authors.ts";
 import { isOpen } from "../core/items/dependents.ts";
 import { addEvidence } from "../core/items/evidence.ts";
 import { appendEvent } from "../core/state.ts";
 import type { WorkItem, WorkflowState } from "../core/types.ts";
-import { changesConfig } from "./config-events.ts";
+import { changesConfig, sameData } from "./config-events.ts";
+import { independentIn } from "./evidence-independence.ts";
 import { readExt, writeExt } from "./ext.ts";
 
 export const EVIDENCE_KEY = "adlc-evidence";
-/** `ItemPatch` keys whose edit makes evidence stale (spec 3.2). Without `role`: authors are computed again. */
-export const EVIDENCE_ITEM_FIELDS: readonly string[] = Object.freeze([
-  "acceptance",
-  "affects",
-  "dependsOn",
-  "description",
-  "impactAnalysis",
-  "parent",
-  "title",
-  "traces",
-  "type",
-]);
+/** The edits that make evidence stale (spec 3.2). Without `role`: authors are computed again. */
+const ITEM_FIELDS = RELEVANT_ITEM_FIELDS.filter((f) => f !== "role");
 
 export interface TrustedItem {
   report: AcceptedReport;
@@ -59,12 +52,26 @@ export interface TrustedItem {
   independent: boolean;
   stale: StaleReason[];
 }
+/** A run that ended without success; `failsKind` says for which kinds that counts. */
+export interface FailedRun {
+  report: AcceptedReport;
+  /** what the dispatch was started to produce; missing = unknown */
+  kinds?: string[];
+  stale: StaleReason[];
+}
+export interface DispatchInput {
+  attempt: AttemptRef;
+  worker: WorkerActor;
+  kinds?: string[];
+}
 export interface SubjectInput {
   item: string;
   commit: CommitId;
   artifactDigest: Digest;
   stage: "delivered" | "integrated";
   hostId: string;
+  /** who delivered or integrated it */
+  by: WorkerActor;
 }
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -80,27 +87,22 @@ const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.length 
 const matches = (re: RegExp, v: unknown): v is string => typeof v === "string" && re.test(v);
 const isInstant = (v: unknown) => matches(INSTANT, v) && !Number.isNaN(Date.parse(v));
 
+const isKinds = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((k: unknown) => nonEmpty(k) && !reservedKind(k));
+
 const lastSeq = (state: WorkflowState<string>): number => state.events.at(-1)?.seq ?? 0;
 const itemOf = (state: WorkflowState<string>, id: unknown): WorkItem | undefined =>
   matches(ID, id) && Object.hasOwn(state.items, id) ? state.items[id] : undefined;
 const entryOf = (book: EvidenceBook, id: string): ItemEvidence =>
-  Object.hasOwn(book.items, id) ? book.items[id]! : { subjects: [], reports: [], workers: [] };
+  Object.hasOwn(book.items, id) ? book.items[id]! : { subjects: [], dispatches: [], reports: [] };
 
-/** The stored book; a position after the last event would hide every later change, so it refuses. */
-function bookOf(state: WorkflowState<string>): Checked<EvidenceBook> {
-  const book = readEvidenceBook(readExt(state, EVIDENCE_KEY));
-  if (!book.ok) return book;
-  const last = lastSeq(state);
-  for (const [id, entry] of Object.entries(book.value.items))
-    for (const x of [...entry.subjects, ...entry.reports])
-      if (x.seq > last)
-        return no(
-          "invalid-shape",
-          `/book/items/${id}`,
-          `position ${x.seq} is after the last event`,
-        );
-  return book;
-}
+/** The stored book, compared with the log. */
+const bookOf = (state: WorkflowState<string>): Checked<EvidenceBook> =>
+  readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
+const workerOf = (v: unknown): WorkerActor | undefined =>
+  isObject(v) && nonEmpty(v.actor) && matches(ID, v.role)
+    ? { actor: v.actor, role: v.role }
+    : undefined;
 
 const store = <N extends string>(
   state: WorkflowState<N>,
@@ -111,8 +113,68 @@ const store = <N extends string>(
   writeExt(state, EVIDENCE_KEY, { version: 1, items: { ...book.items, [id]: entry } });
 
 /**
+ * Host fact, written before the run starts: who runs this attempt and what evidence it is to
+ * bring. The same again returns the state as it is; another worker for the attempt is refused.
+ */
+export function recordDispatch<N extends string>(
+  state: WorkflowState<N>,
+  input: DispatchInput,
+  now: Timestamp,
+): Checked<WorkflowState<N>> {
+  const book = bookOf(state);
+  if (!book.ok) return book;
+  const copy = plainCopy(input);
+  if (!copy.ok) return copy;
+  const x = copy.value;
+  const ref = isObject(x) ? x.attempt : undefined;
+  if (!isObject(x) || !isObject(ref))
+    return no("invalid-shape", "/attempt", "the attempt is missing");
+  const { runId, dispatchId, itemId, attemptId } = ref;
+  if (!matches(ID, runId) || !matches(ID, dispatchId) || !matches(ID, attemptId))
+    return no("invalid-shape", "/attempt", "an id of the attempt is missing or not valid");
+  const worker = workerOf(x.worker);
+  if (!worker) return no("invalid-shape", "/worker", "the worker needs an actor and a role");
+  const { kinds } = x;
+  if (kinds !== undefined && !isKinds(kinds))
+    return no("invalid-shape", "/kinds", "kinds is a list of kinds a report may carry");
+  if (!isInstant(now)) return no("invalid-shape", "/now", "not a UTC instant");
+  const item = itemOf(state, itemId);
+  if (!item) return no("unknown-key", "/attempt/itemId", "there is no such item");
+  if (!isOpen(item))
+    return no("unsupported-transition", "/item/status", `item "${item.id}" is ${item.status}`);
+
+  const attempt = { runId, dispatchId, itemId: item.id, attemptId };
+  const fact = {
+    id: accountingKey(attempt),
+    attempt,
+    worker,
+    ...(kinds ? { kinds: [...new Set(kinds)] } : {}),
+  };
+  const stored = Object.values(book.value.items)
+    .flatMap((e) => e.dispatches)
+    .find((d) => d.id === fact.id);
+  if (stored) {
+    const { seq: _seq, at: _at, ...old } = stored;
+    return sameData(old, fact)
+      ? accept(state)
+      : no("unsupported-transition", "/attempt/attemptId", "the attempt has another dispatch");
+  }
+  const record: DispatchRecord = { ...fact, seq: lastSeq(state) + 1, at: now };
+  const entry = entryOf(book.value, item.id);
+  return accept(
+    store(
+      appendEvent(state, "evidence.dispatched", "system", { item: item.id, ...record }, now),
+      book.value,
+      item.id,
+      { ...entry, dispatches: [...entry.dispatches, record] },
+    ),
+  );
+}
+
+/**
  * Host fact: the commit and artifact the item stands for now. The same subject and stage again
- * returns the state as it is. An integrated commit does not go back to `delivered`.
+ * returns the state as it is, and who delivered it stays. An integrated commit does not go back to
+ * `delivered`.
  */
 export function recordSubject<N extends string>(
   state: WorkflowState<N>,
@@ -135,6 +197,8 @@ export function recordSubject<N extends string>(
     return no("invalid-shape", "/artifactDigest", "not a sha256 digest");
   if (stage !== "delivered" && stage !== "integrated")
     return no("invalid-shape", "/stage", "the stage is delivered or integrated");
+  const by = workerOf(x.by);
+  if (!by) return no("invalid-shape", "/by", "who delivered it needs an actor and a role");
   if (!isInstant(now)) return no("invalid-shape", "/now", "not a UTC instant");
   const hosts = given.trustedHosts;
   if (!Array.isArray(hosts) || !hosts.every(nonEmpty))
@@ -159,10 +223,11 @@ export function recordSubject<N extends string>(
     artifactDigest,
     stage,
     hostId,
+    by,
     seq: lastSeq(state) + 1,
     at: now,
   };
-  const payload = { item: id, commit, artifactDigest, stage, hostId };
+  const payload = { item: id, ...subject };
   return accept(
     store(appendEvent(state, "evidence.subject", "system", payload, now), book.value, id, {
       ...entry,
@@ -187,7 +252,7 @@ function keyOf(report: unknown): string | undefined {
 export function acceptExecution<N extends string>(
   state: WorkflowState<N>,
   report: ExecutionReport,
-  ctx: Omit<AcceptanceContext, "subject" | "seq">,
+  ctx: Omit<AcceptanceContext, "subject" | "dispatched" | "seq">,
   now: Timestamp,
 ): Checked<{ state: WorkflowState<N>; added: boolean }> {
   const book = bookOf(state);
@@ -223,6 +288,7 @@ export function acceptExecution<N extends string>(
           `another report of attempt "${stored.attempt.attemptId}" is already stored`,
         );
 
+  const dispatched = entry.dispatches.find((d) => d.id === key);
   const { dispatch, attempt, trustedHosts, scope } = c as unknown as AcceptanceContext;
   const checked = acceptReport(given.report, {
     dispatch,
@@ -230,6 +296,7 @@ export function acceptExecution<N extends string>(
     trustedHosts,
     ...(scope !== undefined ? { scope } : {}),
     subject,
+    ...(dispatched ? { dispatched } : {}),
     seq: lastSeq(state) + 1,
   });
   if (!checked.ok) return checked;
@@ -237,24 +304,11 @@ export function acceptExecution<N extends string>(
   const issue = record.scope?.map(repoPathIssue).find((x) => x !== undefined);
   if (issue) return no("invalid-shape", "/scope", issue);
 
-  const { worker } = record;
-  const known = entry.workers.some((w) => w.actor === worker.actor && w.role === worker.role);
-  const payload = {
-    item: item.id,
-    report: record.id,
-    outcome: record.outcome,
-    commit: record.commit,
-    artifactDigest: record.artifactDigest,
-  };
   let next = store(
-    appendEvent(state, "evidence.accepted", "system", payload, now),
+    appendEvent(state, "evidence.accepted", "system", { item: item.id, ...record }, now),
     book.value,
     item.id,
-    {
-      ...entry,
-      reports: [...entry.reports, record],
-      workers: known ? entry.workers : [...entry.workers, worker],
-    },
+    { ...entry, reports: [...entry.reports, record] },
   );
   // static gates read `kind` only, so a result that is not a success must not appear there (D37)
   if (record.outcome === "succeeded")
@@ -262,7 +316,7 @@ export function acceptExecution<N extends string>(
       next = addEvidence(
         next,
         item.id,
-        { kind, ref, by: worker.role, data: { accepted: record.id } },
+        { kind, ref, by: record.worker.role, data: { accepted: record.id } },
         now,
       );
   return accept({ state: next, added: true });
@@ -287,7 +341,7 @@ function factsOf(
     if (type === "item.edited" && payload.id === id) {
       const { changed } = payload;
       if (!Array.isArray(changed)) return bad();
-      if (changed.some((k) => EVIDENCE_ITEM_FIELDS.includes(k as string))) facts.edited.push(seq);
+      if (changed.some((k) => ITEM_FIELDS.includes(k as string))) facts.edited.push(seq);
     }
     if (type === "repo.changed") {
       const { revision, paths } = payload;
@@ -298,42 +352,38 @@ function factsOf(
   return accept(facts);
 }
 
-/** D34: neither an author's role nor the actor of a worker with such a role. */
-function independentOf(
-  authors: readonly string[],
-  workers: readonly WorkerActor[],
-  verifier: WorkerActor,
-): boolean {
-  return (
-    !authors.includes(verifier.role) &&
-    !workers.some((w) => w.actor === verifier.actor && authors.includes(w.role))
-  );
-}
-
-/** All evidence of the item, oldest first, judged for a gate on `stage`. */
+/**
+ * All evidence of the item, oldest first, judged for a gate on `stage`, and beside it the runs that
+ * did not succeed: such a run may have brought no evidence at all.
+ */
 export function trustedEvidence(
   state: WorkflowState<string>,
   item: WorkItem,
   stage: string,
-): Checked<{ subject?: ArtifactSubject; items: TrustedItem[] }> {
+): Checked<{ subject?: ArtifactSubject; items: TrustedItem[]; failed: FailedRun[] }> {
   const book = bookOf(state);
   if (!book.ok) return book;
-  const { subjects, reports, workers } = entryOf(book.value, item.id);
+  const entry = entryOf(book.value, item.id);
+  const { subjects, dispatches, reports } = entry;
   const subject = subjects.at(-1);
-  if (!subject) return accept({ items: [] });
+  if (!subject) return accept({ items: [], failed: [] });
   const facts = factsOf(state, item.id, subjects);
   if (!facts.ok) return facts;
-  const authors = authorsOf(state, { ...item, stage });
-  return accept({
-    subject,
-    items: reports.flatMap((report) => {
-      const stale = standing(report, facts.value);
-      return report.evidence.map((evidence) => ({
+  const independent = independentIn(state, { ...item, stage }, entry);
+  const items: TrustedItem[] = [];
+  const failed: FailedRun[] = [];
+  for (const report of reports) {
+    const stale = standing(report, facts.value);
+    for (const evidence of report.evidence)
+      items.push({
         report,
         evidence,
-        independent: independentOf(authors, workers, evidence.verifier),
+        independent: independent(evidence.verifier),
         stale: [...stale],
-      }));
-    }),
-  });
+      });
+    if (report.outcome === "succeeded") continue;
+    const kinds = dispatches.find((d) => d.id === report.id)?.kinds;
+    failed.push({ report, ...(kinds ? { kinds } : {}), stale: [...stale] });
+  }
+  return accept({ subject, items, failed });
 }
