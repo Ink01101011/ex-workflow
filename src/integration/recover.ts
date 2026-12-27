@@ -4,7 +4,8 @@
 import type { AttemptRef, ContractId } from "../common/adlc/types.ts";
 import { recordSeal } from "./charge.ts";
 import { nextSeal, takeOver } from "./lease.ts";
-import { askCancel, isLetGo, observeAttempt, readAndIngest } from "./observe.ts";
+import { boundPorts } from "./limits.ts";
+import { askCancel, isLetGo, observeAttempt, readAndIngest, shareWaits } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts } from "./ports.ts";
 import {
@@ -81,10 +82,13 @@ async function sealEnded<N extends string>(
  * are to be read from the record. Thrown is only an error of the store outside the work on one attempt.
  */
 export async function recoverIntegrated<N extends string>(
-  ports: HostPorts<N>,
+  given: HostPorts<N>,
   options: IntegratedOptions<N>,
   holder: ContractId,
 ): Promise<Answer<Hold[]>> {
+  // a host that hangs is one that cannot be reached
+  const { ports } = boundPorts(given, (options.leaseMs ?? LEASE_MS) / 3);
+  shareWaits(given.runner, ports.runner);
   const taken = await takeOverAll(ports, options, holder);
   if (!taken.ok) return taken;
   if (!taken.value) return { ok: true, value: [] };

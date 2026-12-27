@@ -17,9 +17,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { saveState } from "../src/adapters/file.ts";
 import type { WorkflowState } from "../src/core/types.ts";
 import { revokeGrant } from "../src/integration/cancel.ts";
-import { authorizeEffect, type EffectRequest } from "../src/integration/effect.ts";
+import { authorizeEffect, requestEffect, type EffectRequest } from "../src/integration/effect.ts";
 import { fileStore } from "../src/integration/node-ports.ts";
-import type { Answer } from "../src/integration/record.ts";
+import type { IntegratedOptions } from "../src/integration/options.ts";
+import type { Answer, Attempt } from "../src/integration/record.ts";
 import {
   LEASE_OVER,
   SRM,
@@ -33,16 +34,43 @@ import {
   load,
   loop,
   permitted,
+  push,
   pushes,
   queued,
   revokes,
+  running,
   said,
   say,
   sorted,
   stop,
   value,
 } from "./support/adlc-races-jobs.ts";
-import { FULL, everyOrder, openWorld, optionsFor, race, type State } from "./support/adlc-races.ts";
+import {
+  approve,
+  FULL,
+  everyOrder,
+  type Actor,
+  openWorld,
+  optionsFor,
+  race,
+  type State,
+} from "./support/adlc-races.ts";
+
+const MANY = { issuer: "human" as const, use: "attempt" as const, maxTtlMs: 3_600_000 };
+
+/** As `permitted`, with a grant that is good for every use of the attempt. */
+async function permittedMany(options: IntegratedOptions) {
+  const w = await openWorld((await running(undefined, options)).sent, { options, acts: ["hang"] });
+  const [{ ref, actor, inputDigest, profileRevision, lease }] = attempts(await load(w)) as [
+    Attempt,
+  ];
+  const ask = { attemptId: ref.attemptId, ...push, by: "host" };
+  const { grantId, pending } = value(await requestEffect(w.portsOf("host"), options, ask));
+  value(await approve(w, pending));
+  const request = { ...push, actor, attempt: ref, inputDigest, profileRevision };
+  const use: EffectRequest = { grantId, request, effectKey: "push-1", fence: lease!.token };
+  return { from: await w.snapshot(), request: use };
+}
 
 // ---- a person against the launch
 
@@ -166,6 +194,32 @@ test("S5, S6: an old credential: expired, of a lost lease, or of a run that has 
     "ok",
     "stale-lease /fence",
   ]);
+  say(t, orders);
+});
+
+test("X62: a grant for the attempt that runs out after its use, against the end of the run: no cancel", async (t) => {
+  const options = optionsFor(false, { policy: { actions: { "git.push": MANY } } });
+  const { from, request } = await permittedMany(options);
+  const pushesWith = (use: EffectRequest): Actor => ({
+    name: "host",
+    run: (ports) => authorizeEffect(ports, options, use),
+  });
+  const seen = new Set<string>();
+  const orders = await everyOrder(async (order) => {
+    // used at once, and used again when it has run out
+    const w = await openWorld(from, { options, acts: ["hang", { after: 5000 }] });
+    assert.ok((await authorizeEffect(w.portsOf("host"), options, request)).ok);
+    const old = later(await w.snapshot(), 1_000_000);
+    const x = await openWorld(old, { options, acts: [{ after: 50_000 }, { after: 5000 }] });
+    const again = { ...request, effectKey: "push-2" };
+    const [answer] = await race(x, [pushesWith(again), loop("B", options)], order);
+    seen.add(said(answer as Answer<unknown>));
+    const s = await closed(x);
+    const [first] = attempts(s);
+    assert.equal(first!.cancel, undefined);
+    assert.deepEqual(Object.keys(first!.effects!), ["push-1"]);
+  });
+  assert.ok(!seen.has("ok"), sorted(seen).join());
   say(t, orders);
 });
 

@@ -125,14 +125,20 @@ async function approved(o = options): Promise<{ state: State; request: EffectReq
   };
   return { state, request: { grantId, request, effectKey: "push-1", fence: lease!.token } };
 }
-const decideAt = (state: State, request: EffectRequest, sec = 5, o = options) =>
-  decideEffect(state, request, { options: o, now: at(sec), sha256 });
+const HOST = await fakeHost().facts();
+const decideAt = (state: State, request: EffectRequest, sec = 5, o = options, facts = HOST) =>
+  decideEffect(state, request, { options: o, now: at(sec), sha256, facts });
 
 test("one permit: the grant is consumed and the key stored in one write", async () => {
   const { state, request } = await approved();
   const store = memoryStore(state);
   const permit = value(await authorizeEffect(portsOn(store), options, request));
-  assert.deepEqual(permit, { grantId: request.grantId, effectKey: "push-1", expiresAt: at(903) });
+  assert.deepEqual(permit, {
+    grantId: request.grantId,
+    effectKey: "push-1",
+    expiresAt: at(903),
+    lane: "enforced",
+  });
   assert.equal(store.writes, 1);
   const after = await loaded(store);
   assert.deepEqual(attemptIn(after).effects, { "push-1": { grantId: request.grantId, at: at(5) } });
@@ -475,4 +481,81 @@ test("requestEffect refuses what is not a running work attempt, and junk", async
   const noTexts = { ...options, facts: () => null as never };
   const refused = await requestEffect(portsOn(memoryStore(state), 2), noTexts, ask);
   assert.match(codes(refused)[0]!, /^invalid-shape /);
+});
+
+test("X62: a used grant that only ran out stops nothing; it is closed and gives no permit any more", async () => {
+  const many = optionsFor("attempt");
+  const { state, request } = await approved(many);
+  const used = decideAt(state, request, 5, many).state!;
+  const late = decideAt(used, { ...request, effectKey: "push-2" }, 903, many);
+  assert.deepEqual(codes(late.answer), ["grant-denied /expiresAt"]);
+  const store = memoryStore(used);
+  const again = value(await requestEffect(portsOn(store, 903), many, askFor(state)));
+  assert.notEqual(again.grantId, request.grantId);
+  const after = await loaded(store);
+  assert.deepEqual(
+    [grants(after), attemptIn(after).cancel],
+    [["superseded", "requested"], undefined],
+  );
+  const closed = decideAt(after, { ...request, effectKey: "push-2" }, 904, many);
+  assert.deepEqual(codes(closed.answer), ["grant-denied /status"]);
+  // one that has run out and is for another text too is a revoke that came late
+  const both = memoryStore(editItem(used, "T-1", { acceptance: ["B"] }, SRM, at(6)));
+  await requestEffect(portsOn(both, 903), many, askFor(state));
+  assert.equal(attemptIn(await loaded(both)).cancel!.by, "system");
+});
+
+test("X63: no permit and no question on a host, or in a lane, that does not enforce grants", async () => {
+  const { state, request } = await approved();
+  const advisory = withAttempt(state, { lane: "advisory" });
+  for (const [s, kind, path] of [
+    [state, "advisory", "/facts/grants"],
+    [state, "unsupported", "/facts/grants"],
+    [advisory, "enforced", "/attempt/lane"],
+  ] as const) {
+    const facts = { ...HOST, grants: kind };
+    const wanted = [`unsupported-host ${path}`];
+    const made = decideAt(s, request, 5, options, facts);
+    assert.deepEqual(codes(made.answer), wanted);
+    // a denied use is noted, and the grant is not spent
+    assert.deepEqual(
+      [grants(made.state!), made.state!.events.length],
+      [["issued"], s.events.length + 1],
+    );
+    const store = memoryStore(s);
+    const ports = { ...portsOn(store, 5), facts: async () => facts };
+    const ask = { ...askFor(s), resource: "git:o/r#other" };
+    assert.deepEqual(codes(await requestEffect(ports, options, ask)), wanted);
+    assert.equal(store.writes, 0);
+    // the operator said that it may, and everybody is told what the word is worth
+    const may = { ...options, advisory: true };
+    const permit = decideAt(s, request, 5, may, facts).answer;
+    assert.equal(value(permit).lane, "advisory");
+    assert.equal(value(await requestEffect(ports, may, ask)).lane, "advisory");
+  }
+  const may = decideAt(state, request, 5, { ...options, advisory: true });
+  assert.equal(value(may.answer).lane, "enforced");
+});
+
+test("X63: a host that gives no facts, or hangs, gets no permit and no question", async () => {
+  const { state, request } = await approved();
+  for (const facts of [
+    () => Promise.reject(new Error("down")),
+    () => new Promise<never>(() => {}),
+    async () => undefined as never,
+  ]) {
+    const store = memoryStore(state);
+    const h = fakeHost({ now: at(5) });
+    const ports = { ...h, store, facts };
+    for (const call of [
+      () => requestEffect(ports, options, { ...askFor(state), resource: "git:o/r#other" }),
+      () => authorizeEffect(ports, options, request),
+    ]) {
+      const asked = call();
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+      h.clock.advance(40_000);
+      assert.match(codes(await asked)[0]!, /^unsupported-host \/facts/);
+    }
+    assert.deepEqual(grants(await loaded(store)), ["issued"]);
+  }
 });

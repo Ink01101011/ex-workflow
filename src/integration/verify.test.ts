@@ -557,6 +557,17 @@ test("the actor must be able to be independent", async () => {
   refuses(plan(s, { options: { ...plain, actorFor: () => "agent-7" } }), "actor-conflict /actor");
 });
 
+test("X65, X66: an actor with the name of a person, the engine or a role, or a callback that throws: no run", async () => {
+  const s = await load(await atGate());
+  for (const name of ["human", "system", "ops"])
+    refuses(plan(s, { options: optionsWith({ actorFor: () => name }) }), "actor-conflict /actor");
+  const down = () => {
+    throw new Error("directory is down");
+  };
+  for (const name of ["actorFor", "modelFor", "startGrant", "facts", "kindsFor"])
+    refuses(plan(s, { options: optionsWith({ [name]: down }) }), "engine-refused /item");
+});
+
 test("who was sent for nothing but the review while the author worked is no author", async () => {
   const sent = (kinds: string[]) => (s: State) => {
     const attempt = { runId: "r", dispatchId: "d", itemId: "T-1", attemptId: "x" };

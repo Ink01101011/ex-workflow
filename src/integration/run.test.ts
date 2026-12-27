@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sampleReport } from "../common/adlc/fixtures.ts";
 import { decide } from "../core/gates.ts";
+import { dropItem } from "../core/items/drop.ts";
 import { addItem, editItem } from "../core/items/record.ts";
 import { releaseItem } from "../core/items/release.ts";
 import { init } from "../core/methodology.ts";
@@ -20,7 +21,7 @@ import { fakeHost, memoryStore, type FakeHost, type FakeHostOptions } from "./fa
 import { at, D, optionsFixture } from "./fixtures.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { ClockPort, HostPorts, Receipt, StartOrder, StateStorePort } from "./ports.ts";
-import { readRecord, type Answer, type Attempt } from "./record.ts";
+import { readRecord, writeRecord, type Answer, type Attempt } from "./record.ts";
 import { runIntegrated, type RunResult } from "./run.ts";
 import { updateState } from "./update.ts";
 import { verifyAgain } from "./verify.ts";
@@ -674,7 +675,9 @@ test("a seal that the host could not hear is asked for again after a while, not 
       return b.h.facts();
     };
     const r = await run(b, undefined, { ...b.ports, facts });
-    assert.deepEqual([r.status, r.problems, cancels(b)], ["waiting", [], tries]);
+    // a host that has lost the run seals nothing: it is named, and only that
+    const named = [`unsupported-host /attempts/${attempts(await load(b))[0]!.ref.attemptId}`];
+    assert.deepEqual([r.status, codes(r), cancels(b)], ["waiting", named, tries]);
   }
 });
 
@@ -1121,7 +1124,7 @@ test("code of the operator that throws is a problem of the plan, not the end of 
   const r = await run(b);
   assert.deepEqual(
     [r.status, codes(r), r.problems[0]!.message],
-    ["idle", ["engine-refused "], "no such model"],
+    ["idle", ["engine-refused /items/T-1", "engine-refused /items/T-2"], "no such model"],
   );
   assert.deepEqual(outcomes(await load(b)), ["accepted", "accepted"]);
 });
@@ -1308,4 +1311,306 @@ test("a record that breaks while a run goes on is told as that, and is not writt
   assert.equal(r.status, "idle");
   assert.ok(r.problems.length > 0 && r.problems.every((p) => p.code === "invalid-record"));
   assert.deepEqual((await load(b)).ext!["integrated"], { v: 2 });
+});
+
+/** A run that the host reports as alive, whatever it is asked. */
+const stubborn = (b: Bench, answer: "stopping" | "unknown" | "fenced" = "stopping"): HostPorts => ({
+  ...b.ports,
+  runner: {
+    ...b.ports.runner,
+    cancel: async (ref, fence, reason) => {
+      await b.h.runner.cancel(ref, fence, reason);
+      return answer === "unknown" ? { kind: answer, message: "no idea" } : { kind: answer };
+    },
+  },
+});
+
+test("X64: the cancel of a run that goes on is sent again; then a person is told, and the loop ends", async () => {
+  for (const answer of ["stopping", "unknown", "fenced"] as const) {
+    const b = bench(board(["T-1", "T-2"]), {
+      options: { attemptMs: 60_000, maxParallel: 2 },
+      acts: { "T-1": ["hang"] },
+    });
+    const r = await run(b, undefined, stubborn(b, answer));
+    const { attemptId } = (await only(b)).ref;
+    assert.deepEqual(
+      [r.status, codes(r)],
+      ["idle", [`unsupported-host /attempts/${attemptId}/cancel`]],
+    );
+    // the deadline at 60 s, 900 s of patience, and one request in each minute of it
+    assert.ok(b.clock.seconds > 960 && b.clock.seconds < 970, String(b.clock.seconds));
+    assert.ok(cancels(b) >= 15 && cancels(b) <= 16, String(cancels(b)));
+    const a = await only(b);
+    assert.deepEqual([a.state, a.lease!.until], ["running", GIVEN_UP], "nobody declared it dead");
+    assert.equal((await load(b)).items["T-2"]!.status, "done");
+    // the next loop asks again, and ends the run when the host has stopped it
+    b.clock.later(0, () => {
+      const [order] = b.h.starts;
+      b.h.finish(attemptId, receiptOf(order!, b.clock.now(), stopped as object));
+    });
+    await b.clock.until(b.clock.wait(1000));
+    assert.equal((await run(b)).status, "waiting");
+    assert.equal((await only(b)).outcome, "cancelled");
+  }
+});
+
+test("X64: a cancel goes to the host at once, and then once in 60 s until the run has ended", async () => {
+  const b = bench(board(), { options: { attemptMs: 60_000 }, acts: { "T-1": ["hang"] } });
+  const times: number[] = [];
+  const { cancel } = b.ports.runner;
+  const runner = {
+    ...b.ports.runner,
+    cancel: (...given: Parameters<typeof cancel>) => {
+      times.push(b.clock.seconds);
+      return cancel(...given);
+    },
+  };
+  b.clock.later(200_000, () => {
+    const [order] = b.h.starts;
+    const { attemptId } = order!.envelope.identity;
+    b.h.finish(attemptId, receiptOf(order!, b.clock.now(), stopped as object));
+  });
+  assert.equal((await run(b, undefined, { ...b.ports, runner })).status, "waiting");
+  const start = (Date.parse((await only(b)).deadlineAt!) - T0) / 1000;
+  assert.equal(times.length, 3, times.join());
+  assert.ok(times[0]! - start <= 2, times.join());
+  assert.deepEqual([times[1]! - times[0]!, times[2]! - times[1]!], [60, 60]);
+});
+
+test("X64: a run that is out of reach after its cancel is waited for to its own limit", async () => {
+  const b = bench(board(), { options: { attemptMs: 60_000 }, acts: { "T-1": ["hang"] } });
+  const status: HostPorts["runner"]["status"] = (...given) =>
+    b.clock.seconds > 600 ? Promise.reject(new Error("down")) : b.h.runner.status(...given);
+  const r = await run(b, undefined, { ...b.ports, runner: { ...b.ports.runner, status } });
+  const { ref, outcome } = await only(b);
+  assert.deepEqual([r.status, outcome], ["waiting", "unknown"]);
+  // out of reach, and not "it still runs": nobody can know that
+  assert.ok(codes(r).includes(`unsupported-host /attempts/${ref.attemptId}`), codes(r).join());
+  assert.ok(!r.problems.some((p) => p.message.startsWith("it still runs")));
+  assert.ok(b.clock.seconds >= 1500, String(b.clock.seconds));
+});
+
+test("X62: an attempt grant that runs out while its run works does not stop it", async () => {
+  const rule = { issuer: "human" as const, use: "attempt" as const, maxTtlMs: 3_600_000 };
+  const b = bench(board(), {
+    options: { ...grantFor("worker"), pollMs: 60_000, policy: { actions: { "run.start": rule } } },
+    acts: { "T-1": [{ after: 1800 }] },
+  });
+  const { result } = await work(b);
+  assert.equal(result.status, "done");
+  assert.deepEqual(
+    attempts(await load(b)).map((a) => [a.outcome, a.cancel]),
+    [
+      ["accepted", undefined],
+      ["accepted", undefined],
+    ],
+  );
+  assert.equal(cancels(b), 0);
+});
+
+test("X61: a state restored from an older copy: its run is unknown, and the loop ends", async () => {
+  const b = bench(board(), { acts: { "T-1": ["hang"] } });
+  const visit = () => {
+    const stop = new AbortController();
+    b.clock.later(5000, () => stop.abort());
+    return run(b, stop.signal);
+  };
+  await visit();
+  const old = await load(b);
+  await visit();
+  await visit();
+  await visit();
+  await b.store.save(old, (await b.store.load()).revision);
+  const r = await run(b);
+  assert.deepEqual([r.status, (await only(b)).outcome], ["waiting", "unknown"]);
+  assert.match(r.pending[0]!.question, /older copy/);
+  assert.equal(b.h.starts.length, 1);
+});
+
+test("a clock that rejects on abort is one that ends the wait; one that fails by itself is an error", async () => {
+  const lost: unknown[] = [];
+  const hear = (e: unknown) => void lost.push(e);
+  process.on("unhandledRejection", hear);
+  try {
+    for (const onInterrupt of ["detach", "cancel"] as const)
+      for (const fails of [false, true]) {
+        const b = bench(board(), { options: { onInterrupt }, acts: { "T-1": ["hang"] } });
+        const wait: ClockPort["wait"] = async (ms, signal) => {
+          await b.clock.wait(ms, signal);
+          if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+          if (fails && b.clock.seconds > 20) throw new Error("clock broken");
+        };
+        const stop = new AbortController();
+        b.clock.later(15_000, () => stop.abort());
+        const job = run(b, stop.signal, { ...b.ports, clock: { now: b.clock.now, wait } });
+        // after the interrupt only `cancel` still waits
+        if (fails && onInterrupt === "cancel") await assert.rejects(job, /clock broken/);
+        else assert.equal((await job).status, "stopped");
+        assert.equal((await only(b)).lease!.until, GIVEN_UP);
+      }
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(lost, []);
+  } finally {
+    process.off("unhandledRejection", hear);
+  }
+});
+
+test("the limit of an interrupted runner: its wait may be cut short, and its error is not lost", async () => {
+  for (const fails of [false, true]) {
+    const b = bench(board(), { options: { onInterrupt: "cancel" }, acts: { "T-1": ["hang"] } });
+    const wait: ClockPort["wait"] = async (ms, signal) => {
+      if (fails && ms === 60_000) throw new Error("clock broken");
+      await b.clock.wait(ms, signal);
+      if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+    };
+    const stop = new AbortController();
+    b.clock.later(15_000, () => stop.abort());
+    // the run ends long before the limit
+    b.clock.later(20_000, async () => {
+      const [order] = b.h.starts;
+      const { attemptId } = (await only(b)).ref;
+      b.h.finish(attemptId, receiptOf(order!, b.clock.now(), stopped as object));
+    });
+    const job = run(b, stop.signal, { ...b.ports, clock: { now: b.clock.now, wait } });
+    if (fails) await assert.rejects(job, /clock broken/);
+    else {
+      assert.equal((await job).status, "stopped");
+      assert.ok(b.clock.seconds < 60, String(b.clock.seconds));
+    }
+  }
+});
+
+test("the deadline is that of the attempt which the write replaces, not of the one read before", async () => {
+  for (const [change, cancelled] of [
+    [{ deadlineAt: at(7200) }, false],
+    [{ lease: { holder: "h-2", token: 9, until: at(7200) } }, false],
+    [{}, true],
+  ] as const) {
+    const b = bench(board(), { options: { attemptMs: 60_000 }, acts: { "T-1": ["hang"] } });
+    let changed = 0;
+    const store: StateStorePort = {
+      load: () => b.store.load(),
+      async save(state, expected) {
+        // another one writes right before the cancel is saved, which is then decided again
+        if (recordIn(state) && attempts(state)[0]?.cancel && changed++ === 0) {
+          const now = await b.store.load();
+          const record = recordIn(now.state);
+          const [a] = Object.values(record.attempts) as [Attempt];
+          const next = {
+            ...record,
+            fence: 9,
+            attempts: { [a.ref.attemptId]: { ...a, ...change } },
+          };
+          await b.store.save(writeRecord(now.state, next), now.revision);
+        }
+        return b.store.save(state, expected);
+      },
+    };
+    const stop = new AbortController();
+    b.clock.later(90_000, () => stop.abort());
+    await run(b, stop.signal, { ...b.ports, store });
+    assert.ok(changed >= 1);
+    assert.equal((await only(b)).cancel !== undefined, cancelled, JSON.stringify(change));
+    assert.equal(cancels(b) > 0, cancelled);
+  }
+});
+
+test("X64: the operator says how long a run may go on after its cancel", async () => {
+  const options = { attemptMs: 60_000, unreachableMs: 120_000 };
+  const b = bench(board(), { options, acts: { "T-1": ["hang"] } });
+  const r = await run(b, undefined, stubborn(b));
+  assert.match(r.problems[0]!.message, /still runs/);
+  assert.ok(b.clock.seconds > 180 && b.clock.seconds < 190, String(b.clock.seconds));
+});
+
+test("X63: the open question about a grant that nobody enforces says so; the stored one is C5's", async () => {
+  for (const [grants, says] of [
+    ["advisory", true],
+    ["enforced", false],
+  ] as const) {
+    const b = bench(board(), {
+      host: { facts: { grants } },
+      options: { ...grantFor("worker"), advisory: true },
+    });
+    const [question] = (await run(b)).pending;
+    assert.equal(/Lane: advisory/.test(question!.question), says);
+    assert.doesNotMatch((await load(b)).pending[0]!.question, /Lane/);
+    await approves(b, question!);
+    assert.notEqual((await run(b)).pending[0]?.id, question!.id);
+  }
+});
+
+test("X63: only the question about the grant names the lane, not one about a run", async () => {
+  const b = bench(board(["T-1", "T-2"]), {
+    host: { facts: { grants: "advisory" } },
+    options: { ...grantFor("worker"), advisory: true },
+    acts: { "T-1": ["hang"] },
+  });
+  await approves(b, (await run(b)).pending[0]!);
+  b.options = { ...b.options, maxParallel: 2 };
+  b.clock.later(3000, async () => b.h.finish(attempts(await load(b))[0]!.ref.attemptId, "lose"));
+  const { pending } = await run(b);
+  const lanes = pending.map((p) => [p.item ?? "grant", /Lane: advisory/.test(p.question)]);
+  assert.deepEqual(Object.fromEntries(lanes), { "T-1": false, grant: true });
+});
+
+test("X65: an approved start goes out although a callback fails for another item", async () => {
+  let down = false;
+  const actorFor: IntegratedOptions["actorFor"] = ({ id }) => {
+    if (down && id === "T-2") throw new Error("directory is down");
+    return "agent-7";
+  };
+  const b = bench(board(["T-1", "T-2"]), { options: { ...grantFor("worker"), actorFor } });
+  await approves(b, (await run(b)).pending[0]!);
+  down = true;
+  b.options = { ...b.options, maxParallel: 2 };
+  const r = await run(b);
+  assert.equal(b.h.starts[0]!.envelope.identity.itemId, "T-1");
+  assert.ok(codes(r).includes("engine-refused /items/T-2"), codes(r).join());
+});
+
+test("X67: a job that is done names the attempt that may still run; a second call books it", async () => {
+  const b = bench(board(), { acts: { "T-1": ["hang"] } });
+  b.clock.later(20_000, () => {
+    b.h.failNext("cancel", "before");
+    return change(b, (s) => {
+      const m = kanban() as unknown as Methodology<unknown, string>;
+      const ask = { item: "T-1", by: "human", reason: "not wanted" };
+      return dropItem(releaseItem(s, m, ask, b.clock.now()).state, m, ask, b.clock.now()).state;
+    });
+  });
+  const first = await run(b);
+  const { attemptId } = (await only(b)).ref;
+  const named = `unsupported-host /attempts/${attemptId}`;
+  assert.equal(first.status, "done");
+  assert.ok(codes(first).includes(named), codes(first).join());
+  assert.equal(cancels(b), 1);
+  // the cancel that the host did not hear is sent again by each call, and nothing waits for it
+  const seconds = b.clock.seconds;
+  const second = await run(b);
+  assert.deepEqual([second.status, codes(second), cancels(b)], ["done", [named], 2]);
+  assert.ok(b.clock.seconds - seconds <= 1);
+  b.h.finish(attemptId, receiptOf(b.h.starts[0]!, b.clock.now(), {}));
+  const third = await run(b);
+  assert.deepEqual([third.status, codes(third), cancels(b)], ["done", [], 2]);
+  const [line] = (await load(b)).accounting;
+  assert.equal(line!.estimate, undefined, "the real usage");
+});
+
+test("X65: callbacks that throw do not make the runtime take back a used grant", async () => {
+  const rule = { issuer: "human" as const, use: "attempt" as const, maxTtlMs: 3_600_000 };
+  const b = bench(board(), {
+    options: {
+      ...grantFor("worker"),
+      policy: { actions: { "run.start": rule } },
+      facts: () => {
+        if (b.clock.seconds > 5) throw new Error("no facts");
+        return {};
+      },
+    },
+    acts: { "T-1": [{ after: 60 }, {}] },
+  });
+  await approves(b, (await run(b)).pending[0]!);
+  await run(b);
+  assert.deepEqual([(await only(b)).outcome, cancels(b)], ["accepted", 0]);
 });

@@ -31,6 +31,10 @@ interface Seen {
   committed: boolean;
   acknowledged: boolean;
   forgotten: boolean;
+  /** launched after the copy of the state that was put back: section 17 */
+  lost: boolean;
+  /** a write that a restore took back had committed its receipt */
+  booked: boolean;
 }
 
 export class Observer {
@@ -72,6 +76,7 @@ export class Observer {
         this.#dispatched(a, tag);
       }
       this.#lease(was, a);
+      if (a.cancel && !was?.cancel) this.#cancelled(prev, a, tag);
       if (a.state === "running" && was?.state !== "running") this.#launched(prev, next, a, tag);
       if (a.state === "ended" && was?.state !== "ended") this.#ended(a);
       const held = next.ledger[a.id] === "held";
@@ -103,9 +108,45 @@ export class Observer {
     }
   }
 
+  /** I14: a person, a deadline or a changed text ends a run, and nothing else. */
+  #cancelled(prev: State, a: Attempt, tag: Tag): void {
+    const g = prev.grants.find((x) => x.id === a.startGrant);
+    const stale = g !== undefined && g.spec !== prev.items[a.item]!.spec;
+    const ok = tag.actor === "person" || tag.now >= a.deadline || stale;
+    this.#must(ok, "I14", () => `${a.id} is told to stop, and nobody asked for that`);
+  }
+
+  /** The state is an older copy: what was counted since then is counted from the copy on. */
+  restored(prev: State, s: State): void {
+    this.#token = s.fence;
+    for (const [id, o] of this.seen) {
+      const a = attemptOf(s, id);
+      const was = attemptOf(prev, id);
+      const digest = o.receipt?.digest;
+      if (digest !== undefined && (was?.receipt === digest || was?.late === digest))
+        o.booked = true;
+      if (!a || (a.state === "issued" && o.launched)) o.lost = true;
+      if (!a) continue;
+      if (a.state === "issued") {
+        o.sends = 0;
+        o.began = false;
+      }
+      if (s.items[a.item]!.current === id) o.outs = 0;
+      o.charges = s.lines.filter((l) => l.attempt === id).length;
+      o.committed = a.receipt !== "";
+      o.accepted = a.outcome === "accepted";
+      const answer = s.decided[a.pending];
+      o.said = answer?.by === "human" && answer.decision === "approve";
+    }
+    for (const g of s.grants) {
+      const approved = g.state === "approved" || g.state === "used";
+      this.#grants.set(g.id, { approved, revoked: g.state === "revoked", spec: g.spec });
+    }
+  }
+
   #dispatched(a: Attempt, tag: Tag): void {
     const cleared = new Set<string>();
-    for (const [id, o] of this.seen) if (o.accepted || o.said) cleared.add(id);
+    for (const [id, o] of this.seen) if (o.accepted || o.said || o.lost) cleared.add(id);
     this.seen.set(a.id, {
       item: a.item,
       purpose: a.purpose,
@@ -121,6 +162,8 @@ export class Observer {
       committed: false,
       acknowledged: false,
       forgotten: false,
+      lost: false,
+      booked: false,
     });
     this.#must(a.purpose === "work" || tag.actor === "person", "I3", () => `${a.id} not asked for`);
   }
@@ -132,11 +175,10 @@ export class Observer {
     this.#token = Math.max(token, this.#token);
   }
 
-  #isCurrent(prev: State, id: string, now: number): boolean {
+  #isCurrent(prev: State, id: string, now: number, state = "approved"): boolean {
     const truth = this.#grants.get(id);
     const g = prev.grants.find((x) => x.id === id);
-    if (!truth?.approved || truth.revoked || g?.state !== "approved" || now >= g.expires)
-      return false;
+    if (!truth?.approved || truth.revoked || g?.state !== state || now >= g.expires) return false;
     const item = prev.items[g.item]!;
     return item.spec === truth.spec && item.current === g.attempt;
   }
@@ -154,6 +196,8 @@ export class Observer {
     const was = prev.grants.find((x) => x.id === g.id);
     if (was?.state === "used" || tag.actor !== "host") return;
     if (attemptOf(prev, g.attempt)?.state !== "running") return;
+    const start = this.#job.reuse && attemptOf(prev, g.attempt)!.startGrant;
+    if (start && !this.#isCurrent(prev, start, tag.now, "used")) return;
     if (this.#isCurrent(prev, g.id, tag.now)) this.#permits.add(g.key);
   }
 
@@ -198,9 +242,9 @@ export class Observer {
       this.#must(sum === next.iterations[i]!.spent, "I2", () => `iteration ${i} is not its lines`);
     for (const a of next.attempts) {
       if (a.state !== "ended") continue;
-      const { began, launched } = this.seen.get(a.id)!;
+      const { began, launched, lost } = this.seen.get(a.id)!;
       if (count.has(a.id)) this.#must(launched, "I8", () => `${a.id} charged, never launched`);
-      else this.#must(!began, "I8", () => `${a.id} ran and is not charged`);
+      else this.#must(!began || lost, "I8", () => `${a.id} ran and is not charged`);
       const free = a.outcome === "never-started" || a.outcome === "denied";
       if (free) this.#must(!count.has(a.id), "I8", () => `${a.id} never ran and is charged`);
     }
@@ -223,14 +267,18 @@ export class Observer {
     this.#must(seen?.launched === true, "I4", () => `start of ${id} before its launch is saved`);
     if (!seen) return;
     seen.sends++;
-    this.#must(seen.sends === 1, "I3", () => `start of ${id} sent ${seen.sends} times`);
+    this.#must(
+      seen.sends === 1 || seen.lost,
+      "I3",
+      () => `start of ${id} sent ${seen.sends} times`,
+    );
     if (attemptOf(stored, id)?.state !== "running") this.sentAfterEnd++;
   }
 
   runBegan(id: string, usage: number): void {
     const seen = this.seen.get(id);
     if (!seen) return;
-    this.#must(!seen.began, "I3", () => `${id} runs a second time`);
+    this.#must(!seen.began || seen.lost, "I3", () => `${id} runs a second time`);
     seen.began = true;
     seen.usage = usage;
     if (seen.purpose === "verify") return;
@@ -238,6 +286,7 @@ export class Observer {
     for (const [other, o] of this.seen) {
       if (other === id) later = true;
       else if (o.item === seen.item && o.purpose === "work" && o.began) {
+        if (o.lost || seen.lost) continue;
         const ok = later ? o.cleared.has(id) : seen.cleared.has(other);
         this.#must(ok, "I3", () => `${id} and ${other} of one item both ran, nobody said so`);
       }
@@ -250,7 +299,8 @@ export class Observer {
   }
 
   effectDone(id: string, key: string, stored: State): void {
-    this.#must(!this.#effects.has(key), "I5", () => `effect ${key} done twice`);
+    const lost = this.seen.get(id)?.lost === true;
+    this.#must(!this.#effects.has(key) || lost, "I5", () => `effect ${key} done twice`);
     this.#effects.add(key);
     this.#must(this.#permits.has(key), "I5", () => {
       const g = stored.grants.find((x) => x.key === key);
@@ -266,7 +316,11 @@ export class Observer {
     const a = attemptOf(stored, id);
     const digest = seen.receipt?.digest;
     const committed = digest !== undefined && (a?.receipt === digest || a?.late === digest);
-    this.#must(committed, "I10", () => `receipt of ${id} acknowledged, not committed`);
+    this.#must(
+      committed || seen.booked,
+      "I10",
+      () => `receipt of ${id} acknowledged, not committed`,
+    );
     seen.acknowledged = true;
   }
 
@@ -279,6 +333,6 @@ export class Observer {
   }
 
   fail(what: string): void {
-    this.#fail("END", what);
+    this.#fail("I13", what);
   }
 }

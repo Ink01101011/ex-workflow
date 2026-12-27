@@ -5,12 +5,12 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runSeed } from "../scripts/model-adlc-recovery/schedule.ts";
-import { mustBreak, VARIANTS } from "../scripts/model-adlc-recovery/variants.ts";
-import type { VariantName } from "../scripts/model-adlc-recovery/variants.ts";
+import { LATER, mustBreak, VARIANTS } from "../scripts/model-adlc-recovery/variants.ts";
+import type { LaterName, VariantName } from "../scripts/model-adlc-recovery/variants.ts";
 import { WINDOWS } from "../scripts/model-adlc-recovery/world.ts";
 
 /** A seed that catches the variant. Any change of the model can move these: take new ones from its output. */
-const KNOWN: Record<VariantName, number> = {
+const KNOWN: Record<VariantName | LaterName, number> = {
   "no-intent": 1,
   "no-cas": 2,
   "no-fencing": 1,
@@ -32,6 +32,13 @@ const KNOWN: Record<VariantName, number> = {
   "holds-from-answers": 62,
   "wipe-is-absent": 28,
   "table-read-first": 6,
+  "moved-goes-on": 29,
+  "restored-lets-go": 261,
+  "lease-from-ahead": 22,
+  "ahead-at-once": 376,
+  "deadline-from-ahead": 906,
+  "cancel-once": 12,
+  "expiry-cancels": 28,
 };
 
 test("the right protocol holds in 400 schedules, and they meet every crash window", () => {
@@ -46,7 +53,7 @@ test("the right protocol holds in 400 schedules, and they meet every crash windo
   );
 });
 
-for (const name of Object.keys(VARIANTS) as VariantName[])
+for (const name of [...Object.keys(VARIANTS), ...Object.keys(LATER)] as (VariantName | LaterName)[])
   test(`without its guard: ${name} breaks ${mustBreak(name).join(" or ")}`, () => {
     const until = mustBreak(name);
     const { broken } = runSeed(KNOWN[name], name, { until });

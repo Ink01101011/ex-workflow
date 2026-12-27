@@ -507,11 +507,44 @@ test("a lease that is not over is not touched; its receipt is left to its holder
   assert.equal((await attemptOf(w, "T-3")).outcome, "accepted");
 });
 
-test("an attempt that the host fences is not among the holds", async () => {
+test("X61: an attempt that the host fences under our own lease ends as unknown", async () => {
   const w = await world({}, memory);
   await w.h.runner.status((await attemptOf(w)).ref, 99);
   assert.deepEqual(value(await recover(w.ports, "h-1")), []);
-  assert.deepEqual((await sum(w)).outcomes, ["running"]);
+  assert.deepEqual((await sum(w)).outcomes, ["unknown"]);
+});
+
+test("a host call that hangs is given up, and the waits go on from recovery to recovery", async () => {
+  const never = () => new Promise<never>(() => {});
+  for (const method of ["pending", "status", "facts"] as const) {
+    const w = await world({}, memory);
+    if (method === "facts") w.h.restart();
+    const ports = {
+      ...w.ports,
+      ...(method === "facts" ? { facts: never } : {}),
+      runner: { ...w.ports.runner, ...(method === "status" ? { status: never } : {}) },
+      receipts: { ...w.ports.receipts, ...(method === "pending" ? { pending: never } : {}) },
+    };
+    let over = false;
+    const until = async (job: Promise<unknown>) => {
+      over = false;
+      void job.then(() => (over = true));
+      for (let i = 0; i < 40 && !over; i++) {
+        for (let k = 0; k < 5; k++) await new Promise((r) => setImmediate(r));
+        if (!over) w.h.clock.advance(20_000);
+      }
+      assert.ok(over, method);
+    };
+    await until(recoverIntegrated(ports, optionsFixture(), "h-1"));
+    // `facts` is asked for the seal of a run that its host has lost
+    const outcome = method === "facts" ? "unknown" : "running";
+    assert.deepEqual((await sum(w)).outcomes, [outcome], method);
+    if (method !== "status") continue;
+    // out of reach for 900 s, seen by the same port in both calls
+    w.h.clock.advance(900_000);
+    await until(recoverIntegrated(ports, optionsFixture(), "h-1"));
+    assert.deepEqual((await sum(w)).outcomes, ["unknown"]);
+  }
 });
 
 test("X57: a seal is asked for once in each recovery, under a new stored fence", async () => {

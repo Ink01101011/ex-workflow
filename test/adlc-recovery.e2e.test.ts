@@ -111,6 +111,13 @@ test("R7: kanban with runs that are alive at the restart: the next runner superv
   await sweep(JOBS.kanban, { acts, options: { pollMs: 40_000 } });
 });
 
+/** The attempts that ended and that nobody saw stop, as `problems` has to name them. */
+const neverSeen = (s: State) =>
+  attempts(s)
+    .filter((a) => ["unknown", "left", "cancelled"].includes(a.outcome!) && a.startedAt)
+    .filter((a) => !a.receipt && !a.late && !a.sealed)
+    .map((a) => `/attempts/${a.ref.attemptId}`);
+
 test("R7: a host that cannot seal: what is not known waits for a person, and only then runs", async () => {
   const setup = { host: { facts: { seals: false } } };
   const job = FULL ? JOBS.kanban : JOBS.one;
@@ -120,8 +127,9 @@ test("R7: a host that cannot seal: what is not known waits for a person, and onl
     const note = `death ${when} call ${n}, ${name}`;
     const b = bench(job, setup);
     const worked = await work(b, (c) => c.n === n);
-    assert.deepEqual([worked.result.status, worked.result.problems], ["done", []], note);
     const s = await settled(b, note);
+    const named = worked.result.problems.map((p) => p.path);
+    assert.deepEqual([worked.result.status, named], ["done", neverSeen(s)], note);
     assert.deepEqual(summary(b, s).items, clean.summary.items, note);
     const own = attempts(s).filter((a) => a.purpose === "work");
     for (const [i, a] of own.entries()) {
@@ -453,7 +461,7 @@ test("X33: dies after a cancel was asked: the next runner cancels", async () => 
   const { attemptId } = (await attemptOf(b)).ref;
   assert.equal((await cancelAttempt(b.ports, b.options, attemptId, byHand)).ok, true);
   assert.equal(cancels(b), 1);
-  b.clock.later(200_000, () => stop(b));
+  b.clock.later(180_000, () => stop(b));
   await waiting(b);
   assert.deepEqual([cancels(b), outcomes(await load(b))], [2, ["cancelled"]]);
 });

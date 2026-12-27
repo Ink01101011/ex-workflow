@@ -87,8 +87,9 @@ export function hostProblems<N extends string>(
 }
 
 /**
- * An actor who did other work on the item in an attempt that the evidence book does not hold: C5
- * computes who is independent from that book and could not see it.
+ * An actor with the name of a person, of the engine or of a role; or one who did other work on the
+ * item in an attempt that the evidence book does not hold: C5 computes who is independent from that
+ * book and could not see it.
  */
 export function actorProblem(
   state: WorkflowState<string>,
@@ -96,6 +97,10 @@ export function actorProblem(
   itemId: string,
   worker: { actor: string; role: string },
 ): Refusal[] {
+  const { actor } = worker;
+  // the worker would be asked about its own run, or nobody could answer (C5 keeps persons and workers apart)
+  if (actor === "human" || actor === "system" || Object.hasOwn(state.roles, actor))
+    return refused("actor-conflict", "/actor", `"${actor}" is no name of an actor`).refusals;
   const others = attemptsOf(record, itemId).filter(
     (a) =>
       a.actor === worker.actor && a.role !== worker.role && a.startedAt !== undefined && !a.sealed,
