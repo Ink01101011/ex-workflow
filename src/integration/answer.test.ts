@@ -17,7 +17,7 @@ import { answerPending, decideAnswer, personProblems, type PersonAnswer } from "
 import { dispatchReady } from "./dispatch.ts";
 import { requestEffect } from "./effect.ts";
 import { fakeHost, memoryStore, type MemoryStore } from "./fake-host.ts";
-import { at, D, optionsFixture } from "./fixtures.ts";
+import { at, D, foreignError, optionsFixture } from "./fixtures.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts, StateStorePort } from "./ports.ts";
 import { askPerson } from "./questions.ts";
@@ -310,15 +310,29 @@ test("a gate takes the word of human only, also a gate that no stage has", () =>
   }
 });
 
-test("an answer about an item that went on without it is refused", () => {
-  const left = moveItem(waiting(), "T-1", { status: "todo" }, SRM, at(3));
-  for (const s of [left, moveItem(left, "T-1", { status: "blocked" }, SRM, at(4))]) {
-    const d = at20(s);
-    assert.deepEqual(
-      [codes(d.answer), d.state],
-      [["unsupported-transition /pendingId"], undefined],
-    );
-  }
+test("an answer to a question whose item went on closes it and moves nothing; no gate is passed so", () => {
+  const status = (s: State, to: "todo" | "blocked" | "done") =>
+    moveItem(s, "T-1", { status: to }, SRM, at(3));
+  const unmoved = (s: State, over: Partial<PersonAnswer>) => {
+    const d = at20(s, over);
+    assert.deepEqual(codes(d.answer), ["ok"]);
+    assert.deepEqual([d.state!.items, d.state!.pending], [s.items, []]);
+  };
+  const [plainly, gate] = [waiting(), waiting("gate")];
+  for (const left of [
+    status(plainly, "todo"),
+    status(plainly, "done"),
+    status(status(plainly, "todo"), "blocked"),
+  ])
+    for (const decision of ["approve", "reject"] as const) unmoved(left, { decision });
+  const past = status(gate, "todo");
+  const pass = at20(past);
+  assert.deepEqual(
+    [codes(pass.answer), pass.state],
+    [["unsupported-transition /pendingId"], undefined],
+  );
+  assert.match(said(pass.answer), /went on without it; reject closes the question/);
+  unmoved(past, { decision: "reject" });
   const noItem = { ...waiting(), items: {} };
   assert.deepEqual(codes(at20(noItem).answer), ["unsupported-transition /pendingId"]);
 });
@@ -379,7 +393,7 @@ test("another question about an item with an ended attempt is a plain one, for a
   assert.deepEqual(attempts(d.state!), attempts(s));
 });
 
-test("a question about an older attempt is refused; a verification is no newer one", async () => {
+test("an answer about an older attempt is stored and moves nothing; a verification is no newer one", async () => {
   const s = await lost();
   const record = value(readRecord(s))!;
   const [first] = attempts(s);
@@ -396,13 +410,13 @@ test("a question about an older attempt is refused; a verification is no newer o
       ledger: { lines: { [key]: line as never, [key2]: { ...line, key: key2 } as never } },
     });
   };
-  const old = at20(withNewer("work"));
-  assert.deepEqual(
-    [codes(old.answer), old.state],
-    [["unsupported-transition /pendingId"], undefined],
-  );
-  assert.match(said(old.answer), /newer attempt/);
-  assert.deepEqual(codes(at20(withNewer("verify")).answer), ["ok"]);
+  const reject = { decision: "reject" as const, note: "no" };
+  // it has started again meanwhile
+  const gone = moveItem(withNewer("work"), "T-1", { status: "todo" }, "system", at(5));
+  const old = at20(gone, reject).state!;
+  assert.deepEqual([old.items, old.pending], [gone.items, []]);
+  assert.equal(value(readRecord(old))!.attempts[first!.ref.attemptId]!.answer?.decision, "reject");
+  assert.equal(at20(withNewer("verify"), reject).state!.items["T-1"]!.status, "blocked");
 });
 
 // ---- once
@@ -501,9 +515,13 @@ const throwing = (error: Error) =>
   });
 
 test("what the engine refuses is a refusal; an error of the operator's code is not hidden", () => {
-  const refusing = throwing(new WorkflowError("gate-unmet", "not yet", "wait"));
-  const d = at20(waiting(), {}, refusing);
-  assert.deepEqual([codes(d.answer), d.state], [["engine-refused /decision"], undefined]);
-  assert.match(said(d.answer), /not yet/);
+  for (const error of [
+    new WorkflowError("gate-unmet", "not yet", "wait"),
+    foreignError("gate-unmet", "not yet"),
+  ]) {
+    const d = at20(waiting(), {}, throwing(error));
+    assert.deepEqual([codes(d.answer), d.state], [["engine-refused /decision"], undefined]);
+    assert.match(said(d.answer), /not yet/);
+  }
   assert.throws(() => at20(waiting(), {}, throwing(new TypeError("a bug"))), /a bug/);
 });

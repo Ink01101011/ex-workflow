@@ -6,7 +6,6 @@ import { usageToAccounting } from "../common/adlc/usage.ts";
 import { runOf } from "../core/items/requeue.ts";
 import { atWork } from "../core/items/running.ts";
 import { endUnknownRun, hasUnrecordedRun } from "../core/items/unknown-run.ts";
-import { WorkflowError } from "../core/errors.ts";
 import { rolesWith } from "../core/roles/lookup.ts";
 import { appendEvent } from "../core/state.ts";
 import type { Accounting, Iteration, Methodology, WorkflowState } from "../core/types.ts";
@@ -14,6 +13,7 @@ import { correctAccounting } from "../interface/accounting.ts";
 import { readExt } from "../interface/ext.ts";
 import type { DriveRun } from "../methodologies/drive/usage-runs.ts";
 import { endAttempt } from "./attempts.ts";
+import { errorCode } from "./error-code.ts";
 import { nextSeal } from "./lease.ts";
 import { askPerson } from "./questions.ts";
 import {
@@ -25,6 +25,7 @@ import {
   type Decision,
   type IntegratedRecord,
 } from "./record.ts";
+import { withEffects } from "./report-check.ts";
 
 type Known = Exclude<Usage, { kind: "unknown" }>;
 type Figures = Pick<Accounting, "tokensIn" | "tokensOut" | "durationMs" | "model">;
@@ -212,7 +213,7 @@ function correctInDrive<N extends string>(
     next = give(usage.model);
   } catch (error) {
     // a model the job does not allow: the run was real, so it is paid under the one it was asked to use
-    if (!(error instanceof WorkflowError) || error.code !== "accounting-invalid") throw error;
+    if (errorCode(error) !== "accounting-invalid") throw error;
     next = give(attempt.model);
   }
   if (own) return next;
@@ -261,7 +262,7 @@ export function chargeLate<N extends string>(
         line,
       );
   } catch (error) {
-    if (error instanceof WorkflowError) return state;
+    if (errorCode(error) !== undefined) return state;
     throw error;
   }
   return writeRecord(s, withLine(record, { ...held, usage, charged: total(usage), at: now }));
@@ -295,13 +296,20 @@ function exitOf(
   return out;
 }
 
+/** The receipt that told how the run of an attempt ended, and what it says of its effects. */
+interface Seen {
+  attemptId: ContractId;
+  receipt: Digest;
+  effects?: unknown;
+}
+
 const LEFT = "lost its item: another hand ended the run";
 
 /** Ends one attempt whose item left, charges what its run cost and asks a person. */
 function leave<N extends string>(
   given: WorkflowState<N>,
   attempt: Attempt,
-  receipt: Digest | undefined,
+  seen: Seen | undefined,
   now: Timestamp,
 ): WorkflowState<N> {
   const { attemptId, itemId } = attempt.ref;
@@ -328,11 +336,12 @@ function leave<N extends string>(
     outcome: "left",
     why: LEFT,
     usage: startedAt ? unknown : "none",
-    ...(startedAt && receipt !== undefined ? { receipt } : {}),
+    ...(startedAt && seen ? { receipt: seen.receipt } : {}),
     now,
   });
   if (!ended.ok) throw new TypeError(`attempt "${attemptId}" cannot end: ${JSON.stringify(ended)}`);
-  state = writeRecord(state, ended.value);
+  const over = withEffects(ended.value.attempts[attemptId]!, seen?.effects);
+  state = writeRecord(state, withAttempt(ended.value, over));
   if (!startedAt) return state;
   // `drive` books by the exit; a run completed by hand has the line of that completion
   if (!isDrive(state) && exit.how !== "completed") {
@@ -351,7 +360,7 @@ function leave<N extends string>(
 export function settleLeft<N extends string>(
   state: WorkflowState<N>,
   now: Timestamp,
-  seen?: { attemptId: ContractId; receipt: Digest },
+  seen?: Seen,
 ): WorkflowState<N> {
   const read = readRecord(state);
   if (!read.ok || !read.value || instantAfter(now, 0) === undefined) return state;
@@ -360,8 +369,7 @@ export function settleLeft<N extends string>(
     const item = state.items[attempt.ref.itemId]!;
     if (attempt.outcome || attempt.purpose !== "work") continue;
     if (atWork(item) && runOf(item) === attempt.run) continue;
-    const receipt = seen?.attemptId === attempt.ref.attemptId ? seen.receipt : undefined;
-    s = leave(s, attempt, receipt, now);
+    s = leave(s, attempt, seen?.attemptId === attempt.ref.attemptId ? seen : undefined, now);
   }
   return s;
 }

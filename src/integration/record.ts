@@ -22,6 +22,8 @@ export interface Lease {
   holder: ContractId;
   token: number;
   until: Timestamp;
+  /** its length when it was last written; a launch and an older release store none */
+  ms?: number;
 }
 export type AttemptOutcome =
   /** `complete()` took the handoff */
@@ -205,7 +207,7 @@ const LAUNCH: Checks = { startedAt: instant, tableId: id, deadlineAt: instant };
 /** What only an attempt that was launched can have. */
 const OF_LAUNCHED: Checks = {
   ...LAUNCH,
-  lease: closed({ holder: id, token: positive, until: instant }),
+  lease: closed({ holder: id, token: positive, until: instant }, { ms: positive }),
   effects: (v) => isObject(v) && Object.keys(v).every((key) => key !== "" && effect(v[key])),
   receipt: digest,
   line: positive,

@@ -191,6 +191,9 @@ test("X24: figures that the reporting host does not attest are unknown usage", (
       "unknown",
     ],
     [{ kind: "unknown", reason: "r", provenance: { source: "legacy" } }, "unknown"],
+    // a sum that no ledger line can hold
+    [{ ...usage, tokensIn: Number.MAX_SAFE_INTEGER, tokensOut: 0 }, "actual"],
+    [{ ...usage, tokensIn: Number.MAX_SAFE_INTEGER, tokensOut: 1 }, "unknown"],
   ];
   for (const [given, want] of kinds) {
     const r = read(receiptOf({ usage: given }));

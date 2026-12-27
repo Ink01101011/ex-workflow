@@ -1,23 +1,19 @@
 // ADLC C3 (ex-workflow #62, docs/adlc/specs/C3-spec.md section 6 and D10): the only door for the word of
 // a person. It finds out what the question is about: a grant, a gate, a run that ended, anything else.
-import { nameIssue } from "../common/adlc/authorization-policy.ts";
 import type { AuthorizationRecord } from "../common/adlc/authorization.ts";
-import { plainCopy, readEvidenceBook } from "../common/adlc/evidence-book.ts";
+import { plainCopy } from "../common/adlc/evidence-book.ts";
 import type { ContractId, Timestamp } from "../common/adlc/types.ts";
-import { WorkflowError } from "../core/errors.ts";
 import { decide } from "../core/gates.ts";
 import { raiseBlocker } from "../core/items/blockers.ts";
 import { waitsSince } from "../core/items/waiting.ts";
 import type { PendingHuman, WorkflowState } from "../core/types.ts";
 import { authorizationsOf } from "../interface/authorization-current.ts";
 import { issueAuthorization } from "../interface/authorization.ts";
-import { EVIDENCE_KEY } from "../interface/evidence-state.ts";
-import { readExt } from "../interface/ext.ts";
-import { attemptsOf } from "./attempts.ts";
 import { currentOf, setupOf, workersOfItem } from "./current.ts";
+import { errorCode } from "./error-code.ts";
 import type { IntegratedOptions, UseInput } from "./options.ts";
 import type { HostPorts } from "./ports.ts";
-import { settleAnswers } from "./questions.ts";
+import { personProblems, settleAnswers } from "./questions.ts";
 import {
   instantAfter,
   readRecord,
@@ -28,6 +24,8 @@ import {
 } from "./record.ts";
 import { endUnstarted } from "./unstarted.ts";
 import { updateState } from "./update.ts";
+
+export { personProblems } from "./questions.ts";
 
 export interface PersonAnswer {
   pendingId: string;
@@ -63,48 +61,6 @@ function readAnswer(given: unknown): Answer<PersonAnswer> {
   )
     bad("/expiresAt", "not a UTC instant");
   return out.length ? { ok: false, refusals: out } : { ok: true, value: v as PersonAnswer };
-}
-
-/** Everybody the state knows to have worked on the item, or on any item when none is named. */
-function knownActors(state: WorkflowState<string>, itemId: string | undefined): Answer<string[]> {
-  const read = readRecord(state);
-  if (!read.ok) return read;
-  const book = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
-  if (!book.ok) return { ok: false, refusals: book.rejections };
-  const isIts = (id: string) => itemId === undefined || id === itemId;
-  const attempts = Object.values(read.value?.attempts ?? {}).filter((a) => isIts(a.ref.itemId));
-  const entries = Object.entries(book.value.items).filter(([id]) => isIts(id));
-  const sent = entries.flatMap(([, e]) => e.dispatches.map((d) => d.worker.actor));
-  const delivered = entries.flatMap(([, e]) => e.subjects.map((s) => s.by.actor));
-  return { ok: true, value: [...attempts.map((a) => a.actor), ...sent, ...delivered] };
-}
-
-/**
- * Why this is not the word of a person about the item; empty when it is. A role of the state, the
- * engine and whoever worked on the item are no such person, under either name.
- */
-export function personProblems(
-  state: WorkflowState<string>,
-  who: { by: string; actor?: string },
-  itemId: string | undefined,
-): Refusal[] {
-  const { by, actor } = who;
-  const names: Array<[string, unknown]> = [["/by", by]];
-  if (actor !== undefined) names.push(["/actor", actor]);
-  for (const [path, name] of names) {
-    if (typeof name !== "string" || name.trim() === "")
-      return refused("invalid-shape", path, "nobody is named").refusals;
-    const issue = nameIssue(name);
-    if (issue) return refused("invalid-shape", path, `the name ${issue}`).refusals;
-    if (name === "system" || Object.hasOwn(state.roles, name))
-      return refused("actor-conflict", path, `"${name}" is not a person`).refusals;
-  }
-  const known = knownActors(state, itemId);
-  if (!known.ok) return known.refusals;
-  const worker = names.find(([, name]) => known.value.includes(name as string));
-  if (!worker) return [];
-  const about = itemId === undefined ? "on this job" : `on "${itemId}"`;
-  return refused("actor-conflict", worker[0], `"${String(worker[1])}" worked ${about}`).refusals;
 }
 
 /** Says what became of a question that is not open, so that a repeated answer can be understood. */
@@ -181,23 +137,22 @@ function answerEntry<N extends string>(
   const { id, item: itemId, kind } = entry;
   const read = readRecord(state);
   if (!read.ok) return { answer: read };
-  if (itemId !== undefined) {
-    const item = Object.hasOwn(state.items, itemId) ? state.items[itemId] : undefined;
-    if (!item || !waitsSince(state, item, id)) return stale(`"${itemId}" went on without it`);
-  }
-  const record = read.value;
-  const attempts = record && itemId !== undefined ? attemptsOf(record, itemId) : [];
-  const ended = attempts.find((a) => a.pending === id);
-  if (ended && attempts.filter((a) => a.purpose === "work").at(-1) !== ended)
-    return stale(`a newer attempt than "${ended.ref.attemptId}" was made`);
+  const item =
+    itemId !== undefined && Object.hasOwn(state.items, itemId) ? state.items[itemId] : undefined;
+  if (itemId !== undefined && !item) return stale(`there is no item "${itemId}"`);
+  // an item that went on without the answer stays where it is, and the answer only closes the question
+  const about = item !== undefined && waitsSince(state, item, id);
+  if (item && !about && kind === "gate" && decision === "approve")
+    return stale(`"${itemId}" went on without it; reject closes the question`);
+  const ended = Object.values(read.value?.attempts ?? {}).some((a) => a.pending === id);
   if (kind === "gate" && by !== "human")
     return { answer: refused("engine-refused", "/by", 'a gate takes the word of "human"') };
   const { methodology } = setupOf(options, now);
-  // stores the answer about an ended attempt, and its rejection raises the blocker
+  // stores the answer about an ended attempt, and its rejection raises the blocker if it is the last one
   let s = settleAnswers(decide(state, id, decision, by, note, now, methodology), now);
-  if (itemId !== undefined && kind !== "gate" && decision === "reject" && !ended) {
+  if (item && about && kind !== "gate" && decision === "reject" && !ended) {
     const reason = note.trim() || `question "${id}" was rejected without a reason`;
-    s = raiseBlocker(s, itemId, reason, by, "system", now);
+    s = raiseBlocker(s, item.id, reason, by, "system", now);
   }
   return { state: s, answer: { ok: true, value: {} } };
 }
@@ -225,8 +180,8 @@ export function decideAnswer<N extends string>(
       ? answerGrant(state, grant, read.value, input)
       : answerEntry(state, entry, read.value, input);
   } catch (error) {
-    if (!(error instanceof WorkflowError)) throw error;
-    return { answer: refused("engine-refused", "/decision", error.message) };
+    if (errorCode(error) === undefined) throw error;
+    return { answer: refused("engine-refused", "/decision", (error as Error).message) };
   }
 }
 

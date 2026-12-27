@@ -19,7 +19,15 @@ import { drive } from "../methodologies/drive/index.ts";
 import { scrum } from "../methodologies/scrum/index.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { chargeBeside, chargeLate, lineFor, recordSeal, settleLeft } from "./charge.ts";
-import { at, attemptFixture, D, launchFixture, lostUsage, reservationFixture } from "./fixtures.ts";
+import {
+  at,
+  attemptFixture,
+  D,
+  foreignError,
+  launchFixture,
+  lostUsage,
+  reservationFixture,
+} from "./fixtures.ts";
 import { nextSeal } from "./lease.ts";
 import {
   readRecord,
@@ -571,9 +579,29 @@ test("late usage goes through the book of drive, also before it has settled the 
   const zero = actual({ tokensIn: 0, tokensOut: 0 });
   assert.equal(chargeLate(left, b.m, "a", zero, at(30)), left);
   // a model the job does not allow is booked as the one that was asked for
-  const strange = chargeLate(left, b.m, "a", actual({ model: "model-z" }), at(30));
-  assert.equal(strange.accounting[0]!.model, "model-x");
-  assert.equal(spent(strange).tokens, 500);
+  const throwing = (hook: (model: string) => void): Method => ({
+    ...b.m,
+    ceremonies: {
+      ...b.m.ceremonies,
+      usage: (s, input) => {
+        hook((input as unknown as { model: string }).model);
+        return b.m.ceremonies["usage"]!(s, input);
+      },
+    },
+  });
+  // the same refusal by another copy of the package
+  const foreign = throwing((model) => {
+    if (model === "model-z") throw foreignError("accounting-invalid", "no such model");
+  });
+  for (const m of [b.m, foreign]) {
+    const strange = chargeLate(left, m, "a", actual({ model: "model-z" }), at(30));
+    assert.equal(strange.accounting[0]!.model, "model-x");
+    assert.equal(spent(strange).tokens, 500);
+  }
+  const closed = throwing(() => {
+    throw foreignError("rule-violation", "the job is closed");
+  });
+  assert.equal(chargeLate(left, closed, "a", actual(), at(30)), left);
 });
 
 test("late usage in drive never lands on the run of somebody else", () => {

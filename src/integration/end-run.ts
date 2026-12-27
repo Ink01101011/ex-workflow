@@ -12,15 +12,15 @@ import type {
   Usage,
 } from "../common/adlc/types.ts";
 import { complete } from "../core/complete.ts";
-import { WorkflowError } from "../core/errors.ts";
 import { runOf } from "../core/items/requeue.ts";
 import { atWork } from "../core/items/running.ts";
 import { oneLine } from "../core/one-line.ts";
 import type { Accounting, Handoff, Methodology, WorkflowState } from "../core/types.ts";
 import { endAttempt } from "./attempts.ts";
 import { chargeBeside, lineFor } from "./charge.ts";
+import { errorCode } from "./error-code.ts";
 import { checkLease } from "./lease.ts";
-import { askPerson } from "./questions.ts";
+import { askPerson, quote } from "./questions.ts";
 import {
   readRecord,
   refused,
@@ -32,7 +32,7 @@ import {
   type Hold,
   type IntegratedRecord,
 } from "./record.ts";
-import type { ReportReading } from "./report-check.ts";
+import { openEffects, withEffects, type ReportReading } from "./report-check.ts";
 
 export type RunEnd =
   | {
@@ -66,10 +66,6 @@ function timesOf(report: ExecutionReport, launched: Timestamp, now: Timestamp) {
   return { startedAt, endedAt: within(report.endedAt ?? report.observedAt, startedAt) };
 }
 
-/** An effect without a clear word about it is unknown. */
-const openEffects = ({ effects = {} }: Attempt): string[] =>
-  Object.keys(effects).filter((key) => !["done", "failed"].includes(effects[key]!.result ?? ""));
-
 function judge(attempt: Attempt, end: RunEnd, now: Timestamp, drive: boolean): Verdict {
   const launched = attempt.startedAt!;
   const unknown = (reason: string, model?: string): Usage => ({
@@ -101,7 +97,7 @@ function judge(attempt: Attempt, end: RunEnd, now: Timestamp, drive: boolean): V
   if (state !== "completed") {
     const how = { "timed-out": "ran out of time", cancelled: "was cancelled", crashed: "crashed" };
     const outcome = state === "cancelled" ? "cancelled" : "not-accepted";
-    const more = report.error ? `: ${report.error.message}` : "";
+    const more = report.error ? `; the run reported: ${quote(report.error.message)}` : "";
     return { ...common, outcome, why: how[state] + more };
   }
   const { handoff } = report;
@@ -111,8 +107,8 @@ function judge(attempt: Attempt, end: RunEnd, now: Timestamp, drive: boolean): V
     const about = reading.refusals.map((r) => `${r.code} at ${r.path}`).join(", ");
     return no(`ended as ${result}, and its evidence was refused: ${about}`);
   }
-  const open = openEffects(attempt);
-  if (open.length) return no(`ended, and nobody knows what became of ${open.join(", ")}`);
+  // the question names them
+  if (openEffects(attempt).length) return no("ended, but not every effect of it has a known end");
   if (attempt.purpose === "verify") return { ...common, result, outcome: "verified", why: "" };
   if (!handoff) return no(`ended as ${result} without a handoff`);
   if (result !== "succeeded" && !UNFINISHED.includes(handoff.verdict))
@@ -160,15 +156,16 @@ function book<N extends string>(
   const { itemId } = attempt.ref;
   let reason = why;
   if (handoff) {
-    if (handoff.item !== itemId) reason = `ended with a handoff of item "${handoff.item}"`;
+    if (handoff.item !== itemId)
+      reason = `ended with a handoff of another item; the run reported: ${quote(handoff.item)}`;
     else
       try {
         const own = { ...handoff, run: attempt.run };
         const done = complete(state, methodology, own, line, now);
         return { ok: true, value: { state: done.state, outcome, why: "" } };
       } catch (error) {
-        // whatever an agent wrote must not stop the runtime
-        reason = `ended, and the engine refused its handoff: ${messageOf(error)}`;
+        // whatever an agent wrote must not stop the runtime; the message can repeat it
+        reason = `ended, and the engine refused its handoff: ${quote(messageOf(error))}`;
       }
   }
   // a person may have given the item another role meanwhile; the engine asks for that one
@@ -198,14 +195,20 @@ function book<N extends string>(
     try {
       return booked(partial(line.model));
     } catch (error) {
-      const model = error instanceof WorkflowError && error.code === "accounting-invalid";
+      const model = errorCode(error) === "accounting-invalid";
       if (!model || line.model === attempt.model) throw error;
       return booked(partial(attempt.model, ` (it ran on model "${line.model}")`));
     }
   } catch (error) {
-    if (!(error instanceof WorkflowError)) throw error;
-    return refused("engine-refused", "/handoff", error.message);
+    if (errorCode(error) === undefined) throw error;
+    return refused("engine-refused", "/handoff", messageOf(error));
   }
+}
+
+/** The record with the attempt that has just ended: what no receipt spoke of is unknown now. */
+function withEnd(record: IntegratedRecord, id: ContractId): IntegratedRecord {
+  const attempt = withEffects(record.attempts[id]!);
+  return { ...record, attempts: { ...record.attempts, [id]: attempt } };
 }
 
 const ended = <N extends string>(state: WorkflowState<N>, id: ContractId): Decision<Attempt, N> => {
@@ -249,7 +252,7 @@ export function endRun<N extends string>(
     now,
   });
   if (!next.ok) return { answer: next };
-  const stored = writeRecord(after, next.value);
+  const stored = writeRecord(after, withEnd(next.value, attemptId));
   return ended(outcome === "accepted" ? stored : askPerson(stored, attemptId, now), attemptId);
 }
 
@@ -277,5 +280,6 @@ export function endVerify<N extends string>(
   });
   if (!next.ok) return { answer: next };
   const line = lineFor(attempt, usage, reserved, times, false);
-  return ended(chargeBeside(writeRecord(state, next.value), attemptId, line, true), attemptId);
+  const over = writeRecord(state, withEnd(next.value, attemptId));
+  return ended(chargeBeside(over, attemptId, line, true), attemptId);
 }

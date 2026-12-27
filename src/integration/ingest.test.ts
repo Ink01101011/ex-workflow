@@ -19,6 +19,7 @@ import { scrum } from "../methodologies/scrum/index.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { recordSeal, settleLeft } from "./charge.ts";
 import { endRun } from "./end-run.ts";
+import { errorCode } from "./error-code.ts";
 import { memoryStore, type MemoryStore, type When } from "./fake-host.ts";
 import {
   at,
@@ -29,6 +30,7 @@ import {
   reservationFixture,
 } from "./fixtures.ts";
 import { decideIngest, ingestReceipt, trustStart } from "./ingest.ts";
+import { endUnstarted } from "./unstarted.ts";
 import { nextSeal, takeOver } from "./lease.ts";
 import { nodeDigest } from "./node-ports.ts";
 import type { IntegratedOptions } from "./options.ts";
@@ -381,6 +383,34 @@ test("X25: zero, unknown and too much, late", () => {
   assert.deepEqual([after.kind, cost(after.state).tokens], ["seen", 700]);
 });
 
+test("a sum of tokens that is no safe integer is unknown usage, in time and late", () => {
+  const b = bench();
+  const receipt = receiptOf(b.state, { usage: usageOf(Number.MAX_SAFE_INTEGER, 1) });
+  const inTime = done(b, b.state, receipt);
+  assert.equal(inTime.kind, "committed");
+  const late = done(b, lose(b), receipt, 30);
+  assert.equal(late.kind, "seen");
+  const left = done(b, release(b), receipt);
+  assert.equal(left.kind, "committed");
+  for (const { state } of [inTime, late, left]) {
+    assert.deepEqual([cost(state).lines, ledgerOf(state).charged], [[700], 700]);
+    assert.equal(ledgerOf(state).usage?.kind, "unknown");
+  }
+});
+
+test("a state whose record cannot be read is never given back", () => {
+  const b = bench("drive");
+  const lost = lose(b);
+  // the job loses its events, and with them the position that the attempt names
+  const usage: Method["ceremonies"][string] = (s, input) => {
+    const applied = b.m.ceremonies["usage"]!(s, input);
+    return { ...applied, state: { ...applied.state, events: [] } };
+  };
+  const broken = { ...b.m, ceremonies: { ...b.m.ceremonies, usage } };
+  const options = { ...b.options, methodologyAt: () => broken };
+  assert.throws(() => ingest(b, lost, receiptOf(b.state), 30, { options }), /record/);
+});
+
 test("a late report that is foreign or cannot be read is seen and books nothing", () => {
   const b = bench();
   const lost = lose(b);
@@ -464,6 +494,41 @@ test("X44: the receipt has to say what became of each permitted effect", () => {
   assert.deepEqual(Object.keys(attemptOf(s).effects!), ["push-0", "push-1"]);
 });
 
+test("X44: a late receipt says what became of the effects too, when it is a report of the attempt", () => {
+  const b = bench();
+  const record = value(readRecord(b.state))!;
+  const effects = {
+    "push-0": { grantId: "g-0", at: at(4) },
+    "push-1": { grantId: "g-1", at: at(5) },
+  };
+  const attempts = { a: { ...record.attempts["a"]!, effects } };
+  const own = { ...b, state: writeRecord(b.state, { ...record, attempts }) };
+  const results = (s: State) => Object.values(attemptOf(s).effects!).map((e) => e.result);
+  const told = receiptOf(own.state, {}, { effects: { "push-0": "done" } });
+  const foreign = receiptOf(own.state, { inputDigest: A1 }, { effects: { "push-0": "done" } });
+
+  // its item left, and the receipt tells how it ended: the question names what is still open
+  const left = done(own, release(own), told);
+  assert.deepEqual([left.kind, results(left.state)], ["committed", ["done", "unknown"]]);
+  assert.match(left.state.pending[0]!.question, /became of "push-1"\./);
+  const strange = done(own, release(own), foreign).state;
+  assert.deepEqual(results(strange), ["unknown", "unknown"]);
+  assert.match(strange.pending[0]!.question, /became of "push-0", "push-1"\./);
+
+  // it had ended before
+  for (const ended of [lose(own), settleLeft(release(own), at(19))]) {
+    assert.deepEqual(results(ended), ["unknown", "unknown"]);
+    const late = done(own, ended, told, 30, { hold: undefined });
+    assert.deepEqual([late.kind, results(late.state)], ["late", ["done", "unknown"]]);
+    assert.deepEqual(results(done(own, ended, foreign, 30).state), ["unknown", "unknown"]);
+  }
+  // a clear word stays, whatever a second receipt says
+  const ends = done(own, own.state, told).state;
+  const both = { effects: { "push-0": "failed", "push-1": "failed" } };
+  const second = done(own, ends, receiptOf(own.state, {}, both), 30);
+  assert.deepEqual([second.kind, results(second.state)], ["seen", ["done", "failed"]]);
+});
+
 test("X57: a receipt after the seal books nothing: that run never was", () => {
   const b = bench();
   const lost = lose(b);
@@ -478,20 +543,31 @@ test("X57: a receipt after the seal books nothing: that run never was", () => {
   assert.equal(recordSeal(late, "a", fence, at(20)).answer.ok, false);
 });
 
-test("a receipt of an attempt that never started books nothing", () => {
+test("a receipt of an attempt that never started is a problem: it books nothing and is not seen", () => {
   const b = bench("scrum", {}, false);
+  const receipt = receiptOf(b.state);
   const left = settleLeft(release(b), at(15));
-  const r = done(b, left, receiptOf(b.state), 20);
-  assert.equal(r.kind, "seen");
-  assert.deepEqual(cost(r.state), cost(left));
+  const end = { outcome: "denied", why: "no", ask: false } as const;
+  const denied = endUnstarted(b.state, "a", undefined, end, at(15)).state!;
   // also when this decision is the one that sees that its item left
-  const both = done(b, release(b), receiptOf(b.state), 20);
-  assert.equal(both.kind, "seen");
-  assert.deepEqual(cost(both.state).lines, []);
+  for (const state of [left, release(b), denied]) {
+    const { state: next, answer } = ingest(b, state, receipt);
+    assert.equal(next, undefined);
+    assert.deepEqual(answer.ok ? [] : answer.refusals, [
+      {
+        code: "unsupported-transition",
+        path: "/receipt",
+        message:
+          'a receipt waits for "a", which never started by this state: its work may have been planned again beside that run',
+      },
+    ]);
+  }
   // while it is queued nobody holds it, so nobody can end it
-  const queued = ingest(b, b.state, receiptOf(b.state));
-  assert.equal(queued.state, undefined);
-  assert.equal(queued.answer.ok, false);
+  const { state: next, answer } = ingest(b, b.state, receiptOf(b.state));
+  assert.equal(next, undefined);
+  const [queued] = answer.ok ? [] : answer.refusals;
+  assert.deepEqual([queued?.code, queued?.path], ["unsupported-transition", "/receipt"]);
+  assert.match(queued!.message, /"a", which has not started by this state/);
 });
 
 test("X59: a receipt of an attempt the state does not know writes nothing", () => {
@@ -522,7 +598,9 @@ test("X59: a receipt of an attempt the state does not know writes nothing", () =
 test("after a takeover only the new holder ends the run, once", () => {
   const b = bench();
   const times = { leaseMs: 120_000, skewMs: 30_000 };
-  const { record, holds } = takeOver(value(readRecord(b.state))!, "h-2", at(500), times);
+  const { record, holds } = takeOver(value(readRecord(b.state))!, "h-2", at(500), times, {
+    attemptMs: 3_600_000,
+  });
   assert.equal(holds.length, 1);
   const s = writeRecord(b.state, record);
   const [mine] = holds;
@@ -538,6 +616,34 @@ test("after a takeover only the new holder ends the run, once", () => {
   assert.equal(r.kind, "committed");
   assert.deepEqual([cost(r.state).turns, cost(r.state).tokens], [1, 500]);
   assert.equal(done(b, r.state, receipt, 502).kind, "already");
+});
+
+test("a receipt that waits for the lease of another holder is refused with its name and its end", () => {
+  const b = bench();
+  const { until } = attemptOf(b.state).lease!;
+  for (const wrong of [undefined, { ...hold, holder: "h-2" }, { ...hold, attemptId: "b" }]) {
+    const { answer, state } = ingest(b, b.state, receiptOf(b.state), 20, { hold: wrong });
+    assert.equal(state, undefined);
+    assert.deepEqual(answer.ok ? [] : answer.refusals, [
+      {
+        code: "stale-lease",
+        path: "/hold",
+        message: `a receipt waits, and "h-1" supervises "a" until ${until}`,
+      },
+    ]);
+  }
+});
+
+test("the hold on another attempt does not end this one", () => {
+  const b = bench();
+  const other = attemptFixture("b", { purpose: "verify", at: at(3) });
+  const queued = issueRecordedAttempt(value(readRecord(b.state))!, other, reservationFixture("b"));
+  const both = value(launchAttempt(value(queued), launchFixture("b", { now: at(3) })));
+  const s = writeRecord(b.state, both);
+  const { holder, token } = both.attempts["b"]!.lease!;
+  const wrong = ingest(b, s, receiptOf(s), 20, { hold: { attemptId: "b", holder, token } });
+  assert.equal(wrong.state, undefined);
+  assert.equal(wrong.answer.ok, false);
 });
 
 test("an end that is refused leaves the state as it was", () => {
@@ -615,7 +721,8 @@ test("a clean answer about untrusted passes moves the start of the next question
   const last = s.events.at(-1)!.seq;
   assert.equal(trustStart(s, b.options, sha256), last);
   // the operator can be further, and another guard starts again
-  assert.equal(trustStart(s, { ...b.options, trustSince: last + 5 }, sha256), last + 5);
+  const longer = { ...s, events: [...s.events, { ...s.events.at(-1)!, seq: last + 5 }] };
+  assert.equal(trustStart(longer, { ...b.options, trustSince: last + 5 }, sha256), last + 5);
   assert.equal(trustStart(s, { ...b.options, trustSince: 2 }, sha256), last);
   const more = { ...b.options, trustedHosts: ["host-1", "host-2"] };
   assert.equal(trustStart(s, more, sha256), 0);
@@ -625,6 +732,22 @@ test("a clean answer about untrusted passes moves the start of the next question
   const plain = bench();
   const t = done(plain, plain.state, receiptOf(plain.state)).state;
   assert.equal((t.ext as Record<string, unknown>)["integrated-trust"], undefined);
+});
+
+test("a trustSince after the last event is a broken configuration, and no receipt gets lost by it", () => {
+  const b = guarded();
+  const last = b.state.events.at(-1)!.seq;
+  const since = (trustSince: number) => ({ ...b.options, trustSince });
+  assert.equal(trustStart(b.state, since(last), sha256), last);
+  for (const wrong of [last + 1, 1_000_000, Number.NaN])
+    assert.throws(
+      () => trustStart(b.state, since(wrong), sha256),
+      (e) => errorCode(e) === "config-invalid" && /after the last event/.test((e as Error).message),
+    );
+  const r = done(b, b.state, receiptOf(b.state), 20, { options: since(1_000_000) });
+  assert.equal(r.kind, "committed");
+  // the commit does not take the wrong position for a clean one
+  assert.equal(trustStart(r.state, b.options, sha256), 0);
 });
 
 test("a stored position that cannot be true is not used", () => {

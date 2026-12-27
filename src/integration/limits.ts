@@ -16,6 +16,8 @@ export function freePlaces(
   return Math.max(0, Math.min(whole(capacity), whole(maxParallel) - open));
 }
 
+/** So long a run may take when the operator says nothing. */
+export const ATTEMPT_MS = 3_600_000;
 /** Thrown by bounded ports once their signal is aborted. */
 export const INTERRUPTED = new Error("the runner was interrupted");
 

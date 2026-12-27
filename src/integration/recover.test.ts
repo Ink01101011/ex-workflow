@@ -357,7 +357,10 @@ async function interleave(w: World, switches: readonly number[]): Promise<number
     n++;
     await call();
   }
-  for (const run of runs) value(await run);
+  const [behind, other] = await Promise.all(runs);
+  value(other!);
+  // the one behind may meet a lease of the other: that is all it has to tell
+  for (const problem of codesOf(behind!)) assert.match(problem, /^unsupported-host .*\/lease$/);
   return n;
 }
 
@@ -505,6 +508,20 @@ test("a lease that is not over is not touched; its receipt is left to its holder
   // the holder itself finds its own attempts again
   assert.deepEqual(value(await recover(w.ports, "h-1")), []);
   assert.equal((await attemptOf(w, "T-3")).outcome, "accepted");
+});
+
+test("a lease of a clock ahead is not taken by a recovery, which says so each time", async () => {
+  const w = await world({}, memory);
+  const before = await attemptOf(w);
+  const now = () => new Date(Date.parse(w.h.clock.now()) - 86_400_000).toISOString();
+  const ports = { ...w.ports, clock: { ...w.ports.clock, now } };
+  for (let n = 0; n < 2; n++) {
+    const answer = await recover(ports, "h-1");
+    assert.deepEqual(codesOf(answer), [
+      "unsupported-host /attempts/" + before.ref.attemptId + "/lease",
+    ]);
+    assert.deepEqual(await attemptOf(w), before);
+  }
 });
 
 test("X61: an attempt that the host fences under our own lease ends as unknown", async () => {

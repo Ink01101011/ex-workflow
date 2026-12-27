@@ -52,13 +52,19 @@ function aboutEvidence({ code, path }: Rejection): boolean {
   );
 }
 
-/** Figures count only when the reporting trusted host stands for them, also estimated ones. */
+/**
+ * Figures count only when the reporting trusted host stands for them, also estimated ones, and when
+ * the book can hold their sum.
+ */
 function attested({ usage, reportedBy }: ExecutionReport, trusted: readonly string[]): Usage {
   const { hostId } = reportedBy;
   const from = usage.provenance;
   if (usage.kind === "unknown") return usage;
-  if (from.source === "host" && from.hostId === hostId && trusted.includes(hostId)) return usage;
-  const reason = "the figures are not attested by the reporting host";
+  const attests = from.source === "host" && from.hostId === hostId && trusted.includes(hostId);
+  if (attests && Number.isSafeInteger(usage.tokensIn + usage.tokensOut)) return usage;
+  const reason = attests
+    ? "the sum of the tokens is too large to be true"
+    : "the figures are not attested by the reporting host";
   return { kind: "unknown", reason, provenance: { source: "host", hostId } };
 }
 
@@ -207,3 +213,24 @@ export function readLateUsage<N extends string>(
     ? undefined
     : read.value.report.usage;
 }
+
+const isClear = (word: unknown): word is "done" | "failed" => word === "done" || word === "failed";
+
+/**
+ * Each permitted effect of a run that is over gets what `said` (`receipt.effects`) says of it; no clear
+ * word is `unknown`. The first clear word stays.
+ */
+export function withEffects(attempt: Attempt, said?: unknown): Attempt {
+  if (!attempt.effects) return attempt;
+  const words = (typeof said === "object" && said !== null ? said : {}) as Record<string, unknown>;
+  const effects = Object.entries(attempt.effects).map(([key, effect]) => {
+    const word = Object.hasOwn(words, key) ? words[key] : undefined;
+    const known = [effect.result, word].find(isClear);
+    return [key, { ...effect, result: known ?? ("unknown" as const) }];
+  });
+  return { ...attempt, effects: Object.fromEntries(effects) as NonNullable<Attempt["effects"]> };
+}
+
+/** The keys of the effects that nobody knows the end of. */
+export const openEffects = ({ effects = {} }: Attempt): string[] =>
+  Object.keys(effects).filter((key) => !isClear(effects[key]!.result));

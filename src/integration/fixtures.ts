@@ -1,7 +1,7 @@
 // Test support for the integrated runtime: a valid attempt, its reservation and launch, a record with
 // the ledger lines that fit it, and the operator's options. Imported by tests only.
 import type { BudgetReservation, Usage } from "../common/adlc/types.ts";
-import type { Methodology } from "../core/types.ts";
+import type { ErrorCode, Methodology } from "../core/types.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import type { LaunchInput } from "./attempts.ts";
 import type { IntegratedOptions } from "./options.ts";
@@ -73,6 +73,10 @@ export function recordFixture(attempts: Attempt[] = [], fence = 9): IntegratedRe
     ledger: { lines: Object.fromEntries(lines.map((l) => [l.key, l])) },
   };
 }
+
+/** An error of the engine from another copy of the package: equal, but of another class. */
+export const foreignError = (code: ErrorCode, message: string): Error =>
+  Object.assign(new Error(message), { name: "WorkflowError", code, fix: "none" });
 
 /** Kanban, no start grant, no guarded gate. */
 export const optionsFixture = (over: Partial<IntegratedOptions> = {}): IntegratedOptions => ({

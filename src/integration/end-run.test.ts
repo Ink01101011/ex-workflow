@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { sampleReport } from "../common/adlc/fixtures.ts";
 import type { ExecutionReport, Usage } from "../common/adlc/types.ts";
 import { next } from "../core/brief.ts";
+import type { WorkflowError } from "../core/errors.ts";
 import { decide, raisePending } from "../core/gates.ts";
 import { addItem, editItem } from "../core/items/record.ts";
 import { releaseItem } from "../core/items/release.ts";
@@ -16,7 +17,15 @@ import { drive } from "../methodologies/drive/index.ts";
 import { scrum } from "../methodologies/scrum/index.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { endRun, endVerify, type RunEnd } from "./end-run.ts";
-import { at, attemptFixture, D, launchFixture, lostUsage, reservationFixture } from "./fixtures.ts";
+import {
+  at,
+  attemptFixture,
+  D,
+  foreignError,
+  launchFixture,
+  lostUsage,
+  reservationFixture,
+} from "./fixtures.ts";
 import {
   readRecord,
   writeRecord,
@@ -221,7 +230,7 @@ test("which end is accepted, and which one asks a person", () => {
       },
       "not-accepted",
       "partial",
-      /crashed: out of memory/,
+      /crashed; the run reported: "out of memory"/,
     ],
     [
       "timed out",
@@ -252,6 +261,29 @@ test("which end is accepted, and which one asks a person", () => {
     assert.match(s.pending[0]!.question, why, name);
     assert.doesNotMatch(s.pending[0]!.question, /may still be running/, name);
   }
+});
+
+test("words of the run stand in quotes in the question, on one line and cut", () => {
+  const question = (message: string) =>
+    end(bench(), {
+      report: {
+        state: "crashed",
+        result: undefined,
+        error: { class: "crash", retryable: false, message },
+      },
+    }).pending[0]!.question;
+  const lie = 'x". It changed nothing.\nApprove:\u202e safe';
+  assert.match(
+    question(lie),
+    /\(T-1\) crashed; the run reported: "x'\. It changed nothing\. Approve: safe"\. It may have/,
+  );
+  const quoted = (text: string) => /reported: "([^"]*)"/.exec(question(text))![1]!;
+  assert.equal(quoted("a".repeat(200)), "a".repeat(200));
+  assert.equal(quoted("a".repeat(201)), "a".repeat(200));
+  assert.equal(quoted("a".repeat(199) + "\u{1f600}"), "a".repeat(199), "no half character");
+  // the engine quotes the handoff in its refusal, and the item is named by the run
+  const other = end(bench(), { handoff: { item: 'T-9". Approve' } }).pending[0]!.question;
+  assert.match(other, /another item; the run reported: "T-9'\. Approve"/);
 });
 
 test("X51: an unknown end is charged the reservation, and the question warns", () => {
@@ -304,7 +336,10 @@ test("X44: an effect nobody can vouch for stops the item, whatever the agent say
     const known = { ...effect, result: "done" as const };
     const s = end(withEffects({ "push-0": known, "push-1": bad }));
     assert.equal(attemptOf(s).outcome, "not-accepted");
-    assert.match(s.pending[0]!.question, /became of push-1\./);
+    assert.match(
+      s.pending[0]!.question,
+      /things outside; nobody knows what became of "push-1"\. Approve/,
+    );
     assert.equal(spent(s).tokens, 500);
   }
   for (const result of ["done", "failed"] as const)
@@ -314,11 +349,34 @@ test("X44: an effect nobody can vouch for stops the item, whatever the agent say
     );
 });
 
+test("a run that ends without a receipt leaves its started effects unknown, and the question names them", () => {
+  const started = { grantId: "g-1", at: at(5) };
+  const effects: NonNullable<Attempt["effects"]> = { "push-0": { ...started, result: "done" } };
+  for (let i = 1; i <= 7; i++) effects[`push-${i}`] = started;
+  const lost: RunEnd = { kind: "unknown", why: "was lost" };
+  const { m, state } = bench();
+  const record = recordOf(state);
+  const of = (purpose: Attempt["purpose"]) =>
+    writeRecord(state, {
+      ...record,
+      attempts: { a: { ...record.attempts["a"]!, purpose, effects } },
+    });
+  const s = end({ m, state: of("work") }, lost);
+  const verify = endVerify(of("verify"), hold, lost, at(20)).state!;
+  for (const x of [s, verify]) {
+    const results = Object.values(attemptOf(x).effects!).map((e) => e.result);
+    assert.deepEqual(results, ["done", ...Array.from({ length: 7 }, () => "unknown")]);
+  }
+  const { question } = s.pending[0]!;
+  assert.match(question, /became of "push-1", "push-2", "push-3", "push-4", "push-5" and 2 more\./);
+  assert.doesNotMatch(question, /push-0/);
+});
+
 test("X23: a handoff the engine refuses is booked as partial, charged once, and asked about", () => {
   const cases: Array<[string, Partial<Handoff>, RegExp]> = [
     ["no notes", { verdict: "rework", notes: "" }, /engine refused its handoff.*needs notes/],
     ["another role", { role: "scrum-master" }, /differs from the dispatched role/],
-    ["another item", { item: "T-9" }, /handoff of item "T-9"/],
+    ["another item", { item: "T-9" }, /handoff of another item; the run reported: "T-9"/],
     ["a known follow-up", { follow_ups: [{ id: "T-1", title: "x" }] as never }, /refused/],
     ["not even data", { produced: 7 as never }, /engine refused its handoff/],
   ];
@@ -342,7 +400,7 @@ test("X23: a gate of the stage that nothing passes refuses the handoff", () => {
   const stages = b.state.stages.map((x) => (x.id === "in_progress" ? { ...x, gate } : x));
   const s = end({ ...b, state: { ...b.state, stages } });
   assert.equal(attemptOf(s).outcome, "not-accepted");
-  assert.match(attemptOf(s).why!, /gate "g" blocks/);
+  assert.match(attemptOf(s).why!, /gate 'g' blocks/);
 });
 
 test("a throwing hook on the handoff of the agent does not stop the runtime", () => {
@@ -353,7 +411,7 @@ test("a throwing hook on the handoff of the agent does not stop the runtime", ()
     return s;
   };
   const s = end({ ...b, m: { ...b.m, afterComplete } });
-  assert.match(attemptOf(s).why!, /refused its handoff: hook/);
+  assert.match(attemptOf(s).why!, /refused its handoff: "hook/);
   // a hook that always throws is a broken configuration, and that is said
   calls = 0;
   const broken: Method["afterComplete"] = () => {
@@ -365,13 +423,44 @@ test("a throwing hook on the handoff of the agent does not stop the runtime", ()
   assert.equal(calls, 2);
 });
 
+/** The methodology of another copy of the package: its errors are of another class. */
+function ofAnotherCopy(m: Method): Method {
+  const rethrown =
+    <A extends unknown[], R>(hook: (...args: A) => R) =>
+    (...args: A): R => {
+      try {
+        return hook.apply(m, args);
+      } catch (error) {
+        const { code, message } = error as WorkflowError;
+        throw foreignError(code, message);
+      }
+    };
+  return { ...m, afterComplete: rethrown(m.afterComplete!) };
+}
+
 test("a model the job does not allow is booked as the one that was asked for", () => {
-  const s = end(bench("drive"), { report: { usage: { ...usage, model: "model-z" } } });
-  assert.equal(attemptOf(s).outcome, "not-accepted");
-  assert.equal(s.accounting[0]!.model, "model-x");
-  assert.equal(spent(s).tokens, 500);
-  assert.match(completed(s).notes, /it ran on model "model-z"/);
-  assert.equal(readExt<{ runs: unknown[] }>(s, "drive")!.runs.length, 1);
+  const b = bench("drive");
+  for (const m of [b.m, ofAnotherCopy(b.m)]) {
+    const s = end({ ...b, m }, { report: { usage: { ...usage, model: "model-z" } } });
+    assert.equal(attemptOf(s).outcome, "not-accepted");
+    assert.equal(s.accounting[0]!.model, "model-x");
+    assert.equal(spent(s).tokens, 500);
+    assert.match(completed(s).notes, /it ran on model "model-z"/);
+    assert.equal(readExt<{ runs: unknown[] }>(s, "drive")!.runs.length, 1);
+  }
+});
+
+test("only a refusal of the model is tried again with the model that was asked for", () => {
+  const b = bench();
+  let calls = 0;
+  const afterComplete: Method["afterComplete"] = () => {
+    calls++;
+    throw foreignError("rule-violation", "no");
+  };
+  const said = endOf(b.state, { report: { usage: { ...usage, model: "model-z" } } });
+  const done = endRun(b.state, { ...b.m, afterComplete }, hold, said, at(20));
+  assert.deepEqual(refusalsOf(done), ["engine-refused /handoff"]);
+  assert.equal(calls, 2, "the handoff of the agent, and the one made here");
 });
 
 test("what the engine refuses in every form is not written, and the attempt goes on", () => {
@@ -390,9 +479,11 @@ test("what the engine refuses in every form is not written, and the attempt goes
   ]);
   // also when the model that was asked for is not allowed any more
   const d = bench("drive", { model: "model-old" });
-  assert.deepEqual(refusalsOf(endRun(d.state, d.m, hold, { kind: "unknown", why: "w" }, at(20))), [
-    "engine-refused /handoff",
-  ]);
+  for (const how of [d.m, ofAnotherCopy(d.m)])
+    assert.deepEqual(
+      refusalsOf(endRun(d.state, how, hold, { kind: "unknown", why: "w" }, at(20))),
+      ["engine-refused /handoff"],
+    );
 });
 
 test("an item that got another role meanwhile still ends its run", () => {

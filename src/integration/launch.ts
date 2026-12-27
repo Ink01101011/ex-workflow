@@ -22,6 +22,7 @@ import { settleLeft } from "./charge.ts";
 import { currentOf, envelopeOf, setupOf, workersOfItem } from "./current.ts";
 import { askGrant, closeStale } from "./effect.ts";
 import { trustStart } from "./ingest.ts";
+import { ATTEMPT_MS } from "./limits.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts, DigestPort, IdPort, StartOrder } from "./ports.ts";
 import { settleAnswers } from "./questions.ts";
@@ -117,7 +118,6 @@ export function watchCallbacks<N extends string>(given: IntegratedOptions<N>) {
   return { options, forItem };
 }
 
-const ATTEMPT_MS = 3_600_000;
 const LEASE_MS = 120_000;
 const SKEW_MS = 30_000;
 

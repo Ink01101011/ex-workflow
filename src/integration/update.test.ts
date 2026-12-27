@@ -67,7 +67,10 @@ const launch = (holder: string, id = "a", now = at(0)) =>
     launchAttempt(r, { attemptId: id, holder, tableId: "t-1", now, times, attemptMs: 3_600_000 }),
   );
 const take = (holder: string, now: string) =>
-  onRecord((r) => ({ ok: true, value: takeOver(r, holder, now, times).record }));
+  onRecord((r) => ({
+    ok: true,
+    value: takeOver(r, holder, now, times, { attemptMs: 3_600_000 }).record,
+  }));
 const renew = (holder: string, now: string) =>
   onRecord((r) => ({ ok: true, value: renewLeases(r, holder, now, times) }));
 

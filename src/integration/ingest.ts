@@ -3,6 +3,7 @@
 import { canonicalJson } from "../common/adlc/canonical.ts";
 import { plainCopy } from "../common/adlc/evidence-book.ts";
 import type { AttemptRef, ContractId, Digest, Timestamp } from "../common/adlc/types.ts";
+import { fail } from "../core/errors.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { readExt, writeExt } from "../interface/ext.ts";
 import { untrustedPasses } from "../interface/untrusted-passes.ts";
@@ -22,7 +23,7 @@ import {
   type Decision,
   type Hold,
 } from "./record.ts";
-import { readLateUsage, readReport } from "./report-check.ts";
+import { readLateUsage, readReport, withEffects } from "./report-check.ts";
 import { updateState } from "./update.ts";
 
 export type Ingested = {
@@ -60,15 +61,21 @@ function attemptAt(state: WorkflowState<string>, ref: AttemptRef): Attempt | und
   return attempt && REF_KEYS.every((k) => attempt.ref[k] === ref[k]) ? attempt : undefined;
 }
 
+/** Throws when the record cannot be read, before or after: such a state must never be saved. */
 function store<N extends string>(state: WorkflowState<N>, attempt: Attempt): WorkflowState<N> {
   const read = readRecord(state);
-  if (!read.ok || !read.value) return state;
+  if (!read.ok || !read.value) throw unreadable(read);
   const { attempts } = read.value;
-  return writeRecord(state, {
+  const next = writeRecord(state, {
     ...read.value,
     attempts: { ...attempts, [attempt.ref.attemptId]: attempt },
   });
+  const after = readRecord(next);
+  if (!after.ok) throw unreadable(after);
+  return next;
 }
+const unreadable = (read: Answer<unknown>) =>
+  new TypeError(`the record cannot be read: ${read.ok ? "none" : JSON.stringify(read.refusals)}`);
 
 /** Which guard the stored position belongs to: another guard has to look at the whole log again. */
 function guardOf<N extends string>(
@@ -79,9 +86,14 @@ function guardOf<N extends string>(
   return text.ok ? sha256(text.value) : undefined;
 }
 
+const lastSeq = (state: WorkflowState<string>) => state.events.at(-1)?.seq ?? 0;
+/** A position that is still to come would hide every pass until then. */
+const isAhead = (state: WorkflowState<string>, { trustSince = 0 }: { trustSince?: number }) =>
+  !(trustSince <= lastSeq(state));
+
 /**
  * The event position from which `untrustedPasses` has to look: the operator's `trustSince`, or the
- * end of the last commit after which there was none.
+ * end of the last commit after which there was none. Throws for a `trustSince` after the last event.
  */
 export function trustStart<N extends string>(
   state: WorkflowState<N>,
@@ -89,9 +101,15 @@ export function trustStart<N extends string>(
   sha256: DigestPort["sha256"],
 ): number {
   const own = options.trustSince ?? 0;
+  const last = lastSeq(state);
+  if (isAhead(state, options))
+    fail(
+      "config-invalid",
+      `trustSince ${own} is after the last event (seq:${last})`,
+      "set it to the last position that a person has looked at",
+    );
   const stored = readExt<{ upTo?: unknown; guard?: unknown } | null>(state, TRUST_KEY);
   const upTo = stored?.upTo;
-  const last = state.events.at(-1)?.seq ?? 0;
   if (typeof upTo !== "number" || !Number.isSafeInteger(upTo) || upTo < 0 || upTo > last)
     return own;
   return stored?.guard === guardOf(options, sha256) ? Math.max(own, upTo) : own;
@@ -104,24 +122,12 @@ function moveTrust<N extends string>(
   sha256: DigestPort["sha256"],
 ): WorkflowState<N> {
   const { evidence, trustedHosts } = options;
-  if (evidence === "none") return state;
+  if (evidence === "none" || isAhead(state, options)) return state;
   const since = trustStart(state, options, sha256);
   if (untrustedPasses(state, { ...evidence, trustedHosts }, since).length) return state;
   const guard = guardOf(options, sha256);
-  const upTo = state.events.at(-1)?.seq ?? 0;
+  const upTo = lastSeq(state);
   return guard === undefined ? state : writeExt(state, TRUST_KEY, { upTo, guard });
-}
-
-/** Each permitted effect gets what the receipt says of it; no clear word is `unknown`. */
-function withEffects(attempt: Attempt, said: unknown): Attempt {
-  if (!attempt.effects) return attempt;
-  const results = (typeof said === "object" && said !== null ? said : {}) as Record<string, string>;
-  const effects = Object.entries(attempt.effects).map(([key, effect]) => {
-    const word = Object.hasOwn(results, key) ? results[key] : undefined;
-    const result = word === "done" || word === "failed" ? word : ("unknown" as const);
-    return [key, { ...effect, result }];
-  });
-  return { ...attempt, effects: Object.fromEntries(effects) as NonNullable<Attempt["effects"]> };
 }
 
 /** What one receipt does to the state. No `state` in the decision: there is nothing to write. */
@@ -149,11 +155,20 @@ export function decideIngest<N extends string>(
 
   const settled = settleLeft(state, now);
   const attempt = attemptAt(settled, ref)!;
+  if (!attempt.startedAt) {
+    // an older state was restored: nobody here may say what that run did, so the receipt stays
+    const why = attempt.outcome
+      ? "which never started by this state: its work may have been planned again beside that run"
+      : "which has not started by this state: an older copy of the state may have been restored";
+    const message = `a receipt waits for "${attemptId}", ${why}`;
+    return { answer: refused("unsupported-transition", "/receipt", message) };
+  }
   if (attempt.outcome) {
-    const usage = attempt.startedAt ? readLateUsage(settled, receipt, attempt, use) : undefined;
+    const usage = readLateUsage(settled, receipt, attempt, use);
     if (!before.outcome && usage) {
       // its item left, and this receipt tells how the run ended: one commit, no open end
-      const left = settleLeft(state, now, { attemptId, receipt: digest });
+      const { effects } = receipt;
+      const left = settleLeft(state, now, { attemptId, receipt: digest, effects });
       return answer("committed", chargeLate(left, methodology, attemptId, usage, now));
     }
     if (attempt.late !== undefined) {
@@ -165,13 +180,16 @@ export function decideIngest<N extends string>(
         ? chargeLate(settled, methodology, attemptId, usage, now)
         : settled;
     const kind = booked === settled ? "seen" : "late";
-    return answer(kind, store(booked, { ...attemptAt(booked, ref)!, late: digest }));
+    // only a report of this attempt has a usage
+    const told = usage ? withEffects(attempt, receipt.effects) : attempt;
+    return answer(kind, store(booked, { ...told, late: digest }));
   }
 
-  if (!hold || hold.attemptId !== attemptId)
-    return { answer: refused("stale-lease", "/hold", `nobody holds "${attemptId}" here`) };
-  const held = checkLease(read.value!, hold);
-  if (!held.ok) return { answer: held };
+  if (!hold || hold.attemptId !== attemptId || !checkLease(read.value!, hold).ok) {
+    const { holder, until } = attempt.lease!;
+    const who = `"${holder}" supervises "${attemptId}" until ${until}`;
+    return { answer: refused("stale-lease", "/hold", `a receipt waits, and ${who}`) };
+  }
   const { state: judged, reading } = readReport(settled, receipt, attempt, use);
   if (reading.kind === "foreign") {
     const codes = reading.refusals.map((r) => r.code);
