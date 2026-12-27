@@ -96,7 +96,7 @@ const may = (
   s: WorkflowState,
   reviewer: WorkerActor,
   item = getItem(s, "T-1"),
-  kind: string | undefined = "review",
+  kind: string | string[] | undefined = "review",
 ) => {
   const entry = readExt<EvidenceBook>(s, EVIDENCE_KEY)?.items["T-1"];
   return independentIn(
@@ -106,6 +106,19 @@ const may = (
     kind,
   )(reviewer);
 };
+
+test("a run that was sent only for kinds of the list makes nobody an author", () => {
+  const run = work(start(), "dev", DEV);
+  const both = send(run, QA, ["review", "security-review"]);
+  const list = ["review", "security-review"];
+  assert.equal(may(both, QA, undefined, list), true);
+  assert.equal(may(both, QA, undefined, "review"), false, "one kind of the two is not all");
+  assert.equal(may(both, QA, undefined, ["review"]), false);
+  assert.equal(may(both, QA, undefined, []), false);
+  assert.equal(may(send(run, QA, ["review"]), QA, undefined, list), true);
+  assert.equal(may(send(run, QA, ["review", "test-run"]), QA, undefined, list), false);
+  assert.equal(may(send(run, QA, []), QA, undefined, list), false);
+});
 
 test("a registered role and an actor that made nothing are independent", () => {
   const s = work(deliver(toVerify(work(start(), "dev", DEV)), DEV), "qa", QA);

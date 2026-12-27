@@ -320,6 +320,7 @@
     "phase.retrospective",
     "phase.suspended",
     "planner.resolved",
+    "profile.resolved",
     "repo.changed",
     "retro",
     "role.registered",

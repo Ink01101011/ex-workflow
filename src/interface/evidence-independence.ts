@@ -58,8 +58,9 @@ function authorWorkers(
   state: WorkflowState<string>,
   item: WorkItem,
   entry: ItemEvidence,
-  reviewKind: string | undefined,
+  reviewKind: string | readonly string[] | undefined,
 ): WorkerActor[] | undefined {
+  const reviews = typeof reviewKind === "string" ? [reviewKind] : (reviewKind ?? []);
   const { transitions } = item;
   const at = eventIndex(state).transitions.get(item.id) ?? [];
   const first = placedFrom(state, item, at);
@@ -77,7 +78,7 @@ function authorWorkers(
     const author = transitions[k]!.by;
     const workers = entry.dispatches
       .filter((d) => d.seq > seqOf(k) && d.seq < seqOf(k + 1))
-      .filter((d) => d.worker.role === author || !onlyFor(d, reviewKind))
+      .filter((d) => d.worker.role === author || !onlyFor(d, reviews))
       .map((d) => d.worker);
     if (!workers.some((w) => w.role === author)) return undefined;
     out.push(...workers);
@@ -85,9 +86,9 @@ function authorWorkers(
   return out;
 }
 
-/** Was the run sent to bring this kind of evidence and nothing else? Unknown is no. */
-const onlyFor = ({ kinds }: DispatchRecord, kind: string | undefined): boolean =>
-  kinds !== undefined && kinds.length > 0 && kinds.every((k) => k === kind);
+/** Was the run sent to bring evidence of these kinds and nothing else? Unknown is no. */
+const onlyFor = ({ kinds }: DispatchRecord, reviews: readonly string[]): boolean =>
+  kinds !== undefined && kinds.length > 0 && kinds.every((k) => reviews.includes(k));
 
 /**
  * Who delivered what the item stands for: the current subject and every one since the last rework,
@@ -110,13 +111,13 @@ function deliverers(
 /**
  * The test for a reviewer of `item` in its stage: a registered role that is no author's and no
  * deliverer's, and an actor that never worked under such a role. When a run of an author has no
- * recorded worker, nobody passes. `reviewKind`: the evidence a review brings, from the policy.
+ * recorded worker, nobody passes. `reviewKind`: the kinds a review brings, from the policy.
  */
 export function independentIn(
   state: WorkflowState<string>,
   item: WorkItem,
   entry: ItemEvidence,
-  reviewKind?: string,
+  reviewKind?: string | readonly string[],
 ): (reviewer: WorkerActor) => boolean {
   const workers = authorWorkers(state, item, entry, reviewKind);
   if (!workers) return () => false;

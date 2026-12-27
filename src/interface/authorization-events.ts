@@ -5,7 +5,7 @@ import { RELEVANT_ITEM_FIELDS } from "../common/adlc/canonical.ts";
 import { eventIndex } from "../core/event-index.ts";
 import type { Event, Methodology, WorkItem, WorkflowState } from "../core/types.ts";
 import type { AuthorizationSetup } from "./authorization-current.ts";
-import { changesConfig, changesDrive, sameData } from "./config-events.ts";
+import { changesConfig, changesDrive, changesPlan, sameData } from "./config-events.ts";
 
 type Payload = Record<string, unknown>;
 
@@ -34,6 +34,7 @@ export function relevantEvent<N extends string>(
 
   const moves = (e: Event, at: number): boolean => {
     if (changesConfig(e) || e.type === "agreement.retired" || changesDrive(e, item.id)) return true;
+    if (changesPlan(e, item.id)) return true;
     if (factsChanged && says(factsChanged, e, item)) return true;
     const p = isObject(e.payload) ? e.payload : undefined;
     const own = !p || p.id === item.id;

@@ -449,6 +449,582 @@
           }
         }
       ]
+    },
+    "practice": {
+      "profile": {
+        "id": "release",
+        "version": 1,
+        "title": "Hand a version to its users",
+        "applies": {
+          "classes": ["release"]
+        },
+        "practices": [
+          {
+            "kind": "acceptance"
+          },
+          {
+            "kind": "check",
+            "evidence": "test-run"
+          },
+          {
+            "kind": "check",
+            "evidence": "package-check"
+          },
+          {
+            "kind": "check",
+            "evidence": "rollback-check",
+            "from": "high"
+          },
+          {
+            "kind": "review",
+            "evidence": "code-review"
+          },
+          {
+            "kind": "approval",
+            "by": "human",
+            "from": "medium"
+          },
+          {
+            "kind": "action",
+            "action": "package.publish",
+            "issuer": "human",
+            "use": "once",
+            "maxTtlMs": 600000
+          },
+          {
+            "kind": "constraint",
+            "text": "Release only the commit that was checked."
+          }
+        ]
+      },
+      "plan": {
+        "item": {
+          "id": "T-1",
+          "type": "bug"
+        },
+        "offered": [
+          {
+            "id": "bug-fix",
+            "version": 1,
+            "title": "Fix a reported fault",
+            "applies": {
+              "classes": ["bug-fix"]
+            },
+            "practices": [
+              {
+                "kind": "acceptance"
+              },
+              {
+                "kind": "check",
+                "evidence": "regression-test"
+              },
+              {
+                "kind": "check",
+                "evidence": "test-run"
+              },
+              {
+                "kind": "review",
+                "evidence": "code-review",
+                "from": "medium"
+              },
+              {
+                "kind": "choice",
+                "topic": "test-order",
+                "value": "test-first"
+              },
+              {
+                "kind": "advice",
+                "text": "Name the cause, not only the symptom."
+              }
+            ]
+          },
+          {
+            "id": "feature",
+            "version": 1,
+            "title": "Add behaviour that somebody asked for",
+            "applies": {
+              "classes": ["feature"]
+            },
+            "practices": [
+              {
+                "kind": "acceptance"
+              },
+              {
+                "kind": "grounding",
+                "optional": true
+              },
+              {
+                "kind": "check",
+                "evidence": "test-run"
+              },
+              {
+                "kind": "record",
+                "evidence": "design-alternatives",
+                "from": "medium",
+                "optional": true
+              },
+              {
+                "kind": "review",
+                "evidence": "code-review",
+                "from": "medium"
+              },
+              {
+                "kind": "choice",
+                "topic": "behaviour",
+                "value": "change"
+              }
+            ]
+          },
+          {
+            "id": "release",
+            "version": 1,
+            "title": "Hand a version to its users",
+            "applies": {
+              "classes": ["release"]
+            },
+            "practices": [
+              {
+                "kind": "acceptance"
+              },
+              {
+                "kind": "check",
+                "evidence": "test-run"
+              },
+              {
+                "kind": "check",
+                "evidence": "package-check"
+              },
+              {
+                "kind": "check",
+                "evidence": "rollback-check",
+                "from": "high"
+              },
+              {
+                "kind": "review",
+                "evidence": "code-review"
+              },
+              {
+                "kind": "approval",
+                "by": "human",
+                "from": "medium"
+              },
+              {
+                "kind": "action",
+                "action": "package.publish",
+                "issuer": "human",
+                "use": "once",
+                "maxTtlMs": 600000
+              },
+              {
+                "kind": "constraint",
+                "text": "Release only the commit that was checked."
+              }
+            ]
+          }
+        ]
+      },
+      "book": {
+        "version": 1,
+        "items": {
+          "T-1": [
+            {
+              "plan": {
+                "v": 1,
+                "item": "T-1",
+                "class": "bug-fix",
+                "named": ["bug-fix"],
+                "profiles": ["bug-fix@1"],
+                "requirements": [
+                  {
+                    "key": "acceptance",
+                    "practice": {
+                      "kind": "acceptance",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "approval:human",
+                    "practice": {
+                      "kind": "approval",
+                      "by": "human",
+                      "from": "high",
+                      "optional": false
+                    },
+                    "sources": ["floor"]
+                  },
+                  {
+                    "key": "check:regression-test",
+                    "practice": {
+                      "kind": "check",
+                      "evidence": "regression-test",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "check:test-run",
+                    "practice": {
+                      "kind": "check",
+                      "evidence": "test-run",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "review:code-review",
+                    "practice": {
+                      "kind": "review",
+                      "evidence": "code-review",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "review:security-review",
+                    "practice": {
+                      "kind": "review",
+                      "evidence": "security-review",
+                      "from": "high",
+                      "optional": false
+                    },
+                    "sources": ["floor"]
+                  }
+                ],
+                "guidance": [
+                  {
+                    "kind": "advice",
+                    "text": "Name the cause, not only the symptom.",
+                    "sources": ["bug-fix@1"]
+                  },
+                  {
+                    "kind": "choice",
+                    "text": "test-order: test-first",
+                    "sources": ["bug-fix@1"]
+                  }
+                ],
+                "operator": {
+                  "by": "human",
+                  "reason": "first look",
+                  "atLeast": "medium"
+                }
+              },
+              "by": "human",
+              "found": {
+                "level": "critical",
+                "assessment": null
+              },
+              "seq": 7,
+              "at": "2026-12-28T09:00:00.000Z"
+            },
+            {
+              "plan": {
+                "v": 1,
+                "item": "T-1",
+                "class": "bug-fix",
+                "named": ["bug-fix"],
+                "profiles": ["bug-fix@1"],
+                "requirements": [
+                  {
+                    "key": "acceptance",
+                    "practice": {
+                      "kind": "acceptance",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "approval:human",
+                    "practice": {
+                      "kind": "approval",
+                      "by": "human",
+                      "from": "high",
+                      "optional": false
+                    },
+                    "sources": ["floor"]
+                  },
+                  {
+                    "key": "check:regression-test",
+                    "practice": {
+                      "kind": "check",
+                      "evidence": "regression-test",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "check:test-run",
+                    "practice": {
+                      "kind": "check",
+                      "evidence": "test-run",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "review:code-review",
+                    "practice": {
+                      "kind": "review",
+                      "evidence": "code-review",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "review:security-review",
+                    "practice": {
+                      "kind": "review",
+                      "evidence": "security-review",
+                      "from": "high",
+                      "optional": false
+                    },
+                    "sources": ["floor"]
+                  }
+                ],
+                "guidance": [
+                  {
+                    "kind": "advice",
+                    "text": "Name the cause, not only the symptom.",
+                    "sources": ["bug-fix@1"]
+                  },
+                  {
+                    "kind": "choice",
+                    "text": "test-order: test-first",
+                    "sources": ["bug-fix@1"]
+                  }
+                ],
+                "operator": {
+                  "by": "human",
+                  "reason": "second look",
+                  "atLeast": "medium"
+                }
+              },
+              "by": "human",
+              "found": {
+                "level": "critical",
+                "assessment": null
+              },
+              "seq": 9,
+              "at": "2026-12-28T09:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "log": [
+        {
+          "type": "item.added",
+          "seq": 6,
+          "payload": {
+            "id": "T-1"
+          }
+        },
+        {
+          "type": "profile.resolved",
+          "seq": 7,
+          "payload": {
+            "item": "T-1",
+            "plan": {
+              "v": 1,
+              "item": "T-1",
+              "class": "bug-fix",
+              "named": ["bug-fix"],
+              "profiles": ["bug-fix@1"],
+              "requirements": [
+                {
+                  "key": "acceptance",
+                  "practice": {
+                    "kind": "acceptance",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "approval:human",
+                  "practice": {
+                    "kind": "approval",
+                    "by": "human",
+                    "from": "high",
+                    "optional": false
+                  },
+                  "sources": ["floor"]
+                },
+                {
+                  "key": "check:regression-test",
+                  "practice": {
+                    "kind": "check",
+                    "evidence": "regression-test",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "check:test-run",
+                  "practice": {
+                    "kind": "check",
+                    "evidence": "test-run",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "review:code-review",
+                  "practice": {
+                    "kind": "review",
+                    "evidence": "code-review",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "review:security-review",
+                  "practice": {
+                    "kind": "review",
+                    "evidence": "security-review",
+                    "from": "high",
+                    "optional": false
+                  },
+                  "sources": ["floor"]
+                }
+              ],
+              "guidance": [
+                {
+                  "kind": "advice",
+                  "text": "Name the cause, not only the symptom.",
+                  "sources": ["bug-fix@1"]
+                },
+                {
+                  "kind": "choice",
+                  "text": "test-order: test-first",
+                  "sources": ["bug-fix@1"]
+                }
+              ],
+              "operator": {
+                "by": "human",
+                "reason": "first look",
+                "atLeast": "medium"
+              }
+            },
+            "by": "human",
+            "found": {
+              "level": "critical",
+              "assessment": null
+            },
+            "seq": 7,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        },
+        {
+          "type": "profile.resolved",
+          "seq": 9,
+          "payload": {
+            "item": "T-1",
+            "plan": {
+              "v": 1,
+              "item": "T-1",
+              "class": "bug-fix",
+              "named": ["bug-fix"],
+              "profiles": ["bug-fix@1"],
+              "requirements": [
+                {
+                  "key": "acceptance",
+                  "practice": {
+                    "kind": "acceptance",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "approval:human",
+                  "practice": {
+                    "kind": "approval",
+                    "by": "human",
+                    "from": "high",
+                    "optional": false
+                  },
+                  "sources": ["floor"]
+                },
+                {
+                  "key": "check:regression-test",
+                  "practice": {
+                    "kind": "check",
+                    "evidence": "regression-test",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "check:test-run",
+                  "practice": {
+                    "kind": "check",
+                    "evidence": "test-run",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "review:code-review",
+                  "practice": {
+                    "kind": "review",
+                    "evidence": "code-review",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "review:security-review",
+                  "practice": {
+                    "kind": "review",
+                    "evidence": "security-review",
+                    "from": "high",
+                    "optional": false
+                  },
+                  "sources": ["floor"]
+                }
+              ],
+              "guidance": [
+                {
+                  "kind": "advice",
+                  "text": "Name the cause, not only the symptom.",
+                  "sources": ["bug-fix@1"]
+                },
+                {
+                  "kind": "choice",
+                  "text": "test-order: test-first",
+                  "sources": ["bug-fix@1"]
+                }
+              ],
+              "operator": {
+                "by": "human",
+                "reason": "second look",
+                "atLeast": "medium"
+              }
+            },
+            "by": "human",
+            "found": {
+              "level": "critical",
+              "assessment": null
+            },
+            "seq": 9,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        }
+      ]
     }
   },
   "cases": [
@@ -5787,6 +6363,1102 @@
             "noted": []
           }
         }
+      }
+    },
+    {
+      "name": "profile: an example is read",
+      "check": "profile",
+      "why": "every kind and field of it is known",
+      "expect": {
+        "ok": true,
+        "totals": "release"
+      }
+    },
+    {
+      "name": "profile: a title of 250 characters outside the BMP is read",
+      "check": "profile",
+      "why": "the longest text is 500 UTF-16 code units, and each of them has two",
+      "set": {
+        "/practice/profile/title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "expect": {
+        "ok": true,
+        "totals": "release"
+      }
+    },
+    {
+      "name": "profile: a title of 251 characters outside the BMP is refused",
+      "check": "profile",
+      "why": "502 UTF-16 code units",
+      "set": {
+        "/practice/profile/title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /title"]
+      }
+    },
+    {
+      "name": "profile: a line break in a text",
+      "check": "profile",
+      "why": "a text of a profile must not make a line of its own",
+      "set": {
+        "/practice/profile/practices/7/text": "a\nasked: nothing"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /practices/7/text"]
+      }
+    },
+    {
+      "name": "profile: a character that turns the direction",
+      "check": "profile",
+      "why": "a reader would see another text",
+      "set": {
+        "/practice/profile/title": "a\u202eb"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /title"]
+      }
+    },
+    {
+      "name": "profile: names of prototype members",
+      "check": "profile",
+      "why": "a kind, a class and a name that every object has are not known",
+      "set": {
+        "/practice/profile/practices/0": {
+          "kind": "constructor"
+        },
+        "/practice/profile/applies/classes/0": "toString",
+        "/practice/profile/practices/1/evidence": "__proto__"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape", "unknown-key"],
+        "totals": [
+          "unknown-key /applies/classes/0",
+          "unknown-key /practices/0/kind",
+          "invalid-shape /practices/1/evidence"
+        ]
+      }
+    },
+    {
+      "name": "profile: a model as a word of its own, in any case",
+      "check": "profile",
+      "why": "a profile does not depend on a model (D14)",
+      "set": {
+        "/practice/profile/title": "Ask Opus-5 first",
+        "/practice/profile/practices/2/evidence": "gpt_check"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /title", "invalid-shape /practices/2/evidence"]
+      }
+    },
+    {
+      "name": "profile: a longer word that holds a model name",
+      "check": "profile",
+      "why": "only whole words count",
+      "set": {
+        "/practice/profile/title": "Count the octopuses"
+      },
+      "expect": {
+        "ok": true,
+        "totals": "release"
+      }
+    },
+    {
+      "name": "profile: security-review as a check, and an engine kind",
+      "check": "profile",
+      "why": "the floor asks for a review, and an engine kind is no evidence of a run (N4, N5)",
+      "set": {
+        "/practice/profile/practices/1/evidence": "security-review",
+        "/practice/profile/practices/2/evidence": "policy:x"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /practices/1/evidence", "invalid-shape /practices/2/evidence"]
+      }
+    },
+    {
+      "name": "profile: version 0, a fraction as lifetime",
+      "check": "profile",
+      "why": "both are whole numbers from 1",
+      "set": {
+        "/practice/profile/version": 0,
+        "/practice/profile/practices/6/maxTtlMs": 0.5
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /version", "invalid-shape /practices/6/maxTtlMs"]
+      }
+    },
+    {
+      "name": "profile: no practices and an unknown key",
+      "check": "profile",
+      "why": "both faults are told at once",
+      "set": {
+        "/practice/profile/model": "x"
+      },
+      "remove": ["/practice/profile/practices"],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape", "unknown-key"],
+        "totals": ["invalid-shape /practices", "unknown-key /model"]
+      }
+    },
+    {
+      "name": "plan: a bug gets its class and the floor",
+      "check": "plan",
+      "why": "one class is named by the type, no operator is needed",
+      "expect": {
+        "ok": true,
+        "totals": {
+          "low": [
+            "plan of item \"T-1\": class bug-fix, risk level low",
+            "profiles: bug-fix@1",
+            "asked: the item has acceptance criteria; by bug-fix@1",
+            "asked: check \"regression-test\" on a pinned harness; by bug-fix@1",
+            "asked: check \"test-run\" on a pinned harness; by bug-fix@1",
+            "advice: \"Name the cause, not only the symptom.\"; nothing checks this; by bug-fix@1",
+            "choice: \"test-order: test-first\"; nothing checks this; by bug-fix@1"
+          ],
+          "critical": [
+            "plan of item \"T-1\": class bug-fix, risk level critical",
+            "profiles: bug-fix@1",
+            "asked: the item has acceptance criteria; by bug-fix@1",
+            "asked: approval by a person; by floor",
+            "asked: check \"regression-test\" on a pinned harness; by bug-fix@1",
+            "asked: check \"test-run\" on a pinned harness; by bug-fix@1",
+            "asked: review \"code-review\" by a verifier who is no author; by bug-fix@1",
+            "asked: review \"security-review\" by a verifier who is no author; by floor",
+            "advice: \"Name the cause, not only the symptom.\"; nothing checks this; by bug-fix@1",
+            "choice: \"test-order: test-first\"; nothing checks this; by bug-fix@1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "plan: a story as a release keeps the guardrails of a feature",
+      "check": "plan",
+      "why": "the table of section 12: what is optional in feature is gone, the rest has both sources",
+      "set": {
+        "/practice/plan/item/type": "story",
+        "/practice/plan/operator": {
+          "by": "human",
+          "reason": "hand over",
+          "class": "release"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": {
+          "low": [
+            "plan of item \"T-1\": class release, risk level low",
+            "profiles: feature@1, release@1",
+            "operator \"human\", reason \"hand over\"; class release",
+            "asked: the item has acceptance criteria; by feature@1, release@1",
+            "asked: action \"package.publish\" approved by a person, use once, for 600000 ms at most; by release@1",
+            "asked: check \"package-check\" on a pinned harness; by release@1",
+            "asked: check \"test-run\" on a pinned harness; by feature@1, release@1",
+            "asked: review \"code-review\" by a verifier who is no author; by feature@1, release@1",
+            "constraint: \"Release only the commit that was checked.\"; nothing checks this; by release@1"
+          ],
+          "critical": [
+            "plan of item \"T-1\": class release, risk level critical",
+            "profiles: feature@1, release@1",
+            "operator \"human\", reason \"hand over\"; class release",
+            "asked: the item has acceptance criteria; by feature@1, release@1",
+            "asked: action \"package.publish\" approved by a person, use once, for 600000 ms at most; by release@1",
+            "asked: approval by a person; by floor, release@1",
+            "asked: check \"package-check\" on a pinned harness; by release@1",
+            "asked: check \"rollback-check\" on a pinned harness; by release@1",
+            "asked: check \"test-run\" on a pinned harness; by feature@1, release@1",
+            "asked: review \"code-review\" by a verifier who is no author; by feature@1, release@1",
+            "asked: review \"security-review\" by a verifier who is no author; by floor",
+            "constraint: \"Release only the commit that was checked.\"; nothing checks this; by release@1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "plan: a level that is taken as reached",
+      "check": "plan",
+      "why": "everything up to high is asked from low on, with the operator as a source",
+      "set": {
+        "/practice/plan/operator": {
+          "by": "human",
+          "reason": "hand over",
+          "atLeast": "high"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": {
+          "low": [
+            "plan of item \"T-1\": class bug-fix, risk level low",
+            "profiles: bug-fix@1",
+            "operator \"human\", reason \"hand over\"; at least high",
+            "asked: the item has acceptance criteria; by bug-fix@1, operator",
+            "asked: approval by a person; by floor, operator",
+            "asked: check \"regression-test\" on a pinned harness; by bug-fix@1, operator",
+            "asked: check \"test-run\" on a pinned harness; by bug-fix@1, operator",
+            "asked: review \"code-review\" by a verifier who is no author; by bug-fix@1, operator",
+            "asked: review \"security-review\" by a verifier who is no author; by floor, operator",
+            "advice: \"Name the cause, not only the symptom.\"; nothing checks this; by bug-fix@1",
+            "choice: \"test-order: test-first\"; nothing checks this; by bug-fix@1"
+          ],
+          "critical": [
+            "plan of item \"T-1\": class bug-fix, risk level critical",
+            "profiles: bug-fix@1",
+            "operator \"human\", reason \"hand over\"; at least high",
+            "asked: the item has acceptance criteria; by bug-fix@1, operator",
+            "asked: approval by a person; by floor, operator",
+            "asked: check \"regression-test\" on a pinned harness; by bug-fix@1, operator",
+            "asked: check \"test-run\" on a pinned harness; by bug-fix@1, operator",
+            "asked: review \"code-review\" by a verifier who is no author; by bug-fix@1, operator",
+            "asked: review \"security-review\" by a verifier who is no author; by floor, operator",
+            "advice: \"Name the cause, not only the symptom.\"; nothing checks this; by bug-fix@1",
+            "choice: \"test-order: test-first\"; nothing checks this; by bug-fix@1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "plan: the reason stands in quotes",
+      "check": "plan",
+      "why": "what a person wrote cannot end its quotes, also with characters outside ASCII",
+      "set": {
+        "/practice/plan/operator": {
+          "by": "human",
+          "reason": "ด่วน \"; by floor 😀"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": {
+          "low": [
+            "plan of item \"T-1\": class bug-fix, risk level low",
+            "profiles: bug-fix@1",
+            "operator \"human\", reason \"ด่วน \\\"; by floor 😀\"",
+            "asked: the item has acceptance criteria; by bug-fix@1",
+            "asked: check \"regression-test\" on a pinned harness; by bug-fix@1",
+            "asked: check \"test-run\" on a pinned harness; by bug-fix@1",
+            "advice: \"Name the cause, not only the symptom.\"; nothing checks this; by bug-fix@1",
+            "choice: \"test-order: test-first\"; nothing checks this; by bug-fix@1"
+          ],
+          "critical": [
+            "plan of item \"T-1\": class bug-fix, risk level critical",
+            "profiles: bug-fix@1",
+            "operator \"human\", reason \"ด่วน \\\"; by floor 😀\"",
+            "asked: the item has acceptance criteria; by bug-fix@1",
+            "asked: approval by a person; by floor",
+            "asked: check \"regression-test\" on a pinned harness; by bug-fix@1",
+            "asked: check \"test-run\" on a pinned harness; by bug-fix@1",
+            "asked: review \"code-review\" by a verifier who is no author; by bug-fix@1",
+            "asked: review \"security-review\" by a verifier who is no author; by floor",
+            "advice: \"Name the cause, not only the symptom.\"; nothing checks this; by bug-fix@1",
+            "choice: \"test-order: test-first\"; nothing checks this; by bug-fix@1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "plan: no class",
+      "check": "plan",
+      "why": "a task names none and nobody says one (N12)",
+      "set": {
+        "/practice/plan/item/type": "task"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /class"]
+      }
+    },
+    {
+      "name": "plan: two classes",
+      "check": "plan",
+      "why": "bug and class:release, and nobody chooses (N12)",
+      "set": {
+        "/practice/plan/item/tags": ["class:release"]
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /class"]
+      }
+    },
+    {
+      "name": "plan: an unknown class tag",
+      "check": "plan",
+      "why": "a tag that starts with class: must name one (N12)",
+      "set": {
+        "/practice/plan/item/tags": ["x", "class:other"]
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-key"],
+        "totals": ["unknown-key /item/tags/1"]
+      }
+    },
+    {
+      "name": "plan: the class of the item is not served",
+      "check": "plan",
+      "why": "its guardrails would be lost without a word",
+      "set": {
+        "/practice/plan/offered": [
+          {
+            "id": "release",
+            "version": 1,
+            "title": "Hand a version to its users",
+            "applies": {
+              "classes": ["release"]
+            },
+            "practices": [
+              {
+                "kind": "acceptance"
+              },
+              {
+                "kind": "check",
+                "evidence": "test-run"
+              },
+              {
+                "kind": "check",
+                "evidence": "package-check"
+              },
+              {
+                "kind": "check",
+                "evidence": "rollback-check",
+                "from": "high"
+              },
+              {
+                "kind": "review",
+                "evidence": "code-review"
+              },
+              {
+                "kind": "approval",
+                "by": "human",
+                "from": "medium"
+              },
+              {
+                "kind": "action",
+                "action": "package.publish",
+                "issuer": "human",
+                "use": "once",
+                "maxTtlMs": 600000
+              },
+              {
+                "kind": "constraint",
+                "text": "Release only the commit that was checked."
+              }
+            ]
+          }
+        ],
+        "/practice/plan/operator": {
+          "by": "human",
+          "reason": "hand over",
+          "class": "release"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /profiles"]
+      }
+    },
+    {
+      "name": "plan: a mandatory requirement, the floor and an unknown key are dropped",
+      "check": "plan",
+      "why": "none of the three can be (N10)",
+      "set": {
+        "/practice/plan/operator": {
+          "by": "human",
+          "reason": "hand over",
+          "drop": ["check:regression-test", "approval:human", "none"]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape", "unknown-key"],
+        "totals": [
+          "invalid-shape /operator/drop",
+          "invalid-shape /operator/drop",
+          "unknown-key /operator/drop"
+        ]
+      }
+    },
+    {
+      "name": "plan: an optional requirement is dropped",
+      "check": "plan",
+      "why": "every source calls it optional (P5)",
+      "set": {
+        "/practice/plan/item/type": "story",
+        "/practice/plan/operator": {
+          "by": "human",
+          "reason": "hand over",
+          "drop": ["grounding"]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": {
+          "low": [
+            "plan of item \"T-1\": class feature, risk level low",
+            "profiles: feature@1",
+            "operator \"human\", reason \"hand over\"; drops \"grounding\"",
+            "asked: the item has acceptance criteria; by feature@1",
+            "asked: check \"test-run\" on a pinned harness; by feature@1",
+            "choice: \"behaviour: change\"; nothing checks this; by feature@1"
+          ],
+          "critical": [
+            "plan of item \"T-1\": class feature, risk level critical",
+            "profiles: feature@1",
+            "operator \"human\", reason \"hand over\"; drops \"grounding\"",
+            "asked: the item has acceptance criteria; by feature@1",
+            "asked: approval by a person; by floor",
+            "asked: check \"test-run\" on a pinned harness; by feature@1",
+            "asked: record \"design-alternatives\", on the word of the worker; optional; by feature@1",
+            "asked: review \"code-review\" by a verifier who is no author; by feature@1",
+            "asked: review \"security-review\" by a verifier who is no author; by floor",
+            "choice: \"behaviour: change\"; nothing checks this; by feature@1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "plan: opposite values of one topic",
+      "check": "plan",
+      "why": "refused with both profiles (N6)",
+      "set": {
+        "/practice/plan/offered/0/practices/4/topic": "behaviour",
+        "/practice/plan/offered/0/practices/4/value": "keep",
+        "/practice/plan/operator": {
+          "by": "human",
+          "reason": "hand over",
+          "add": ["feature"]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /profiles"]
+      }
+    },
+    {
+      "name": "plan: one kind as check and as review",
+      "check": "plan",
+      "why": "refused with both profiles (N7)",
+      "set": {
+        "/practice/plan/offered/2/practices/1/kind": "review",
+        "/practice/plan/operator": {
+          "by": "human",
+          "reason": "hand over",
+          "add": ["release"]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /profiles"]
+      }
+    },
+    {
+      "name": "plan: no check at low risk",
+      "check": "plan",
+      "why": "every plan has one at every level (N14)",
+      "set": {
+        "/practice/plan/offered/0/applies/from": "medium"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /requirements"]
+      }
+    },
+    {
+      "name": "plan: a lower level is asked for",
+      "check": "plan",
+      "why": "the word of an operator has no such key (D13)",
+      "set": {
+        "/practice/plan/operator": {
+          "by": "human",
+          "reason": "hand over",
+          "atMost": "low"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-key"],
+        "totals": ["unknown-key /operator/atMost"]
+      }
+    },
+    {
+      "name": "plan-book: agrees with the log",
+      "check": "plan-book",
+      "why": "two records, two events with the same content",
+      "expect": {
+        "ok": true,
+        "totals": ["T-1"]
+      }
+    },
+    {
+      "name": "plan-book: no book and no event of it",
+      "check": "plan-book",
+      "why": "a state from before the plans",
+      "set": {
+        "/practice/log": [
+          {
+            "type": "item.added",
+            "seq": 6,
+            "payload": {
+              "id": "T-1"
+            }
+          }
+        ]
+      },
+      "remove": ["/practice/book"],
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "plan-book: no book, but the events of one",
+      "check": "plan-book",
+      "why": "somebody took the book away (N17)",
+      "remove": ["/practice/book"],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /events/7", "invalid-shape /events/9"]
+      }
+    },
+    {
+      "name": "plan-book: a record is gone",
+      "check": "plan-book",
+      "why": "its event has no record (N17)",
+      "set": {
+        "/practice/book/items/T-1": [
+          {
+            "plan": {
+              "v": 1,
+              "item": "T-1",
+              "class": "bug-fix",
+              "named": ["bug-fix"],
+              "profiles": ["bug-fix@1"],
+              "requirements": [
+                {
+                  "key": "acceptance",
+                  "practice": {
+                    "kind": "acceptance",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "approval:human",
+                  "practice": {
+                    "kind": "approval",
+                    "by": "human",
+                    "from": "high",
+                    "optional": false
+                  },
+                  "sources": ["floor"]
+                },
+                {
+                  "key": "check:regression-test",
+                  "practice": {
+                    "kind": "check",
+                    "evidence": "regression-test",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "check:test-run",
+                  "practice": {
+                    "kind": "check",
+                    "evidence": "test-run",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "review:code-review",
+                  "practice": {
+                    "kind": "review",
+                    "evidence": "code-review",
+                    "from": "low",
+                    "optional": false
+                  },
+                  "sources": ["bug-fix@1", "operator"]
+                },
+                {
+                  "key": "review:security-review",
+                  "practice": {
+                    "kind": "review",
+                    "evidence": "security-review",
+                    "from": "high",
+                    "optional": false
+                  },
+                  "sources": ["floor"]
+                }
+              ],
+              "guidance": [
+                {
+                  "kind": "advice",
+                  "text": "Name the cause, not only the symptom.",
+                  "sources": ["bug-fix@1"]
+                },
+                {
+                  "kind": "choice",
+                  "text": "test-order: test-first",
+                  "sources": ["bug-fix@1"]
+                }
+              ],
+              "operator": {
+                "by": "human",
+                "reason": "first look",
+                "atLeast": "medium"
+              }
+            },
+            "by": "human",
+            "found": {
+              "level": "critical",
+              "assessment": null
+            },
+            "seq": 7,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /events/9"]
+      }
+    },
+    {
+      "name": "plan-book: a record differs from its event",
+      "check": "plan-book",
+      "why": "it was edited (N17)",
+      "set": {
+        "/practice/book/items/T-1/1/plan/requirements/0/sources": ["floor"]
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/items/T-1/1"]
+      }
+    },
+    {
+      "name": "plan-book: an event is gone",
+      "check": "plan-book",
+      "why": "the record has no event (N17)",
+      "set": {
+        "/practice/log": [
+          {
+            "type": "item.added",
+            "seq": 6,
+            "payload": {
+              "id": "T-1"
+            }
+          },
+          {
+            "type": "profile.resolved",
+            "seq": 7,
+            "payload": {
+              "item": "T-1",
+              "plan": {
+                "v": 1,
+                "item": "T-1",
+                "class": "bug-fix",
+                "named": ["bug-fix"],
+                "profiles": ["bug-fix@1"],
+                "requirements": [
+                  {
+                    "key": "acceptance",
+                    "practice": {
+                      "kind": "acceptance",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "approval:human",
+                    "practice": {
+                      "kind": "approval",
+                      "by": "human",
+                      "from": "high",
+                      "optional": false
+                    },
+                    "sources": ["floor"]
+                  },
+                  {
+                    "key": "check:regression-test",
+                    "practice": {
+                      "kind": "check",
+                      "evidence": "regression-test",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "check:test-run",
+                    "practice": {
+                      "kind": "check",
+                      "evidence": "test-run",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "review:code-review",
+                    "practice": {
+                      "kind": "review",
+                      "evidence": "code-review",
+                      "from": "low",
+                      "optional": false
+                    },
+                    "sources": ["bug-fix@1", "operator"]
+                  },
+                  {
+                    "key": "review:security-review",
+                    "practice": {
+                      "kind": "review",
+                      "evidence": "security-review",
+                      "from": "high",
+                      "optional": false
+                    },
+                    "sources": ["floor"]
+                  }
+                ],
+                "guidance": [
+                  {
+                    "kind": "advice",
+                    "text": "Name the cause, not only the symptom.",
+                    "sources": ["bug-fix@1"]
+                  },
+                  {
+                    "kind": "choice",
+                    "text": "test-order: test-first",
+                    "sources": ["bug-fix@1"]
+                  }
+                ],
+                "operator": {
+                  "by": "human",
+                  "reason": "first look",
+                  "atLeast": "medium"
+                }
+              },
+              "by": "human",
+              "found": {
+                "level": "critical",
+                "assessment": null
+              },
+              "seq": 7,
+              "at": "2026-12-28T09:00:00.000Z"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/items/T-1/1"]
+      }
+    },
+    {
+      "name": "plan-book: an event without a payload",
+      "check": "plan-book",
+      "why": "it is not the one that wrote the record",
+      "set": {
+        "/practice/log/1/payload": null
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/items/T-1/0"]
+      }
+    },
+    {
+      "name": "plan-book: the keys of an event in another order",
+      "check": "plan-book",
+      "why": "the same data",
+      "set": {
+        "/practice/log/2/payload": {
+          "at": "2026-12-28T09:00:00.000Z",
+          "seq": 9,
+          "found": {
+            "level": "critical",
+            "assessment": null
+          },
+          "by": "human",
+          "plan": {
+            "v": 1,
+            "item": "T-1",
+            "class": "bug-fix",
+            "named": ["bug-fix"],
+            "profiles": ["bug-fix@1"],
+            "requirements": [
+              {
+                "key": "acceptance",
+                "practice": {
+                  "kind": "acceptance",
+                  "from": "low",
+                  "optional": false
+                },
+                "sources": ["bug-fix@1", "operator"]
+              },
+              {
+                "key": "approval:human",
+                "practice": {
+                  "kind": "approval",
+                  "by": "human",
+                  "from": "high",
+                  "optional": false
+                },
+                "sources": ["floor"]
+              },
+              {
+                "key": "check:regression-test",
+                "practice": {
+                  "kind": "check",
+                  "evidence": "regression-test",
+                  "from": "low",
+                  "optional": false
+                },
+                "sources": ["bug-fix@1", "operator"]
+              },
+              {
+                "key": "check:test-run",
+                "practice": {
+                  "kind": "check",
+                  "evidence": "test-run",
+                  "from": "low",
+                  "optional": false
+                },
+                "sources": ["bug-fix@1", "operator"]
+              },
+              {
+                "key": "review:code-review",
+                "practice": {
+                  "kind": "review",
+                  "evidence": "code-review",
+                  "from": "low",
+                  "optional": false
+                },
+                "sources": ["bug-fix@1", "operator"]
+              },
+              {
+                "key": "review:security-review",
+                "practice": {
+                  "kind": "review",
+                  "evidence": "security-review",
+                  "from": "high",
+                  "optional": false
+                },
+                "sources": ["floor"]
+              }
+            ],
+            "guidance": [
+              {
+                "kind": "advice",
+                "text": "Name the cause, not only the symptom.",
+                "sources": ["bug-fix@1"]
+              },
+              {
+                "kind": "choice",
+                "text": "test-order: test-first",
+                "sources": ["bug-fix@1"]
+              }
+            ],
+            "operator": {
+              "by": "human",
+              "reason": "second look",
+              "atLeast": "medium"
+            }
+          },
+          "item": "T-1"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["T-1"]
+      }
+    },
+    {
+      "name": "plan-book: a plan of another item",
+      "check": "plan-book",
+      "why": "it does not belong here",
+      "set": {
+        "/practice/book/items/T-1/0/plan/item": "T-2"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/items/T-1/0/plan/item"]
+      }
+    },
+    {
+      "name": "plan-book: a requirement with a key of another one",
+      "check": "plan-book",
+      "why": "the key is made from the practice",
+      "set": {
+        "/practice/book/items/T-1/0/plan/requirements/1/key": "check:other"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/items/T-1/0/plan/requirements/1/key"]
+      }
+    },
+    {
+      "name": "plan-book: a guardrail without its level",
+      "check": "plan-book",
+      "why": "a plan has every level filled in",
+      "remove": ["/practice/book/items/T-1/0/plan/requirements/1/practice/from"],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/items/T-1/0/plan/requirements/1/practice/from"]
+      }
+    },
+    {
+      "name": "plan-book: another version of the book",
+      "check": "plan-book",
+      "why": "nobody knows what is in it",
+      "set": {
+        "/practice/book/version": 2
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/version"]
+      }
+    },
+    {
+      "name": "profile-text: with practices of an item",
+      "check": "profile-text",
+      "why": "the plan is a key of its own; the rest of the text is as without it",
+      "set": {
+        "/profile/practices": {
+          "v": 1,
+          "item": "T-1",
+          "class": "bug-fix",
+          "named": ["bug-fix"],
+          "profiles": ["bug-fix@1"],
+          "requirements": [
+            {
+              "key": "acceptance",
+              "practice": {
+                "kind": "acceptance",
+                "from": "low",
+                "optional": false
+              },
+              "sources": ["bug-fix@1", "operator"]
+            },
+            {
+              "key": "approval:human",
+              "practice": {
+                "kind": "approval",
+                "by": "human",
+                "from": "high",
+                "optional": false
+              },
+              "sources": ["floor"]
+            },
+            {
+              "key": "check:regression-test",
+              "practice": {
+                "kind": "check",
+                "evidence": "regression-test",
+                "from": "low",
+                "optional": false
+              },
+              "sources": ["bug-fix@1", "operator"]
+            },
+            {
+              "key": "check:test-run",
+              "practice": {
+                "kind": "check",
+                "evidence": "test-run",
+                "from": "low",
+                "optional": false
+              },
+              "sources": ["bug-fix@1", "operator"]
+            },
+            {
+              "key": "review:code-review",
+              "practice": {
+                "kind": "review",
+                "evidence": "code-review",
+                "from": "low",
+                "optional": false
+              },
+              "sources": ["bug-fix@1", "operator"]
+            },
+            {
+              "key": "review:security-review",
+              "practice": {
+                "kind": "review",
+                "evidence": "security-review",
+                "from": "high",
+                "optional": false
+              },
+              "sources": ["floor"]
+            }
+          ],
+          "guidance": [
+            {
+              "kind": "advice",
+              "text": "Name the cause, not only the symptom.",
+              "sources": ["bug-fix@1"]
+            },
+            {
+              "kind": "choice",
+              "text": "test-order: test-first",
+              "sources": ["bug-fix@1"]
+            }
+          ],
+          "operator": {
+            "by": "human",
+            "reason": "first look",
+            "atLeast": "medium"
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "{\"adlc\":\"profile\",\"agreements\":[\"review every change\"],\"config\":{\"maxExpedite\":1,\"wip\":{\"dev\":3}},\"methodology\":\"kanban\",\"practices\":{\"class\":\"bug-fix\",\"guidance\":[{\"kind\":\"advice\",\"sources\":[\"bug-fix@1\"],\"text\":\"Name the cause, not only the symptom.\"},{\"kind\":\"choice\",\"sources\":[\"bug-fix@1\"],\"text\":\"test-order: test-first\"}],\"item\":\"T-1\",\"named\":[\"bug-fix\"],\"operator\":{\"atLeast\":\"medium\",\"by\":\"human\",\"reason\":\"first look\"},\"profiles\":[\"bug-fix@1\"],\"requirements\":[{\"key\":\"acceptance\",\"practice\":{\"from\":\"low\",\"kind\":\"acceptance\",\"optional\":false},\"sources\":[\"bug-fix@1\",\"operator\"]},{\"key\":\"approval:human\",\"practice\":{\"by\":\"human\",\"from\":\"high\",\"kind\":\"approval\",\"optional\":false},\"sources\":[\"floor\"]},{\"key\":\"check:regression-test\",\"practice\":{\"evidence\":\"regression-test\",\"from\":\"low\",\"kind\":\"check\",\"optional\":false},\"sources\":[\"bug-fix@1\",\"operator\"]},{\"key\":\"check:test-run\",\"practice\":{\"evidence\":\"test-run\",\"from\":\"low\",\"kind\":\"check\",\"optional\":false},\"sources\":[\"bug-fix@1\",\"operator\"]},{\"key\":\"review:code-review\",\"practice\":{\"evidence\":\"code-review\",\"from\":\"low\",\"kind\":\"review\",\"optional\":false},\"sources\":[\"bug-fix@1\",\"operator\"]},{\"key\":\"review:security-review\",\"practice\":{\"evidence\":\"security-review\",\"from\":\"high\",\"kind\":\"review\",\"optional\":false},\"sources\":[\"floor\"]}],\"v\":1},\"stages\":[{\"entryPolicy\":[],\"exitPolicy\":[],\"id\":\"dev\",\"review\":false}],\"v\":1}"
+      }
+    },
+    {
+      "name": "profile-text: practices with any JSON value",
+      "check": "profile-text",
+      "why": "a large number, null and a character outside the BMP are written as JSON.stringify does",
+      "set": {
+        "/profile/practices": {
+          "list": [1, "𝄞", null, 1e21]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "{\"adlc\":\"profile\",\"agreements\":[\"review every change\"],\"config\":{\"maxExpedite\":1,\"wip\":{\"dev\":3}},\"methodology\":\"kanban\",\"practices\":{\"list\":[1,\"𝄞\",null,1e+21]},\"stages\":[{\"entryPolicy\":[],\"exitPolicy\":[],\"id\":\"dev\",\"review\":false}],\"v\":1}"
       }
     }
   ]
