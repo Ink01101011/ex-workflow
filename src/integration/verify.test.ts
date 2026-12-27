@@ -174,7 +174,7 @@ async function atGate(
 ): Promise<Bench> {
   const b = bench(sprint(tokens));
   b.h.script("T-1", brings());
-  const sent = value(await dispatchReady(b.ports, given, "h-1", 1));
+  const sent = value(await dispatchReady(b.ports, given, "h-1"));
   const [hold] = sent.holds as [Hold];
   await updateState(b.store, (s) => ({
     state: during(s),

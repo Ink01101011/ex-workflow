@@ -103,12 +103,13 @@ async function world(setup: Setup, open: (s: State) => StateStorePort | Promise<
   const h = fakeHost({ now: at(1), facts });
   const store = await open(board(items));
   const w: World = { h, store, ports: { ...h, store } };
+  const all = { ...options, maxParallel: items.length };
   if (late) {
     // the starts are lost with the process
     const start = () => Promise.reject(new Error("never sent"));
     const runner = { ...h.runner, start };
-    value(await dispatchReady({ ...w.ports, runner }, options, "h-0", items.length));
-  } else value(await dispatchReady(w.ports, options, "h-0", items.length));
+    value(await dispatchReady({ ...w.ports, runner }, all, "h-0"));
+  } else value(await dispatchReady(w.ports, all, "h-0"));
   await before?.(w);
   h.clock.advance(LEASE_OVER);
   return w;

@@ -846,8 +846,7 @@ export function dispatchReady<N extends string>(
   ports: HostPorts<N>,
   options: IntegratedOptions<N>,
   holder: ContractId,
-  places: number,
-): Promise<Answer<LaunchPlan>>;
+): Promise<Answer<Dispatched>>; // the one launch step; it counts the free places itself, the caller bounds the ports
 // unstarted.ts
 /** sealed (with `hold`), or still `issued` (without) */
 export function endUnstarted<N extends string>(
@@ -893,6 +892,8 @@ export interface LaunchPlan {
   skipped: Skipped[];
   reason?: PlanReason;
 }
+/** `capacity`: what the host said it takes; 0 when it could not tell */
+export type Dispatched = LaunchPlan & { capacity: number };
 /** Built by the host from the real call, never from the agent's text (C5 section 5). */
 export interface EffectRequest {
   grantId: ContractId;
@@ -1167,7 +1168,7 @@ export function runIntegrated<N extends string>(
 
 `cancelAttempt` only saves the request and tells the host; the holder of the lease, or the next one, ends the attempt. `verifyAgain` launches with a lease of a new holder that gives it up at once after the start, so the run loop takes the attempt over; if nothing supervises, the next `recoverIntegrated` does.
 
-- The loop launches with its own step, not with `dispatchReady`, for the free places above.
+- The loop launches with `dispatchReady` too: one step launches, on ports that have the time limit of the loop, and the free places are counted in the state that the launch replaces.
 - No host call takes longer than a third of the lease, and leases are renewed beside the loop. Calls of the store have no limit.
 - `problems` are those of the last complete round and the reports that no attempt could use, each once, at most 100. Why an idle job starts nothing is told with `over-budget` at `/capacity`, `/maxParallel` or `/plan`. When the host gives no facts while nothing runs, the loop ends as `idle` with that problem; calling it again resumes.
 - An error of the store ends the loop and goes to the caller. 20 conflicts in a row only delay the step.

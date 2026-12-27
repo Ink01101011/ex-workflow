@@ -1067,6 +1067,36 @@ test("a host call that never answers: the leases of the others are kept, and the
   }
 });
 
+test("a launch step whose host call never answers ends after the limit, and the job goes on", async () => {
+  for (const name of ["facts", "capacity", "start"] as const) {
+    const b = bench(board(), {});
+    let hung = 0;
+    const once =
+      <A extends unknown[], T>(f: (...a: A) => Promise<T>) =>
+      (...a: A): Promise<T> =>
+        hung++ === 0 ? new Promise<never>(() => {}) : f(...a);
+    const { runner, facts } = b.ports;
+    const ports: HostPorts = {
+      ...b.ports,
+      ...(name === "facts"
+        ? { facts: once(facts) }
+        : { runner: { ...runner, [name]: once((runner as never)[name]) } }),
+    };
+    // facts and capacity: nothing runs yet, so the loop ends and says why
+    let r = await run(b, undefined, ports);
+    assert.equal(hung > 0, true, name);
+    if (name !== "start") {
+      const why = { facts: "unsupported-host /facts", capacity: "over-budget /capacity" }[name];
+      assert.deepEqual([r.status, codes(r)], ["idle", [why]], name);
+      assert.ok(b.clock.seconds >= 40 && b.clock.seconds < 50, `${name}: ${b.clock.seconds}`);
+      r = await run(b, undefined, ports);
+    }
+    assert.deepEqual([r.status, r.problems], ["done", []], name);
+    assert.ok(b.clock.seconds < 200, `${name}: ${b.clock.seconds}`);
+    invariants(b, await load(b));
+  }
+});
+
 test("one call that fails, before or after the host did it, costs no run and is no problem at the end", async () => {
   for (const name of [...METHODS, ...RECEIPTS, "facts"] as const)
     for (const when of ["before", "after"] as const) {

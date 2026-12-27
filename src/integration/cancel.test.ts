@@ -59,7 +59,7 @@ async function dispatched(options = plain): Promise<Bench & { id: string }> {
   const store = memoryStore(s);
   const h = fakeHost({ now: at(1) });
   const b = { h, store, ports: { ...h, store }, options };
-  value(await dispatchReady(b.ports, options, "h-1", 1));
+  value(await dispatchReady(b.ports, options, "h-1"));
   h.clock.advance(1000);
   return { ...b, id: attempts(await load(b))[0]!.ref.attemptId };
 }
@@ -250,7 +250,7 @@ test("revokeGrant of a permission that a person refused, or in a broken book, is
 test("revokeGrant: a used grant: the cancel of its run is in the same write, and the host is told", async () => {
   const b = await dispatched(granted);
   const grantId = await approve(b);
-  value(await dispatchReady(b.ports, b.options, "h-1", 1));
+  value(await dispatchReady(b.ports, b.options, "h-1"));
   assert.equal(b.h.starts.length, 1);
   const { writes } = b.store;
   assert.deepEqual(value(await revokeGrant(b.ports, b.options, grantId, ask)), { started: true });
@@ -270,10 +270,10 @@ test("revokeGrant of a used grant that ran out asks for the cancel of its run, a
   const options = { ...granted, policy: { actions: { ...policy.actions, "run.start": rule } } };
   const b = await dispatched(options);
   const grantId = await approve(b);
-  value(await dispatchReady(b.ports, options, "h-1", 1));
+  value(await dispatchReady(b.ports, options, "h-1"));
   b.h.clock.advance(1_000_000);
   // the next plan closes the grant, and stops nothing
-  value(await dispatchReady(b.ports, options, "h-1", 1));
+  value(await dispatchReady(b.ports, options, "h-1"));
   const before = await load(b);
   assert.deepEqual(
     [grants(before)[0]!.status, attempts(before)[0]!.cancel],
@@ -308,10 +308,10 @@ test("revokeGrant of a grant that ran out without a use, or was closed for anoth
   const options = { ...granted, policy: { actions: { ...policy.actions, "run.start": rule } } };
   const c = await dispatched(options);
   const used = await approve(c);
-  value(await dispatchReady(c.ports, options, "h-1", 1));
+  value(await dispatchReady(c.ports, options, "h-1"));
   const { state, revision } = await c.store.load();
   await c.store.save(editItem(state, "T-1", { acceptance: ["B"] }, SRM, at(10)), revision);
-  value(await dispatchReady(c.ports, options, "h-1", 1));
+  value(await dispatchReady(c.ports, options, "h-1"));
   assert.equal(attempts(await load(c))[0]!.cancel!.by, "system");
   assert.deepEqual(codes(await revokeGrant(c.ports, options, used, ask)), refusal);
 });
@@ -319,7 +319,7 @@ test("revokeGrant of a grant that ran out without a use, or was closed for anoth
 test("revokeGrant of a used grant keeps a cancel that was asked before", async () => {
   const b = await dispatched(granted);
   const grantId = await approve(b);
-  value(await dispatchReady(b.ports, b.options, "h-1", 1));
+  value(await dispatchReady(b.ports, b.options, "h-1"));
   value(await cancelAttempt(b.ports, b.options, b.id, ask));
   value(await revokeGrant(b.ports, b.options, grantId, { ...ask, reason: "second" }));
   assert.equal(attempts(await load(b))[0]!.cancel!.reason, ask.reason);
