@@ -68,8 +68,12 @@ function bookOf(state: WorkflowState<string>): Checked<PlanBook> {
   const read = readPlanBook(stored, events);
   if (!read.ok) return read;
   const book = deepFreeze(read.value);
-  if (key) readings.set(key, { events, n: events.length, last: events.at(-1), book });
+  if (key) keep(key, events, book);
   return accept(book);
+}
+
+function keep(key: object, events: readonly Event[], book: PlanBook): void {
+  readings.set(key, { events, n: events.length, last: events.at(-1), book });
 }
 
 /** The present plan of an item; `undefined` when none was recorded. */
@@ -160,7 +164,9 @@ function record<N extends string>(
     at: now,
   };
   const logged = appendEvent(state, "profile.resolved", by, { item: itemId, ...entry }, now);
-  const next: PlanBook = { version: 1, items: { ...items, [itemId]: [...own, entry] } };
+  // a good book with one good record more: read again for each item, many items cost their square
+  const next: PlanBook = deepFreeze({ version: 1, items: { ...items, [itemId]: [...own, entry] } });
+  keep(next, logged.events, next);
   return accept({ state: writeExt(logged, PROFILES_KEY, next), plan });
 }
 

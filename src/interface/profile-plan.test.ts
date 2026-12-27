@@ -330,6 +330,20 @@ test("N17: a good reading is kept for the same book and the same log only", () =
   assert.equal(planOf(inPlace, "T-2").ok, false, "one event less in the same list");
 });
 
+test("N45: the book just written is known, and is the one a reader of the file gets", () => {
+  const s = planned(s1);
+  const written = () =>
+    readExt<{ items: Record<string, unknown[]> }>(s, PROFILES_KEY)!.items["T-2"]!;
+  assert.equal(value(planOf(s, "T-2")), written()[0], "not read a second time");
+  assert.throws(() => written().pop(), TypeError, "so nobody may change it");
+  // from the file it is read and compared with the log, and says the same
+  const file = JSON.parse(JSON.stringify(s)) as State;
+  assert.deepEqual(value(planOf(file, "T-2")), written()[0]);
+  assert.equal(value(planOf(file, "T-2")), value(planOf(file, "T-2")), "read once");
+  // it is known for this log only
+  assert.equal(planOf({ ...s, events: s.events.slice(0, -1) }, "T-2").ok, false);
+});
+
 test("N18: an approval of plan A is denied by its digest at B and by the event at A", () => {
   const a = under(s0, source);
   const granted = approve(request(a, setup), setup);

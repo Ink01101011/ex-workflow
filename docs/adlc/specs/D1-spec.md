@@ -464,6 +464,7 @@ Each names a way to weaken a guardrail. The test is red without its guard.
 | N42 | A plan that lacks or loosens a row of the one before, without an operator: a feature whose `code-review` failed becomes `performance`; a bug whose `regression-test` failed becomes a task | Refused with the names of the rows; with an operator's reason recorded, and event and view have what went | D1-8 |
 | N43 | The operator is a role that was sent into the run of the author, also for a review only, or that delivered the artifact; or the evidence book cannot be read | Refused; a role that made nothing, or a person, is taken | D1-8 |
 | N44 | A binding without `reviewers`; a plan with a review when none of them is registered, or when all work on the item, as the default author in each of the six methodologies | `invalid-input`; refused when the plan is recorded and at every later use, with what to set. A second reviewer, or a registered one, leads out | D1-8 |
+| N45 | A plan is recorded for each of many items | The book just written is known and frozen, not read again; from the file it is read, compared with the log, and the same | D1-8 |
 
 ## 11. Positive cases
 
