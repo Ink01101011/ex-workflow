@@ -39,6 +39,8 @@ export interface StartOrder {
   /** the model the run is asked to use */
   model: string;
   lane: "enforced" | "advisory";
+  /** `CapabilityFacts.tableId` when the launch was decided; a host with another one refuses (`fenced`) */
+  tableId: ContractId;
 }
 export type StartAnswer =
   | { kind: "started" }
@@ -53,7 +55,7 @@ export type StartAnswer =
 export type RunStatus =
   | { kind: "running" }
   | { kind: "finished" }
-  /** the host has no trace of it; a start may still be on its way */
+  /** this table never saw the key; a start may still be on its way. Lost, and known to be: `unknown` */
   | { kind: "absent" }
   | { kind: "fenced" }
   | { kind: "unknown"; message: string };
@@ -95,6 +97,8 @@ export interface ReceiptPort {
 export type Enforcement = "enforced" | "advisory" | "unsupported";
 export interface CapabilityFacts {
   hostId: string;
+  /** made once together with the host's table of keys, kept with it, and never used again */
+  tableId: ContractId;
   kind: "real" | "fake";
   contractVersions: number[];
   idempotentStart: boolean;

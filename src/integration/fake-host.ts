@@ -70,7 +70,7 @@ export type FakeMethod =
   | "facts";
 /** A receipt to end the run with, or one made from the order that started it. */
 export type FakeReceipt = Receipt | ((order: StartOrder) => Receipt);
-/** `hang` runs until `finish`; `lose` ends and nobody knows how; `forget` leaves no trace at all. */
+/** `hang` runs until `finish`; `lose` ends and nobody knows how; `forget` loses its entry, and the host knows it. */
 export type FakePlan = FakeReceipt | "hang" | "lose" | "forget";
 export interface FakeHostOptions {
   /** runs at one time; default 8 */
@@ -96,6 +96,8 @@ export interface FakeHost extends Omit<HostPorts, "store"> {
   holdStart(): void;
   releaseStart(): void;
   restart(): void;
+  /** loses the whole table: keys, fences, seals, receipts. The new one has a new `tableId`. */
+  wipe(): void;
   /** the runs that began */
   readonly starts: StartOrder[];
   readonly effects: Array<{ attemptId: ContractId; key: string }>;
@@ -116,6 +118,8 @@ const refused = (why: Refused["why"]): Refused => ({
   why,
   message: `fake host: ${why}`,
 });
+
+const lostEntry = { kind: "unknown" as const, message: "fake host: its entry was lost" };
 
 /** Of the canonical text, as the runtime stores it with the attempt. */
 const digestOf = (receipt: Receipt): Digest => {
@@ -153,6 +157,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
   const { capacity = 8, now = "2026-12-27T00:00:00.000Z" } = options;
   const facts: CapabilityFacts = {
     hostId: "fake-host",
+    tableId: "table-fake-1",
     contractVersions: [CONTRACT_VERSION],
     idempotentStart: true,
     fencing: true,
@@ -168,6 +173,9 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
   const runs = new Map<string, Run>();
   const fences = new Map<string, number>();
   const seals = new Map<string, Refused["why"]>();
+  /** keys whose entry was lost */
+  const forgotten = new Set<string>();
+  let tables = 1;
   const plans = new Map<string, FakePlan>();
   const failures = new Map<FakeMethod, When[]>();
   let held: Array<{ arrive: () => void; drop: () => void }> | undefined;
@@ -212,7 +220,10 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
 
   function end(key: string, run: Run, plan: FakePlan): void {
     if (plan === "hang") return;
-    if (plan === "forget") return void runs.delete(key);
+    if (plan === "forget") {
+      forgotten.add(key);
+      return void runs.delete(key);
+    }
     run.state = "finished";
     if (plan === "lose") {
       run.receipt = "lost";
@@ -227,7 +238,10 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
     const { key, envelope } = order;
     // a cancel knows only the attempt: any other key would escape its seal
     if (key !== accountingKey(envelope.identity)) return refused("key-conflict");
+    // an order for a table that is gone: nobody knows whether that one had started or sealed the key
+    if (order.tableId !== facts.tableId) return refused("fenced");
     if (!seen(key, order.fence)) return refused("fenced");
+    if (forgotten.has(key)) return refused("fenced");
     const sealed = seals.get(key);
     if (sealed) return refused(sealed);
     const known = runs.get(key);
@@ -275,6 +289,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
         () => {
           const key = accountingKey(ref);
           if (!seen(key, fence)) return { kind: "fenced" as const };
+          if (forgotten.has(key)) return lostEntry;
           const run = runs.get(key);
           if (!run) return { kind: "absent" as const };
           if (run.state === "unknown")
@@ -291,6 +306,7 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
         () => {
           const key = accountingKey(ref);
           if (!seen(key, fence)) return { kind: "fenced" as const };
+          if (forgotten.has(key)) return lostEntry;
           const run = runs.get(key);
           if (run?.state === "running") return { kind: "stopping" as const };
           if (run?.state === "finished") return { kind: "finished" as const };
@@ -386,6 +402,10 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
       }
       for (const start of held ?? []) start.drop();
       if (held) held = [];
+    },
+    wipe() {
+      for (const table of [runs, fences, seals, forgotten]) table.clear();
+      facts.tableId = `table-fake-${++tables}`;
     },
     starts,
     effects,

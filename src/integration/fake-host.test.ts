@@ -14,12 +14,24 @@ import type { Receipt, StartOrder } from "./ports.ts";
 
 const T0 = "2026-12-27T00:00:00.000Z";
 
-function order(attemptId = "a-1", fence = 1, inputDigest?: string): StartOrder {
+function order(
+  attemptId = "a-1",
+  fence = 1,
+  inputDigest?: string,
+  tableId = "table-fake-1",
+): StartOrder {
   const envelope = sampleDispatch();
   envelope.identity.attemptId = attemptId;
   envelope.reservation.key = `run-1/d-1/${attemptId}`;
   if (inputDigest) envelope.revisions.inputDigest = inputDigest;
-  return { envelope, key: envelope.reservation.key, fence, model: "model-x", lane: "enforced" };
+  return {
+    envelope,
+    key: envelope.reservation.key,
+    fence,
+    model: "model-x",
+    lane: "enforced",
+    tableId,
+  };
 }
 const ref = (attemptId = "a-1") => ({
   runId: "run-1",
@@ -162,7 +174,9 @@ test("a run hangs without a plan, and ends by its plan", async () => {
 
   host.script("T-1", "forget");
   await host.runner.start(order("a-4"));
-  assert.equal(await statusOf(host, "a-4"), "absent");
+  assert.equal(await statusOf(host, "a-4"), "unknown");
+  assert.equal(await cancelOf(host, "a-4"), "unknown");
+  assert.equal(await why(host.runner.start(order("a-4"))), "fenced");
   assert.equal(await readOf(host, "a-4"), "none");
   assert.deepEqual(
     (await host.receipts.pending("run-1")).map((r) => r.attemptId),
@@ -252,6 +266,40 @@ test("restart keeps keys, fences, seals and receipts; runs and held starts are g
   assert.equal(await readOf(host, "a-2"), "receipt");
   assert.equal(await statusOf(host, "a-4"), "absent");
   assert.equal(host.starts.length, 2);
+});
+
+test("wipe: a new table id, nothing is known any more, and an order for the old table is refused", async () => {
+  const host = hostWith();
+  const before = (await host.facts()).tableId;
+  host.script("T-1", receipt());
+  await host.runner.start(order("a-1", 5));
+  host.script("T-1", "forget");
+  await host.runner.start(order("a-2"));
+  await host.runner.cancel(ref("a-3"), 1, "test");
+  host.holdStart();
+  const late = host.runner.start(order("a-4"));
+  host.wipe();
+  const { tableId } = await host.facts();
+  assert.notEqual(tableId, before);
+  host.releaseStart();
+  assert.equal(await why(late), "fenced");
+  assert.equal(await why(host.runner.start(order("a-3"))), "fenced");
+  // a lower fence is taken again: the fences are gone too
+  for (const id of ["a-1", "a-2"]) assert.equal(await statusOf(host, id, 1), "absent");
+  assert.equal(await readOf(host), "none");
+  assert.deepEqual(await host.receipts.pending("run-1"), []);
+  assert.equal(host.starts.length, 2);
+  host.script("T-1", "hang");
+  assert.equal(await why(host.runner.start(order("a-3", 1, undefined, tableId))), "started");
+  host.wipe();
+  assert.notEqual((await host.facts()).tableId, tableId);
+});
+
+test("restart keeps the table id", async () => {
+  const host = hostWith();
+  const { tableId } = await host.facts();
+  host.restart();
+  assert.equal((await host.facts()).tableId, tableId);
 });
 
 test("restart of a host without durable receipts forgets them", async () => {
