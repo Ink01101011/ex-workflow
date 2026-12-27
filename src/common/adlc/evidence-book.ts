@@ -1,6 +1,7 @@
 // ADLC C5 (ex-workflow #61, docs/adlc/specs/C5-spec.md section 6): the shape of the evidence book
 // and its reader. The stored book is input like any other: it is copied once, checked in full and
 // compared with the events that wrote it.
+import { nameIssue } from "./authorization-policy.ts";
 import { canonicalJson } from "./canonical.ts";
 import { accept, refuse, rejection } from "./checked.ts";
 import { accountingKey } from "./ledger.ts";
@@ -173,10 +174,16 @@ function closed(
     if (!required.includes(k) && !optional.includes(k)) bad(`${path}/${k}`, `unknown key "${k}"`);
 }
 
+/** Two actors that look the same must not count as two. */
+function actorProblems(v: unknown, path: string, bad: Bad): void {
+  const issue = nonEmpty(v) ? nameIssue(v) : "is missing";
+  if (issue) bad(path, `the actor ${issue}`);
+}
+
 function workerProblems(v: unknown, path: string, bad: Bad): void {
   if (!isObject(v)) return bad(path, "the worker is missing");
   closed(v, ["actor", "role"], [], path, bad);
-  if (!nonEmpty(v.actor)) bad(`${path}/actor`, "the actor is missing");
+  actorProblems(v.actor, `${path}/actor`, bad);
   if (!matches(ID, v.role)) bad(`${path}/role`, "the role is not a valid id");
 }
 
@@ -195,7 +202,7 @@ function evidenceProblems(v: unknown, path: string, bad: Bad): void {
   const who = v.verifier;
   if (!isObject(who)) return bad(`${path}/verifier`, "the verifier is missing");
   closed(who, ["actor", "role", "hostId"], [], `${path}/verifier`, bad);
-  if (!nonEmpty(who.actor)) bad(`${path}/verifier/actor`, "the actor is missing");
+  actorProblems(who.actor, `${path}/verifier/actor`, bad);
   if (!matches(ID, who.role)) bad(`${path}/verifier/role`, "the role is not a valid id");
   if (!nonEmpty(who.hostId)) bad(`${path}/verifier/hostId`, "the host is missing");
 }

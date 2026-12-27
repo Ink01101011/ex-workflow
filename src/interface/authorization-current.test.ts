@@ -13,17 +13,20 @@ import {
   issuerProblems,
 } from "./authorization-current.ts";
 import {
+  at,
   board,
   currentOf,
   digest,
   edit,
   makeSetup,
   policy,
+  ref,
   refused,
   request,
   value,
   workers,
 } from "./authorization.fixtures.ts";
+import { EVIDENCE_KEY, recordDispatch } from "./evidence-state.ts";
 import { writeExt } from "./ext.ts";
 
 const setup = makeSetup(kanban());
@@ -249,4 +252,42 @@ test("the records of the state, of one item or of all", () => {
   assert.deepEqual(refused(authorizationsOf(writeExt(s1, AUTHORIZATION_KEY, []))), [
     "invalid-shape /book",
   ]);
+});
+
+/** The state with a recorded run of the item by this worker. */
+const sent = (actor: string, role: string, itemId = "T-1", s: WorkflowState = s1) => {
+  const attempt = { ...ref, itemId, attemptId: `a-${actor}` };
+  return value(recordDispatch(s, { attempt, worker: { actor, role } }, at(2)));
+};
+
+test("N119: the list of workers must name everyone the evidence book knows for the item", () => {
+  const state = sent("agent-9", "worker");
+  for (const issuer of [{ by: "human" }, { by: "lead", actor: "agent-9" }])
+    assert.deepEqual(problems(issuer, { state }), ["invalid-shape /workers"]);
+  const all = [...workers, { actor: "agent-9", role: "worker" }];
+  assert.deepEqual(problems({ by: "human" }, { state, workers: all }), []);
+  assert.deepEqual(problems({ by: "lead", actor: "agent-9" }, { state, workers: all }), [
+    "grant-denied /issuedBy/actor",
+  ]);
+  // a run of another item says nothing about this one
+  const other = sent("agent-9", "worker", "T-2");
+  assert.deepEqual(problems({ by: "lead", actor: "agent-9" }, { state: other }), []);
+});
+
+test("N120: a role of a recorded run has worked on the item, whatever the list calls it", () => {
+  const state = sent("agent-3", "lead");
+  const all = [...workers, { actor: "agent-3", role: "worker" }];
+  const lead = { by: "lead", actor: "agent-9" };
+  assert.deepEqual(problems(lead, { state, workers: all }), ["grant-denied /issuedBy"]);
+  assert.deepEqual(problems(lead, { workers: all }), []);
+});
+
+test("N121: an evidence book that cannot be read, or lost a run, lets nobody issue", () => {
+  const human = { by: "human" };
+  const broken = writeExt(s1, EVIDENCE_KEY, null);
+  assert.deepEqual(problems(human, { state: broken }), ["invalid-shape /book"]);
+  const state = sent("agent-9", "worker");
+  const gone = writeExt(state, EVIDENCE_KEY, { version: 1, items: {} });
+  const at9 = `invalid-shape /events/${state.events.at(-1)!.seq}`;
+  assert.deepEqual(problems(human, { state: gone }), [at9]);
 });

@@ -131,6 +131,8 @@ interface Sent {
   kinds?: string[];
   scope?: string[];
   since?: number;
+  /** an attempt that has its dispatch record already */
+  attemptId?: string;
 }
 /** Accepts the report of a new attempt that was dispatched now. */
 function report(
@@ -140,7 +142,7 @@ function report(
   change: (r: Loose) => void = () => {},
   sent: Sent = {},
 ): WorkflowState {
-  const attemptId = `x-${++attempts}`;
+  const attemptId = sent.attemptId ?? `x-${++attempts}`;
   const d = sampleDispatch();
   const a = sampleAttempt();
   const r = sampleReport() as unknown as Loose;
@@ -156,21 +158,28 @@ function report(
   change(r);
   const scope = sent.scope ? { scope: sent.scope } : {};
   const ctx = { dispatch: d, attempt: a, trustedHosts: HOSTS, ...scope };
-  return value(acceptExecution(send(s, who, attemptId, sent.kinds), r as never, ctx, NOW)).state;
+  const started = sent.attemptId ? s : send(s, who, attemptId, sent.kinds);
+  return value(acceptExecution(started, r as never, ctx, NOW)).state;
 }
 const check = (s: WorkflowState, change?: (r: Loose) => void, sent?: Sent) =>
   report(s, "test-run", DEV, change, sent);
 const review = (s: WorkflowState, who = QA, change?: (r: Loose) => void) =>
-  report(s, "review", who, change);
+  report(s, "review", who, change, { kinds: ["review"] });
 const failed = (r: Loose) => {
   r.result = "failed";
   r.evidence[0].result = "failed";
 };
-const assess = (s: WorkflowState, level: string, factors: string[] = [], by = "assessor") =>
+const assess = (
+  s: WorkflowState,
+  level: string,
+  factors: string[] = [],
+  by = "assessor",
+  of: object = {},
+) =>
   addEvidence(
     s,
     "T-1",
-    { kind: "risk-assessment", ref: "risk.md", by, data: { level, factors } },
+    { kind: "risk-assessment", ref: "risk.md", by, data: { level, factors, ...of } },
     NOW,
   );
 
@@ -367,14 +376,12 @@ test("N93: who changed the artifact inside the guarded stage does not review it"
 
 test("P17: an author from before a rework reviews what another one made after it", () => {
   const LEAD = { role: "lead", actor: "agent-9" };
-  const commit = "b".repeat(40);
-  const onB = (r: Loose) => (r.evidence[0].commit = commit);
   let s = finish(check(assess(subject(inVerify()), "high")), m, { verdict: "rework" });
   s = send(dispatch(s, "lead"), LEAD);
   s = dispatch(moveItem(s, "T-1", { stage: "verify", status: "todo" }, "lead", NOW), "qa");
-  s = report(subject(s, { commit, by: LEAD }), "test-run", LEAD, onB);
-  assert.equal(getItem(finish(review(s, DEV, onB)), "T-1").status, "awaiting_human");
-  refuses(review(s, { ...LEAD, role: "qa" }, onB), (x) => finish(x), /not independent/);
+  s = report(subject(s, { ...OTHER, by: LEAD }), "test-run", LEAD, onOther);
+  assert.equal(getItem(finish(review(s, DEV, onOther)), "T-1").status, "awaiting_human");
+  refuses(review(s, { ...LEAD, role: "qa" }, onOther), (x) => finish(x), /not independent/);
 });
 
 test("N98: a review by a role that the state does not know is refused", () => {
@@ -1004,36 +1011,38 @@ test("N103: a danger or a higher level counts, however old and whoever named it"
   refuses(after(s), (x) => finish(x), /"review" is missing/);
 });
 
-test("N104: of two runs dispatched from the same position the one that failed decides", () => {
+test("N104: of two runs decided on one position the one dispatched last decides", () => {
   const base = assess(subject(inVerify()), "low");
   const since = last(base);
-  for (const [first, second] of [
-    [undefined, failed],
-    [failed, undefined],
-  ])
-    refuses(
-      check(check(base, first, { since }), second, { since }),
-      (x) => finish(x),
-      /"test-run" says failed/,
-    );
-  // two that failed: the one that arrived last is named
-  const empty = check(base, (r) => Object.assign(r, { result: "failed", evidence: [] }), { since });
-  refuses(check(empty, failed, { since }), (x) => finish(x), /"test-run" says failed/);
-  // two that passed: the one that arrived last
-  const both = check(check(base, undefined, { since }), undefined, { since });
-  assert.deepEqual(trusted(finish(both))[0]!.reports, [reportsOf(both)[1]!.id]);
+  const bad = check(check(base, undefined, { since }), failed, { since });
+  refuses(bad, (x) => finish(x), /"test-run" says failed/);
+  const good = check(check(base, failed, { since }), undefined, { since });
+  assert.deepEqual(trusted(finish(good))[0]!.reports, [reportsOf(good)[1]!.id]);
 });
 
+/** Two attempts, `a` dispatched before `b`; `b` reports first. */
+const crossed = (a?: (r: Loose) => void, b?: (r: Loose) => void) => {
+  let s = assess(subject(inVerify()), "low");
+  for (const id of ["early", "late"]) s = send(s, DEV, id, ["test-run"]);
+  const since = last(s) - 2;
+  return check(check(s, b, { attemptId: "late", since }), a, { attemptId: "early", since });
+};
+
 test("N105: a pass that was dispatched first and arrives last does not hide a newer failure", () => {
-  const base = assess(subject(inVerify()), "low");
-  const early = last(base);
-  const s = check(check(appendEvent(base, "daily", "x", {}, NOW), failed), undefined, {
-    since: early,
-  });
-  refuses(s, (x) => finish(x), /"test-run" says failed/);
+  const empty = (r: Loose) => Object.assign(r, { result: "failed", evidence: [] });
+  refuses(crossed(undefined, failed), (x) => finish(x), /"test-run" says failed/);
+  refuses(crossed(undefined, empty), (x) => finish(x), /"test-run" is missing: the last run/);
   // and the other way round the late report of an old failure hides no newer pass
-  const late = check(check(appendEvent(base, "daily", "x", {}, NOW)), failed, { since: early });
-  assert.equal(stageNow(finish(late)), "ship");
+  assert.equal(stageNow(finish(crossed(failed))), "ship");
+  assert.equal(stageNow(finish(crossed(empty))), "ship");
+});
+
+test("N117: a run decided early and dispatched last decides", () => {
+  const base = assess(subject(inVerify()), "low");
+  const since = last(base);
+  const later = appendEvent(base, "daily", "x", {}, NOW);
+  refuses(check(check(later), failed, { since }), (x) => finish(x), /"test-run" says failed/);
+  assert.equal(stageNow(finish(check(check(later, failed), undefined, { since }))), "ship");
 });
 
 test("N106, P21: when the newest run is stale no older one decides", () => {
@@ -1130,4 +1139,56 @@ test("the rule speaks for completions only, and a gate that is not guarded is no
   const done = finish(editItem(shipped, "T-1", { title: "all is stale" }, "human", NOW));
   assert.equal(stageNow(done), "done");
   assert.equal(trusted(done).length, 1);
+});
+
+test("N114, P27: an assessment that names another artifact does not lower the level", () => {
+  const first = check(subject(inVerify()));
+  const of = (name: string, level = "low") =>
+    assess(first, level, [], "assessor", { subject: name });
+  for (const name of [OTHER.commit, OTHER.artifactDigest, "", "HEAD", COMMIT.slice(0, 12)])
+    refuses(of(name), (x) => finish(x), /"review" is missing/);
+  for (const name of [COMMIT, ARTIFACT]) assert.equal(stageNow(finish(of(name))), "ship");
+  // it still raises the level
+  refuses(assess(of(OTHER.commit, "high"), "low"), (x) => finish(x), /"review" is missing/);
+});
+
+test("P26: a review inside the author's run opens the gate on the stage of the work", () => {
+  const [build, verify, ...rest] = stagesOf([]);
+  const { gate, ...plainVerify } = verify!;
+  const stages = [{ ...plainVerify, id: "ready" }, { ...build!, gate: gate! }, ...rest];
+  let s: WorkflowState = createState({
+    methodology: "kanban",
+    config: plain.validateConfig({}),
+    stages,
+    roles: ROLES,
+    now: NOW,
+  });
+  s = addItem(s, { id: "T-1", title: "T-1" }, "human", NOW);
+  s = moveItem(
+    editItem(s, "T-1", { role: "dev" }, "system", NOW),
+    "T-1",
+    { stage: "build", status: "in_progress" },
+    "dev",
+    NOW,
+  );
+  s = check(subject(send(s)));
+  assert.equal(getItem(finish(review(s)), "T-1").status, "awaiting_human");
+  // N113: sent for more than the review, or for nobody knows what
+  for (const sent of [{}, { kinds: ["review", "test-run"] }])
+    refuses(report(s, "review", QA, undefined, sent), (x) => finish(x), /not independent/);
+});
+
+test("D35: of two results of one run for one kind the one listed last is taken", () => {
+  const base = assess(subject(inVerify()), "low");
+  const two = (first: string, second: string) =>
+    check(base, (r) => {
+      const [e] = r.evidence;
+      r.evidence = [
+        { ...e, ref: "ci/1", harnessDigest: first },
+        { ...e, ref: "ci/2", harnessDigest: second },
+      ];
+    });
+  const loose = `sha256:${"9".repeat(64)}`;
+  assert.equal(stageNow(finish(two(loose, HARNESS))), "ship");
+  refuses(two(HARNESS, loose), (x) => finish(x), /harness that is not pinned/);
 });

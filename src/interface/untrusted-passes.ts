@@ -1,6 +1,7 @@
 // The passes of a guarded gate that no `gate.trusted` event confirms (ADLC C5, ex-workflow #61,
 // docs/adlc/specs/C5-spec.md section 7, D44), read from the event log, and what the policy itself
 // reads from the log.
+import { EVIDENCE_ITEM_FIELDS } from "../common/adlc/acceptance.ts";
 import { failInput } from "../core/errors.ts";
 import type { Event, WorkItem, WorkflowState } from "../core/types.ts";
 import { sameData } from "./config-events.ts";
@@ -160,6 +161,9 @@ export function untrustedPasses(
       const { changed } = p;
       if (!Array.isArray(changed) || changed.includes("stage") || changed.includes("status"))
         list({ item: id, gate: UNKNOWN, seq });
+      // what passed is not what the item asks for now
+      if (!Array.isArray(changed) || changed.some((k) => EVIDENCE_ITEM_FIELDS.includes(k)))
+        reached.delete(id);
     } else if (type === "pending.decided") {
       // an answer about an item that already moved on does not confirm that move
       close(id);

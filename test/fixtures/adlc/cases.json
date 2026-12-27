@@ -2373,6 +2373,113 @@
       }
     },
     {
+      "name": "authorization: a Hangul filler in the actor is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\u3164"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a no-break space in the resource is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#ma\u00a0in"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a variation selector in the action is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "action": "git\ufe0f.push"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a musical format character outside the BMP is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\ud834\udd73"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a space at the end of the resource is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#main "
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: spaces inside a name are accepted (P30)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "the main board"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "requested",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
       "name": "acceptance: a completed report is kept",
       "check": "acceptance",
       "seq": 50,
@@ -2764,6 +2871,18 @@
       }
     },
     {
+      "name": "acceptance: a verifier with a zero-width joiner in the name (N118)",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/report/evidence/0/verifier/actor": "verifier-2\u034f"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
       "name": "standing: a change under a folder of the scope",
       "check": "standing",
       "set": {
@@ -3008,6 +3127,34 @@
       "expect": {
         "ok": true,
         "totals": ["T-1"]
+      }
+    },
+    {
+      "name": "evidence-book: a blank filler in the actor of a dispatch (N118)",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/dispatches/0/worker/actor": "agent-7\u3164",
+        "/evidence/book/items/T-1/reports/0/worker/actor": "agent-7\u3164"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": [
+          "/book/items/T-1/dispatches/0/worker/actor",
+          "/book/items/T-1/reports/0/worker/actor"
+        ]
+      }
+    },
+    {
+      "name": "evidence-book: a trailing space in the actor of a subject (N118)",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/subjects/0/by/actor": "agent-7 "
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/book/items/T-1/subjects/0/by/actor"]
       }
     }
   ]

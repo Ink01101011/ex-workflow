@@ -186,3 +186,26 @@ test("since: a pass up to it is not listed, but what it reached is known", () =>
       (e) => e instanceof WorkflowError && e.code === "invalid-input",
     );
 });
+
+test("N115: an edit of what the item asks for ends what was reached, also an edit of the type", () => {
+  const edit = (s: WorkflowState, patch: object) => editItem(s, "T-1", patch, "x", NOW);
+  for (const patch of [{ acceptance: ["B"] }, { title: "y" }, { type: "question" }]) {
+    let s = edit(move(passed(), "queue"), patch);
+    if ("type" in patch) s = edit(s, { type: "task" });
+    assert.deepEqual(found(move(s, "review")), RELEASE, JSON.stringify(patch));
+  }
+  const unread = event(move(passed(), "queue"), "item.edited", { id: "T-1" });
+  assert.deepEqual(found(move(unread, "review")), ["T-1 ?", ...RELEASE]);
+});
+
+test("P28: an edit that changes nothing for evidence, or a config or repository change, ends nothing", () => {
+  const back = move(passed(), "queue");
+  for (const s of [
+    editItem(back, "T-1", { priority: 2 }, "x", NOW),
+    event(back, "item.edited", { id: "T-1", changed: ["role"] }),
+    event(back, "item.edited", { id: "T-2", changed: ["title"] }),
+    event(back, "config.changed", {}),
+    event(back, "repo.changed", { revision: "c", paths: ["a"] }),
+  ])
+    assert.deepEqual(found(move(s, "review")), []);
+});

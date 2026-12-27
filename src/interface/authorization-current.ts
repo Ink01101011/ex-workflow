@@ -5,6 +5,7 @@ import type { ActionRule, AuthorizationPolicy } from "../common/adlc/authorizati
 import { readBook, type AuthorizationRecord } from "../common/adlc/authorization.ts";
 import { briefText, profileText } from "../common/adlc/canonical.ts";
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
+import { readEvidenceBook } from "../common/adlc/evidence-book.ts";
 import type {
   AttemptIdentity,
   Checked,
@@ -18,6 +19,7 @@ import { atWork } from "../core/items/running.ts";
 import { roleOf } from "../core/roles/lookup.ts";
 import type { Event, Methodology, WorkItem, WorkflowState } from "../core/types.ts";
 import { copyOf } from "./authorization-input.ts";
+import { EVIDENCE_KEY } from "./evidence-state.ts";
 import { readExt } from "./ext.ts";
 
 type WorkerActor = Pick<AttemptIdentity, "actor" | "role">;
@@ -121,7 +123,7 @@ export function checkCurrent<N extends string>(
 
 /**
  * Why `issuer` may not issue this record (D20 to D23); empty when it may. `workers`: every attempt of
- * the item the host has stored. A person may approve any action; the engine only checks the word.
+ * the item the host has stored, also those the evidence book names. A person may approve any action; the engine only checks the word.
  */
 export function issuerProblems<N extends string>(
   state: WorkflowState<N>,
@@ -137,8 +139,12 @@ export function issuerProblems<N extends string>(
   if (!own.ok) return own.rejections;
   if (!isWorkerList(workers))
     return [rejection("invalid-shape", "/workers", "workers is not a list of { actor, role }")];
-  // every attempt is stored, so a list without an actor of the book is not the whole list
-  const absent = own.value.find((r) => !workers.some((w) => w.actor === r.actor));
+  const evidence = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
+  if (!evidence.ok) return evidence.rejections;
+  const { items } = evidence.value;
+  const sent = Object.hasOwn(items, itemId) ? items[itemId]!.dispatches.map((d) => d.worker) : [];
+  // every attempt is stored, so a list without an actor of the books is not the whole list
+  const absent = [...own.value, ...sent].find((r) => !workers.some((w) => w.actor === r.actor));
   if (absent)
     return [
       rejection("invalid-shape", "/workers", `workers does not name "${absent.actor}", who works`),
@@ -163,7 +169,7 @@ export function issuerProblems<N extends string>(
     const roles = [
       ...workersOf(state, item),
       ...item.transitions.filter((t) => atWork(t.to)).map((t) => t.by),
-      ...own.value.map((r) => r.role),
+      ...[...own.value, ...sent].map((r) => r.role),
       record.role,
       ...workers.map((w) => w.role),
     ];
@@ -172,7 +178,7 @@ export function issuerProblems<N extends string>(
       out.push(denied("/issuedBy/actor", "a role that approves must name its actor"));
   }
   if (actor !== undefined) {
-    // the list names every actor of the book: checked above
+    // the list names every actor of both books: checked above
     const actors = workers.map((w) => w.actor);
     if (typeof actor !== "string" || actor === "")
       out.push(denied("/issuedBy/actor", "the actor of the issuer is empty"));

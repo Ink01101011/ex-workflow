@@ -48,6 +48,7 @@ import {
   type TrustedEvidenceOptions,
 } from "../src/interface/trusted-evidence.ts";
 import { untrustedPasses } from "../src/interface/untrusted-passes.ts";
+import { drive } from "../src/methodologies/drive/index.ts";
 import { kanban } from "../src/methodologies/kanban/index.ts";
 import { scrum } from "../src/methodologies/scrum/index.ts";
 import { runCase, type Base, type Case } from "./support/adlc-case-runner.ts";
@@ -649,6 +650,93 @@ test("N108: the next sprint brings an item back behind its gate; with a new subj
     );
   }
 });
+
+/** T-1 in the hands of its author, on the stage of the work, which has the guarded gate. */
+const onOwnStage: [string, () => { m: Methodology; s: State }][] = [
+  [
+    "drive",
+    () => {
+      const m = withTrustedEvidence(drive(), OPTIONS) as unknown as Methodology;
+      const s = m.ceremonies["open"]!(guardedAt(m, {}, "work"), {
+        by: "planner",
+        now: at(0),
+        job: { id: "job1", goal: "g" },
+        units: [{ item: { id: "T-1", title: "u", acceptance: ["A"] } }],
+      } as never).state;
+      return { m, s };
+    },
+  ],
+  [
+    "scrum",
+    () => {
+      const m = withTrustedEvidence(scrum(), OPTIONS) as unknown as Methodology;
+      const config = {
+        sprintBudget: { tokens: 300_000 },
+        productGoal: "ship",
+        definitionOfDone: [],
+      };
+      const s = addItem(
+        guardedAt(m, config, "in_progress"),
+        { id: "T-1", title: "u", acceptance: ["A"], weight: 1 },
+        "product-owner",
+        at(0),
+      );
+      const input = { by: "scrum-master", now: at(0), goal: "g", items: ["T-1"] };
+      return { m, s: m.ceremonies["plan"]!(s, input).state };
+    },
+  ],
+];
+function guardedAt(m: Methodology, config: object, stage: string): State {
+  const c = m.validateConfig(config);
+  const gate = { id: "release", requires: [], evidence: [], onFail: { action: "block" as const } };
+  const stages = m.defaultStages(c).map((x) => (x.id === stage ? { ...x, gate } : x));
+  const own = m.defaultRoles(c);
+  const roles = [...own, ...EXTRA.filter((r) => !own.some((o) => o.id === r.id))];
+  return init({ methodology: m, config, stages, roles, now: at(0) }).state;
+}
+
+for (const [name, begin] of onOwnStage)
+  test(`P26 ${name}: the gate on the author's own stage opens after a review inside the run`, () => {
+    const made = begin();
+    const { m } = made;
+    let s = next(made.s, m, { now: at(1), fallbackTokensPerWeight: 100 }).state;
+    assert.equal(getItem(s, "T-1").status, "in_progress");
+    const author = { role: getItem(s, "T-1").role!, actor: "agent-7" };
+    const send = (x: State, worker: typeof author, attemptId: string, kinds: string[]) => {
+      const attempt = { runId: "run-1", dispatchId: "d-1", itemId: "T-1", attemptId };
+      return value(recordDispatch(x, { attempt, worker, kinds }, at(2)));
+    };
+    const take = (x: State, worker: typeof author, kind: string, kinds: string[]) => {
+      const attemptId = `${kind}-${kinds.length}`;
+      const d = sampleDispatch();
+      const a = sampleAttempt();
+      const r = sampleReport() as unknown as Loose;
+      for (const id of [d.identity, r.identity]) Object.assign(id, worker, { attemptId });
+      a.ref.attemptId = attemptId;
+      d.reservation.key = `run-1/d-1/${attemptId}`;
+      d.revisions.workflowRevision = `seq:${x.events.at(-1)!.seq}`;
+      Object.assign(r.evidence[0], { kind, attemptId, harnessDigest: HARNESS });
+      delete r.evidence[0].verifier;
+      const ctx = { dispatch: d, attempt: a, trustedHosts: HOSTS };
+      return value(acceptExecution(send(x, worker, attemptId, kinds), r as never, ctx, at(3)))
+        .state;
+    };
+    s = send(s, author, "build", []);
+    const fact = { item: "T-1", commit: COMMIT, artifactDigest: ARTIFACT, hostId: "host-1" };
+    s = value(recordSubject(s, { ...fact, stage: "delivered", by: author }, HOSTS, at(2)));
+    s = take(s, author, "test-run", ["test-run"]);
+    const end = (x: State) => finish(deepFreeze(x), m, "T-1", author.role, {});
+    const qa = { role: "qa", actor: "agent-8" };
+    unmet(() => end(s), /"review" is missing/);
+    // N113: sent to work on it too; and the author under another role
+    unmet(() => end(take(s, qa, "review", ["review", "lint"])), /not independent/);
+    unmet(() => end(take(s, { ...qa, actor: "agent-7" }, "review", ["review"])), /not independent/);
+    s = end(take(s, qa, "review", ["review"]));
+    assert.equal(getItem(s, "T-1").status, "awaiting_human");
+    s = decide(s, s.pending.find((p) => p.item === "T-1")!.id, "approve", "human", "ok", at(4), m);
+    assert.equal(s.events.filter((e) => e.type === "gate.trusted").length, 1);
+    assert.deepEqual(untrustedPasses(s, OPTIONS), []);
+  });
 
 /** A kanban board whose review stage has the gate, with T-1 as given. */
 const board = (item: object = {}): State => {
