@@ -1,6 +1,6 @@
 // ADLC C5 (ex-workflow #61, spec C5 section 4): the authorization book, one record for each request,
 // oldest first. Pure: a function returns a new book or refuses. A stored book is untrusted input.
-import { grantOf, isHidden, readable } from "./authorization-policy.ts";
+import { grantOf, nameIssue } from "./authorization-policy.ts";
 import { accept, refuse, rejection } from "./checked.ts";
 import { checkGrant } from "./grant.ts";
 import type {
@@ -60,7 +60,6 @@ const MAX_OPEN = 16;
 const MAX_NAME = 512;
 const MAX_REASON = 500;
 const MAX_ID = 128;
-const NOT_VISIBLE = "has a control, bidirectional or zero-width character";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
@@ -182,8 +181,8 @@ export function issueRecord(
     if (!nonEmpty(by.issuedBy)) bad("/issuedBy", "nobody is named as the issuer");
     if (by.issuerActor !== undefined && !nonEmpty(by.issuerActor))
       bad("/issuedBy/actor", "the actor of the issuer is empty");
-    if (!isVisible(by.issuerActor))
-      bad("/issuedBy/actor", `the actor of the issuer ${NOT_VISIBLE}`);
+    const unseen = nameIssue(by.issuerActor);
+    if (unseen) bad("/issuedBy/actor", `the actor of the issuer ${unseen}`);
     if (!isTime(by.expiresAt)) bad("/expiresAt", "expiresAt is not a UTC timestamp");
     else if (isTime(now) && Date.parse(by.expiresAt) <= Date.parse(now))
       bad("/expiresAt", "expiresAt is not after the current time");
@@ -279,8 +278,10 @@ function recordProblems(v: unknown, at: string): Rejection[] {
       bad(key, `${key} is not a text of 1 to ${MAX_NAME} characters`);
   }
   // a name that looks like another one would be approved for that other one
-  for (const key of ["action", "resource", "actor", "issuerActor"])
-    if (!isVisible(v[key])) bad(key, `${key} ${NOT_VISIBLE}`);
+  for (const key of ["action", "resource", "actor", "issuerActor"]) {
+    const unseen = nameIssue(v[key]);
+    if (unseen) bad(key, `${key} ${unseen}`);
+  }
   for (const key of ["actor", "profileRevision", "requestedBy", "pendingId"])
     if (!nonEmpty(v[key])) bad(key, `${key} is missing or empty`);
   if (!isCount(v.run) || v.run < 1) bad("run", "run is not a whole number from 1");
@@ -387,34 +388,19 @@ function unknownGrant<T>(grantId: unknown): Checked<T> {
   ]);
 }
 
+/** A value that throws when it is read is a refusal, not a throw. */
+function readable<T>(build: () => Checked<T>): Checked<T> {
+  try {
+    return build();
+  } catch {
+    return refuse<T>([rejection("invalid-shape", "", "the value cannot be read")]);
+  }
+}
 function isPlain(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function nonEmpty(v: unknown): v is string {
   return typeof v === "string" && v.length > 0;
-}
-/** False for a text with a character a reader does not see; what is no text is checked elsewhere. */
-function isVisible(v: unknown): boolean {
-  if (typeof v !== "string") return true;
-  for (let i = 0; i < v.length; i++) {
-    const c = v.charCodeAt(i);
-    if (isHidden(c) || isInvisible(c)) return false;
-  }
-  return true;
-}
-/** Characters without a width, and the line separators. A path may have them, so `isHidden` does not. */
-function isInvisible(c: number): boolean {
-  return (
-    c === 0xad ||
-    c === 0x180e ||
-    (c >= 0x200b && c <= 0x200d) ||
-    c === 0x2028 ||
-    c === 0x2029 ||
-    (c >= 0x2060 && c <= 0x2064) ||
-    c === 0xfeff ||
-    // the first half of every tag character (U+E0000 to U+E01EF)
-    c === 0xdb40
-  );
 }
 function matches(v: unknown, form: RegExp): v is string {
   return typeof v === "string" && form.test(v);

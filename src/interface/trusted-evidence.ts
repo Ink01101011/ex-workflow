@@ -1,9 +1,8 @@
 // Policy `withTrustedEvidence` (ADLC C5, ex-workflow #61, docs/adlc/specs/C5-spec.md section 7): a
 // guarded gate opens only on accepted, fresh evidence of the evidence book, at high risk also on an
 // independent review. It only adds: what the wrapped methodology refuses stays refused.
-import { failsKind } from "../common/adlc/acceptance.ts";
-import { RELEVANT_ITEM_FIELDS } from "../common/adlc/canonical.ts";
-import type { AcceptedReport, ArtifactSubject } from "../common/adlc/evidence-book.ts";
+import { EVIDENCE_ITEM_FIELDS, failsKind } from "../common/adlc/acceptance.ts";
+import type { ArtifactSubject } from "../common/adlc/evidence-book.ts";
 import { isRiskData, riskEscalation, type RiskLevel } from "../common/risk/escalation.ts";
 import { RISK_LEVELS } from "../common/risk/options.ts";
 import { fail } from "../core/errors.ts";
@@ -22,7 +21,7 @@ import type {
 } from "../core/types.ts";
 import { violation } from "../core/violation.ts";
 import { changesConfig } from "./config-events.ts";
-import { trustedEvidence, type TrustedItem } from "./evidence-state.ts";
+import { trustedEvidence, type FailedRun, type TrustedItem } from "./evidence-state.ts";
 import {
   gateSettings,
   trustedOptions,
@@ -44,8 +43,6 @@ interface Judgement {
 
 const RULE = "trusted-evidence";
 const ASSESSMENT = "risk-assessment";
-/** The edits that count, as for evidence: without `role`, authors are computed again (spec 3.2). */
-const ITEM_FIELDS: readonly unknown[] = RELEVANT_ITEM_FIELDS.filter((f) => f !== "role");
 /** The verdicts that do not ask to pass a gate; every other one is judged. */
 const STAYS: readonly unknown[] = ["rework", "blocked", "escalate", "partial"];
 
@@ -80,13 +77,20 @@ function lastChange(state: State, id: string, subject: ArtifactSubject): number 
       (type === "gate.failed" && p.item === id) ||
       (type === "item.edited" &&
         p.id === id &&
-        (p.changed as unknown[]).some((k) => ITEM_FIELDS.includes(k))) ||
+        (p.changed as string[]).some((k) => EVIDENCE_ITEM_FIELDS.includes(k))) ||
       (type === "repo.changed" && p.revision !== subject.commit)
     )
       last = Math.max(last, seq);
   }
   return last;
 }
+
+/** Does an assessment that names what was assessed name another thing than the subject? */
+const ofAnother = (data: unknown, { commit, artifactDigest }: ArtifactSubject): boolean =>
+  isObj(data) &&
+  data.subject !== undefined &&
+  data.subject !== commit &&
+  data.subject !== artifactDigest;
 
 /** The risk assessments made of the item as it is now: only these may lower the level (D41). */
 function currentAssessments(state: State, item: WorkItem, subject: ArtifactSubject | undefined) {
@@ -98,7 +102,8 @@ function currentAssessments(state: State, item: WorkItem, subject: ArtifactSubje
   return item.evidence.filter((e, i) => {
     const event = state.events[at[i - first] ?? -1];
     const { kind, ref } = payloadOf(event);
-    return e.kind === ASSESSMENT && kind === e.kind && ref === e.ref && event!.seq > after;
+    const own = e.kind === ASSESSMENT && kind === e.kind && ref === e.ref;
+    return own && event!.seq > after && !ofAnother(e.data, subject);
   });
 }
 
@@ -127,18 +132,7 @@ function riskOf(
 }
 
 /** One run that speaks for or against a kind; without `item` it ended badly and brought none of it. */
-interface Voice {
-  report: AcceptedReport;
-  stale: readonly string[];
-  item?: TrustedItem;
-}
-const good = ({ report }: Voice) => report.outcome === "succeeded";
-/** Was `a` dispatched after `b`? Of two from the same position the bad one counts as newer (D35). */
-function newer(a: Voice, b: Voice): boolean {
-  if (a.report.since !== b.report.since) return a.report.since > b.report.since;
-  if (good(a) !== good(b)) return good(b);
-  return a.report.seq >= b.report.seq;
-}
+type Voice = Pick<FailedRun, "report" | "dispatched" | "stale"> & { item?: TrustedItem };
 
 /** What is wrong with the evidence that decides for its kind; undefined when it is good. */
 function flaw(x: TrustedItem, o: TrustedEvidenceSettings): string | undefined {
@@ -164,7 +158,7 @@ function judge(
   const reports = new Set<string>();
   const bad = (what: string, fix: string) =>
     problems.push(violation(RULE, `gate "${gate}" on "${item.id}": ${what}`, fix, item.id));
-  const read = trustedEvidence(state, item, stage);
+  const read = trustedEvidence(state, item, stage, o.review.kind);
   if (!read.ok) {
     const why = read.rejections.map((r) => `${r.path} ${r.message}`).join("; ");
     bad(`the evidence cannot be read: ${why}`, "repair the evidence book or the event it names");
@@ -181,12 +175,14 @@ function judge(
   /** The run dispatched last decides for a kind; when it is stale no older one does (D35). */
   const deciding = (kind: string): TrustedItem | undefined => {
     const voices: Voice[] = [
-      ...items
-        .filter((x) => x.evidence.kind === kind)
-        .map((x) => ({ report: x.report, stale: x.stale, item: x })),
+      ...items.filter((x) => x.evidence.kind === kind).map((x) => ({ ...x, item: x })),
       ...failed.filter((f) => failsKind(f.report, f.kinds, kind)),
     ];
-    const last = voices.reduce<Voice | undefined>((a, b) => (a && !newer(b, a) ? a : b), undefined);
+    // no two runs have one position; of two results of one run the last is taken
+    const last = voices.reduce<Voice | undefined>(
+      (a, b) => (a && a.dispatched > b.dispatched ? a : b),
+      undefined,
+    );
     let why: string | undefined;
     if (!last) why = "is missing";
     else if (last.stale.length) why = `is stale (${last.stale.join(", ")})`;

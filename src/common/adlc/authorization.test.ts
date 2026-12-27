@@ -191,7 +191,7 @@ test("N83: a hidden character in a name is refused, one of a script or an emoji 
       const bad = record({ [key]: `a${String.fromCodePoint(c)}b` });
       assert.deepEqual(refused(addRequest(EMPTY, bad)), [`invalid-shape /${key}`], c.toString(16));
     }
-  for (const c of [0x20, 0x7e, 0xa0, 0xac, 0xae, 0x61b, 0x200a, 0x2010, 0x2027, 0x202f, 0x1f680])
+  for (const c of [0x20, 0x7e, 0xac, 0xae, 0x61b, 0x2010, 0x2027, 0x1f680])
     assert.ok(addRequest(EMPTY, record({ resource: `a${String.fromCodePoint(c)}b` })).ok);
   const alias = { ...human, issuerActor: "agent-7\u200b" };
   assert.deepEqual(refused(issueRecord(requested(), "g-1", alias, T0)), [
@@ -309,4 +309,20 @@ test("an end needs who, when and why", () => {
   assert.deepEqual(end({ reason: "" }), ["invalid-shape /reason"]);
   assert.deepEqual(end({ reason: "x".repeat(501) }), ["invalid-shape /reason"]);
   assert.deepEqual(end({}, ""), ["invalid-shape /at"]);
+});
+
+test("N118: a name with a blank or a space at its end is refused in a request, an approval and a book", () => {
+  for (const name of ["a\u3164", "a\u00a0b", "a\ufe0f", "a "]) {
+    for (const key of ["action", "resource", "actor", "grantId"])
+      assert.deepEqual(refused(addRequest(EMPTY, record({ [key]: name }))), [
+        `invalid-shape /${key}`,
+      ]);
+    assert.deepEqual(
+      refused(issueRecord(requested(), "g-1", { ...human, issuerActor: name }, T0)),
+      ["invalid-shape /issuedBy/actor"],
+    );
+    assert.deepEqual(refused(stored({ ...raw(issued()), issuerActor: name })), [
+      "invalid-shape /book/records/0/issuerActor",
+    ]);
+  }
 });

@@ -219,6 +219,7 @@ test("recordSubject refuses a wrong shape, an unknown item and a host that is no
       "agent-7",
       { actor: "a" },
       { actor: "", role: "dev" },
+      { actor: "agent-7\u3164", role: "dev" },
       { actor: "a", role: "a/b" },
     ].map((x): [Loose, string] => [{ by: x }, "invalid-shape /by"]),
     [{ hostId: "host-2" }, "forged-attestation /hostId"],
@@ -809,4 +810,17 @@ test("N72: a scrum Definition of Done change makes evidence stale", () => {
 test("P13: a retrospective without a change keeps the evidence", () => {
   const { retro } = sprinted();
   assert.deepEqual(stale(retro()), [[]]);
+});
+
+test("N118: a worker or a deliverer whose name hides a character is not recorded", () => {
+  const s = deepFreeze(base());
+  const attempt = { runId: "run-1", dispatchId: "d-1", itemId: "T-1", attemptId: "a-9" };
+  for (const actor of ["agent-7\u200b", "agent-7\ufe0f", "agent-7\u3164", "agent-7 ", "\u00a0a"]) {
+    const by = { actor, role: "dev" };
+    assert.deepEqual(problems(recordDispatch(s, { attempt, worker: by }, NOW)), [
+      "invalid-shape /worker",
+    ]);
+    assert.deepEqual(problems(subject(s, { by })), ["invalid-shape /by"]);
+  }
+  assert.ok(recordDispatch(s, { attempt, worker: { actor: "agent 7", role: "dev" } }, NOW).ok);
 });

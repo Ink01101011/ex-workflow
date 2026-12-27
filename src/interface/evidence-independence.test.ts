@@ -5,6 +5,7 @@ import type { Checked } from "../common/adlc/types.ts";
 import type { EvidenceBook, WorkerActor } from "../common/adlc/evidence-book.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
 import { complete } from "../core/complete.ts";
+import { clearBlocker, raiseBlocker } from "../core/items/blockers.ts";
 import { moveItem } from "../core/items/move.ts";
 import { addItem, editItem, getItem } from "../core/items/record.ts";
 import { appendEvent, createState } from "../core/state.ts";
@@ -51,16 +52,31 @@ const move = (
   by: string,
 ) => moveItem(s, "T-1", to, by, NOW);
 let attempts = 0;
-const send = (s: WorkflowState, worker: WorkerActor) => {
+const send = (s: WorkflowState, worker: WorkerActor, kinds?: string[]) => {
   const attempt = { runId: "r", dispatchId: "d", itemId: "T-1", attemptId: `a-${++attempts}` };
-  return value(recordDispatch(s, { attempt, worker }, NOW));
+  return value(recordDispatch(s, { attempt, worker, ...(kinds ? { kinds } : {}) }, NOW));
 };
 /** One run of the item in its stage, with a dispatch record for each of `workers`. */
 const work = (s: WorkflowState, by: string, ...workers: WorkerActor[]) =>
-  workers.reduce(send, move(s, { status: "in_progress" }, by));
+  workers.reduce((x, w) => send(x, w), move(s, { status: "in_progress" }, by));
+/** The run of the reviewer, who may end it. */
+const verified = (s: WorkflowState) =>
+  work(
+    getItem(s, "T-1").role === "qa" ? s : editItem(s, "T-1", { role: "qa" }, "human", NOW),
+    "qa",
+    QA,
+  );
 const toVerify = (s: WorkflowState) => move(s, { stage: "verify", status: "todo" }, "dev");
-const deliver = (s: WorkflowState, by: WorkerActor, commit = COMMIT) => {
-  const fact = { item: "T-1", commit, artifactDigest: ARTIFACT, stage: "delivered" as const };
+const OTHER = "f".repeat(40);
+const OTHER_ARTIFACT = `sha256:${OTHER}${"f".repeat(24)}`;
+const deliver = (
+  s: WorkflowState,
+  by: WorkerActor,
+  commit = COMMIT,
+  artifactDigest = ARTIFACT,
+  stage: "delivered" | "integrated" = "delivered",
+) => {
+  const fact = { item: "T-1", commit, artifactDigest, stage };
   return value(recordSubject(s, { ...fact, hostId: "host-1", by }, ["host-1"], NOW));
 };
 const rework = (s: WorkflowState, by: string) => {
@@ -76,12 +92,18 @@ const rework = (s: WorkflowState, by: string) => {
   const times = { startedAt: NOW, endedAt: NOW };
   return complete(s, m, { ...report, verdict: "rework" }, { ...spent, ...times }, NOW).state;
 };
-const may = (s: WorkflowState, reviewer: WorkerActor, item = getItem(s, "T-1")) => {
+const may = (
+  s: WorkflowState,
+  reviewer: WorkerActor,
+  item = getItem(s, "T-1"),
+  kind: string | undefined = "review",
+) => {
   const entry = readExt<EvidenceBook>(s, EVIDENCE_KEY)?.items["T-1"];
   return independentIn(
     deepFreeze(s),
     item,
     entry ?? { subjects: [], dispatches: [], reports: [] },
+    kind,
   )(reviewer);
 };
 
@@ -161,7 +183,7 @@ test("P17: an author or a deliverer from before a rework may review after it", (
   // the rework sent it back to the build stage; another author does it again
   s = toVerify(work(s, "lead", who("agent-9", "lead")));
   assert.equal(may(s, DEV), false, "the item still stands for what they delivered");
-  s = deliver(s, who("agent-9", "lead"), "f".repeat(40));
+  s = deliver(s, who("agent-9", "lead"), OTHER, OTHER_ARTIFACT);
   assert.equal(may(s, DEV), true);
   assert.equal(may(s, who("agent-9", "qa")), false);
 });
@@ -179,4 +201,180 @@ test("events of other things between a transition and its record do not matter",
   let s = move(start(), { status: "in_progress" }, "dev");
   s = send(appendEvent(s, "daily", "human", {}, NOW), DEV);
   assert.equal(may(toVerify(s), QA), true);
+});
+
+test("P26: who was sent into the author's run for the review alone is no author", () => {
+  const s = send(deliver(work(start(), "dev", DEV), DEV), QA, ["review"]);
+  // the gate is on the stage of the work itself, or on the next one
+  for (const x of [s, toVerify(s)]) {
+    assert.equal(may(x, QA), true);
+    assert.equal(may(x, DEV), false);
+    assert.equal(may(x, who("agent-7", "qa")), false, "the author's actor");
+  }
+});
+
+test("N113: any other purpose, or none given, makes a worker of the run", () => {
+  const run = deliver(work(start(), "dev", DEV), DEV);
+  for (const kinds of [undefined, [], ["test-run"], ["review", "test-run"]]) {
+    const s = send(run, QA, kinds);
+    assert.equal(may(s, QA), false, String(kinds));
+    assert.equal(may(toVerify(s), QA), false, String(kinds));
+  }
+  const sent = send(run, QA, ["review"]);
+  // nobody said which kind a review brings
+  const entry = readExt<EvidenceBook>(sent, EVIDENCE_KEY)!.items["T-1"]!;
+  assert.equal(independentIn(sent, getItem(sent, "T-1"), entry)(QA), false);
+  assert.equal(may(sent, QA, getItem(sent, "T-1"), "audit"), false);
+  // the role of the run stays an author, whatever it was sent for
+  const pair = send(run, who("agent-12", "dev"), ["review"]);
+  assert.equal(may(pair, who("agent-12", "qa")), false);
+  // sent for the review, and then the one who delivered
+  const own = deliver(sent, QA, OTHER, OTHER_ARTIFACT);
+  assert.equal(may(own, QA), false);
+  assert.equal(may(own, who("agent-9", "qa")), false, "the deliverer's role");
+});
+
+test("N116: who delivered the present commit or artifact is known also from before a rework", () => {
+  const LEAD = who("agent-9", "lead");
+  let s = toVerify(work(start(), "dev", DEV));
+  s = deliver(verified(s), LEAD);
+  s = toVerify(work(rework(s, "qa"), "dev", DEV));
+  // another one integrates what the lead delivered; then the bytes or the commit alone are the same
+  for (const [commit, digest] of [
+    [COMMIT, ARTIFACT],
+    [OTHER, ARTIFACT],
+    [COMMIT, OTHER_ARTIFACT],
+  ]) {
+    const merged = deliver(s, who("merge-bot", "ops"), commit, digest, "integrated");
+    assert.equal(may(merged, LEAD), false);
+    assert.equal(may(merged, who("agent-9", "qa")), false, "actor");
+    assert.equal(may(merged, QA), true);
+  }
+  const other = deliver(s, who("merge-bot", "ops"), OTHER, OTHER_ARTIFACT, "integrated");
+  assert.equal(may(other, LEAD), true);
+});
+
+/** The state as an older release wrote it: the event of the n-th transition does not say so. */
+const lacking = (s: WorkflowState, n: number): WorkflowState => {
+  let seen = 0;
+  const events = s.events.map((e) =>
+    e.type === "item.transition" && seen++ === n ? { ...e, type: "old.note" } : e,
+  );
+  return { ...s, events };
+};
+/** Reworked in the verify stage: the first round, then a second one with other workers. */
+const twoRounds = () => {
+  let s = rework(verified(toVerify(work(start(), "dev", DEV))), "qa");
+  s = toVerify(work(s, "lead", who("agent-9", "lead")));
+  return s;
+};
+
+test("P29: a rework leads out of an older state whose log lacks a transition", () => {
+  const s = twoRounds();
+  for (const n of [0, 1]) {
+    const old = lacking(s, n);
+    assert.equal(may(old, QA), true, `transition ${n}`);
+    assert.equal(may(old, who("agent-9", "qa")), false);
+    assert.equal(may(old, who("agent-10", "lead")), false);
+    assert.equal(may(old, DEV), true);
+  }
+  // before the rework there is no way out
+  assert.equal(may(lacking(toVerify(work(start(), "dev", DEV)), 0), QA), false);
+});
+
+test("N122: a run since the rework, or one that was not sent back, must be in the log", () => {
+  const s = twoRounds();
+  const all = getItem(s, "T-1").transitions.length;
+  const before = s.events
+    .slice(
+      0,
+      s.events.findIndex((e) => e.type === "item.rework"),
+    )
+    .filter((e) => e.type === "item.transition").length;
+  assert.ok(before > 2 && all > before + 1);
+  // the last one before the rework marks the place, so it must be there too
+  for (let n = before - 1; n < all; n++) assert.equal(may(lacking(s, n), QA), false, `${n}`);
+  // the rework sent the item to verify only: the work in build still counts and has no place
+  const kept = work(toVerify(work(start(), "dev", DEV)), "qa", QA);
+  const again = appendEvent(kept, "item.rework", "qa", { id: "T-1" }, NOW);
+  const back = work(move(again, { status: "todo" }, "qa"), "qa", QA);
+  assert.equal(may(back, who("agent-8", "lead")), true);
+  assert.equal(may(lacking(back, 0), who("agent-8", "lead")), false);
+});
+
+test("N122: an event that is not that of its transition has no place for it", () => {
+  const old = lacking(twoRounds(), 0);
+  assert.equal(may(old, QA), true);
+  const last = old.events.reduce((k, e, i) => (e.type === "item.transition" ? i : k), -1);
+  const e = old.events[last]!;
+  const { from, to } = e.payload as { from: object; to: object };
+  for (const other of [
+    { by: "ops" },
+    { at: "2026-12-18T00:21:00.000Z" },
+    { payload: { id: "T-1", from, to: { ...to, status: "blocked" } } },
+    { payload: { id: "T-1", from: { ...from, stage: "plan" }, to } },
+  ]) {
+    const events = old.events.map((x, i) => (i === last ? { ...e, ...other } : x));
+    assert.equal(may({ ...old, events }, QA), false, JSON.stringify(other));
+  }
+});
+
+test("P29: a blocker event that holds its transition has a place", () => {
+  let s = lacking(twoRounds(), 0);
+  s = work(s, "qa", QA);
+  s = clearBlocker(raiseBlocker(s, "T-1", "r", "human", "x", NOW), "T-1", "T-1-b1", "human", NOW);
+  assert.ok(s.events.some((e) => e.type === "blocker.raised"));
+  assert.equal(may(s, who("agent-9", "qa")), false);
+  assert.equal(may(s, QA), true);
+});
+
+test("N113: a run of the author's role is a worker even when it was sent for the review alone", () => {
+  // otherwise the run has nobody on record, and nobody could review
+  const s = toVerify(send(move(start(), { status: "in_progress" }, "dev"), DEV, ["review"]));
+  assert.equal(may(s, QA), true);
+  assert.equal(may(s, who("agent-7", "qa")), false);
+});
+
+test("N116: a deliverer since the last rework counts also after another subject", () => {
+  let s = deliver(
+    toVerify(work(start(), "dev", DEV)),
+    who("agent-9", "lead"),
+    OTHER,
+    OTHER_ARTIFACT,
+  );
+  s = deliver(s, DEV);
+  assert.equal(may(s, who("agent-9", "lead")), false);
+  assert.equal(may(s, QA), true);
+});
+
+test("N122: a log with too few or too many events has no place for the runs", () => {
+  const s = twoRounds();
+  const cut = s.events.findIndex((e) => e.type === "item.rework");
+  const none = s.events.map((e, i) =>
+    i < cut && e.type === "item.transition" ? { ...e, type: "old.note" } : e,
+  );
+  assert.equal(may({ ...s, events: none }, QA), false);
+  // the item lost the transitions from before the rework
+  const item = getItem(s, "T-1");
+  const after = s.events.slice(cut).filter((e) => e.type === "item.transition").length;
+  assert.equal(may(s, QA, { ...item, transitions: item.transitions.slice(-after) }), false);
+});
+
+test("N122: a run that still counts is not read from the place of another one", () => {
+  const LEAD = who("agent-9", "lead");
+  const count = (x: WorkflowState) => getItem(x, "T-1").transitions.length;
+  // a record from before the first run, so that each run finds some record two places too early
+  let s = move(start(), { stage: "verify", status: "todo" }, "x");
+  s = move(send(s, DEV), { stage: "build", status: "todo" }, "x");
+  s = work(move(work(s, "dev", DEV), { status: "todo" }, "dev"), "dev", DEV, LEAD);
+  const lost = count(s);
+  s = verified(toVerify(s));
+  s = work(move(s, { status: "todo" }, "x"), "qa", QA);
+  s = move(appendEvent(s, "item.rework", "qa", { id: "T-1" }, NOW), { status: "todo" }, "qa");
+  s = work(s, "qa", QA);
+  assert.equal(may(s, LEAD), false);
+  assert.equal(may(s, QA), true);
+  // the two transitions after the second run are not in the log
+  assert.equal(may(lacking(lacking(s, lost), lost), LEAD), false);
+  assert.equal(may(lacking(lacking(s, lost), lost), QA), false);
 });

@@ -516,3 +516,15 @@ test("N69, N70: another subject or an integration after the dispatch counts for 
   assert.deepEqual(at({ commit: OTHER, seq: 40 }), ["other-subject"], "the current one, any age");
   assert.deepEqual(at(), ["other-subject"], "no subject is no match");
 });
+
+test("N118: a named verifier with a character nobody sees is refused", () => {
+  const named = (actor: string) =>
+    problems(
+      acceptReport(
+        reportWith((r) => (r.evidence[0].verifier.actor = actor)),
+        context(),
+      ),
+    );
+  assert.deepEqual(named("verifier-3"), []);
+  assert.deepEqual(named("agent-7\u3164"), ["invalid-shape /evidence/0/verifier/actor"]);
+});
