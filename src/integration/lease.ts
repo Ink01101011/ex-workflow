@@ -17,6 +17,16 @@ export interface LeaseTimes {
   skewMs: number;
 }
 
+/** A lease of a clock ahead, as this process saw it first, by its own clock. */
+export interface SeenLease {
+  holder: ContractId;
+  token: number;
+  until: Timestamp;
+  since: Timestamp;
+}
+/** By attempt. The run loop keeps it between two takeovers; it is not in the state. */
+export type SeenLeases = Readonly<Record<ContractId, SeenLease>>;
+
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** The end of a lease that was given up: over on every clock, whatever the skew. */
 const GIVEN_UP = "1970-01-01T00:00:00.000Z";
@@ -45,49 +55,81 @@ export function nextFence(record: IntegratedRecord): { record: IntegratedRecord;
   return { record: { ...record, fence }, fence };
 }
 
-/**
- * By how many ms the clock that wrote the lease was ahead of `now`, at least: no lease ends later than
- * its length from now. Without a stored length it began with the run, or later, so it is not longer.
- */
-function aheadBy({ lease, startedAt }: Attempt, now: Timestamp): number {
-  const until = Date.parse(lease!.until);
-  return until - (lease!.ms ?? until - Date.parse(startedAt!)) - Date.parse(now);
+/** The length of the lease. Without a stored one it began with the run, or later, so it is not longer. */
+const lengthOf = ({ lease, startedAt }: Attempt): number =>
+  lease!.ms ?? Date.parse(lease!.until) - Date.parse(startedAt!);
+
+/** Since when this process has seen the lease unchanged, by its own clock. */
+function seenSince(lease: Lease, seen: SeenLease | undefined, now: Timestamp): Timestamp {
+  const same =
+    seen?.holder === lease.holder && seen.token === lease.token && seen.until === lease.until;
+  return same && Date.parse(seen.since) <= Date.parse(now) ? seen.since : now;
+}
+
+/** What a clock ahead wrote never comes on this one: a run that hangs would not be stopped. */
+function onThisClock(attempt: Attempt, now: Timestamp, attemptMs: number): Attempt {
+  const { deadlineAt, cancel } = attempt;
+  const latest = attemptMs > 0 ? instantAfter(now, attemptMs) : undefined;
+  const isLater = (a: Timestamp, b: Timestamp) => Date.parse(a) > Date.parse(b);
+  return {
+    ...attempt,
+    ...(deadlineAt && latest && isLater(deadlineAt, latest) ? { deadlineAt: latest } : {}),
+    ...(cancel && isLater(cancel.at, now) ? { cancel: { ...cancel, at: now } } : {}),
+  };
 }
 
 /**
- * Takes each lease of another holder that is over, or that a clock ahead has written; `problems` says
- * which ones that were. The record is the given one when there is none.
+ * Takes each lease of another holder that is over. One that ends later than its length and the skew
+ * from now is of a clock ahead: a live holder renews it, so it is taken only when this process has
+ * `seen` it unchanged for that long, and never by a caller without that memory. `problems` names each
+ * such lease; the answer's `seen` is for the next call.
  */
 export function takeOver(
   record: IntegratedRecord,
   holder: ContractId,
   now: Timestamp,
   times: LeaseTimes,
-): { record: IntegratedRecord; holds: Hold[]; problems: Refusal[] } {
+  own: { attemptMs?: number; seen?: SeenLeases } = {},
+): { record: IntegratedRecord; holds: Hold[]; problems: Refusal[]; seen: SeenLeases } {
   const holds: Hold[] = [];
   const problems: Refusal[] = [];
+  const seen: Record<ContractId, SeenLease> = {};
   const until = endOfLease(now, times);
   if (until === undefined || typeof holder !== "string" || !ID.test(holder))
-    return { record, holds, problems };
+    return { record, holds, problems, seen: own.seen ?? seen };
   let next = record;
   for (const attempt of Object.values(record.attempts)) {
     const { lease, ref } = attempt;
     if (!lease || lease.holder === holder) continue;
-    const ahead = aheadBy(attempt, now);
-    const over = Date.parse(now) >= Date.parse(lease.until) + times.skewMs;
+    const { attemptId } = ref;
+    const clock = Date.parse(now);
+    const length = lengthOf(attempt);
+    const ahead = Date.parse(lease.until) - length - clock;
+    const over = clock >= Date.parse(lease.until) + times.skewMs;
     if (!over && ahead <= times.skewMs) continue;
+    if (!over) {
+      const by = `at least ${Math.floor(ahead / 1000)} s ahead of the one of "${holder}"`;
+      problems.push({
+        code: "unsupported-host",
+        path: `/attempts/${attemptId}/lease`,
+        message: `the clocks of runners differ: the one of "${lease.holder}" was ${by}`,
+      });
+      if (!own.seen) continue;
+      const before = Object.hasOwn(own.seen, attemptId) ? own.seen[attemptId] : undefined;
+      const since = seenSince(lease, before, now);
+      if (clock < Date.parse(since) + length + times.skewMs) {
+        seen[attemptId] = { holder: lease.holder, token: lease.token, until: lease.until, since };
+        continue;
+      }
+    }
+    // a runner whose clock is ahead may also have given its lease up
+    const isLate = !over || Date.parse(attempt.startedAt!) > clock + times.skewMs;
+    const mine = isLate ? onThisClock(attempt, now, own.attemptMs ?? 0) : attempt;
     const { record: raised, fence } = nextFence(next);
-    next = put(raised, { ...attempt, lease: { holder, token: fence, until, ms: times.leaseMs } });
-    holds.push({ attemptId: ref.attemptId, holder, token: fence });
-    if (over) continue;
-    const by = `at least ${Math.floor(ahead / 1000)} s ahead of the one of "${holder}"`;
-    problems.push({
-      code: "unsupported-host",
-      path: `/attempts/${ref.attemptId}/lease`,
-      message: `the clocks of runners differ: the one of "${lease.holder}" was ${by}`,
-    });
+    next = put(raised, { ...mine, lease: { holder, token: fence, until, ms: times.leaseMs } });
+    holds.push({ attemptId, holder, token: fence });
   }
-  return { record: next, holds, problems };
+  return { record: next, holds, problems, seen };
 }
 
 /**

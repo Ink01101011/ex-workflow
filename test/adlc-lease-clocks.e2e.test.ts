@@ -1,6 +1,6 @@
 // ADLC C3 (ex-workflow #62, docs/adlc/specs/C3-spec.md sections 4 and 17): two live runners whose clocks
-// differ by a day. Each takes the lease of the other for one of a clock that is wrong. That costs
-// writes, a few for each round, and nothing else.
+// differ by a day. The one ahead takes the lease of the other, whose lease is over by its clock; the
+// one behind sees a lease that is renewed and leaves it. The job ends.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryStore, type MemoryStore } from "../src/integration/fake-host.ts";

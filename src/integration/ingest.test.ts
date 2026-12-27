@@ -30,6 +30,7 @@ import {
   reservationFixture,
 } from "./fixtures.ts";
 import { decideIngest, ingestReceipt, trustStart } from "./ingest.ts";
+import { endUnstarted } from "./unstarted.ts";
 import { nextSeal, takeOver } from "./lease.ts";
 import { nodeDigest } from "./node-ports.ts";
 import type { IntegratedOptions } from "./options.ts";
@@ -542,16 +543,25 @@ test("X57: a receipt after the seal books nothing: that run never was", () => {
   assert.equal(recordSeal(late, "a", fence, at(20)).answer.ok, false);
 });
 
-test("a receipt of an attempt that never started books nothing", () => {
+test("a receipt of an attempt that never started is a problem: it books nothing and is not seen", () => {
   const b = bench("scrum", {}, false);
+  const receipt = receiptOf(b.state);
   const left = settleLeft(release(b), at(15));
-  const r = done(b, left, receiptOf(b.state), 20);
-  assert.equal(r.kind, "seen");
-  assert.deepEqual(cost(r.state), cost(left));
+  const end = { outcome: "denied", why: "no", ask: false } as const;
+  const denied = endUnstarted(b.state, "a", undefined, end, at(15)).state!;
   // also when this decision is the one that sees that its item left
-  const both = done(b, release(b), receiptOf(b.state), 20);
-  assert.equal(both.kind, "seen");
-  assert.deepEqual(cost(both.state).lines, []);
+  for (const state of [left, release(b), denied]) {
+    const { state: next, answer } = ingest(b, state, receipt);
+    assert.equal(next, undefined);
+    assert.deepEqual(answer.ok ? [] : answer.refusals, [
+      {
+        code: "unsupported-transition",
+        path: "/attempts/a/receipt",
+        message:
+          'a receipt waits for "a", which never started by this state: its work may have been planned again beside that run',
+      },
+    ]);
+  }
   // while it is queued nobody holds it, so nobody can end it
   const queued = ingest(b, b.state, receiptOf(b.state));
   assert.equal(queued.state, undefined);

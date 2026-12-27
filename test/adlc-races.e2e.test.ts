@@ -393,9 +393,7 @@ test("orders that are left out as equal have no end of their own", async (t) => 
         { most, cut },
       );
     const [few, every] = [await run(some, true), await run(all, false)];
-    // live runners with a day or minutes between their clocks take the lease from each other in every
-    // round, so with one switch no order of X17, X18 is equal to another one
-    assert.ok((name === "X29" ? few < every : few <= every) && all.size > 1);
+    assert.ok(few < every && all.size > 1);
     assert.deepEqual(sorted(some), sorted(all));
     t.diagnostic(`${name}, ${most} switches: ${few} of ${every} orders, ${all.size} ends`);
   }

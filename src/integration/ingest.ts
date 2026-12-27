@@ -155,8 +155,15 @@ export function decideIngest<N extends string>(
 
   const settled = settleLeft(state, now);
   const attempt = attemptAt(settled, ref)!;
+  if (attempt.outcome && !attempt.startedAt) {
+    // an older state was restored: nobody here may say what that run did, so the receipt stays
+    const why = `which never started by this state: its work may have been planned again beside that run`;
+    const message = `a receipt waits for "${attemptId}", ${why}`;
+    const path = `/attempts/${attemptId}/receipt`;
+    return { answer: refused("unsupported-transition", path, message) };
+  }
   if (attempt.outcome) {
-    const usage = attempt.startedAt ? readLateUsage(settled, receipt, attempt, use) : undefined;
+    const usage = readLateUsage(settled, receipt, attempt, use);
     if (!before.outcome && usage) {
       // its item left, and this receipt tells how the run ended: one commit, no open end
       const { effects } = receipt;
