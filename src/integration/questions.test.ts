@@ -1,0 +1,398 @@
+// The question about a run that may have changed something (C3-spec section 3, D4; cases X34, X35, X36,
+// X51), on the real engine: only the word of a person lets the item run again.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { AttemptResult, Usage } from "../common/adlc/types.ts";
+import { next } from "../core/brief.ts";
+import { complete } from "../core/complete.ts";
+import { decide, raisePending } from "../core/gates.ts";
+import { clearBlocker } from "../core/items/blockers.ts";
+import { dropItem } from "../core/items/drop.ts";
+import { addItem } from "../core/items/record.ts";
+import { runOf } from "../core/items/requeue.ts";
+import { init } from "../core/methodology.ts";
+import type { Methodology, WorkflowState } from "../core/types.ts";
+import { openJob } from "../methodologies/drive/fixtures.ts";
+import { drive } from "../methodologies/drive/index.ts";
+import { kanban } from "../methodologies/kanban/index.ts";
+import { scrum } from "../methodologies/scrum/index.ts";
+import { endAttempt, issueRecordedAttempt, launchAttempt } from "./attempts.ts";
+import { askPerson, settleAnswers } from "./questions.ts";
+import {
+  readRecord,
+  writeRecord,
+  type Answer,
+  type Attempt,
+  type AttemptOutcome,
+  type IntegratedRecord,
+} from "./record.ts";
+
+type State = WorkflowState<string>;
+type Method = Methodology<unknown, string>;
+
+const T0 = Date.parse("2026-12-27T09:00:00.000Z");
+const at = (minute: number) => new Date(T0 + minute * 60_000).toISOString();
+const D = `sha256:${"a".repeat(64)}`;
+const unknown: Usage = {
+  kind: "unknown",
+  reason: "lost",
+  provenance: { source: "host", hostId: "host-1" },
+};
+const ITEMS = [
+  { id: "T-1", title: "Add the\n parser", weight: 1, priority: 2, acceptance: ["ok"] },
+  { id: "T-2", title: "two", weight: 1, priority: 1, acceptance: ["ok"] },
+];
+
+const boards: Record<string, () => { m: Method; state: State }> = {
+  scrum() {
+    const m = scrum();
+    const config = {
+      sprintBudget: { tokens: 100_000 },
+      productGoal: "ship v1",
+      definitionOfDone: [{ kind: "evidence", evidenceKind: "test-output" }],
+      fallbackTokensPerWeight: 700,
+    };
+    let s = init({ methodology: m, config, now: at(0) }).state;
+    for (const item of ITEMS) s = addItem(s, item, "product-owner", at(0));
+    const plan = { by: "scrum-master", now: at(0), goal: "g", items: ["T-1", "T-2"] };
+    s = m.ceremonies["plan"]!(s, plan).state;
+    return { m: m as unknown as Method, state: s as State };
+  },
+  kanban() {
+    const m = kanban();
+    let s = init({ methodology: m, config: {}, now: at(0) }).state;
+    const by = "service-request-manager";
+    for (const item of ITEMS) s = addItem(s, item, by, at(0));
+    s = m.ceremonies["replenishment"]!(s, { by, now: at(0), items: ["T-1", "T-2"] }).state;
+    return { m: m as unknown as Method, state: s as State };
+  },
+  drive() {
+    const units = ITEMS.map((item, i) => ({ item, unit: { touches: [`src/${i}`] } }));
+    return { m: drive() as unknown as Method, state: openJob(units) as unknown as State };
+  },
+};
+const board = (name = "scrum") => boards[name]!();
+
+function value<T>(r: Answer<T>): T {
+  if (!r.ok) throw new Error(JSON.stringify(r.refusals));
+  return r.value;
+}
+const recordOf = (s: State): IntegratedRecord =>
+  value(readRecord(s)) ?? {
+    v: 1,
+    runId: "run-1",
+    fence: 0,
+    attempts: {},
+    ledger: { lines: {} },
+  };
+const attemptOf = (s: State, id = "a-1"): Attempt => recordOf(s).attempts[id]!;
+
+/** The dispatch of T-1 and its launch, as attempt `id`. */
+function start(state: State, m: Method, id = "a-1", minute = 1): State {
+  const { state: s, briefs } = next(state, m, { now: at(minute), max: 1 });
+  assert.deepEqual(
+    briefs.map((b) => b.item.id),
+    ["T-1"],
+  );
+  const attempt: Attempt = {
+    ref: { runId: "run-1", dispatchId: `d-${id}`, itemId: "T-1", attemptId: id },
+    purpose: "work",
+    role: briefs[0]!.role.id,
+    actor: "agent-7",
+    model: "model-x",
+    state: "issued",
+    at: at(minute),
+    inputDigest: D,
+    profileRevision: D,
+    workflowRevision: `seq:${state.events.at(-1)!.seq}`,
+    run: runOf(s.items["T-1"]!),
+    lane: "enforced",
+  };
+  const key = `run-1/d-${id}/${id}`;
+  const issued = value(
+    issueRecordedAttempt(recordOf(s), attempt, { key, tokens: 700, wallclockMs: 1000 }),
+  );
+  const launch = {
+    attemptId: id,
+    holder: "h-1",
+    tableId: "table-1",
+    now: at(minute),
+    times: { leaseMs: 120_000, skewMs: 0 },
+    attemptMs: 3_600_000,
+  };
+  return writeRecord(s, value(launchAttempt(issued, launch)));
+}
+
+interface End {
+  outcome?: AttemptOutcome;
+  why?: string;
+  receipt?: string;
+  result?: AttemptResult;
+}
+/** The run ends without an accepted completion: one line, one charge, the attempt ended. */
+function lose(state: State, m: Method, end: End = {}, id = "a-1", minute = 2): State {
+  const { outcome = "unknown", ...rest } = end;
+  const role = state.items["T-1"]!.role!;
+  const now = at(minute);
+  const { state: s } = complete(
+    state,
+    m,
+    {
+      item: "T-1",
+      role,
+      produced: [],
+      notes: "the runtime ended this run",
+      do_not: [],
+      open_questions: [],
+      verdict: "partial",
+    },
+    {
+      item: "T-1",
+      role,
+      model: "model-x",
+      tokensIn: 700,
+      tokensOut: 0,
+      durationMs: 1000,
+      startedAt: now,
+      endedAt: now,
+      estimate: true,
+    },
+    now,
+  );
+  const { holder, token } = attemptOf(state, id).lease!;
+  const record = value(
+    endAttempt(recordOf(s), id, {
+      hold: { attemptId: id, holder, token },
+      state: end.result ? "completed" : "crashed",
+      outcome,
+      usage: unknown,
+      now,
+      ...rest,
+    }),
+  );
+  return writeRecord(s, record);
+}
+/** T-1 was started, lost and asked about. */
+function asked(name = "scrum", end: End = {}) {
+  const { m, state } = board(name);
+  const s = askPerson(lose(start(state, m), m, end), "a-1", at(2));
+  return { m, state: s, pending: attemptOf(s).pending! };
+}
+const statusOf = (s: State, id = "T-1") => s.items[id]!.status;
+const spent = (s: State) => {
+  const { tokens, turns } = s.iterations.at(-1)?.spent ?? { tokens: 0, turns: 0 };
+  return [tokens, turns, s.accounting.length];
+};
+const offered = (s: State, m: Method) => next(s, m, { now: at(50) }).briefs.map((b) => b.item.id);
+
+test("one question is raised with the end, the item waits for it, and the attempt names it", () => {
+  const { state, pending, m } = asked("scrum", { why: "was lost by\nthe host." });
+  assert.deepEqual(state.pending, [
+    {
+      id: pending,
+      kind: "decision",
+      item: "T-1",
+      raisedAt: at(2),
+      question:
+        'Attempt a-1 of "Add the parser" (T-1) was lost by the host. It may have changed things outside. ' +
+        "Nobody could confirm that it stopped: it may still be running, and approving can then put two " +
+        "runs at work. Approve: plan it again. Reject: keep it stopped.",
+    },
+  ]);
+  assert.equal(statusOf(state), "awaiting_human");
+  assert.deepEqual(offered(state, m), ["T-2"]);
+  assert.equal(askPerson(state, "a-1", at(3)), state, "asked once");
+});
+
+test("X51: only an end that nobody saw warns that the run may still be alive", () => {
+  const warning = /Nobody could confirm that it stopped/;
+  const ends: Array<[End, boolean]> = [
+    [{ outcome: "unknown" }, true],
+    [{ outcome: "left" }, true],
+    [{ outcome: "left", receipt: D }, false],
+    [{ outcome: "not-accepted", receipt: D }, false],
+    [{ outcome: "not-accepted", receipt: D, result: "failed" }, false],
+  ];
+  for (const [end, warns] of ends) {
+    const { question } = asked("scrum", end).state.pending[0]!;
+    assert.equal(warning.test(question), warns, JSON.stringify(end));
+    assert.match(question, new RegExp(`\\(T-1\\) ended as ${end.outcome}\\. It may have`));
+  }
+});
+
+test("nobody is asked about a closed item", () => {
+  const { m, state } = board();
+  const lost = lose(start(state, m), m);
+  const closed = dropItem(lost, m, { item: "T-1", by: "product-owner", reason: "no" }, at(3)).state;
+  assert.equal(askPerson(closed, "a-1", at(4)), closed);
+});
+
+test("a question that cannot be stored is an error, never silence", () => {
+  const { m, state } = board();
+  const running = start(state, m);
+  const broken = writeRecord(running, { ...recordOf(running), fence: 0 });
+  for (const [s, id] of [
+    [running, "a-1"],
+    [running, "nobody"],
+    [running, "constructor"],
+    [running, null as never],
+    [state, "a-1"],
+    [broken, "a-1"],
+  ] as const)
+    assert.throws(() => askPerson(s, id, at(3)), /no valid record of an ended attempt/);
+});
+
+for (const name of Object.keys(boards)) {
+  test(`${name}: a lost run is charged once, and approve plans the item again`, () => {
+    const { m, state, pending } = asked(name);
+    const charged = spent(state);
+    assert.deepEqual(charged, name === "kanban" ? [0, 0, 1] : [700, 1, 1]);
+    assert.equal(settleAnswers(state, at(3)), state, "an open question is left alone");
+    const decided = decide(state, pending, "approve", "human", "go on", at(4), m);
+    assert.equal(statusOf(decided), "todo");
+    const settled = settleAnswers(decided, at(5));
+    assert.deepEqual(spent(settled), charged);
+    assert.deepEqual(attemptOf(settled).answer, { decision: "approve", by: "human", at: at(4) });
+    assert.equal(settled.events.length, decided.events.length);
+    assert.ok(offered(settled, m).includes("T-1"));
+    assert.equal(settleAnswers(settled, at(6)), settled, "settled once");
+  });
+
+  test(`X36: ${name}: a rejection with decide() alone blocks the item before the next plan`, () => {
+    const { m, state, pending } = asked(name);
+    const decided = decide(state, pending, "reject", "mai", "look at the branch first", at(4), m);
+    assert.equal(statusOf(decided), "todo", "the engine itself puts it back");
+    const settled = settleAnswers(decided, at(5));
+    assert.equal(statusOf(settled), "blocked");
+    assert.deepEqual(settled.items["T-1"]!.blockers, [
+      { id: "T-1-b1", reason: "look at the branch first", owner: "mai", raisedAt: at(5) },
+    ]);
+    assert.deepEqual(attemptOf(settled).answer, { decision: "reject", by: "mai", at: at(4) });
+    assert.deepEqual(spent(settled), spent(state));
+    assert.ok(!offered(settled, m).includes("T-1"));
+    assert.equal(settleAnswers(settled, at(6)), settled);
+    // the person lifts it; the answer is not applied a second time
+    const lifted = clearBlocker(settled, "T-1", "T-1-b1", "mai", at(7), "done", m);
+    assert.equal(settleAnswers(lifted, at(8)), lifted);
+    assert.ok(offered(lifted, m).includes("T-1"));
+  });
+
+  test(`X35: ${name}: an answer by a role, or by the engine, is asked again`, () => {
+    for (const by of [Object.keys(board(name).state.roles)[0]!, "system"])
+      for (const decision of ["approve", "reject"] as const) {
+        const { m, state, pending } = asked(name);
+        const decided = decide(state, pending, decision, by, "fine", at(4), m);
+        const again = settleAnswers(decided, at(5));
+        const { pending: second, answer } = attemptOf(again);
+        assert.notEqual(second, pending);
+        assert.equal(answer, undefined);
+        assert.deepEqual(
+          again.pending.map((p) => [p.id, p.question]),
+          [[second, state.pending[0]!.question]],
+        );
+        assert.equal(statusOf(again), "awaiting_human");
+        assert.deepEqual(spent(again), spent(state));
+        const word = decide(again, second!, "approve", "human", "", at(6), m);
+        assert.equal(attemptOf(settleAnswers(word, at(7))).answer?.by, "human");
+      }
+  });
+}
+
+test("X34: a sprint cancel drops the question; it is asked again and nothing starts", () => {
+  const { m, state, pending } = asked("scrum");
+  const cancel = { by: "product-owner", now: at(4), reason: "goal is gone" };
+  const cancelled = m.ceremonies["cancel"]!(state, cancel).state;
+  assert.deepEqual(cancelled.pending, [], "the engine drops it");
+  assert.equal(statusOf(cancelled), "todo");
+  const again = settleAnswers(cancelled, at(5));
+  assert.equal(statusOf(again), "awaiting_human");
+  assert.equal(again.pending.length, 1);
+  assert.notEqual(again.pending[0]!.id, pending);
+  assert.equal(attemptOf(again).pending, again.pending[0]!.id);
+  assert.equal(settleAnswers(again, at(6)), again);
+});
+
+test("a question that is gone is not asked again about a closed item", () => {
+  const { m, state } = asked();
+  const drop = { item: "T-1", by: "product-owner", reason: "not needed" };
+  const closed = dropItem(state, m, drop, at(4)).state;
+  assert.deepEqual(closed.pending, []);
+  assert.equal(settleAnswers(closed, at(5)), closed);
+});
+
+test("a rejection without a note still says why the item is blocked", () => {
+  const { m, state, pending } = asked();
+  const settled = settleAnswers(decide(state, pending, "reject", "human", " ", at(4), m), at(5));
+  assert.equal(
+    settled.items["T-1"]!.blockers[0]!.reason,
+    "attempt a-1 was rejected without a reason",
+  );
+});
+
+test("each lost run has its own question and its own answer", () => {
+  const { m, state, pending } = asked();
+  let s = settleAnswers(decide(state, pending, "approve", "human", "", at(4), m), at(5));
+  s = askPerson(lose(start(s, m, "a-2", 6), m, {}, "a-2", 7), "a-2", at(7));
+  const second = attemptOf(s, "a-2").pending!;
+  assert.notEqual(second, pending);
+  s = settleAnswers(decide(s, second, "reject", "human", "enough", at(8), m), at(9));
+  assert.equal(attemptOf(s, "a-1").answer!.decision, "approve");
+  assert.equal(attemptOf(s, "a-2").answer!.decision, "reject");
+  assert.equal(statusOf(s), "blocked");
+  assert.deepEqual(spent(s), [1400, 2, 2]);
+});
+
+test("two questions about one item are settled in one step, and both changes are kept", () => {
+  const { m, state, pending } = asked();
+  let s = settleAnswers(decide(state, pending, "approve", "human", "", at(4), m), at(5));
+  s = askPerson(lose(start(s, m, "a-2", 6), m, {}, "a-2", 7), "a-2", at(7));
+  // the first answer is taken out of the record, as if it was never settled
+  const record = recordOf(s);
+  const { answer: _gone, ...first } = record.attempts["a-1"]!;
+  s = writeRecord(s, { ...record, attempts: { ...record.attempts, "a-1": first } });
+  s = decide(s, attemptOf(s, "a-2").pending!, "reject", "human", "stop", at(8), m);
+  const settled = settleAnswers(s, at(9));
+  assert.equal(attemptOf(settled, "a-1").answer?.decision, "approve");
+  assert.equal(attemptOf(settled, "a-2").answer?.decision, "reject");
+});
+
+test("a decision event that says neither approve nor reject is no answer", () => {
+  const { m, state, pending } = asked();
+  const decided = decide(state, pending, "approve", "human", "", at(4), m);
+  const over = [{ payload: { id: pending, decision: "maybe" } }, { by: "" }];
+  for (const change of over) {
+    const events = decided.events.map((e) =>
+      e.type === "pending.decided" ? { ...e, ...change } : e,
+    );
+    const again = settleAnswers({ ...decided, events }, at(5));
+    assert.equal(statusOf(again), "awaiting_human");
+  }
+});
+
+test("a decision that was stored with another form of time gets the time of the settlement", () => {
+  const { m, state, pending } = asked();
+  const decided = decide(state, pending, "approve", "human", "", "2026-12-27", m);
+  assert.equal(attemptOf(settleAnswers(decided, at(5))).answer!.at, at(5));
+});
+
+test("an unreadable record or clock changes nothing", () => {
+  const { m, state, pending } = asked();
+  const decided = decide(state, pending, "reject", "human", "", at(4), m);
+  const broken = writeRecord(decided, { ...recordOf(decided), runId: "run-2" });
+  assert.equal(settleAnswers(broken, at(5)), broken);
+  assert.equal(settleAnswers(board().state, at(5)).ext, undefined);
+  for (const junk of [undefined, null, "", "x", 1, {}] as never[])
+    assert.equal(settleAnswers(decided, junk), decided);
+});
+
+// what D1 rests on: the request for a start grant names no item
+for (const name of Object.keys(boards))
+  test(`engine, ${name}: a decision without an item leaves the run alone`, () => {
+    const { m, state } = board(name);
+    const { state: s } = next(state, m, { now: at(1), max: 1 });
+    const open = raisePending(s, { kind: "decision", question: "May it start?" }, at(2));
+    assert.deepEqual(offered(open, m), name === "drive" ? [] : ["T-2"]);
+    const decided = decide(open, open.pending[0]!.id, "approve", "human", "", at(3), m);
+    assert.equal(decided.items["T-1"], s.items["T-1"]);
+    assert.deepEqual(spent(decided), [0, 0, 0]);
+  });

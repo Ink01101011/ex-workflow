@@ -230,7 +230,9 @@
   "eventKinds": [
     "accounting.corrected",
     "agreement.retired",
+    "attempt.refused",
     "authorization.consumed",
+    "authorization.denied",
     "authorization.issued",
     "authorization.rejected",
     "authorization.requested",

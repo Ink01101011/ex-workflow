@@ -10,7 +10,7 @@ This spec is the binding authority for units C3-M and C3-1 to C3-9. Experimental
 - **Work attempt**: dispatched by `next()`. **Verify attempt**: asked for by a person while the item waits at a gate (section 7); it moves no item.
 - **Grant**: an authorization record of C5. **Start grant**: allows the launch. **Effect grant**: allows one privileged action inside the run.
 - **Decision**: a pure function from the loaded state to a new state and an answer. **Shell**: the code that loads, calls a decision, saves, and talks to the host.
-- **Person's word**: a `pending.decided` event whose `by` is not a role id of the state, or a call of `verifyAgain` by such a name.
+- **Person's word**: a `pending.decided` event whose `by` is not a role id of the state and not `system`, or a call of `verifyAgain` by such a name.
 
 ## 0. Decisions
 
@@ -255,7 +255,7 @@ export interface IntegratedRecord {
 
 **Growth.** One record and at most one ledger line per attempt, both kept for audit. `why` is cut at 300 characters, `refused.digests` holds 8 entries, and the lease goes when the attempt ends. An attempt is at most 2 kB with one effect. A heartbeat replaces, it does not add. So the state grows with executions, as `events` does.
 
-**Malformed record** (wrong `v`, unknown key, a `running` attempt without a lease, an open attempt without a ledger line, a lease or seal token above `fence`, an attempt that was launched without `tableId`): `invalid-record`, and the runtime writes nothing.
+**Malformed record** (wrong `v`, unknown key, a `running` attempt without a lease, an open attempt without a ledger line, a lease or seal token above `fence` or given twice, an attempt that was launched without `tableId`, a state, outcome and ledger line that contradict each other, an item that the state does not have): `invalid-record`, and the runtime writes nothing.
 
 ## 3. Order on disk
 
@@ -591,7 +591,8 @@ export function attemptsOf(record: IntegratedRecord, itemId: string): Attempt[];
 export function checkLease(record: IntegratedRecord, hold: Hold): Answer<Attempt>;
 export function takeOver(record: IntegratedRecord, holder: ContractId, now: Timestamp, times: LeaseTimes): { record: IntegratedRecord; holds: Hold[] };
 export function renewLeases(record: IntegratedRecord, holder: ContractId, now: Timestamp, times: LeaseTimes): IntegratedRecord;
-export function giveUpLeases(record: IntegratedRecord, holder: ContractId, now: Timestamp): IntegratedRecord;
+/** ends them in 1970: over on every clock, whatever `skewMs` is; a lease that was given up is not renewed */
+export function giveUpLeases(record: IntegratedRecord, holder: ContractId): IntegratedRecord;
 /** a new fence for an ended attempt, stored as its `sealToken` */
 export function nextSeal(record: IntegratedRecord, attemptId: ContractId): Answer<{ record: IntegratedRecord; fence: number }>;
 export function nextFence(record: IntegratedRecord): { record: IntegratedRecord; fence: number };
@@ -640,6 +641,7 @@ export interface LaunchInput {
   tableId: ContractId;
   now: Timestamp;
   times: LeaseTimes;
+  attemptMs: number; // sets `deadlineAt`: the ledger line does not keep the wall clock of the reservation
 }
 export interface EndInput {
   hold?: Hold; // absent only for a queued attempt and for `left`
@@ -655,6 +657,13 @@ export interface EndInput {
 ```
 
 These functions move states with `issueAttempt` and `transitionAttempt`, and the ledger with `reserve`, `reconcile` and `release`. A sealed attempt ends as `crashed` with outcome `never-started`; a denied one as `cancelled`; an unknown one as `crashed` with outcome `unknown`.
+
+- `endAttempt` takes `usage: "none"` for a launched attempt only with a hold and only for `never-started`, `cancelled` and `left`, and then sets `sealed`: whoever saw the host's answer had the lease. A queued attempt takes nothing but `"none"`.
+- What `issueRecordedAttempt`, `launchAttempt` and `endAttempt` make is checked as the reader checks it (`invalid-shape`), so no write makes a record that the next load refuses. An item has at most one open attempt of each purpose.
+- `nextSeal` refuses an attempt that has a `receipt`, a `late` one, or is `sealed`: somebody saw it end.
+- `noteRefused` does not count the same report digest of an `attempt.refused` again: the loop reads such a receipt in each round. A denied use counts each time.
+- `askPerson` returns the given state for a closed item and for an attempt that has its question; `settleAnswers` is what asks again. For an attempt that has not ended, or that no valid record holds, it throws: a question lost without a sound would let the item run again.
+- `updateState` answers `conflict` after 20 repeats. After 3 repeats because of a throw, the error of the store goes to the caller: whether that save wrote is open, and the next load shows it.
 
 **C3-3**
 
