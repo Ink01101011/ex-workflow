@@ -450,6 +450,19 @@ test("a model the job does not allow is booked as the one that was asked for", (
   }
 });
 
+test("only a refusal of the model is tried again with the model that was asked for", () => {
+  const b = bench();
+  let calls = 0;
+  const afterComplete: Method["afterComplete"] = () => {
+    calls++;
+    throw foreignError("rule-violation", "no");
+  };
+  const said = endOf(b.state, { report: { usage: { ...usage, model: "model-z" } } });
+  const done = endRun(b.state, { ...b.m, afterComplete }, hold, said, at(20));
+  assert.deepEqual(refusalsOf(done), ["engine-refused /handoff"]);
+  assert.equal(calls, 2, "the handoff of the agent, and the one made here");
+});
+
 test("what the engine refuses in every form is not written, and the attempt goes on", () => {
   const b = bench();
   const rule = {

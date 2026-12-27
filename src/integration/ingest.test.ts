@@ -620,6 +620,18 @@ test("a receipt that waits for the lease of another holder is refused with its n
   }
 });
 
+test("the hold on another attempt does not end this one", () => {
+  const b = bench();
+  const other = attemptFixture("b", { purpose: "verify", at: at(3) });
+  const queued = issueRecordedAttempt(value(readRecord(b.state))!, other, reservationFixture("b"));
+  const both = value(launchAttempt(value(queued), launchFixture("b", { now: at(3) })));
+  const s = writeRecord(b.state, both);
+  const { holder, token } = both.attempts["b"]!.lease!;
+  const wrong = ingest(b, s, receiptOf(s), 20, { hold: { attemptId: "b", holder, token } });
+  assert.equal(wrong.state, undefined);
+  assert.equal(wrong.answer.ok, false);
+});
+
 test("an end that is refused leaves the state as it was", () => {
   const b = bench();
   const rule = {
