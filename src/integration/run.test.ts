@@ -1039,6 +1039,26 @@ test("the lease of a dead runner with a clock ahead is taken after its length, t
   assert.equal(b.h.starts.length, 1);
 });
 
+test("the deadline of a runner whose clock was ahead comes back, also when it gave its lease up", async () => {
+  for (const next of ["loop", "recovery"]) {
+    const b = bench(board(), { acts: { "T-1": ["hang"] } });
+    // the default of an hour
+    const { attemptMs: _a, ...options } = b.options;
+    const now = () => new Date(Date.parse(b.clock.now()) + DAY).toISOString();
+    const visit = async (clock: ClockPort) => {
+      const stop = new AbortController();
+      b.clock.later(5000, () => stop.abort());
+      await b.clock.until(runIntegrated({ ...b.ports, clock }, options, stop.signal));
+    };
+    await visit({ ...b.clock, now });
+    const from = Date.parse(b.clock.now());
+    if (next === "loop") await visit(b.clock);
+    else value(await b.clock.until(recoverIntegrated(b.ports, options, "h-9")));
+    const { deadlineAt, state } = await only(b);
+    assert.deepEqual([state, Date.parse(deadlineAt!) - from], ["running", 3_600_000], next);
+  }
+});
+
 test("a lease of a clock ahead does not make the loop ask for a seal again", async () => {
   const b = bench(board(["T-1", "T-2"]), {
     options: { maxParallel: 2 },
