@@ -67,7 +67,8 @@ const role = (id: string): Role => ({
 /** They work on no item: one says the level, the other reviews inside a run. */
 const OTHERS = [role("assessor"), role("auditor")];
 
-function opened({ flow, binding, items }: Job): State {
+/** The job before anybody made a plan. */
+function unplanned({ flow, binding, items }: Job): State {
   const m = withProfiles(flow.plain(), binding);
   const roles = [...m.defaultRoles(m.validateConfig(flow.config)), ...OTHERS];
   let s: State = init({ methodology: m, config: flow.config, roles, now: NOW }).state;
@@ -86,7 +87,14 @@ function opened({ flow, binding, items }: Job): State {
     items: ids,
     ...(more as object),
   }).state;
-  for (const item of ids) s = must(recordPlan(s, { item, by: "human" }, binding, NOW)).state;
+  return s;
+}
+
+function opened(job: Job): State {
+  let s = unplanned(job);
+  const { binding } = job;
+  for (const item of Object.keys(s.items))
+    s = must(recordPlan(s, { item, by: "human" }, binding, NOW)).state;
   return s;
 }
 
@@ -324,6 +332,36 @@ test("N39: the key of the plan book in the runtime is the one of the profiles", 
   const source = readFileSync(new URL("../integration/guard.ts", import.meta.url), "utf8");
   assert.ok(source.includes(`const PLAN_BOOK = ${JSON.stringify(PROFILES_KEY)};`));
 });
+
+test("X69: the policy of the start stage in the runtime is the one of the profiles", () => {
+  const stages = unplanned(jobOf("kanban", [LOW])).stages.flatMap((s) => s.entryPolicy);
+  const source = readFileSync(new URL("../integration/guard.ts", import.meta.url), "utf8");
+  const [policy] = stages.filter((p) => p.kind === "custom");
+  assert.ok(policy?.kind === "custom");
+  assert.ok(source.includes(`const PLAN_POLICY = ${JSON.stringify(policy.id)};`));
+});
+
+for (const name of ["kanban", "scrum"])
+  test(`X69: ${name}: no plan and no guard, and a worker wrote that the policy is met: nothing starts`, async () => {
+    const job = jobOf(name, [LOW]);
+    const claim = { kind: "policy:profile-plan", ref: "me", by: "assessor" };
+    const b = bench(job, { state: addEvidence(unplanned(job), "T-1", claim, NOW) });
+    const before = await load(b);
+    const result = await runIntegrated(b.ports, { ...b.options, evidence: "none" });
+    assert.deepEqual(
+      [result.status, codesOf(result)],
+      ["idle", ["engine-refused /options/evidence"]],
+    );
+    assert.deepEqual(await load(b), before);
+    // what leads out: the guard, and then the plan
+    assert.equal((await runIntegrated(b.ports, b.options)).status, "idle");
+    assert.equal(b.host.starts.length, 0);
+    const { state, revision } = await b.store.load();
+    const plan = must(recordPlan(state, { item: "T-1", by: "human" }, job.binding, NOW)).state;
+    await b.store.save(plan, revision);
+    assert.deepEqual(await work(b), []);
+    assert.equal(b.host.starts.length, 2);
+  });
 
 // ---- N40: what was looked at is looked at again when the binding is another one
 

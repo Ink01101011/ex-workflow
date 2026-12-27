@@ -146,3 +146,32 @@ test("N39: every decision of the runtime that depends on the options refuses, an
     assert.equal(d.state, undefined, name);
   }
 });
+
+test("X69: a stage that asks for a plan of a profile, and no guard: refused before the first start", async () => {
+  const facts = await fakeHost().facts();
+  const custom = (id: string) => [{ kind: "custom" as const, id, description: id }];
+  const stages = empty.stages.map((x) => ({ ...x, entryPolicy: custom("profile-plan") }));
+  // no plan is recorded yet: the book is not there
+  const s: State = { ...empty, stages };
+  const plan = (options: IntegratedOptions) =>
+    planLaunch(s, {
+      options,
+      facts,
+      holder: "h-1",
+      places: 1,
+      capacity: 1,
+      now: at(1),
+      newId: () => "i",
+      sha256,
+    });
+  for (const evidence of ["none" as const, settings]) {
+    const refused = plan(optionsFixture({ evidence }));
+    assert.deepEqual(codes(refused.answer), ["engine-refused /options/evidence"]);
+    assert.equal(refused.state, undefined);
+  }
+  const quiet = { ...mine, passes: () => [] };
+  assert.ok(plan(withGuard({ evidence: { guard: quiet } })).answer.ok);
+  // a policy of somebody else is not ours
+  const other = { ...empty.stages[0]!, entryPolicy: custom("theirs") };
+  assert.deepEqual(guardProblems({ ...s, stages: [other] }, optionsFixture()), []);
+});
