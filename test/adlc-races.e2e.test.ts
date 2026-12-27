@@ -2,6 +2,11 @@
 // end to end through the functions of the entry point: two runners, a late start, a person, `exwf` by
 // hand. After every order the invariants I1 to I12 hold (test/support/adlc-invariants.ts). The races
 // about grants are in test/adlc-races-grants.e2e.test.ts.
+//
+// Every row runs in both modes. By default: two actors in every order with at most 2 switches (1 in X16, X21
+// and the takeover of X17, X18), three and more in a tenth of the orders by chance.
+// ADLC_SWEEP=full: at most 3 switches (1 for three of the four lies of X21), all orders by chance, and more
+// switches in the check that leaving out equal orders loses no end. A minute or two of CPU.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { releaseItem } from "../src/core/items/release.ts";
@@ -44,8 +49,12 @@ import {
   optionsFor,
   race,
   randomOrders,
+  FULL,
+  touches,
   type Actor,
+  type Order,
   type State,
+  type World,
 } from "./support/adlc-races.ts";
 
 type Envelope = StartOrder["envelope"];
@@ -87,36 +96,39 @@ test("X16: two runners read one receipt: one commit, one charge", async (t) => {
       assert.deepEqual([count(s, "item.completed"), s.accounting.length], [2, 2]);
       assert.equal(w.sent.length, 1, "only the review is new");
     },
-    { alike: true },
+    { alike: true, most: FULL ? 3 : 1 },
   );
   say(t, orders);
 });
 
-test("X17, X18: a clock that is ahead takes a live run over: no second start, the old holder is fenced", async (t) => {
+/** B, whose clock is ahead, takes over what A launches. The order is open until the attempt has ended. */
+async function takenOver(order: Order, after: number): Promise<World> {
   const options = optionsFor(false);
+  const w = await openWorld(fresh(kanbanState()), {
+    options,
+    acts: [{ after }, { after: 5000 }],
+    hostAhead: LEASE_OVER,
+  });
+  const two = [loop("A", options), loop("B", options, { ahead: LEASE_OVER })];
+  await race(w, two, order, () => w.ended.length > 0);
+  return w;
+}
+test("X17, X18: a clock that is ahead takes a live run over: no second start, the old holder is fenced", async (t) => {
   const heard = new Set<string>();
   const outcomes = new Set<string>();
   let orders = 0;
   // the receipt is there at once, or the run goes on for longer than a third of a lease
   for (const after of [0, 50_000])
-    orders += await everyOrder(async (order) => {
-      const w = await openWorld(fresh(kanbanState()), {
-        options,
-        acts: [{ after }, { after: 5000 }],
-        hostAhead: LEASE_OVER,
-      });
-      const ahead = { ahead: LEASE_OVER };
-      await race(
-        w,
-        [loop("A", options), loop("B", options, ahead)],
-        order,
-        () => w.ended.length > 0,
-      );
-      const s = await closed(w);
-      assert.equal(w.h.starts.length, 2, "the work and its review, each once");
-      for (const word of w.heard) heard.add(word);
-      for (const a of attempts(s)) outcomes.add(a.outcome!);
-    });
+    orders += await everyOrder(
+      async (order) => {
+        const w = await takenOver(order, after);
+        const s = await closed(w);
+        assert.equal(w.h.starts.length, 2, "the work and its review, each once");
+        for (const word of w.heard) heard.add(word);
+        for (const a of attempts(s)) outcomes.add(a.outcome!);
+      },
+      { most: FULL ? 3 : 1 },
+    );
   assert.ok(heard.has("A status fenced"), sorted(heard).join());
   assert.ok(heard.has("B status running"), sorted(heard).join());
   // a launch that was taken over before its start is sealed, and the start that comes late is refused
@@ -301,7 +313,7 @@ for (const [name, lie] of Object.entries(LIES))
         assert.equal(chargeOf(s, first!), from.orders[0]!.envelope.reservation.tokens);
       },
       // what is wrong with it changes nothing in the order of the calls
-      { alike: true, most: name === "actor" ? 3 : 1 },
+      { alike: true, most: FULL && name === "actor" ? 3 : 1 },
     );
     say(t, orders);
   });
@@ -353,4 +365,42 @@ test("two runners, a person, exwf and a host with an effect, in orders by chance
   for (const outcome of ["accepted", "cancelled", "denied", "left"])
     assert.ok(outcomes.has(outcome), `${outcome} was never reached: ${sorted(outcomes).join()}`);
   say(t, orders);
+});
+
+// ---- the harness
+
+test("orders that are left out as equal have no end of their own", async (t) => {
+  const { from, request } = await permitted();
+  const pushed = async (order: Order) => {
+    const w = await openWorld(from, { options: optionsFor(false), acts: ["hang"] });
+    await race(w, [pushes(request), revokes(request.grantId)], order);
+    return w;
+  };
+  // without the cut, 3 switches of the takeover are too many orders
+  for (const [name, play, most] of [
+    ["X29", pushed, 3],
+    ["X17, X18", (order: Order) => takenOver(order, 0), FULL ? 2 : 1],
+  ] as const) {
+    const [some, all] = [new Set<string>(), new Set<string>()];
+    const run = (found: Set<string>, cut: boolean) =>
+      everyOrder(
+        async (order) => {
+          const w = await play(order);
+          const sent = w.sent.map((x) => [x.by, x.answer]);
+          const done = w.h.calls.filter((c) => c.method === "acknowledge").length;
+          found.add(JSON.stringify([await load(w), sent, w.h.effects, done]));
+        },
+        { most, cut },
+      );
+    const [few, every] = [await run(some, true), await run(all, false)];
+    assert.ok(few < every && all.size > 1);
+    assert.deepEqual(sorted(some), sorted(all));
+    t.diagnostic(`${name}, ${most} switches: ${few} of ${every} orders, ${all.size} ends`);
+  }
+});
+
+test("a call of which nobody has said what it touches is an error", () => {
+  assert.deepEqual(touches("load"), { reads: ["store"], changes: [] });
+  assert.throws(() => touches("renew"), /reads or changes/);
+  assert.throws(() => touches("toString"), /reads or changes/);
 });

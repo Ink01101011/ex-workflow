@@ -2,6 +2,10 @@
 // is revoked, outdated or used twice, against the one state write that uses it: in memory in every
 // order, and with two real processes on one file. After every order the invariants I1 to I12 hold.
 // S7, a tool that is reached without a grant, cannot be proven on a fake host: it is left to C3-H.
+//
+// Every row runs in both modes. By default: every order with at most 2 switches, and each pair of processes
+// once with either of them first (N67), or with the first one first and both at once (N28).
+// ADLC_SWEEP=full: at most 3 switches, and each pair in all three ways, both at once two times.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -38,7 +42,7 @@ import {
   stop,
   value,
 } from "./support/adlc-races-jobs.ts";
-import { everyOrder, openWorld, optionsFor, race, type State } from "./support/adlc-races.ts";
+import { FULL, everyOrder, openWorld, optionsFor, race, type State } from "./support/adlc-races.ts";
 
 // ---- a person against the launch
 
@@ -240,6 +244,8 @@ async function twoProcesses(
   return (await Promise.all(both.map((p) => p.ended))) as Two;
 }
 const TURNS = [0, 1, "both", "both"] as const;
+const FIRST = FULL ? TURNS : ([0, 1] as const);
+const TWICE = FULL ? TURNS : ([0, "both"] as const);
 const asks = (request: EffectRequest) =>
   `authorizeEffect(ports, options, ${JSON.stringify(request)})`;
 
@@ -264,7 +270,7 @@ for (const [name, other, refusal] of [
 ] as const)
   test(`X29, N67: two processes on one file: ${name} against the effect, one order and never both`, async () => {
     const { from, request } = await permitted();
-    for (const first of TURNS)
+    for (const first of FIRST)
       await onFile(from.state, async (root) => {
         const calls = [asks(request), other(request.grantId)] as const;
         const [permit, change] = await twoProcesses(root, from.now, calls, first);
@@ -294,7 +300,7 @@ for (const [name, other, refusal] of [
 
 test("X30, N28, S6: two processes on one file: two uses of one loaded grant, one permit", async () => {
   const { from, request } = await permitted();
-  for (const first of TURNS)
+  for (const first of TWICE)
     for (const [effectKey, code] of [
       ["push-1", "effect-replayed /effectKey"],
       ["push-2", "grant-denied /status"],

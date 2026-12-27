@@ -310,6 +310,12 @@ export async function openWorld(from: Snapshot, setup: WorldSetup): Promise<Worl
 
 // ---- the scheduler
 
+const MODE = process.env["ADLC_SWEEP"];
+if (MODE !== undefined && MODE !== "full")
+  throw new Error(`ADLC_SWEEP=${MODE}: only "full" is known`);
+/** `ADLC_SWEEP=full` runs every order; without it the suite of each commit runs a part of them. */
+export const FULL = MODE === "full";
+
 export interface Actor {
   name: string;
   /** ms its clock is ahead */
@@ -336,10 +342,22 @@ const READS: Record<string, Shared> = {
   facts: "table",
 };
 const CHANGES: Record<string, Shared[]> = {
+  // `status` raises the fence that the host has seen
+  status: ["host"],
+  start: ["host"],
+  cancel: ["host"],
+  acknowledge: ["host"],
+  effect: ["host"],
   save: ["store"],
   byHand: ["store"],
   wipe: ["host", "table"],
 };
+/** A call that is in no list could make two orders look the same that are not. */
+export function touches(name: string): { reads: Shared[]; changes: Shared[] } {
+  if (Object.hasOwn(READS, name)) return { reads: [READS[name]!], changes: [] };
+  if (Object.hasOwn(CHANGES, name)) return { reads: [], changes: CHANGES[name]! };
+  throw new Error(`nobody has said what the call "${name}" reads or changes`);
+}
 interface Call {
   name: string;
   /** gives the answer to the actor, and to the scheduler when there was one */
@@ -401,8 +419,8 @@ export async function race(
     if (able.length > 1 && free) current = order.pick(able, current);
     else if (!able.includes(current)) current = able[0]!;
     const { name, go } = waiting[current]!.shift()!;
-    const changes = READS[name] ? [] : (CHANGES[name] ?? ["host"]);
-    const at = (READS[name] ? [READS[name]] : changes).map((x) => versions[x]);
+    const { reads, changes } = touches(name);
+    const at = [...reads, ...changes].map((x) => versions[x]);
     made[current]!.push(`${name}@${at.join()}`);
     const answer = (await go()) as { kind?: string } | undefined;
     if (answer?.kind !== "conflict") for (const x of changes) versions[x]++;
@@ -437,10 +455,11 @@ const COVERED = new Error("covered by another order");
  * Every order of two actors with at most `most` switches, and either of them first. Of orders that
  * differ only in the places of calls that have nothing to do with each other, one is run to its end.
  * `alike`: both do the same, so it is enough that the first one begins. Gives the number of orders.
+ * `cut: false` runs the equal ones too.
  */
 export async function everyOrder(
   one: (order: Order) => Promise<void>,
-  { most = 3, alike = false } = {},
+  { most = FULL ? 3 : 2, alike = false, cut = true } = {},
 ): Promise<number> {
   let orders = 0;
   /** the fewest switches that led to a point; from there every order with the rest of them is run */
@@ -458,7 +477,7 @@ export async function everyOrder(
         // up to its last switch it repeats the order that it comes from
         if (choices <= (at.at(-1) ?? 0)) return;
         const point = `${current} ${history}`;
-        if ((known.get(point) ?? Infinity) <= at.length) throw COVERED;
+        if (cut && (known.get(point) ?? Infinity) <= at.length) throw COVERED;
         known.set(point, at.length);
       },
     };
@@ -480,11 +499,12 @@ export async function everyOrder(
   return orders;
 }
 
-/** Orders of any number of actors, by chance from seeds 1 to `count`. */
+/** Orders of any number of actors, by chance from seeds 1 to `count`; a tenth of them without `FULL`. */
 export async function randomOrders(
-  count: number,
+  full: number,
   one: (order: Order, seed: number) => Promise<void>,
 ): Promise<number> {
+  const count = FULL ? full : Math.ceil(full / 10);
   for (let seed = 1; seed <= count; seed++) {
     let a = seed;
     // mulberry32, as in test/drive-random.test.ts
