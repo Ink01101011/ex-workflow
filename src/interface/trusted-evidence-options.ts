@@ -12,10 +12,18 @@ import type { GateRequirement } from "../core/types.ts";
 export interface TrustedEvidenceOptions {
   /** Ids of the stage gates the policy guards. */
   gates: string[];
-  /** Deterministic checks: the kind of evidence and the harness digests that may produce it. */
-  checks: { kind: string; harness: Digest[] }[];
-  /** The kind of evidence that counts as an independent review; asked at high risk. */
-  review: { kind: string };
+  /**
+   * Deterministic checks: the kind of evidence and the harness digests that may produce it. `from`:
+   * the lowest risk level that asks for it, default `low`; one check at least is asked at every level.
+   */
+  checks: { kind: string; harness: Digest[]; from?: RiskLevel }[];
+  /**
+   * The kind of evidence that counts as an independent review; always asked at high risk. `from`
+   * asks for it from a lower level on.
+   */
+  review: { kind: string; from?: RiskLevel };
+  /** Further independent reviews, each from its level on. They ask for no person. */
+  reviews?: { kind: string; from: RiskLevel }[];
   /** Hosts whose observations count now, also for evidence accepted earlier. */
   trustedHosts: string[];
   /** Guarded gates that need evidence of the integrated artifact. */
@@ -30,14 +38,18 @@ export interface TrustedEvidenceOptions {
   };
 }
 /** The options with every default filled in; deeply frozen. */
-export interface TrustedEvidenceSettings extends Required<TrustedEvidenceOptions> {
+export interface TrustedEvidenceSettings extends Required<Omit<TrustedEvidenceOptions, "reviews">> {
+  reviews?: { kind: string; from: RiskLevel }[];
   highRisk: Required<NonNullable<TrustedEvidenceOptions["highRisk"]>>;
 }
 
 /** What a pass of one gate was given under: `gate.trusted` keeps it, in a fixed order. */
 export interface GateSettings {
-  checks: { kind: string; harness: string[] }[];
+  checks: { kind: string; harness: string[]; from?: RiskLevel }[];
   review: string;
+  /** This and `reviews` only when the options have them: older passes keep their settings. */
+  reviewFrom?: RiskLevel;
+  reviews?: { kind: string; from: RiskLevel }[];
   hosts: string[];
   integrated: boolean;
   /** The lowest level that counts as high. */
@@ -79,6 +91,12 @@ export function trustedOptions(options: unknown, who: string): TrustedEvidenceSe
     // a report never carries these kinds, so such a gate could not open
     return reservedKind(v) ? bad(`${at} "${v}" is a reserved kind`, "use another kind") : v;
   };
+  const levelOf = (v: unknown, at: string): RiskLevel =>
+    RISK_LEVELS.find((l) => l === v) ??
+    bad(`${at} must be a known risk level`, `use one of: ${RISK_LEVELS.join(", ")}`);
+  /** The level a row was given; a row without one stays without. */
+  const fromOf = (v: unknown, at: string): { from?: RiskLevel } =>
+    v === undefined ? {} : { from: levelOf(v, `${at}.from`) };
 
   const copy = plainCopy(options);
   if (!copy.ok) return bad("must be plain data", "pass an object without functions or cycles");
@@ -86,6 +104,7 @@ export function trustedOptions(options: unknown, who: string): TrustedEvidenceSe
     "gates",
     "checks",
     "review",
+    "reviews",
     "trustedHosts",
     "integratedGates",
     "highRisk",
@@ -93,16 +112,28 @@ export function trustedOptions(options: unknown, who: string): TrustedEvidenceSe
   const gates = ids(o.gates, "gates");
   const checks = list(o.checks, "checks").map((c, i) => {
     const at = `checks[${i}]`;
-    const { kind, harness } = object(c, at, ["kind", "harness"]);
+    const { kind, harness, from } = object(c, at, ["kind", "harness", "from"]);
     const digests = texts(harness, `${at}.harness`);
     if (!digests.every((d) => DIGEST.test(d)))
       bad(`${at}.harness has an entry that is not a digest`, "use sha256:<64 lower-case hex>");
-    return { kind: kindOf(kind, `${at}.kind`), harness: digests };
+    return { kind: kindOf(kind, `${at}.kind`), harness: digests, ...fromOf(from, at) };
   });
-  const review = {
-    kind: kindOf(object(o.review, "review", ["kind"]).kind, "review.kind"),
-  };
-  const kinds = [...checks.map((c) => c.kind), review.kind];
+  if (!checks.some((c) => (c.from ?? "low") === "low"))
+    bad(
+      "no entry of checks is asked at every level",
+      'leave out `from` of one check, or use "low"',
+    );
+  const main = object(o.review, "review", ["kind", "from"]);
+  const review = { kind: kindOf(main.kind, "review.kind"), ...fromOf(main.from, "review") };
+  const reviews =
+    o.reviews === undefined
+      ? undefined
+      : list(o.reviews, "reviews").map((r, i) => {
+          const at = `reviews[${i}]`;
+          const { kind, from } = object(r, at, ["kind", "from"]);
+          return { kind: kindOf(kind, `${at}.kind`), from: levelOf(from, `${at}.from`) };
+        });
+  const kinds = [...checks, review, ...(reviews ?? [])].map((r) => r.kind);
   if (new Set(kinds).size !== kinds.length)
     bad("checks and review must name different kinds", "give each check and the review its own");
   const integratedGates =
@@ -114,6 +145,7 @@ export function trustedOptions(options: unknown, who: string): TrustedEvidenceSe
     gates,
     checks,
     review,
+    ...(reviews ? { reviews } : {}),
     trustedHosts: texts(o.trustedHosts, "trustedHosts"),
     integratedGates,
     highRisk: highRisk(o.highRisk),
@@ -158,10 +190,24 @@ const set = (xs: readonly string[]) => [...new Set(xs)].sort();
 
 /** The settings that decide for `gate`; equal for two options that only differ in their order. */
 export function gateSettings(o: TrustedEvidenceSettings, gate: string): GateSettings {
-  const checks = new Map(o.checks.map((c) => [c.kind, set(c.harness)]));
+  const checks = new Map(
+    o.checks.map((c) => [
+      c.kind,
+      { kind: c.kind, harness: set(c.harness), ...(c.from ? { from: c.from } : {}) },
+    ]),
+  );
+  const { reviews } = o;
   return {
-    checks: set([...checks.keys()]).map((kind) => ({ kind, harness: checks.get(kind)! })),
+    checks: set([...checks.keys()]).map((kind) => checks.get(kind)!),
     review: o.review.kind,
+    ...(o.review.from ? { reviewFrom: o.review.from } : {}),
+    ...(reviews
+      ? {
+          reviews: set(reviews.map((r) => r.kind)).map(
+            (kind) => reviews.find((r) => r.kind === kind)!,
+          ),
+        }
+      : {}),
     hosts: set(o.trustedHosts),
     integrated: o.integratedGates.includes(gate),
     high: RISK_LEVELS.find((l) => o.highRisk.levels.includes(l))!,
