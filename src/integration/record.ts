@@ -13,7 +13,7 @@ import type {
   Timestamp,
   WorkflowRevision,
 } from "../common/adlc/types.ts";
-import type { Methodology, WorkflowState } from "../core/types.ts";
+import type { ApplyResult, CeremonyInput, Methodology, WorkflowState } from "../core/types.ts";
 import { readExt, writeExt } from "../interface/ext.ts";
 import { ADLC_DEFINITIONS } from "../schema/generated.ts";
 import { validate } from "../schema/validate.ts";
@@ -126,8 +126,22 @@ export interface Hold {
   holder: ContractId;
   token: number;
 }
+/**
+ * A methodology as an operator gives it. Its ceremonies are declared as a method and not as a function
+ * type, which TypeScript compares loosely: `kanban()` takes kanban states only, and is accepted for a
+ * job whose methodology is just a name. That it is the one of the state is up to the operator.
+ */
+export type GivenMethodology<N extends string = string> = Omit<
+  Methodology<unknown, N>,
+  "ceremonies"
+> & {
+  ceremonies: Record<
+    string,
+    { run(state: WorkflowState<N>, input: CeremonyInput): ApplyResult<N> }["run"]
+  >;
+};
 /** Built for each decision, so that `drive` gets fresh facts. */
-export type MethodologyAt<N extends string = string> = (now: Timestamp) => Methodology<unknown, N>;
+export type MethodologyAt<N extends string = string> = (now: Timestamp) => GivenMethodology<N>;
 
 const INTEGRATED_KEY = "integrated";
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;

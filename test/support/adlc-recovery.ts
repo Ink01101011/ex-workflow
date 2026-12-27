@@ -210,7 +210,7 @@ export const JOBS: Record<"kanban" | "one" | "scrum" | "drive", Job> = {
   scrum: {
     state: sprint,
     options: {
-      methodologyAt: () => scrum() as unknown as Method,
+      methodologyAt: () => scrum(),
       evidence: {
         gates: ["release"],
         checks: [{ kind: "test-run", harness: [D] }],
@@ -224,7 +224,7 @@ export const JOBS: Record<"kanban" | "one" | "scrum" | "drive", Job> = {
   drive: {
     state: () => openJob(units, { config: { review: { everyMerges: 1 } } }) as unknown as State,
     options: {
-      methodologyAt: () => drive() as unknown as Method,
+      methodologyAt: () => drive(),
       facts: driveFacts as never,
       ...grantFor("implementer"),
     },

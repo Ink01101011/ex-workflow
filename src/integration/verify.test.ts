@@ -46,7 +46,7 @@ const role = (id: string, capabilities: Role["capabilities"]): Role => ({
 });
 const optionsWith = (over: Partial<IntegratedOptions> = {}) =>
   optionsFixture({
-    methodologyAt: () => scrum() as unknown as Methodology<unknown, string>,
+    methodologyAt: () => scrum(),
     evidence,
     actorFor: (_item, r) => (r.id === "developer" ? "agent-7" : "agent-9"),
     kindsFor: (_item, r) => (r.id === "qa" ? ["test-run", "review"] : undefined),

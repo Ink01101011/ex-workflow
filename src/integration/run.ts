@@ -8,9 +8,9 @@ import { authorizationsOf } from "../interface/authorization-current.ts";
 import { requestCancel } from "./cancel.ts";
 import { settleLeft } from "./charge.ts";
 import { dispatchReady } from "./dispatch.ts";
+import { nextSeal } from "./fence.ts";
 import {
   giveUpLeases,
-  nextSeal,
   onThisClock,
   renewLeases,
   takeOver,

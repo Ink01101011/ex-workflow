@@ -74,7 +74,7 @@ export function sprintState(ids: string[], tokens: number): State {
   return m.ceremonies["plan"]!(s, plan).state as State;
 }
 export const SPRINT: Partial<IntegratedOptions> = {
-  methodologyAt: () => scrum() as unknown as Methodology<unknown, string>,
+  methodologyAt: () => scrum(),
   actorFor: (_item, r) => (r.id === "developer" ? "agent-7" : "agent-9"),
 };
 export const fresh = (state: State): Snapshot => ({ state, now: T0 + 1000, orders: [] });

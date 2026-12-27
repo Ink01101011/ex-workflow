@@ -7,7 +7,6 @@
 The core plans work and records what you tell it. This entry also drives the host: it hands each assigned unit to your host to run, reads the receipt, records the result, and stops to ask a person when it does not know what happened. It never starts a run a second time by itself.
 
 ```ts
-import type { Methodology } from "ex-workflow";
 import { kanban } from "ex-workflow/kanban";
 import {
   answerPending,
@@ -32,7 +31,7 @@ const ports: HostPorts = {
 };
 
 const options: IntegratedOptions = {
-  methodologyAt: () => kanban() as unknown as Methodology<unknown, string>,
+  methodologyAt: () => kanban(),
   trustedHosts: ["my-host"],
   evidence: "none", // no guarded gate
   policy: { actions: {} }, // no action needs a grant

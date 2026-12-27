@@ -1,7 +1,7 @@
 // Test support for the integrated runtime: a valid attempt, its reservation and launch, a record with
 // the ledger lines that fit it, and the operator's options. Imported by tests only.
 import type { BudgetReservation, Usage } from "../common/adlc/types.ts";
-import type { ErrorCode, Methodology } from "../core/types.ts";
+import type { ErrorCode } from "../core/types.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import type { LaunchInput } from "./attempts.ts";
 import type { IntegratedOptions } from "./options.ts";
@@ -80,7 +80,7 @@ export const foreignError = (code: ErrorCode, message: string): Error =>
 
 /** Kanban, no start grant, no guarded gate. */
 export const optionsFixture = (over: Partial<IntegratedOptions> = {}): IntegratedOptions => ({
-  methodologyAt: () => kanban() as unknown as Methodology<unknown, string>,
+  methodologyAt: () => kanban(),
   trustedHosts: ["host-1"],
   evidence: "none",
   policy: { actions: {} },

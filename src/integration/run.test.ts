@@ -312,7 +312,7 @@ test("P1: drive: a rework, a grant for each start, reviews between the units", a
   const job = openJob(units, { config: { review: { everyMerges: 1 } } });
   const b = bench(job as unknown as State, {
     options: {
-      methodologyAt: () => drive() as unknown as Method,
+      methodologyAt: () => drive(),
       facts: driveFacts as never,
       ...grantFor("implementer"),
     },
@@ -361,7 +361,7 @@ function sprint(ids = ["T-1"]): { state: State; options: Partial<IntegratedOptio
       roles: { ...state.roles, qa: role("qa", ["review"]) },
     },
     options: {
-      methodologyAt: () => scrum() as unknown as Method,
+      methodologyAt: () => scrum(),
       evidence: {
         gates: ["release"],
         checks: [{ kind: "test-run", harness: [D] }],
@@ -1138,7 +1138,7 @@ test("an attempt that the engine does not let end is told once; the others go on
   assert.deepEqual([stuck!.state, stuck!.lease!.until], ["running", GIVEN_UP]);
   assert.ok(heldTokens(recordIn(s)) > 0);
   // when the operator has put it right, the next loop ends it
-  b.options = { ...b.options, methodologyAt: () => kanban() as unknown as Method };
+  b.options = { ...b.options, methodologyAt: () => kanban() };
   assert.equal((await run(b)).status, "done");
   invariants(b, await load(b));
 });

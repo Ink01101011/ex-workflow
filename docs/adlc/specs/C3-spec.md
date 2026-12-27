@@ -397,8 +397,10 @@ export interface Hold {
   holder: ContractId;
   token: number;
 }
+/** As `Methodology<unknown, N>`, but its ceremonies are declared as a method: `kanban()` needs no cast. */
+export type GivenMethodology<N extends string = string>;
 /** Built for each decision, so that `drive` gets fresh facts. */
-export type MethodologyAt<N extends string = string> = (now: Timestamp) => Methodology<unknown, N>;
+export type MethodologyAt<N extends string = string> = (now: Timestamp) => GivenMethodology<N>;
 ```
 
 | Step     | Pure part: takes the state, returns                                                 | Shell                                                                                  |
@@ -684,14 +686,14 @@ export function attemptsOf(record: IntegratedRecord, itemId: string): Attempt[];
 // fence.ts
 export function nextFence(record: IntegratedRecord): { record: IntegratedRecord; fence: number };
 export function checkLease(record: IntegratedRecord, hold: Hold): Answer<Attempt>;
-export function takeOver(
-  record: IntegratedRecord,
 /** a new fence for an ended attempt, stored as its `sealToken` */
 export function nextSeal(
   record: IntegratedRecord,
   attemptId: ContractId,
 ): Answer<{ record: IntegratedRecord; fence: number }>;
 // lease.ts
+export function takeOver(
+  record: IntegratedRecord,
   holder: ContractId,
   now: Timestamp,
   times: LeaseTimes,
