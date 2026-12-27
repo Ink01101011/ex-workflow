@@ -18,8 +18,10 @@ import {
   withHeldTokens,
 } from "./admission.ts";
 import { issueRecordedAttempt, launchAttempt, noteRefused } from "./attempts.ts";
+import { settleLeft } from "./charge.ts";
 import { currentOf, envelopeOf, setupOf, workersOfItem } from "./current.ts";
 import { askGrant, closeStale } from "./effect.ts";
+import { trustStart } from "./ingest.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts, DigestPort, IdPort, StartOrder } from "./ports.ts";
 import { settleAnswers } from "./questions.ts";
@@ -76,10 +78,6 @@ type Step<N extends string> =
 const ATTEMPT_MS = 3_600_000;
 const LEASE_MS = 120_000;
 const SKEW_MS = 30_000;
-
-/** `settleLeft` of charge.ts (C3-4). Until it is joined, a left item is refused by `issueRecordedAttempt`. */
-const settleLeft = <N extends string>(state: WorkflowState<N>, _now: Timestamp): WorkflowState<N> =>
-  state;
 
 const no = (refusals: Refusal[]) => ({ kind: "refused" as const, refusals });
 const lastOf = (state: WorkflowState<string>) => state.events.at(-1)?.seq ?? 0;
@@ -396,7 +394,7 @@ export function planLaunch<N extends string>(
   const host = hostProblems(facts, options);
   if (host.length) return { answer: { ok: false, refusals: host } };
   const { evidence, trustedHosts } = options;
-  const trustFrom = options.trustSince ?? 0;
+  const trustFrom = trustStart(state, options, input.sha256);
   const passes =
     evidence === "none" ? [] : untrustedPasses(state, { ...evidence, trustedHosts }, trustFrom);
   if (passes.length)

@@ -2,16 +2,19 @@
 // the real functions of C5.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { canonicalJson } from "../common/adlc/canonical.ts";
 import { ARTIFACT, COMMIT, sampleReport } from "../common/adlc/fixtures.ts";
 import type { Checked } from "../common/adlc/types.ts";
 import { decide, raisePending } from "../core/gates.ts";
 import { clearBlocker } from "../core/items/blockers.ts";
 import { moveItem } from "../core/items/move.ts";
 import { addItem, editItem } from "../core/items/record.ts";
+import { releaseItem } from "../core/items/release.ts";
 import { runOf } from "../core/items/requeue.ts";
 import { init } from "../core/methodology.ts";
 import { appendEvent } from "../core/state.ts";
 import type { Methodology, WorkflowState } from "../core/types.ts";
+import { writeExt } from "../interface/ext.ts";
 import { authorizationsOf } from "../interface/authorization-current.ts";
 import { issueAuthorization, revokeAuthorization } from "../interface/authorization.ts";
 import {
@@ -555,6 +558,32 @@ test("X47: a gate passed without trusted evidence stops the plan until a person 
   assert.deepEqual([refusalsOf(d), d.state], [[`untrusted-pass /events/${seq}`], undefined]);
   assert.ok(planned(passed, optionsFixture({ evidence, trustSince: seq }), 2).answer.ok);
   assert.ok(planned(passed, optionsFixture(), 2).answer.ok);
+  // the position that the last clean commit stored counts too, for the guard it was made with
+  const { trustedHosts } = optionsFixture();
+  const guard = canonicalJson({ evidence, trustedHosts });
+  assert.ok(guard.ok);
+  const stored = (text: string) =>
+    writeExt(passed, "integrated-trust", { upTo: seq, guard: sha256(text) });
+  assert.ok(planned(stored(guard.value), optionsFixture({ evidence }), 2).answer.ok);
+  assert.ok(!planned(stored("another guard"), optionsFixture({ evidence }), 2).answer.ok);
+});
+
+test("X37: a run that another hand ended is settled before the plan, and is not started again", () => {
+  const options = optionsFixture();
+  const running = go(kanbanBoard(["T-1"]), options, 1).state;
+  const m = kanban() as unknown as Method;
+  const by = { item: "T-1", by: "human", reason: "stop" };
+  const released = releaseItem(running, m, by, at(5)).state;
+  const { state, plan } = go(released, options, 6);
+  assert.deepEqual([lives(state), plan.orders, plan.refused], [["T-1 left"], [], []]);
+  const [attempt] = attempts(state);
+  assert.deepEqual(
+    state.pending.map((p) => [p.id, p.item]),
+    [[attempt!.pending, "T-1"]],
+  );
+  assert.equal(state.accounting.length, 1);
+  // nothing changes while the question is open
+  assert.equal(planned(state, options, 7).state, undefined);
 });
 
 /** T-1 with an attempt of `agent-7` under the role `gone` that ended as unknown, and T-1 free again. */
