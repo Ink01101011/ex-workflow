@@ -1,0 +1,574 @@
+# C5 spec — evidence freshness, independent verification and authorization (ex-workflow #61)
+
+Issue: [ADLC C5 (#61)](https://github.com/Ink01101011/ex-workflow/issues/61), body and the comment of 2026-12-27. Contract: `docs/adlc/specs/B2-spec.md` and design spec sections 31, 32. Branch `feat/adlc`, read at `c3c9ebe`. Neighbours: C1 is [bantamkit #377](https://github.com/Ink01101011/bantamkit/issues/377) (enforcement on the host), C2 is bantamkit #376 (receipts), C3 is [#62](https://github.com/Ink01101011/ex-workflow/issues/62) (integrated runtime), D1 is #63 (profiles).
+
+This spec binds units C5-1 to C5-5. Where it changes B2 (R15: the grant), this spec wins. Everything here is experimental and internal; no existing entry point exports or imports it.
+
+## Words
+
+- **Record**: one authorization record in the authorization book (`state.ext["adlc-authorization"]`).
+- **Report record**: one accepted execution report in the evidence book (`state.ext["adlc-evidence"]`).
+- **Subject**: the exact commit and artifact digest an item stands for now.
+- **Position**: the `seq` of an event. Order is always by position, never by time.
+- **Current**: read from the stored state under the state lock, in the same call that writes. Never a value from the agent or from the request.
+- **Refuse**: return `{ ok: false, rejections }`. The state is unchanged.
+
+## 1. Requirements
+
+"Test" names the unit that writes the proof; N rows are in section 8.
+
+| ID | Requirement (observable) | Proof |
+|---|---|---|
+| Q1 | A grant is bound to brief digest, profile revision, action, resource, actor, attempt, expiry and use. Any mismatch, or a missing field, is `grant-denied`. | C5-1; N1–N12 |
+| Q2 | An event that changes nothing relevant never denies a grant. `workflowRevision` is not compared. | C5-1, C5-2; P2, P3 |
+| Q3 | A relevant change after an approval denies it, also when the caller supplies the old digest. The old record stays in the book. A new approval of the new brief works. | C5-2, C5-5; N13–N17, P4 |
+| Q4 | The engine gives the canonical text; the host hashes it. A digest whose text is not the text of the current state is refused, and so is a missing one. | C5-1, C5-2; N15, N16, N18 |
+| Q5 | Only `human`, or a role the policy names for the action, may issue; never a worker of the item, under any role or actor id the engine knows. | C5-2; N19–N24 |
+| Q6 | Revoke and consume are each one state write. The one stored first wins. | C5-2; N25–N28; race in C3 |
+| Q7 | A `once` grant is consumed once. A new attempt or a new run needs a new grant. | C5-2; N10, N11, N29, N30 |
+| Q8 | Unreadable, malformed or unknown stored records refuse. | C5-2, C5-3; N31, N32, N55 |
+| Q9 | An accepted report is bound to attempt, commit, artifact, harness, profile and verifier, and stays readable after it is stale. | C5-3; N33–N41, P7 |
+| Q10 | Rework, gate rejection, a new subject, integration, a relevant edit, config change or relevant `repo.changed` makes the evidence concerned stale and no other. | C5-3; N42–N49, P5, P6 |
+| Q11 | `rejected`, `unknown`, `timed-out`, `failed` and `inconclusive` stay distinct; none of them passes a gate. | C5-3; N50, N51 |
+| Q12 | The same report twice adds nothing; a different report for the same attempt is refused. | C5-3; N52, P8 |
+| Q13 | `withTrustedEvidence` guards `complete()` and `decide()`; it only adds; it gives the same answer inside or outside `withRiskGate`. | C5-4; N56–N66, P9, P10 |
+| Q14 | A methodology without the wrapper, and a state without the two books, behave as today. | C5-4; P11, compat tests unchanged |
+| Q15 | The pure parts give the same result on Node and on Python compiled by crabpot 1.0.0. | C5-5, C5-J; section 9 |
+
+### Every sentence of the issue
+
+| Sentence | Where |
+|---|---|
+| Bind evidence to attempt, artifact, harness, profile and trusted verifier | Q9 |
+| Fresh evidence after rework, integration or relevant repo changes | Q10 |
+| Independent validation distinct from every relevant author | Q5 (approvals), Q9 and Q13 (evidence) |
+| Must-pass deterministic checks; independent review for high risk; no automatic weakening | Q13, section 7 |
+| Explicit authorization for irreversible actions | Section 4: an action the policy does not list needs `human`, `once` |
+| Distinguish rejected, unknown, timeout, inconclusive | Q11 |
+| Token per action and revision, actor capability, expiry, so that C1 enforces it | Q1; the enforcement itself belongs to C1 |
+| A host without interception cannot guarantee enforcement | Section 11 |
+| Negative tests: self-approved output, stale or wrong SHA or harness, forged host, repeated approval, role alias, invalid scope, expired | N19–N24, N34–N41, N10, N2–N4, N8 |
+| A rework invalidates only relevant evidence; integration needs fresh validation; the approved artifact stays auditable | Q9, Q10, P5, P7 |
+| Old gate contracts continue; integrated mode is stronger and fails closed | Q14, Q13 |
+| Comment 1: approval identity; not stale on unrelated event sequence | Q1–Q4 |
+| Comment 2: approve A, change to B while queued, old grant presented | Q3, N13–N17, P4 |
+| Comment 3: cancel or revoke while queued, replay, stale attempt, race, linearization point, trusted source, started effects | Q6–Q8, section 5. The real race of two processes belongs to C3 (C3-9) |
+| Comment 4: fresh B binds actual inputs, positive control, shared fixtures | P4, Q15. "Integrate actual enforcement" belongs to C1 and C3 (C3-H) |
+| Handoff: ADR, pinned revisions, logs, limits | C5-J writes the design spec section |
+
+## 2. Approval identity (contract, C5-1)
+
+| # | Decision | Reason | Refused |
+|---|---|---|---|
+| D1 | `AuthorizationGrant` and `AuthorizationRequest` gain required `inputDigest: Digest` and `profileRevision: string` | They name what was approved, by content | One combined digest: the refusal could not say which part changed |
+| D2 | `workflowRevision` means: the last event position when the dispatch was decided, `seq:<n>`. It stays in `ContractRevisions` and in the grant for audit, and as the lower bound for "what happened since" (section 6). It leaves `AuthorizationRequest`, and `checkGrant` checks only its form | Every event moves it, related or not | Keeping the equality check: any unrelated event denies |
+| D3 | A grant without the new fields is refused by the schema (`invalid-shape`) and by `checkGrant` (`grant-denied` at `/inputDigest`, `/profileRevision`). There is no default and no upgrade | An old grant does not say what it approved | Optional fields that mean "not checked" |
+| D4 | `CONTRACT_VERSION` stays 1; the schema fingerprint moves in the same commit | Section 32 allows a shape change when every reader is updated together. No entry exports the contract, nothing released reads or writes it, and an old grant is refused, never misread | Version 2: negotiation with a peer that does not exist |
+| D5 | No new `RejectionCode`. A denied use is always `grant-denied`; the path says why | C1 acts the same on every denial, and closed lists stay closed | A code for each reason |
+| D6 | `profileRevision` in the integrated mode is the host's digest of `profileText` (section 3). The type stays `string`, so that D1 can put a name and version in front of it | A name such as `scrum@1` does not change when the config does | Trusting a name given by the caller |
+
+## 3. Relevance
+
+### 3.1 The canonical text (C5-1, `src/common/adlc/canonical.ts`)
+
+| # | Decision | Reason | Refused |
+|---|---|---|---|
+| D7 | The engine returns text; the host returns its SHA-256 digest over the UTF-8 bytes | The engine never hashes (section 32) | A hash in the core |
+| D8 | The text is a projection with a fixed list of fields, not the `Brief` minus some fields | A new volatile field added to `Brief` later cannot change digests unnoticed | A deny list |
+| D9 | `Brief.invariants` is left out | It is prose with volatile figures: scrum writes the budget left, kanban the cards active now, drive which checks have run. What is stable behind it (config, stages, agreements) is in the profile text | Parsing or filtering prose |
+| D10 | A methodology that keeps relevant facts elsewhere (drive: job and unit in `ext.drive`) gives them as `facts`. The caller must pass a function for it, also when it returns `{}` | The gap is a choice someone made, never an omission | An optional parameter |
+
+`canonicalJson(value)`: object keys sorted by UTF-16 code unit at every level, no white space, strings and numbers as `JSON.stringify` writes them, a key with value `undefined` left out, array order kept. A non-finite number, a function, a symbol, a bigint, `undefined` inside an array, or nesting deeper than 64 is `invalid-shape`. No Unicode normalization.
+
+`briefText(brief, facts)` is `canonicalJson` of exactly:
+
+```
+{ adlc: "brief", v: 1,
+  item: { id, type, title, description, parent, stage, acceptance, impactAnalysis,
+          dependsOn*, traces*, affects* },
+  role: { id, capabilities*, canApprove*, inputs, outputs, do_not, constraints },
+  do_not, acceptance, upstream, gateAhead,
+  context: { revision, snapshot, assumptions, stale },
+  parent,
+  facts }
+```
+
+`*` = a copy sorted by UTF-16 code unit, because the order has no meaning. Left out on purpose: `item.status`, `priority`, `weight`, `deadline`, `classOfService`, `tags`, `iteration`, `phase`, `evidence`, `blockers`, `transitions`; `run`, `modelTier`, `invariants`, `budgetRemaining`, `priorHandoffs`, `relatedBugs`, `context.by`, `context.unverified`.
+
+`profileText(input)` is `canonicalJson` of `{ adlc: "profile", v: 1, methodology, config, agreements, stages }`, where a stage is `{ id, entryPolicy, exitPolicy, gate, review }` in order. `wipLimit` and names are left out.
+
+A missing item, role, acceptance list or stage list is `invalid-shape`, never an empty text.
+
+### 3.2 The closed table
+
+"By digest" = the text changes. "By event" = an event after the bound of the record. A change that is not in this table is relevant until a row is added.
+
+| Change | Approval stale? | Evidence stale? |
+|---|---|---|
+| Acceptance criteria, title, description | Yes, by digest and by `item.edited` | Yes, by `item.edited` |
+| `type`, `parent`, `dependsOn`, `traces`, `affects`, `impactAnalysis` | Yes, both ways | Yes, by `item.edited` |
+| `role` of the item, or that role's definition | Yes, by digest | No: the author set is computed again at the gate |
+| Priority, weight, deadline, class of service, tags, iteration, phase | No | No |
+| Budget left, spent, run history, prior handoffs | No | No |
+| A dependency's result or answer (`upstream`) | Yes, by digest | No: a changed file arrives as `repo.changed` or a new subject |
+| A bug or change request filed against the item | No: it is not a change of the spec. Who files it may revoke | No |
+| Gate definition or stage policy | Yes, through the profile text | No: the gate asks its present questions again |
+| Config value (also a budget in the config), agreements | Yes, through the profile text | Config: yes, by `config.changed`. Agreements: no |
+| Another role added or changed | No; the issuer's own right is checked again at use | No |
+| Event of another item, planner event, lesson, accounting | No | No |
+| New attempt of the same dispatch | Yes: attempt id | No for reports already accepted; the new attempt brings its own |
+| Rework, partial, release, cancel, drop, blocked | Yes: the item's run number or status differs | Rework: yes. The others: no |
+| A person rejects the gate (`gate.failed`) | Yes: run number | Yes. `decide()` writes no `item.rework` here, so `freshEvidence` alone would still count it |
+| New subject (another commit or artifact) | No by itself: `resource` must name the exact object when the action is about one | Yes |
+| Integration or merge (subject stage `integrated`) | As above | Yes, also when the bytes are the same |
+| `repo.changed`, path cited by the context snapshot | Yes, by digest (`context.stale`) | See the next two rows |
+| `repo.changed`, path inside the report's `scope`, or the report has no `scope` | No | Yes |
+| `repo.changed`, path outside the `scope`, or its revision is the report's own commit | No | No |
+| Harness digest no longer pinned for the kind | No | Yes |
+
+| # | Decision | Reason | Refused |
+|---|---|---|---|
+| D11 | Approval: digest and event check, both must hold. After A → B → A the approval of A stays dead | The answer must not depend on whether somebody looked while the brief was B | Digest only |
+| D12 | Evidence: events only, no digest | The gate check is pure and cannot hash; every relevant edit leaves an event | Storing the whole brief text with each report |
+| D13 | A config change is relevant as a whole | The engine cannot know what a config key means. A needless new approval costs minutes, a wrong "fresh" costs the action. `changeConfig` already refuses while an iteration is open | A list of keys for each methodology (D1 may give one) |
+
+## 4. Authorization record (C5-2)
+
+### 4.1 Shape and lifecycle
+
+Key `adlc-authorization`, value `{ version: 1, records: AuthorizationRecord[] }`, oldest first. Types in section 10.
+
+| From | To | By | Event |
+|---|---|---|---|
+| – | `requested` | `requestAuthorization`: writes the record and raises a pending decision | `authorization.requested` |
+| `requested` | `issued` | `issueAuthorization(… "approve")` | `authorization.issued` |
+| `requested` | `rejected` | `issueAuthorization(… "reject")` | `authorization.rejected` |
+| `issued` | `consumed` | first use of a `once` grant | `authorization.consumed` |
+| `issued` | `issued` | use of an `attempt` grant; `uses` + 1 | `authorization.used` |
+| `requested`, `issued` | `revoked` | `revokeAuthorization` | `authorization.revoked` |
+| `requested`, `issued` | `superseded` | `supersedeStale`, or a new request for the same item, action and resource | `authorization.superseded` |
+| `consumed` | `consumed` | `revokeAuthorization`: sets `revokeAfterUse` | `authorization.revoked`, `started: true` |
+
+Expired is not a status: it is `now >= expiresAt`, computed at each check. `rejected`, `consumed`, `revoked` and `superseded` have no way out.
+
+| # | Decision | Reason | Refused |
+|---|---|---|---|
+| D14 | Own `ext` key, one array for all items | One read under the lock sees every approval | A field on the item: a core type and every bundle would change |
+| D15 | Nothing is deleted. Bound: one record for each request; at most 16 open (`requested` or `issued`) records an item; `action` and `resource` at most 512 characters, notes at most 500 | The book grows as the event log does, with attempts and not with time | Pruning: the audit of A would be lost |
+| D16 | The approval goes through `raisePending` and `decide()`, kind `decision`, **without** `item`. The question names item, action, resource, actor and attempt | An entry with an item on a running item moves it to `awaiting_human`, and `decide()` then ends its run as unknown usage | A second approval queue; an entry with `item` |
+| D17 | Only `issueAuthorization` issues. It calls `decide()` itself. A plain `decide()` (for example `exwf decide`) closes the entry and issues nothing; a new request is then needed | For an entry without a gate `decide()` does not check who decides | Reading a recorded decision back as an approval |
+| D18 | A grant is requested for an attempt that exists and is pending: `issued` (queued), or `running` for a privileged action found on the way. A retry needs a new approval | A crashed attempt may have done the action already | A grant for a dispatch |
+| D19 | The record stores `run` (`runOf(item)`). At use the item must be `in_progress` and in the same run | Cancel, release, rework, block and drop then deny from core state alone, without C3's records | Trusting the attempt record only |
+
+### 4.2 Policy and issuer
+
+`AuthorizationPolicy = { actions: Record<string, ActionRule> }`, `ActionRule = { issuer: "human" | { capability: string }; use: "once" | "attempt"; maxTtlMs: number }`. It is validated and frozen once.
+
+| # | Decision | Reason | Refused |
+|---|---|---|---|
+| D20 | An action that is not listed counts as irreversible: issuer `human`, `once`, at most 15 minutes | Forgetting to list an action must not make it easier | Refusing it (nobody could approve), or a default role |
+| D21 | A role issuer must be registered, hold `approve-gate` and the capability of the rule, and be in neither `workersOf` nor `authorsOf` of the item. It must give its `actor`, and that actor must not be the grant's actor nor any known worker actor | One agent under two roles is still one agent | Comparing role ids only |
+| D22 | The issuer's right is checked again at each use | The role may have lost the capability or worked on the item since | Checking once |
+| D23 | For `human` the engine checks the word only; a given `actor` is compared as in D21 | The engine cannot see a person | Pretending otherwise: see section 11 |
+
+Known worker actors = the actor of every record of the item, plus `workers`, which the caller must pass: every attempt of the item that C3 has stored. A missing or malformed list refuses.
+
+## 5. Linearization point
+
+**The point is the state write of `consumeAuthorization`, stored under the state lock with a compare-and-swap on the state revision.** An effect may start only after that write is acknowledged.
+
+| Order of the stored writes | Result |
+|---|---|
+| revoke, then consume | Consume reads `revoked` and refuses. No effect |
+| relevant edit, then consume | The current text differs and an edit event exists: refused. No effect |
+| consume, then revoke | The effect may have started. Revoke answers `started: true`; C3 cancels what can be cancelled and reconciles. Nothing is promised as undone |
+| consume, then relevant edit | As above for the effect. The result is judged as evidence (section 6): the edit made it stale |
+| two consumes of one `once` grant | The second reads `consumed`: refused |
+| the lock was lost, or the revision moved | The save fails: not consumed, the effect must not start. The whole step runs again from a fresh load |
+| the save was sent and the answer is unknown | Load again. If this attempt's use is stored, the consumption happened, but whether the effect ran is unknown: a person decides |
+
+| # | Decision | Reason | Refused |
+|---|---|---|---|
+| D24 | Two kinds of use, one function. Permission to run the attempt: consumed in the same write that moves the attempt to `running`. A privileged action inside the attempt: consumed in its own write just before that action | A grant for a push that is consumed at the start of a one-hour run would ignore a revoke during that hour | One consumption at the start for everything |
+| D25 | Current brief and profile come as `{ text, digest }`. The engine computes the text from the state it was given and refuses another text | An old digest given again by a stale worker or a cached caller cannot pass, and the digest port may be asynchronous | Taking a bare digest from the caller |
+| D26 | A `once` grant is consumed even when the effect then fails | Whether a failed push reached the server is often unknown | Giving the grant back |
+| D27 | When current state, texts, digests, time or attempt cannot be established: refuse | The comment of 2026-12-27 asks for it | A last known value |
+
+Order of checks in `consumeAuthorization` (all problems of one step are listed; a later step runs only if the earlier passed): book readable → record exists → status `issued` → item in progress and same run → attempt is the record's and is pending → current texts equal the given texts → the request's `inputDigest` and `profileRevision` equal the current ones → `checkGrant` of the grant built from the record against the request and `now` → no relevant `item.edited` or `config.changed` after the record's position → issuer still allowed → write.
+
+### What C1 (bantamkit #377) has to do
+
+1. Intercept every privileged action, and keep the credential outside the agent. What it cannot intercept is advisory, and it says so.
+2. Build the request from the real call: resolved resource, real action, authenticated actor, attempt id of the process. Never from the agent's text or from a grant the agent shows.
+3. Immediately before the side effect ask C3's consume call, which runs under the lock. Do not decide from a grant in memory or from the dispatch envelope.
+4. Start the effect only after the write is acknowledged. A refusal, an error or a timeout means: do not start.
+5. Bound the time between acknowledgement and start, and give up when it has passed. The grant is then spent.
+6. Report the outcome, also "unknown". Never repeat the effect by itself.
+7. Give `human` only for a person it has authenticated.
+
+## 6. Evidence acceptance (C5-3)
+
+Key `adlc-evidence`, value `{ version: 1, items: Record<itemId, ItemEvidence> }`, `ItemEvidence = { subjects: ArtifactSubject[]; reports: AcceptedReport[]; workers: { actor, role }[] }`. The last subject is the current one; earlier ones stay for audit.
+
+| # | Decision | Reason | Refused |
+|---|---|---|---|
+| D28 | The binding is in `ext`. The item gets a plain `Evidence` entry through `addEvidence`, with `data: { accepted: <report id> }` | Static gates keep working on `kind`. `Evidence.data` exists since 1.3 (the unit brief says it does not), so no core type changes and no entry grows | New fields on `Evidence` |
+| D29 | The book decides; an evidence entry alone is never trusted | A worker can write any `kind` with `handoff.produced`, and `addEvidence` takes any `data` | Marking trust in the entry |
+| D30 | The expected commit and artifact are the current subject from the book, set by `recordSubject` from host facts. The caller of `acceptExecution` cannot pass them | A stale caller would confirm its own stale value | `expected` as an argument |
+| D31 | Staleness is counted from the position the **dispatch** was decided on (`workflowRevision`), not from the acceptance | A check that started before a change and reported after it saw the old tree | Counting from the acceptance |
+| D32 | The verifier is `evidence.verifier`, else the reporting attempt's own actor and role | `checkReport` refuses a verifier equal to the attempt's actor, so a review attempt leaves the field out and is itself the verifier | A second verifier shape |
+| D33 | Two questions, two rules. A **check** (deterministic) needs a pinned harness digest and host attestation; it may come from the worker's own attempt. A **review** needs a verifier independent of every author | The result of a pinned harness seen by the host is not the author's word; a review by the author is | Independence for a test run; a review without it |
+| D34 | Independence is computed again at the gate: the verifier's role is not in `authorsOf` for the gated stage, and its actor is not the actor of any worker with such a role | Somebody may have become an author since | A stored flag |
+| D35 | For each kind the last report that is not stale decides | A later failure must not be hidden by an earlier pass. `drive` counts the last run too | Any pass counts |
+| D36 | Evidence of kind `risk-assessment`, `context-snapshot` or `policy:*` in a report is refused | These kinds are read by other policies as statements of a different source | Accepting every kind |
+| D37 | Only evidence `succeeded` in a report `succeeded` becomes an item entry. Every other terminal outcome is stored in the book only | `checkGate` looks at `kind` only and would read a failed run as a pass | Adding all |
+| D38 | The report's `scope` (repository paths it depends on) is a host fact. Missing = every later `repo.changed` counts. Empty is refused | Unknown coverage is full coverage | Missing = none |
+
+Outcomes: `succeeded`, `failed`, `inconclusive` (completed), `timed-out`, `cancelled`, `crashed` are stored as such. **Rejected** is a refusal of the document: nothing is stored here, C3 keeps the receipt. **Unknown** is an attempt without a terminal report: it has no report record, C3 holds it open for a person.
+
+`acceptExecution` steps: book readable → item exists and is open → subject exists → same report already stored: equal projection returns the state unchanged with `added: false`, another projection is `unsupported-transition` at `/identity/attemptId` → `checkReport` with the subject as `expected` → kinds allowed (D36) → `workflowRevision` is `seq:<n>` and not after the last event → a report `issued` or `running` is refused (`unsupported-transition`; heartbeats are C3's) → write the record, the worker, the item entries and one event `evidence.accepted`.
+
+Stale reasons (`StaleReason`), all listed: `reworked` (`item.rework` or `gate.failed` of the item after `since`), `other-subject`, `integrated` (the subject became `integrated` after `since`), `edited`, `config-changed`, `repo-changed`. `freshEvidence` keeps ordering the item's entries; the book adds to it and never makes a stale entry fresh.
+
+Growth: one record for each terminal attempt, one subject for each distinct delivery or integration.
+
+## 7. Policy `withTrustedEvidence` (C5-4)
+
+`withTrustedEvidence(methodology, options)` returns the methodology with these members changed and all others kept:
+
+| Member | What it does | Why there |
+|---|---|---|
+| `rules` | One more rule, `trusted-evidence`, severity `error`. On `item.complete` with verdict `done` or `needs-review`, item not a question, stage gate guarded: every missing check or review is a violation. On `init` and on every such completion: a guarded gate id that no stage has is a violation | `complete()` sends every completion through `applyAction`, which runs all rules before anything changes. It does not depend on the stage policies stored in the state, so a state made before the wrapper, or with own `stages`, is covered |
+| `afterDecide` | On `approve`: the same check. A problem throws `gate-unmet`, so `decide()` returns nothing and the entry stays open. It runs before the inner hook | `decide()` runs no rules, and for `human` it does not call `checkGate` at all. Time passes between question and answer, so the check must be made again |
+| `escalateGate` | For high risk adds `highRisk.requires` (default `["human"]`). `reason` keys start with `trusted-`. Merged with the inner hook as `withRiskGate` does | Only `widenGate` reads it, so it can only add |
+| `afterComplete`, `afterDecide` | After a guarded gate passed: event `gate.trusted { item, gate, reports, subject }`, before the inner hook | Audit: which report and which artifact opened the gate |
+
+In `afterDecide` the item has already moved. The gate is guarded when `entry.gate` is guarded **or** the gate of the stage the item left after this entry's `pending.decided` event is guarded, because `raisePending` accepts any gate name. Authors are computed with the item placed back in the stage it left.
+
+| # | Decision | Reason | Refused |
+|---|---|---|---|
+| D39 | The check is a rule plus `afterDecide`; `escalateGate` only adds requirements | An evidence kind added by `escalateGate` can be met by the worker's own `produced` | Evidence kinds only |
+| D40 | Not a custom stage policy | Policies are stored in the state at `init`; an older state would have none, and `decide()` does not check them | `customPolicy` |
+| D41 | The risk level comes from `riskEscalation` (missing assessment = `critical`). Any fresh assessment that names an irreversible factor also counts as high | One risk engine; naming a danger can only add | An own risk table |
+| D42 | `highRisk.levels` must contain `critical` and every level above its lowest | A gap would make a higher risk easier | Any list |
+| D43 | Options are validated and frozen at wrap time. Empty or missing `gates`, `checks`, a check without a harness digest, or empty `trustedHosts` throws `invalid-input` | Missing configuration must stop, not pass | Defaults |
+| D44 | `decide()` or `complete()` called with the unwrapped methodology is not guarded. `untrustedPasses(state, options, since)` finds every item that left a guarded stage forward without `gate.trusted`; C3 refuses to go on while there is one | The methodology is an argument the caller chooses, and closing this in core would grow every bundle | Claiming it cannot happen |
+
+What the check asks at a guarded gate, in this order: evidence book readable; a current subject; for a gate in `integratedGates`, subject stage `integrated`; for each entry of `checks`, the last non-stale evidence of the kind is `succeeded`, its harness digest is in the list and its host is in `trustedHosts`; at high risk, also the last non-stale evidence of kind `review.kind` is `succeeded` and independent (D34).
+
+Order with `withRiskGate`: both wrappers append to `requires` and `evidence`, and compare as sets; `reason` keys do not collide. Rules and `afterDecide` exist in one of them only.
+
+A gate approval is never an authorization for an action, and a grant never passes a gate.
+
+## 8. Negative cases
+
+Base for approvals: item T-1 in progress, brief A, attempt a-1 `issued`, grant g-1 (`git.push`, `once`) issued by `human` unless said otherwise. "consume" = `consumeAuthorization`. GD = `grant-denied`.
+
+| N | Case | Expected | Guard | Unit |
+|---|---|---|---|---|
+| N1 | Grant without `inputDigest` or `profileRevision` | GD `/inputDigest`, `/profileRevision`; as document `invalid-shape` | `checkGrant`, schema | C5-1 |
+| N2 | Other resource (invalid scope) | GD `/resource` | `checkGrant` | C5-1 |
+| N3 | Other action | GD `/action` | `checkGrant` | C5-1 |
+| N4 | Other actor | GD `/actor` | `checkGrant` | C5-1 |
+| N5 | Other brief digest | GD `/inputDigest` | `checkGrant` | C5-1 |
+| N6 | Other profile revision | GD `/profileRevision` | `checkGrant` | C5-1 |
+| N7 | `workflowRevision` is not `seq:<n>` | GD `/workflowRevision` | `checkGrant` | C5-1 |
+| N8 | `now` equal to or after `expiresAt` | GD `/expiresAt` | `checkGrant` | C5-1 |
+| N9 | `now` before `issuedAt` (clock went back) | GD `/issuedAt` | `checkGrant` | C5-1 |
+| N10 | A consumed `once` grant again (repeated approval, replay) | GD `/grantId`; through consume GD `/status` | `checkGrant`; status | C5-1, C5-2 |
+| N11 | Grant of a-1 used by a-2 | GD `/attempt/attemptId` | `checkGrant` | C5-1, C5-2 |
+| N12 | Digest is not `sha256:<64 hex>` on both sides, equal strings | GD `/inputDigest` | form check | C5-1 |
+| N13 | Approve A, edit acceptance to B, consume with the text and digest of B | GD `/inputDigest` | digest in `checkGrant` | C5-2, C5-5 |
+| N14 | As N13, request carries A's old matching digest and revision | GD `/inputDigest` | the request is compared with current before it is compared with the grant (the two old values would match each other) | C5-2, C5-5 |
+| N15 | As N13, caller passes text and digest of A as current | GD `/current/brief` | text computed from the state | C5-2, C5-5 |
+| N16 | Text of B with the digest of A | Not visible to a pure engine for a lying host; the edit event still gives GD `/revision` | event check | C5-2 |
+| N17 | A → B → A, then consume with A | GD `/revision` | event check | C5-2 |
+| N18 | Current text or digest missing or empty | GD `/current/brief` or `/current/profile` | shape | C5-2 |
+| N19 | The worker's role issues (self-approval) | GD `/issuedBy` | `workersOf`, `authorsOf` | C5-2 |
+| N20 | The same actor issues under another role (role alias) | GD `/issuedBy/actor` | actor comparison | C5-2, C5-5 |
+| N21 | A role without the capability, or an unregistered id | GD `/issuedBy` | policy rule | C5-2 |
+| N22 | A role issues an action that is not in the policy | GD `/issuedBy` | D20 | C5-2 |
+| N23 | The issuer works on the item, or loses the capability, after issuing | GD `/issuedBy` at consume | D22 | C5-2 |
+| N24 | Role issuer without `actor`; `workers` missing | GD `/issuedBy/actor`; `invalid-shape` `/workers` | shape | C5-2 |
+| N25 | Revoke while queued, then consume | GD `/status` | status | C5-2 |
+| N26 | Cancel, release, block or drop the item while queued, then consume | GD `/item/status` | item status | C5-2 |
+| N27 | Consume, then revoke | Revoke succeeds with `started: true`; the record stays `consumed` | lifecycle | C5-2 |
+| N28 | Two consumes computed from one loaded state; the second save | Conflict at the save; after a reload GD `/status` | CAS; status | C5-2 for the second half, C3-9 for the first |
+| N29 | Item went back to the queue and runs again; old grant | GD `/item/run` | run number | C5-2 |
+| N30 | Attempt is terminal, or `once` start grant while it is `running` | GD `/attempt/state` | attempt state | C5-2 |
+| N31 | Book is `null`, an array, has an unknown version, status or key, or two equal ids | `invalid-shape` at `/book…`; no write | book check | C5-2 |
+| N32 | Unknown grant id; a revoke of a `superseded` record | `unknown-key`; `unsupported-transition` | lifecycle | C5-2 |
+| N33 | Issue with a lifetime above the rule's maximum, or `expiresAt` not after `now` | `invalid-shape` `/expiresAt` | policy | C5-2 |
+| N34 | Report evidence for another commit than the subject | `stale-evidence` `/evidence/i/commit` | `checkReport` + D30 | C5-3 |
+| N35 | Report evidence for another artifact | `wrong-artifact` | as N34 | C5-3 |
+| N36 | No subject recorded | `invalid-shape` `/subject` | D30 | C5-3 |
+| N37 | Reporting or evidence host not trusted (forged provenance) | `forged-attestation` | `checkReport` | C5-3 |
+| N38 | Host removed from `trustedHosts` after the acceptance | Gate violation | gate check | C5-4 |
+| N39 | Harness digest missing or not the pinned one | Gate violation | gate check | C5-4 |
+| N40 | The worker's attempt reports a review with no `verifier` | Stored, not independent: gate violation | D32, D34 | C5-3, C5-4 |
+| N41 | Verifier has another role but the worker's actor id | As N40 | actor comparison | C5-3, C5-4, C5-5 |
+| N42 | Evidence before the item's rework | `reworked` | event order | C5-3 |
+| N43 | Person rejected the gate; same evidence again | `reworked` | `gate.failed` | C5-3, C5-5 |
+| N44 | Subject becomes `integrated`, no new validation | `integrated` | subject position | C5-3 |
+| N45 | Integrated with the same commit and artifact | `integrated` | as N44 | C5-3 |
+| N46 | `repo.changed` for a path in the scope | `repo-changed` | scope | C5-3 |
+| N47 | Report without a scope, any later `repo.changed` | `repo-changed` | D38 | C5-3 |
+| N48 | Change after the dispatch, before the report arrives | Accepted, and stale at once | D31 | C5-3 |
+| N49 | Acceptance criteria edited after the review | `edited` | event order | C5-3 |
+| N50 | Report `timed-out`, `crashed`, `cancelled`, `failed` or `inconclusive` | Stored with that outcome; no item entry; gate violation | D37 | C5-3, C5-4 |
+| N51 | Pass, later a failure of the same kind, same subject | Gate violation | D35 | C5-4 |
+| N52 | A second, different report for one attempt | `unsupported-transition` | projection | C5-3 |
+| N53 | Report carries evidence `risk-assessment` or `policy:x` | `invalid-shape` `/evidence/i/kind` | D36 | C5-3 |
+| N54 | `scope: []`, or a path that is not repository-relative | `invalid-shape` `/scope` | D38 | C5-3 |
+| N55 | Evidence book malformed or unknown version | `invalid-shape`; at the gate a violation, not a pass | book check | C5-3, C5-4 |
+| N56 | The worker writes `produced: [{ kind: "test-run" }]` and nothing else | Rule violation | D29, rule | C5-4, C5-5 |
+| N57 | An item entry with invented `data.accepted` | Rule violation | D29 | C5-4 |
+| N58 | `human` approves after the evidence became stale | `gate-unmet`; entry stays open | `afterDecide` | C5-4, C5-5 |
+| N59 | `raisePending` with an unguarded gate name on a guarded stage, `human` approves | `gate-unmet` | stage the item left | C5-4 |
+| N60 | State created before the wrapper, or with own `stages` | Guarded all the same | rule | C5-4 |
+| N61 | Guarded gate id that no stage has (also a waterfall phase gate) | Rule violation at `init` and at completion | rule | C5-4 |
+| N62 | High risk or no assessment, no independent review | Rule violation, and `human` added | D41 | C5-4 |
+| N63 | Low assessment that names an irreversible factor | As N62 | D41 | C5-4 |
+| N64 | Options missing, empty or with a gap in the levels | `invalid-input` at wrap | D42, D43 | C5-4 |
+| N65 | `decide()` without the methodology | Passes, and `untrustedPasses` names the item | D44 | C5-4 |
+| N66 | `moveItem` past the guarded stage | As N65 | D44 | C5-4 |
+| N67 | Two processes: revoke against consume, and change against consume | Exactly one order of section 5 | CAS | C3-9 |
+| N68 | Privileged action without a grant, by another tool path, on a real host | No side effect | interception | C1, C3-H |
+
+Positive controls:
+
+| P | Case | Expected | Unit |
+|---|---|---|---|
+| P1 | Request, issue, consume, all current | Issued, then consumed; two events | C5-2 |
+| P2 | Fifty events of other items, priority and weight edits, spend, between issue and consume | Consumed | C5-2, C5-5 |
+| P3 | `repo.changed` for a path the snapshot does not cite | Consumed | C5-2 |
+| P4 | After N13: `supersedeStale`, new request and approval of B, consume | Consumed; the record of A is still there, `superseded` | C5-2, C5-5 |
+| P5 | Rework of T-1 | Evidence of T-2 unchanged | C5-3 |
+| P6 | `repo.changed` outside the scope, or with the report's own commit as revision | Evidence stays current | C5-3 |
+| P7 | After rework and integration | The first subject, report and verifier can still be read | C5-3 |
+| P8 | The same report twice | Second time `added: false`, state identical | C5-3 |
+| P9 | Checks and independent review present | `complete()` and `decide()` pass; `gate.trusted` names the reports | C5-4 |
+| P10 | `withRiskGate(withTrustedEvidence(m))` and the reverse | Equal sets and equal outcomes on all risk levels | C5-4 |
+| P11 | Unwrapped methodology, state without books | Every present test unchanged | C5-4 |
+| P12 | `attempt` grant used twice in one attempt, then revoked | Two uses, then GD `/status` | C5-2 |
+
+## 9. Shared fixture
+
+`test/fixtures/adlc/cases.json`, run on Node and through the compiled runner of unit C5-P. Only pure functions of `src/common/adlc/` are in it. C5-1 changes the base (`grant`, `request`) and adds `grant` cases for N1–N12. C5-5 adds the new kinds, to the runner too:
+
+| `check` | Input | Compared |
+|---|---|---|
+| `brief-text` | `brief`, `facts` | `ok`, codes, the exact text. Must include non-ASCII text, a fraction, a key outside the Basic Multilingual Plane, and pairs that differ only in a left-out field (equal text) or in a relevant one (different text) |
+| `profile-text` | the profile input | as above |
+| `authorization` | `ops`: a list of `request`, `issue`, `use`, `end` on an empty book | `ok`, codes, final statuses and `uses` |
+| `acceptance` | report, context, `scope` | `ok`, codes, `outcome`, evidence kept |
+| `standing` | a report record and the facts | the list of stale reasons |
+
+The state functions in `src/interface/` need `ex-flow` through core; they are tested on Node only. Nothing is written by hand in Python.
+
+## 10. Unit interfaces
+
+All files: no I/O, no clock, no hash, no random. Common files import only from `src/common/adlc/` (plus what `test/adlc-boundary.test.ts` already allows), so that test needs no new allowance: take `Brief` as `DispatchEnvelope["brief"]`. `state.ext` is read with `readExt` / `writeExt`, which are in `src/interface/`; therefore each book has a pure file in common and a state file in interface. `WorkerActor` below is `Pick<AttemptIdentity, "actor" | "role">`; each unit writes the alias itself. Where a signature leaves out `<N extends string>`, `state: WorkflowState<N>` or `setup: AuthorizationSetup<N>`, they are meant.
+
+### C5-1: `types.ts`, `grant.ts`, `canonical.ts`, schema, fixtures
+
+```ts
+// types.ts
+/** @pattern ^seq:\d+$ */
+export type WorkflowRevision = string;          // used in ContractRevisions and AuthorizationGrant
+export interface AuthorizationGrant { /* as now, plus */ inputDigest: Digest; profileRevision: string }
+export interface AuthorizationRequest {
+  resource: string; action: string; actor: string; attempt: AttemptRef;
+  inputDigest: Digest; profileRevision: string;
+}
+// grant.ts: the signature is unchanged
+export function checkGrant(grant, request, now, consumed): Checked<AuthorizationGrant>;
+// canonical.ts
+export interface ProfileInput {
+  methodology: string; config: unknown; agreements: readonly string[];
+  stages: readonly { id: string; entryPolicy: unknown; exitPolicy: unknown; gate?: unknown; review?: boolean }[];
+}
+export function canonicalJson(value: unknown): Checked<string>;
+export function briefText(brief: DispatchEnvelope["brief"], facts: Record<string, unknown>): Checked<string>;
+export function profileText(input: ProfileInput): Checked<string>;
+/** ItemPatch keys whose edit is relevant: section 3.2. Frozen. */
+export const RELEVANT_ITEM_FIELDS: readonly string[];
+```
+
+`RELEVANT_ITEM_FIELDS` = `acceptance`, `affects`, `dependsOn`, `description`, `impactAnalysis`, `parent`, `role`, `title`, `traces`, `type`.
+
+### C5-2: authorization
+
+```ts
+// src/common/adlc/authorization.ts (pure book)
+export type AuthorizationStatus = "requested" | "issued" | "rejected" | "consumed" | "revoked" | "superseded";
+export interface AuthorizationRecord {
+  grantId: ContractId; status: AuthorizationStatus;
+  resource: string; action: string; actor: string; role: ContractId; attempt: AttemptRef;
+  /** runOf(item) at the request */
+  run: number;
+  inputDigest: Digest; profileRevision: string; workflowRevision: WorkflowRevision;
+  use: "once" | "attempt"; uses: number; lastUsedAt?: Timestamp;
+  requestedBy: string; requestedAt: Timestamp; pendingId: string;
+  issuedBy?: string; issuerActor?: string; issuedAt?: Timestamp; expiresAt?: Timestamp;
+  ended?: { by: string; at: Timestamp; reason: string };
+  revokeAfterUse?: { by: string; at: Timestamp; reason: string };
+}
+export interface AuthorizationBook { version: 1; records: AuthorizationRecord[] }
+/** undefined gives an empty book; anything malformed refuses. */
+export function readBook(value: unknown): Checked<AuthorizationBook>;
+export function addRequest(book: AuthorizationBook, record: AuthorizationRecord): Checked<AuthorizationBook>;
+export function issueRecord(book: AuthorizationBook, grantId: string,
+  by: { issuedBy: string; issuerActor?: string; expiresAt: Timestamp }, now: Timestamp): Checked<AuthorizationBook>;
+/** checkGrant plus status; consumes `once`, counts `attempt`. */
+export function useRecord(book: AuthorizationBook, grantId: string, request: AuthorizationRequest,
+  now: Timestamp): Checked<AuthorizationBook>;
+export function endRecord(book: AuthorizationBook, grantId: string, to: "rejected" | "revoked" | "superseded",
+  why: { by: string; reason: string }, now: Timestamp): Checked<{ book: AuthorizationBook; started: boolean }>;
+
+// src/common/adlc/authorization-policy.ts
+export interface ActionRule { issuer: "human" | { capability: string }; use: "once" | "attempt"; maxTtlMs: number }
+export interface AuthorizationPolicy { actions: Record<string, ActionRule> }
+export function authorizationPolicy(input: unknown): Checked<AuthorizationPolicy>;   // validated copy, frozen
+export function actionRule(policy: AuthorizationPolicy, action: string): ActionRule; // D20 when not listed
+/** The grant as the contract carries it (issuedBy = "pending:<id>"); refuses a record that is not issued. */
+export function grantOf(record: AuthorizationRecord): Checked<AuthorizationGrant>;
+
+// src/interface/authorization-current.ts
+export const AUTHORIZATION_KEY = "adlc-authorization";
+export interface DigestPair { text: string; digest: Digest }
+export interface AuthorizationSetup<N extends string> {
+  methodology: Methodology<unknown, N>; policy: AuthorizationPolicy;
+  facts: (state: WorkflowState<N>, item: WorkItem) => Record<string, unknown>;
+}
+export interface Current { attempt: AttemptRecord; brief: DigestPair; profile: DigestPair; now: Timestamp }
+/** The two texts of the state as it is; the host hashes them. */
+export function currentTexts<N extends string>(state: WorkflowState<N>, setup: AuthorizationSetup<N>,
+  itemId: string): Checked<{ brief: string; profile: string }>;
+export function checkCurrent<N extends string>(state: WorkflowState<N>, setup: AuthorizationSetup<N>,
+  itemId: string, current: Current): Checked<{ inputDigest: Digest; profileRevision: string }>;
+export function issuerProblems<N extends string>(state: WorkflowState<N>, rule: ActionRule, record: AuthorizationRecord,
+  issuer: { by: string; actor?: string }, workers: readonly WorkerActor[]): Rejection[];
+export function authorizationsOf(state: WorkflowState<string>, itemId?: string): Checked<AuthorizationRecord[]>;
+
+// src/interface/authorization.ts: every function returns a new state or refuses
+export function requestAuthorization(state, setup, input: { grantId: string; action: string; resource: string;
+  identity: AttemptIdentity; workflowRevision: WorkflowRevision; by: string }, current: Current): Checked<WorkflowState<N>>;
+export function issueAuthorization(state, setup, input: { grantId: string; decision: "approve" | "reject"; by: string;
+  actor?: string; note: string; expiresAt?: Timestamp; workers: readonly WorkerActor[] },
+  current: Current): Checked<WorkflowState<N>>;
+export function consumeAuthorization(state, setup, input: { grantId: string; request: AuthorizationRequest;
+  purpose: "start" | "effect"; workers: readonly WorkerActor[] },
+  current: Current): Checked<{ state: WorkflowState<N>; grant: AuthorizationGrant }>;
+export function revokeAuthorization(state, input: { grantId: string; by: string; reason: string },
+  now: Timestamp): Checked<{ state: WorkflowState<N>; started: boolean }>;
+/** Marks every open record of the item that no longer matches `current` as superseded and closes its entry. */
+export function supersedeStale(state, setup, itemId: string,
+  current: Current): Checked<{ state: WorkflowState<N>; superseded: string[] }>;
+```
+
+- `purpose: "start"` needs the attempt `issued`; `"effect"` needs it `running`.
+- The event check looks at `item.edited` of the item whose `changed` meets `RELEVANT_ITEM_FIELDS`, and at `config.changed`, both after the number in the record's `workflowRevision`. The path is `/revision`.
+- `issueAuthorization` runs the current check first: a brief that changed while the question was open is refused, and `supersedeStale` closes it.
+- `issueAuthorization` checks that the entry is open before it calls `decide()`, which throws for an unknown one. An error thrown by the methodology's own `afterDecide` goes to the caller; nothing is stored then.
+- Anybody may revoke; it can only remove a permission. `by` and `reason` must not be empty.
+- When a record ends while its entry is open, the entry is removed with the event `pending.dropped`, in the shape core writes it.
+
+### C5-3: acceptance
+
+```ts
+// src/common/adlc/acceptance.ts (pure)
+export type ReportOutcome = AttemptResult | "timed-out" | "cancelled" | "crashed";
+export interface ArtifactSubject { commit: CommitId; artifactDigest: Digest; stage: "delivered" | "integrated";
+  hostId: string; seq: number; at: Timestamp }
+export interface AcceptedEvidence { kind: string; ref: string; at: Timestamp; result: AttemptResult;
+  harnessDigest?: Digest; hostId: string; verifier: VerifierIdentity }
+export interface AcceptedReport {
+  /** accountingKey(attempt) */
+  id: string; attempt: AttemptRef; worker: WorkerActor; hostId: string; outcome: ReportOutcome;
+  commit: CommitId; artifactDigest: Digest; inputDigest: Digest; profileRevision: string;
+  /** the number in the dispatch's workflowRevision */
+  since: number; seq: number; at: Timestamp; scope?: string[]; evidence: AcceptedEvidence[];
+}
+export interface AcceptanceContext { dispatch: DispatchEnvelope; attempt: AttemptRecord;
+  trustedHosts: readonly string[]; subject: ArtifactSubject; scope?: readonly string[]; seq: number }
+export type StaleReason = "reworked" | "other-subject" | "integrated" | "edited" | "config-changed" | "repo-changed";
+/** Positions of the events of one item that matter, already filtered by the state file. */
+export interface StandingFacts { subject: ArtifactSubject; reworked: number[]; edited: number[]; config: number[];
+  changes: { seq: number; revision: string; paths: string[] }[] }
+export interface EvidenceBook { version: 1; items: Record<string, { subjects: ArtifactSubject[];
+  reports: AcceptedReport[]; workers: WorkerActor[] }> }
+export function acceptReport(report: ExecutionReport, ctx: AcceptanceContext): Checked<AcceptedReport>;
+/** Compares a stored record with a report field by field, without trusting its shape. */
+export function sameReport(record: AcceptedReport, report: unknown): boolean;
+export function standing(record: AcceptedReport, facts: StandingFacts): StaleReason[];
+export function readEvidenceBook(value: unknown): Checked<EvidenceBook>;
+
+// src/interface/evidence-state.ts
+export const EVIDENCE_KEY = "adlc-evidence";
+export interface TrustedItem { report: AcceptedReport; evidence: AcceptedEvidence; independent: boolean; stale: StaleReason[] }
+/** Host fact: what the item stands for now. The same subject and stage again changes nothing. */
+export function recordSubject(state, input: { item: string; commit: CommitId; artifactDigest: Digest;
+  stage: "delivered" | "integrated"; hostId: string }, trustedHosts: readonly string[],
+  now: Timestamp): Checked<WorkflowState<N>>;
+export function acceptExecution(state, report: ExecutionReport, ctx: Omit<AcceptanceContext, "subject" | "seq">,
+  now: Timestamp): Checked<{ state: WorkflowState<N>; added: boolean }>;
+/** All evidence of the item, oldest first, judged for a gate on `stage`. */
+export function trustedEvidence(state: WorkflowState<string>, item: WorkItem,
+  stage: string): Checked<{ subject?: ArtifactSubject; items: TrustedItem[] }>;
+```
+
+- `independent`: verifier role not in `authorsOf(state, { ...item, stage })`, and verifier actor not equal to the actor of any `workers` entry whose role is in that set.
+- C5-3 keeps its own copy of the relevant field names until C5-J, because C5-1 runs beside it; a C5-5 test holds the two lists equal. For evidence `role` is not in the list (section 3.2).
+- `recordSubject` writes `evidence.subject`, `acceptExecution` writes `evidence.accepted`. Going from `integrated` back to `delivered` is allowed only with another commit.
+- Path form: the rules of `repoPathIssue` (`src/common/context/snapshot.ts`), applied in the state file; `acceptReport` refuses an empty list or an empty string.
+
+### C5-4: `src/interface/trusted-evidence.ts`
+
+```ts
+export interface TrustedEvidenceOptions {
+  gates: string[];
+  checks: { kind: string; harness: Digest[] }[];
+  review: { kind: string };
+  trustedHosts: string[];
+  integratedGates?: string[];                       // subset of gates
+  highRisk?: { levels?: RiskLevel[];                // default ["high", "critical"]
+               requires?: GateRequirement[];        // default ["human"]
+               irreversibleFactors?: string[] };    // default ["irreversible"]
+}
+export function withTrustedEvidence<C, N extends string>(methodology: Methodology<C, N>,
+  options: TrustedEvidenceOptions): Methodology<C, N>;
+export function untrustedPasses(state: WorkflowState<string>, options: TrustedEvidenceOptions,
+  since?: number): { item: string; gate: string; seq: number }[];
+```
+
+If the file passes about 250 lines, the option check goes to `src/interface/trusted-evidence-options.ts`. Until C5-3 is merged C5-4 has nothing to run against; the units graph already orders them.
+
+### C5-5
+
+`test/adlc-authorization.e2e.test.ts`: the rows marked C5-5, on kanban and scrum with a fake clock and a real SHA-256 in the test. Fixture kinds of section 9, and the cases in `test/support/adlc-case-runner.ts`.
+
+## 11. What C3 needs from here, and limits
+
+For C3 (#62):
+
+1. Under the lock: load, `currentTexts`, hash both, build `Current` from the **stored** attempt, consume, save with CAS. All in one step.
+2. Start grant: consume and move the attempt to `running` in one write. Effect grant: consume in its own write, then answer the broker.
+3. After any relevant change call `supersedeStale` for the items concerned; correctness does not depend on it.
+4. Pass `workers` from all stored attempts of the item, also failed ones.
+5. Call `recordSubject` from inspected host facts before `acceptExecution`; after a merge with stage `integrated`.
+6. `acceptExecution`, `complete()` and the charge in one write; keep refused reports and denied uses as own events.
+7. Always pass the wrapped methodology to `complete()` and `decide()`; stop when `untrustedPasses` is not empty.
+8. Offer a way to verify again while an item is `awaiting_human` (N58), without `next()`; otherwise only a rejection leads out.
+9. `started: true` from a revoke: cancel, then reconcile; an unknown outcome waits for a person.
+
+Limits, which no fake host can remove:
+
+- Without interception (C1) a grant is a record, not a barrier. An agent with a broad credential does not need one.
+- A trusted host that lies about a digest, an actor, a harness or a subject is believed. N16 shows how far the event check helps.
+- `human` is a word from the caller. Who may say it is the host's matter.
+- Actors are as distinct as the host makes them: one agent with two host-given actor ids looks like two.
+- Whoever can write `.workflow/state.json` can write an approval. The state is not signed.
+- Between acknowledgement and effect there is a window that only the host can make small.
+- Waterfall phase gates and other moves by ceremonies are not guarded by this wrapper; a phase gate id is refused (N61), and moves out of a guarded stage are found by `untrustedPasses`.
+- #61 stays open until the N rows pass on a real enforcing host (C3-H).
