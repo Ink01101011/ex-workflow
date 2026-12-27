@@ -235,6 +235,7 @@ export const bindingOf = (flow: Flow, over: Partial<ProfileBinding> = {}): Profi
     harness: Object.fromEntries(
       ["test-run", "regression-test", "package-check", "rollback-check"].map((k) => [k, [HARNESS]]),
     ),
+    reviewers: [AUDITOR.role],
     trustedHosts: HOSTS,
     ...over,
   });

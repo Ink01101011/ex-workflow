@@ -37,6 +37,7 @@ This spec binds units D1-1 to D1-5. Experimental and opt-in. A job without profi
 | D13 | A lower risk level comes only from an independent assessment. The operator can raise the level, never lower it | #35 and C5 D41 | `atMost` |
 | D14 | No key for a model exists, and a text or name with a known model name is refused | Ruling 9 | Ignoring it |
 | D15 | A plan that lacks or loosens a row of the plan it replaces needs an operator with a reason (N42) | Whoever may edit an item can give it another class. Without this the author of a feature whose review had failed made it `performance`, recorded the plan and passed with no review | Asking only for rows whose look failed: a worker would change the class before the look |
+| D16 | The binding names the roles that review (`reviewers`), and a plan with a review needs one of them that is registered and does not work on the item (N44) | Without an independent reviewer no review can pass, and each run is paid for nothing. The floor has a review, so this holds for every plan | "Another role is registered": Scrum and Kanban have such roles, and none of them reviews |
 
 ## 1. Types (`src/common/profiles/types.ts`)
 
@@ -216,7 +217,7 @@ A prototype held I1 and independence of the order over 20,000 random combination
 
 ## 5. Stored plan and staleness
 
-`recordPlan` (`src/interface/profile-plan.ts`) checks in this order: book readable → item exists, is open and is no question → status is `todo`, `blocked` or `review` (D7) → `by` and, when there is one, `operator.by` and `operator.reason` → resolve → every `check` has a harness in the binding, and an `approval` by capability only when every guarded gate is on a stage with `review: true` → the same plan as the present one returns the state unchanged → a plan that is weaker than the present one has an operator (D15) → write the record and one event `profile.resolved` `{ item, ...record }`.
+`recordPlan` (`src/interface/profile-plan.ts`) checks in this order: book readable → item exists, is open and is no question → status is `todo`, `blocked` or `review` (D7) → `by` and, when there is one, `operator.by` and `operator.reason` → resolve → every `check` has a harness in the binding, and an `approval` by capability only when every guarded gate is on a stage with `review: true`, and a reviewer for every review (D16) → the same plan as the present one returns the state unchanged → a plan that is weaker than the present one has an operator (D15) → write the record and one event `profile.resolved` `{ item, ...record }`.
 
 - An approval by capability on the author's own stage could never pass: `checkGate` refuses the author. So it is refused when the plan is made.
 - `operator.by` is `human`, or a registered role with `approve-gate` that has made nothing of the item: it is not in `workersOf`, it delivered no subject that counts, and it was not sent into a run of an author, not even for a review only (`assessorIn` of C5 D41a, asked without review kinds). When the log cannot say who was in those runs, every role that was ever at work on the item or sent to it is refused. An evidence book that cannot be read refuses every role. A person is the way out of each. Stock Kanban and Scrum have no role with `approve-gate`, so there only a person can override.
@@ -269,6 +270,8 @@ export interface ProfileBinding {
   gates: { id: string; stage: string; integrated?: boolean }[];
   /** Evidence kind of a `check` -> digests of the harnesses that may produce it. */
   harness: Record<string, Digest[]>;
+  /** Roles that review and do not work on the items they review. */
+  reviewers: string[];
   trustedHosts: string[];
 }
 export function withProfiles<C, N extends string>(methodology: Methodology<C, N>,
@@ -276,6 +279,14 @@ export function withProfiles<C, N extends string>(methodology: Methodology<C, N>
 ```
 
 The binding is checked, copied and frozen once; anything missing, empty, twice or unknown is `invalid-input`. A stage has at most one guarded gate.
+
+**Reviewers** (D16). `planFits` refuses a plan that has a review at any level, at `/binding/reviewers`, when no reviewer is a registered role, or when every registered one works on the item. The text says what to set. Who works on an item:
+
+1. Each role that was at work on it in a stage up to the last guarded gate. A run in a guarded stage in which no work starts does not count: that is where a reviewer comes to. A rework does not take a role off the list.
+2. Before the first run, the role the item is assigned to.
+3. Without one, every role with `deliver`: any of them may get the item. When all reviewers can deliver, assign the item first, or name one that cannot.
+
+`planFits` is asked again wherever the plan is (start, gate, decision), so an item whose only reviewer took over the work stops there until the binding names another one. The gate itself still takes a review of any registered role that is independent by C5 D34; `reviewers` does not narrow that.
 
 | Member | What it does |
 |---|---|
@@ -452,6 +463,7 @@ Each names a way to weaken a guardrail. The test is red without its guard.
 | N41 | An import of `src/profiles/` or `src/common/profiles/` from an existing entry or from `src/integration/` | The boundary test is red | D1-5 |
 | N42 | A plan that lacks or loosens a row of the one before, without an operator: a feature whose `code-review` failed becomes `performance`; a bug whose `regression-test` failed becomes a task | Refused with the names of the rows; with an operator's reason recorded, and event and view have what went | D1-8 |
 | N43 | The operator is a role that was sent into the run of the author, also for a review only, or that delivered the artifact; or the evidence book cannot be read | Refused; a role that made nothing, or a person, is taken | D1-8 |
+| N44 | A binding without `reviewers`; a plan with a review when none of them is registered, or when all work on the item, as the default author in each of the six methodologies | `invalid-input`; refused when the plan is recorded and at every later use, with what to set. A second reviewer, or a registered one, leads out | D1-8 |
 
 ## 11. Positive cases
 

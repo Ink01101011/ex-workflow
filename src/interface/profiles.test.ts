@@ -507,6 +507,16 @@ test("P8 and P9: version 2 is activated while 1 stays, then 1 again; a running i
   assert.equal(ready(run).finish().passed, true);
 });
 
+test("N44: a plan is asked for its reviewers at the start and at the gate too", () => {
+  const nobody = bindingOf(kanban, { reviewers: ["worker"] });
+  const run = rebind(new Run(kanban).ground().plan(), nobody);
+  assert.equal(run.next().item.status, "todo", "no run is paid for");
+  // the way out: the binding names another role; the plan is still good
+  ready(rebind(run, bindingOf(kanban)));
+  refuses(rebind(run, nobody), (r) => r.finish(), /every reviewer of the binding works on "T-1"/);
+  assert.equal(rebind(run, bindingOf(kanban)).finish().passed, true);
+});
+
 test("P10: other wrappers inside or around ask the same and only add", () => {
   const site = {
     gates: [GATE],
