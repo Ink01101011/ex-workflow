@@ -1,0 +1,845 @@
+# C3 spec — the integrated runtime on host ports (ex-workflow #62)
+
+Issue: [ADLC C3 (#62)](https://github.com/Ink01101011/ex-workflow/issues/62), body and comment of 2026-12-27. Charter: design spec section 31, with the amendment 31.5. Contract: section 32 and `docs/adlc/specs/B2-spec.md`. Beside it: `docs/adlc/specs/C5-spec.md` (#61, merged on `feat/adlc-c5` at `4cf8b63`); where the two meet, C5 wins, and its names are used here as they are. The ports will be implemented by bantamkit [#374](https://github.com/Ink01101011/bantamkit/issues/374), [#376](https://github.com/Ink01101011/bantamkit/issues/376) and [#377](https://github.com/Ink01101011/bantamkit/issues/377). Branch `feat/adlc`, written on `c3c9ebe`.
+
+This spec is the binding authority for units C3-M and C3-1 to C3-9. Experimental and opt-in. Everything here is provable on a fake host only; that is never called enforcement evidence, and #62 stays open until C3-H passes on a real host.
+
+## Words
+
+- **Attempt**: one host execution. **Dispatch**: the state write with `next()`; the attempt exists as `issued`. **Queued**: `issued`, waiting for an approval to start. **Launch**: the write that moves it to `running`; without an approval it is the same write as the dispatch. **Start**: the call to the host after it.
+- **Work attempt**: dispatched by `next()`. **Verify attempt**: asked for by a person while the item waits at a gate (section 7); it moves no item.
+- **Grant**: an authorization record of C5. **Start grant**: allows the launch. **Effect grant**: allows one privileged action inside the run.
+- **Decision**: a pure function from the loaded state to a new state and an answer. **Shell**: the code that loads, calls a decision, saves, and talks to the host.
+- **Person's word**: a `pending.decided` event whose `by` is not a role id of the state, or a call of `verifyAgain` by such a name.
+
+## 0. Decisions
+
+| ID | Decision | Reason | Refused |
+|---|---|---|---|
+| D1 | `next()` runs first and creates the attempt as `issued`, with its reservation. A start grant is asked for this attempt, without `item`. The launch consumes it and moves the attempt to `running` in one write. | C5 D16, D18 and D19: a grant names an attempt that exists, of an item in progress, in its present run. | Asking before `next()`: there is no run the grant could be bound to. Asking with `item`: the engine then ends the run. |
+| D2 | Every run that ended, or may have run, is booked with `complete()`: the agent's handoff when it is accepted, else a handoff made by the runtime with verdict `partial`. | One accounting line and one charge in every methodology, through one engine function. | `releaseItem`: outside `drive` it charges one turn and no tokens, so an unknown run would be free. |
+| D3 | Unknown usage is booked as the whole reservation, on a line marked `estimate: true`; the ledger keeps `kind: "unknown"`. | It is not free, and it is visibly not measured. | A line of 0 tokens; no line. |
+| D4 | A work attempt that ended any other way than an accepted completion leaves its item `awaiting_human` with one decision, raised in the same write. | A crash, a timeout and a cancel can all leave half a side effect. | Going back to `todo`: the next plan would run it again with nobody asked. |
+| D5 | Only an attempt that never started may be replaced without a person: one that is still `issued` (no start was ever sent), or one the host has *sealed*, at most 3 times in a row for an item. The replacement goes through `next()` as a new dispatch. | It never ran, so nothing runs again. One planner. | `retryAttempt`: a second way to start work beside the planner. It stays in the contract, unused here. |
+| D6 | A lease is the right to supervise, not a sign of life. Takeover never starts anything. | Clocks and pauses can then cost time, never a second run. | "Lease over, so the run is dead." |
+| D7 | The compare-and-swap value is an opaque digest of the whole state. | Every writer is seen, also `exwf` and SDK code that knows nothing of this runtime, and also a write without an event. | The last event `seq`: `writeExt` does not move it. |
+| D8 | Refused reports and denied uses are events (`attempt.refused`, `authorization.denied`), as C5 section 11 asks; at most 8 of them for an attempt, after that only a count. Every other attempt change is in the record only. | The audit of a refusal must survive; an agent that repeats a refused call must not fill the log. | An event for each attempt change: the record already says it. |
+| D9 | `iteration.spent` and `state.accounting` are the one authority on cost. The B2 ledger says which attempt holds or caused what. | One number to read; `correctAccounting` keeps working. | Budget admission from the ledger's own totals. |
+| D10 | One call answers every open decision: `answerPending`. For an authorization it uses `issueAuthorization`, for all others `decide()` with the guarded methodology. A plain `decide()` (`exwf decide`) still answers the questions of this runtime. | C5 D17 and D44: a plain `decide()` issues no grant and does not check trusted evidence. | A second approval queue; reading a plain decision back as a grant. |
+| D11 | The host observes the final commit and artifact digest itself and puts them in the receipt, apart from the report. They become the subject (`recordSubject`) before the report is checked. | The check of evidence against an expectation taken from the same evidence would prove nothing. | Expectation taken from the report. |
+| D12 | No host call happens inside the state lock. | The lock may be taken over after 60 s; a host call has no such bound. | Holding the lock from intent to start. |
+| D13 | Dispatch and attempt ids come from the host's id source, not from counters in the state. | A state restored from an older copy would count the same ids again and receive old receipts as new results. | `d-<n>`, `d-<n>.a<m>`. |
+| D14 | On an interrupt the runtime lets go: no new launches, leases given up, runs go on. `onInterrupt: "cancel"` is opt-in. | The host still has the runs, and the next runner takes them over at once. | Cancel by default: it throws away paid work. |
+| D15 | An effect grant is consumed in its own state write, immediately before the effect. | C5 D24: a revoke during a long run must count. | Consuming all grants at the launch. |
+| D16 | Verification while an item waits at a gate is an attempt outside `next()`, only on a person's word. It gives evidence and is charged; it can move nothing. | C5 N58: evidence can go stale while the question is open, and then only a rejection leads out. | `next()`: it does not offer a waiting item. Verifying by itself: that would spend without being asked. |
+| D17 | The runtime wraps the methodology with `withTrustedEvidence` itself. An operator who wants no guarded gate writes `evidence: "none"`. | Nobody can forget the wrapper; its absence is a choice somebody made. | Trusting the caller to pass a wrapped one. |
+
+Facts about the engine that D1 to D5 rest on, observed on `c3c9ebe` with `drive`, `scrum` and `kanban` (C3-2 and C3-4 turn each into a test):
+
+- `next()`, then `raisePending` without `item`: the item stays `in_progress` in the same run, and an answer moves and charges nothing. In `drive` no other unit is offered while such a decision is open.
+- `complete(partial)` with an estimated line, then `raisePending`, then approve or reject, charges once: tokens and one turn. Both answers of a non-gate decision return the item to `todo`.
+- `correctAccounting` on that line moves `spent` to the measured figures and removes the estimate mark.
+- `returnToQueue` charges nothing and writes only an `item.transition`; the next dispatch counts as a new run. `raiseBlocker` after it gives `blocked`, also without a charge.
+- `synthesizeBrief` gives a brief for an item that is `awaiting_human`, while `preview()` does not offer it.
+- Three single `next()` calls in Scrum admit 3 × 700 tokens into a sprint of 1,200: outside `drive` and `experimentation` the planner does not count what is in flight.
+- `cancel` in Scrum returns running and waiting items to `todo` and drops their open decisions, with no `item.released` event.
+- The file adapter refuses a `drive` state (documented; its schema names five methodologies).
+
+## 1. Ports (`src/integration/ports.ts`)
+
+Types only, no value. Structural: a host passes any object of this shape.
+
+```ts
+export type Revision = string; // opaque; compared for equality only
+export interface Loaded<N extends string = string> { state: WorkflowState<N>; revision: Revision }
+export type SaveAnswer = { kind: "saved"; revision: Revision } | { kind: "conflict" };
+export interface StateStorePort<N extends string = string> {
+  load(): Promise<Loaded<N>>;
+  save(state: WorkflowState<N>, expected: Revision): Promise<SaveAnswer>;
+}
+export interface ClockPort {
+  now(): Timestamp;
+  wait(ms: number, signal?: AbortSignal): Promise<void>;
+}
+export interface IdPort { next(kind: "run" | "dispatch" | "attempt" | "holder"): ContractId }
+export interface DigestPort { sha256(text: string): Digest }
+
+export interface StartOrder {
+  envelope: DispatchEnvelope;
+  /** `envelope.reservation.key`: the idempotency key */
+  key: string;
+  fence: number;
+  /** the model the run is asked to use */
+  model: string;
+  lane: "enforced" | "advisory";
+}
+export type StartAnswer =
+  | { kind: "started" }
+  /** the key is known with the same input digest; nothing new was started */
+  | { kind: "exists" }
+  /** not started, and sealed: it never will be */
+  | { kind: "refused"; why: "busy" | "fenced" | "unsupported" | "denied" | "key-conflict"; message: string };
+export type RunStatus =
+  | { kind: "running" }
+  | { kind: "finished" }
+  /** the host has no trace of it; a start may still be on its way */
+  | { kind: "absent" }
+  | { kind: "fenced" }
+  | { kind: "unknown"; message: string };
+export type CancelAnswer =
+  /** sealed: a later start with this key is refused */
+  | { kind: "never-started" }
+  | { kind: "stopping" }
+  | { kind: "finished" }
+  | { kind: "fenced" }
+  | { kind: "unknown"; message: string };
+export interface RunnerPort {
+  capacity(): Promise<number>;
+  start(order: StartOrder): Promise<StartAnswer>;
+  status(ref: AttemptRef, fence: number): Promise<RunStatus>;
+  cancel(ref: AttemptRef, fence: number, reason: string): Promise<CancelAnswer>;
+}
+
+export interface Receipt {
+  /** an ExecutionReport as untrusted JSON */
+  report: unknown;
+  /** what the host itself found when the run ended (D11) */
+  artifact?: { hostId: string; commit: CommitId; artifactDigest: Digest };
+  /** repository paths the evidence depends on; missing means every path (C5 D38) */
+  scope?: string[];
+  /** what became of each permitted effect, by its key; one that is missing is unknown */
+  effects?: Record<string, "done" | "failed" | "unknown">;
+}
+export type ReceiptAnswer =
+  | { kind: "none" }
+  | { kind: "receipt"; receipt: Receipt }
+  | { kind: "lost"; message: string };
+export interface ReceiptPort {
+  /** ended attempts of the run whose receipt was not acknowledged */
+  pending(runId: ContractId): Promise<AttemptRef[]>;
+  read(ref: AttemptRef): Promise<ReceiptAnswer>;
+  acknowledge(ref: AttemptRef, receipt: Digest): Promise<void>;
+}
+
+export type Enforcement = "enforced" | "advisory" | "unsupported";
+export interface CapabilityFacts {
+  hostId: string;
+  kind: "real" | "fake";
+  contractVersions: number[];
+  idempotentStart: boolean;
+  /** refuses a call that carries a lower fence than one it has seen for the attempt */
+  fencing: boolean;
+  /** `cancel` of an absent attempt seals it */
+  seals: boolean;
+  durableReceipts: boolean;
+  /** every path to a privileged effect asks `authorizeEffect` first */
+  grants: Enforcement;
+  /** worker and reviewer run in separate, confined workspaces */
+  isolation: Enforcement;
+  usage: "actual" | "estimated" | "none";
+}
+export interface HostPorts<N extends string = string> {
+  store: StateStorePort<N>;
+  clock: ClockPort;
+  ids: IdPort;
+  digest: DigestPort;
+  runner: RunnerPort;
+  receipts: ReceiptPort;
+  facts(): Promise<CapabilityFacts>;
+}
+```
+
+| Method | Fails how | Unknown looks like | What the runtime does |
+|---|---|---|---|
+| `store.load` | throws: missing, malformed, locked | - | Stops; nothing is assumed. |
+| `store.save` | `conflict`: nothing written | throws: it may be written | Conflict: load again and decide again, at most 20 times. Throw: the same, at most 3 times; the next load shows whether it was written. A state is never saved twice from one decision. |
+| `clock.now`, `ids.next`, `digest.sha256` | sync, do not fail | - | `ids.next` never returns an id twice. `now` is the clock that stamps `observedAt` in reports, or is not ahead of it. |
+| `runner.capacity` | throws | throws | Counts as 0: no launch. |
+| `runner.start` | `refused`: sealed | throws or times out | Never called again for this attempt. `status` and `cancel` find out (section 3). |
+| `runner.status` | - | `unknown`; throws means *unreachable* | `unknown`: section 3. Unreachable: wait; after `unreachableMs` it counts as `unknown`. |
+| `runner.cancel` | - | `unknown`; throws means unreachable | As `status`. It may be called again. |
+| `receipts.read` | throws: unreachable | `lost`: it ended, nobody knows how | `lost` ends the attempt as unknown. |
+| `receipts.acknowledge` | throws | - | Ignored; `pending` lists it again. |
+| `facts` | throws | - | No launch. Recovery and ingest go on. |
+
+**Required facts.** No launch unless `idempotentStart`, `fencing` and `durableReceipts` are true and a contract version is common (`unsupported-host`). `seals: false` is allowed: then "never started" cannot be known, and such an attempt is unknown. If the operator's options name a start grant or any policy action and `grants` is not `enforced`, the launch is refused, unless the operator set `advisory: true`; the attempt then carries `lane: "advisory"` for good. `hostId` gives no trust: `trustedHosts` is an option of the operator.
+
+**Default store** (`src/integration/node-ports.ts`). `fileStore(root)` uses `loadState`, `saveState` and `withStateLock` as they are, so nothing changes for their present users.
+
+- The revision is `sha256` of `JSON.stringify(withoutLegacyMirrors(state))` of what `loadState` returned. It is stable over a save and a load.
+- `save` takes the lock, loads, compares, saves, then syncs the file and its folder. Without the sync a power loss could undo an intent whose run had started.
+- `fileStore(root, { methodology: "drive" })` reads and writes the same path with `readRegular`, `parseJson`, `writeAtomic` and `driveStateSchema`, under the same lock. `loadState` and `exwf` go on refusing a `drive` state.
+
+## 2. What is durable, and where
+
+| Where | What |
+|---|---|
+| `.workflow/state.json`, engine fields | Items, decisions, evidence, `accounting`, `iteration.spent`: the authority. |
+| `state.ext.integrated` | The record below. Optional: a state without it loads and runs as before. |
+| `state.ext["adlc-authorization"]`, `state.ext["adlc-evidence"]` | The two books of C5, written only by the functions of C5. |
+| Host | Its table of keys, fences and seals; receipts until acknowledged; workspaces, transcripts, raw evidence. None of it says what an item's status is. |
+
+There is no second checkpoint. A host that loses all its data costs a question to a person, never a wrong state.
+
+```ts
+// src/integration/record.ts
+export interface Lease { holder: ContractId; token: number; until: Timestamp }
+export type AttemptOutcome =
+  | "accepted"       // complete() took the handoff
+  | "not-accepted"   // it ended, and is known not to be a completion
+  | "unknown"        // nobody knows whether or how it ended
+  | "cancelled"      // stopped on request
+  | "never-started"  // sealed
+  | "denied"         // queued, then rejected, stale, revoked or expired
+  | "verified"       // a verify attempt whose report was accepted
+  | "left";          // the item left this run by another hand
+export interface Attempt {
+  ref: AttemptRef;
+  purpose: "work" | "verify";
+  role: ContractId;
+  actor: string;
+  model: string;
+  state: AttemptState;
+  result?: AttemptResult;
+  /** last change of `state`; a renewed lease does not move it */
+  at: Timestamp;
+  /** of C5's brief text and profile text, at the dispatch */
+  inputDigest: Digest;
+  profileRevision: string;
+  /** `seq:<n>`, the last event when the dispatch was decided */
+  workflowRevision: WorkflowRevision;
+  run: number;
+  lane: "enforced" | "advisory";
+  /** the start grant that was asked for */
+  startGrant?: ContractId;
+  // from the launch on
+  startedAt?: Timestamp;
+  deadlineAt?: Timestamp;
+  lease?: Lease;
+  /** by effect key */
+  effects?: Record<string, { grantId: ContractId; at: Timestamp; result?: "done" | "failed" | "unknown" }>;
+  cancel?: { by: string; reason: string; at: Timestamp };
+  // from the end on
+  outcome?: AttemptOutcome;
+  why?: string;
+  receipt?: Digest;
+  late?: Digest;
+  /** its accounting line, 1-based among the lines of the item */
+  line?: number;
+  sealed?: true;
+  pending?: string;
+  answer?: { decision: "approve" | "reject"; by: string; at: Timestamp };
+  /** refused reports and denied uses; the first 8 are events (D8) */
+  refused?: { count: number; digests: Digest[] };
+}
+export interface IntegratedRecord {
+  v: 1;
+  runId: ContractId;
+  /** the highest fencing token ever given */
+  fence: number;
+  attempts: Record<ContractId, Attempt>;
+  ledger: Ledger;
+}
+```
+
+**Growth.** One record and at most one ledger line per attempt, both kept for audit. `why` is cut at 300 characters, `refused.digests` holds 8 entries, and the lease goes when the attempt ends. An attempt is at most 2 kB with one effect. A heartbeat replaces, it does not add. So the state grows with executions, as `events` does.
+
+**Malformed record** (wrong `v`, unknown key, a `running` attempt without a lease, an open attempt without a ledger line, a lease token above `fence`): `invalid-record`, and the runtime writes nothing.
+
+## 3. Order on disk
+
+```
+D  dispatch write: next() + attempt issued + reservation, and the request for a start grant if one is needed
+L  launch   write: start grant consumed + attempt running + lease       (one write with D when no grant is needed)
+S  start    host:  runner.start
+E  effect   write: effect grant consumed + effect key; then the host does the privileged effect     (0..n)
+R  receipt  host:  durable receipt
+C  commit   write: subject + evidence + complete() + question + attempt ended + ledger
+A  ack      host:  receipts.acknowledge
+```
+
+L is the one instant that decides revoke against run. E is the instant that decides revoke against each privileged effect (C5 section 5). Both are a compare-and-swap of the whole state.
+
+| ID | Crash window | On disk | What the next runner can know | It does | It never does | Charged |
+|---|---|---|---|---|---|---|
+| W1 | before D | nothing | nothing happened | plans as usual | - | 0 |
+| W2 | after D, before L | `issued`, reservation held, request open or answered | no start was sent | not answered: waits. Approved: `consumeAuthorization` checks everything again, then L. Refused: `denied`, back in the queue | starts it without that check | 0 |
+| W3 | during D or L (rename) | the old state or the new one, whole | as W2 or W4 | as W2 or W4 | - | - |
+| W4 | after L, before S | `running`, lease, reservation held, start grant spent | host: `absent` | takes the lease with a higher token, `cancel`: `never-started` seals it. Reservation released, item back in its queue, planned again | starts this attempt | 0, no turn |
+| W5 | S sent, answer lost | as W4 | `running`, `finished`, or `absent` as W4 | `running`: supervises. `finished`: reads the receipt | calls `start` again | by its outcome |
+| W6 | runs, or ended without a receipt | as W4 | `running`; `lost`; `unknown` | `running`: waits. Else: ends it as `unknown` and asks a person | runs it again; charges nothing | the reservation |
+| W7 | after E, before the effect is seen done | grant consumed, effect key stored, no result | the host reconciles its effect by that key and reports it in the receipt | refuses the same key again (`effect-replayed`). If the receipt does not say `done` or `failed`, a person is asked when the run ends | permits it twice | - |
+| W8 | after R, before C | as W4 | receipt in `pending` | ingests it | asks the agent again | usage of the receipt |
+| W9 | during C (rename) | all of C, or nothing of it | as W8 or W10 | as W8 or W10 | writes a part of C | once |
+| W10 | after C, before A | ended, receipt digest stored | the same digest | acknowledges, writes nothing | completes or charges again | 0 more |
+| W11 | after A | ended | - | nothing | - | - |
+
+`seals: false` turns W4 into W6: it is unknown whether it ran.
+
+**Question to the person**, one text for every D4 end: `Attempt <id> of "<title>" (<item>) <why>. It may have changed things outside. Approve: plan it again. Reject: keep it stopped.`
+
+When the outcome is `unknown`, the text also says, before "Approve": `Nobody could confirm that it stopped: it may still be running, and approving can then put two runs at work.`
+
+- Approve: `decide()` puts the item back in its queue, and `next()` may start a new run.
+- Reject: `decide()` does the same with a non-gate decision, so the runtime raises a blocker with the note as its reason. This happens before any plan in the next write.
+- Gone without an answer (a sprint that is cancelled drops it), or answered by a role id: the runtime asks again before it plans. While it is open, the item is no candidate.
+- Dropped item: nothing to ask.
+
+**Start grant refused** (rejected, revoked, expired, or the brief changed; W2): the attempt goes `issued -> cancelled` with outcome `denied`, its reservation is released, its grant record is closed, and `returnToQueue` puts the item back. Nothing is charged. The next plan makes a new dispatch and asks for the brief as it is then. A *rejection* also raises a blocker with the note, or the same question would come back at once. If a plain `decide()` closed the request, an approval leads to a new request for the same attempt (C5 D17), a rejection counts as one.
+
+## 4. Leases, fencing and the state lock
+
+| Topic | Rule |
+|---|---|
+| Token | `fence + 1` at each launch, takeover and seal of an attempt; written with the lease in one save. Compare-and-swap makes two equal tokens impossible. |
+| Compare | Each decision that ends an attempt, renews it or records its seal takes `{ holder, token }` and refuses with `stale-lease` unless the stored lease is equal. |
+| Exceptions | An `issued` attempt: nobody supervises it, and compare-and-swap decides who launches it. Asking for a cancel. Booking the late usage of an ended attempt. |
+| Times | `leaseMs` 120,000. All leases of a holder are renewed in one write when a third of it has passed. |
+| Takeover | When `now >= until + skewMs` (30,000), or when the holder gave it up. It changes the lease only (D6). |
+| Clock skew | A clock that runs ahead takes over early: the old holder gets `stale-lease`, the run goes on under the new one. A clock behind delays a takeover. Neither starts or ends a run. |
+| Stalled holder wakes up | Its save is a `conflict`. It loads, sees another token, drops the attempt from its list. Its host calls carry the lower fence and are `fenced`. |
+| Run alive at takeover | `status` says `running`: the new holder supervises it. The worker notices nothing. |
+| Holder id | New for each process. A restarted process does not own its old leases. |
+
+**What the state lock covers**: one `load, compare, save` of `store.save`. It does not cover the time between a decision's load and its save (the revision does), nor any host call (D12).
+
+**Lock taken over after 60 s while its holder still writes.** `writeAtomic` renames only while it holds a claim on its own lock. Either the rename came first, and the new holder loads the new state; or the lock is gone, and the save throws with nothing written. The slow process then loads and decides again. No new lock is added.
+
+**Other writers.** `exwf` and SDK code under `withStateLock` do not know leases. Compare-and-swap keeps both changes. If one of them ends the item's run, the attempt ends as `left` (section 5).
+
+## 5. Accounting
+
+| Topic | Rule |
+|---|---|
+| Reservation | The number the planner admits the item with: `tokensOf(item)`, else `estimateTokens` with the methodology's mode and fallback, rounded up to a whole token. Wall clock: `attemptMs`, default 3,600,000; it sets `deadlineAt`. |
+| Admission | `next()` and `preview()` get the methodology through `withHeldTokens`: `reservedTokens` becomes the larger of the methodology's own value and the tokens the ledger holds, for queued, running and verify attempts. The larger, not the sum: both count the same runs. |
+| Known usage | `usageToAccounting`. No start or end time in the report: `startedAt` and `observedAt` are used. |
+| Unknown usage | D3. Model: the one of the usage, else the one the attempt was asked to use, so `drive`'s model list can judge it. |
+| Measured 0 tokens | A line of 0 marked `estimate`, which the engine requires. In `drive`, whose book has no such run, it is unknown usage. |
+| Never started, denied | `release`: 0 tokens, no turn, no line. |
+| Verify attempt | `complete()` cannot book it: the item is not in progress. A line is added to the item and charged, with one turn, to the iteration that carries it; unknown usage as D3. It is refused when its reservation does not fit in what is left after spent and held tokens. |
+| Late usage | A trusted report for an attempt that ended as `unknown` or `left`, with actual usage: the line is corrected once with `correctAccounting`; the ledger line gets the usage. The item does not move. |
+| Item left | Outside `drive`: a line of the reservation, marked `estimate`, is added and its tokens are charged to the iteration that carried the item; a turn too when no `item.released` event counted one. In `drive` its own book has charged the run; late usage goes through its ceremony `usage`. |
+| Disagreement | A person may correct a line later. `state.accounting` then wins; the ledger keeps what the runtime booked. |
+| Overrun | A run may use more than it reserved. All of it is charged; the next admission sees it. |
+
+## 6. Decisions and shells
+
+A decision reads no clock and calls no port; it gets `now`, ids and digests as arguments. It throws only what the engine throws for a broken configuration. `digest` is passed in as a function because it is pure.
+
+```ts
+// src/integration/record.ts
+export type RefusalCode = RejectionCode
+  | "invalid-record" | "unknown-attempt" | "stale-lease"
+  | "unsupported-host" | "engine-refused" | "effect-replayed" | "untrusted-pass"
+  | "actor-conflict" | "over-budget" | "conflict";
+export interface Refusal { code: RefusalCode; path: string; message: string }
+export type Answer<T> = { ok: true; value: T } | { ok: false; refusals: Refusal[] };
+/** `state` is absent when there is nothing to write. */
+export interface Decision<T, N extends string = string> { state?: WorkflowState<N>; answer: Answer<T> }
+export interface Hold { attemptId: ContractId; holder: ContractId; token: number }
+/** Built for each decision, so that `drive` gets fresh facts. */
+export type MethodologyAt<N extends string = string> = (now: Timestamp) => Methodology<unknown, N>;
+```
+
+| Step | Pure part: takes the state, returns | Shell |
+|---|---|---|
+| Dispatch | `planLaunch`: requests, launched attempts with their `StartOrder`s, denied attempts | load, decide, save; then `runner.start` for each order |
+| Effect | `decideEffect`: a permit, or the refusal with its event | load, decide, save; the host acts only on a saved permit |
+| Answer | `decideAnswer`: C5's `issueAuthorization`, or `decide()` | load, decide, save |
+| Ingest | `decideIngest`: the committed attempt, or `already`, `late`, `ignored` | `receipts.read`, decide, save, acknowledge |
+| Recover | `recoverStep`: one of the actions of section 3 | facts, takeover, ask the host, carry the action out |
+| Run loop | `freePlaces`: how many launches are allowed | recover, then repeat: dispatch, observe, renew, wait |
+
+**`planLaunch`**, in this order, all in one state:
+
+1. `untrustedPasses` since `trustSince` is not empty: `untrusted-pass`, nothing is planned. A person looks, and the operator moves `trustSince` on.
+2. Settle the answers of persons (section 3), then the attempts whose item left.
+3. For each item with an open grant: `supersedeStale` with its present texts.
+4. For each queued attempt, oldest first: build `Current` from the **stored** attempt and the present texts, call `consumeAuthorization` with `purpose: "start"`. Accepted: launch it. Refused while the request is still open: leave it. Closed by a plain `decide()` that approved: a new request with a new grant id. Refused otherwise: `denied`, as in section 3.
+5. `next()` with the wrapped methodology and `max` = free places left. It stays the only planner.
+6. For each brief: actor and model from the options, C5's two texts, their digests, `workflowRevision` = the last event before step 5, reservation, attempt `issued`. If `startGrant` names an action: `requestAuthorization`. If not: launch it.
+7. Launch: next fence, lease, `running`, `StartOrder`. The brief in the order is `synthesizeBrief` of this state; for a queued attempt step 4 has proven that its text is the approved one.
+
+`Current` and `workers` for every call of C5 are made in one place (`current.ts`): `workers` are the actor and role of *all* stored attempts of the item, failed ones too. A digest is always taken from the text of the state that is about to be replaced, in the same decision; after a conflict all of it runs again.
+
+**Actor rule.** `actorFor` must not name an actor who worked on the item under another role in an attempt that the evidence book does not hold (lost, unknown, refused): `actor-conflict`, the item is skipped. C5 computes independence from its book, and that attempt is not in it.
+
+**`decideIngest`**, for a receipt:
+
+1. The attempt has this receipt digest: `already`.
+2. Read the report with `readContractDocument`. `receipt.artifact` is there: `recordSubject` with stage `delivered`, or with the stage of the present subject when commit and digest are the same (a check after the merge must not take `integrated` back). Then `acceptExecution` with the envelope rebuilt from the attempt, the stored attempt, `trustedHosts` and `receipt.scope`. It runs `checkReport` against the subject. `receipt.artifact` is missing, or `recordSubject` refuses it: `acceptExecution` is not called, and the result is refused *about the evidence*; an older subject must not vouch for this run.
+3. Sort the refusals. *About the evidence*: `stale-evidence`, `wrong-artifact`, any code at or below `/evidence`, at `/scope` or `/subject`. The run is over and its result is not accepted. *About the usage*: `forged-attestation` at `/usage/provenance`: usage is unknown. *Any other*, also a document that cannot be read: this is no report of this attempt. Note it (D8), change nothing else, and treat the receipt as not there: after `receiptGraceMs` the attempt is unknown (W6).
+4. The attempt has ended: book late usage if section 5 allows it, else `ignored`.
+5. End the run:
+
+| Report | Handoff given to `complete()` | Outcome | Asks a person |
+|---|---|---|---|
+| `completed`, `succeeded`, nothing refused, every effect `done` or `failed` | the agent's, with `run` set; the evidence is already in the book | `accepted` | no; an engine gate may |
+| the same, but an effect of the attempt is unknown | made here, `partial` | `not-accepted` | yes |
+| `completed`, `failed` or `inconclusive`, and the agent's verdict is `rework`, `blocked`, `escalate` or `partial` | the agent's | `accepted` | no |
+| the same with another verdict or no handoff; or refused about the evidence | made here, `partial` | `not-accepted` | yes |
+| `crashed`, `timed-out` | made here, `partial` | `not-accepted` | yes |
+| `cancelled` | made here, `partial` | `cancelled` | yes |
+
+If `complete()` refuses the agent's handoff (gate, policy, shape), the runtime books it as `partial` with the refusal in the notes: `not-accepted`, and a person is asked. The run was real, so it is paid. If `complete()` refuses that too because of the model that ran, the requested model is named and the real one goes in the notes. If it still refuses: `engine-refused`, nothing is written, the reservation stays held, and the run loop reports it.
+
+A handoff made here has `produced: []`: the agent's claims do not become evidence. `recordSubject`, `acceptExecution`, `complete()` and the charge are one write (C5 section 11, point 6). Evidence that C5 accepted stays in its book when the engine then refuses the handoff.
+
+A **verify attempt** ends without `complete()`: its report goes through steps 1 to 4, its line is added (section 5), and its outcome is `verified`, `not-accepted`, `unknown`, `cancelled` or `never-started`. No question is raised: the gate it was for is still open. For the same reason a verify attempt that never started only releases its reservation, and one whose item has moved on is still charged but is not `left`.
+
+## 7. Backpressure, cancel, resume, interruption, late results
+
+| Topic | Rule |
+|---|---|
+| Free places | `min(capacity(), maxParallel - open attempts)`, at least 0; queued ones count. A queued attempt already has its place and needs only capacity. At 0 nothing is dispatched and nobody is asked. |
+| `busy` after a launch | Sealed by the host, so as W4. The start grant is then spent and must be asked again; that is why capacity is asked first. |
+| Cancel, queued | Attempt `cancelled`, `revokeAuthorization`, item back in its queue and one question on it. 0 charged. |
+| Revoke | `revokeGrant`. Not used yet: the next use is refused. `started: true`: the same write asks for a cancel of the attempt, and the effect is reconciled as in W7. |
+| Verify again | A person calls `verifyAgain` for an item that is `awaiting_human` at an open gate decision. It creates a verify attempt with its own dispatch, actor, reservation, lease and `workflowRevision`, launched in the same write, at most one at a time for an item. It cannot get a grant (C5 needs an item in progress). When its report is accepted, `answerPending` can approve. Without an open iteration, and in `drive`, which has no stage gate, it is refused (`unsupported-transition`). |
+| Integration | After a merge the host calls `recordArtifact` with stage `integrated`. Evidence from before is then stale (C5). |
+| Cancel, running | The request is saved first, so it survives a crash. Then `runner.cancel`. `never-started`: as W4, but with a question. `stopping`: wait for the receipt. `unknown`: W6. |
+| Cancel against finish | What the host saw decides. A run that completed is accepted, and the request stays in the record. A run that did work and was stopped is charged for it. |
+| Deadline | At `deadlineAt` the runtime asks for a cancel as `system`. It never declares a run dead by the clock alone. |
+| Unreachable host | After `unreachableMs` (900,000): W6. |
+| `finished` without a receipt | After `receiptGraceMs` (60,000): W6. |
+| Unknown attempts | Each recovery asks the host again to seal those not sealed yet, and takes late usage. |
+| Interruption | D14. The loop returns `stopped`. |
+| Resume | Call `runIntegrated` again. There is no other resume state. |
+| Open decisions | The loop does not wait for people. When nothing runs and nothing can start it returns `waiting` with the open decisions, or `done`, or `idle` with the planner's reasons. |
+| Stale result | From an ended or replaced attempt, or a wrong actor, digest or host: no step, no evidence. `handoff.run` guards the same in the engine. |
+
+## 8. Scenarios of the comment of 2026-12-27
+
+| ID | Scenario | Expected | Fake host | Real host (C3-H) |
+|---|---|---|---|---|
+| S1 | Approve A, queue, change the acceptance to B, then launch | consume refuses, `denied`; no start, no charge, item `todo`; a new attempt for B is asked, approved, runs, completes | proves all of it | the same run |
+| S2 | Approve A, queue, revoke, then launch | `denied`; asked again at the next plan | proves all of it | the same run |
+| S3 | Revoke or change while running, before the effect | `authorizeEffect` refuses; the run ends, is charged once and is not completed by that effect | the refusal | that the tool was not reached |
+| S4 | Revoke while the effect is on its way | One of two orders, decided by the state write; a started effect is reconciled by its key | both orders | what the outside really shows |
+| S5 | A stale worker shows the old credential, right in form | refused against the stored state: attempt ended, fence lower, or the grant refused by C5 | the refusal | that the old credential opens nothing |
+| S6 | Expired; replayed; two uses of a `once` grant at the same time | one permit at most; the others refused and noted | proves the decision, with two processes on one file | the broker's own step after the permit |
+| S7 | Direct tool call, or another tool path, without a grant | no effect outside | **cannot be proven** | required |
+| S8 | A host that cannot enforce | launch refused, or lane `advisory` when the operator allows it | proves the refusal | the list of its unsupported paths |
+
+## 9. Invariants
+
+| ID | Invariant |
+|---|---|
+| I1 | A dispatch moves its item out of the run at most once. |
+| I2 | An attempt has at most one accounting line and is charged at most once; a correction replaces that charge. |
+| I3 | `start` is called at most once for an attempt, and no item starts again after a work attempt that may have run and was not accepted unless a person said so; a verify attempt starts only on a person's word. |
+| I4 | A start is only ever sent for an attempt that is stored as `running` with its lease and reservation. |
+| I5 | A launch that needs a grant, and each privileged effect, has its own state write that consumes the grant, and the grant is current in the state that this write replaces. |
+| I6 | At each dispatch, tokens charged plus tokens held, the new ones included, are within the token budget of the open iteration (rounding: under one token an attempt). |
+| I7 | Fencing tokens only rise, no two leases share one, and a write under an old token changes nothing. |
+| I8 | A run that may have used tokens is charged: measured usage or the whole reservation. A run that never started is charged nothing. |
+| I9 | A held reservation belongs to an `issued` or `running` attempt, and each of those has one. |
+| I10 | Every receipt is either committed or stays readable; none is acknowledged before the commit. |
+| I11 | The item's status, the budget and the approval are read from the state only; no host answer replaces them. |
+| I12 | Ended attempts stay in the record, with outcome and reason. |
+
+## 10. Model (C3-M, `scripts/model-adlc-recovery.ts`)
+
+A small model without product code, in the form of `test/drive-random.test.ts`: mulberry32, one seed is one schedule. It imports nothing from `src/`.
+
+- **Actors**: two runners, one host, one person, one clock with a skew for each runner, one other writer (`exwf`: edits the spec, ends a run by hand, cancels the sprint). The person also asks for a verification at an open gate.
+- **Atomic steps**: load; save with compare; start sent; start arrives; host begins; effect asked; effect done; host ends and stores a receipt; receipt read; acknowledge; status; cancel; renew; takeover; approve; revoke; edit; answer; clock moves. Between any two of them any other actor may step.
+- **Faults**: a runner dies after any step and returns with a new holder id; a runner stalls; an answer is lost before or after its effect; a start arrives late; the host forgets an attempt; the store throws after it saved.
+- **Checks**: I1 to I10 after each step. At the end, with faults off, every attempt has ended or waits for a person.
+- **Use**: `pnpm exec tsx scripts/model-adlc-recovery.ts [--seeds <from>-<to>] [--variant <name>|all]`. Default 20,000 seeds, 3 items, at most 200 steps. Prints the first failing seed with its steps. Exit 1 when the right protocol breaks an invariant or a broken variant breaks none.
+
+| Broken variant | Must break |
+|---|---|
+| `no-intent`: start before the launch is saved | I4 |
+| `no-cas`: save without compare | I1 or I2 |
+| `no-fencing`: token not compared | I7 |
+| `two-writes`: step and charge in two saves | I2 or I8 |
+| `retry-unknown`: an unknown attempt goes back to the queue | I3 |
+| `lease-is-life`: takeover starts the run again | I3 |
+| `absent-is-sealed`: `absent` counts as never started | I3 (the late start) |
+| `consume-after-start` | I5 |
+| `consume-at-launch`: effect grants consumed with the launch | I5 (revoke during the run) |
+| `check-without-write`: effect allowed from a state that was only read | I5 |
+| `free-unknown`: unknown usage charged 0 | I8 |
+| `held-ignored`: planner not told what is held | I6 |
+| `ack-first` | I10 |
+| `late-adds`: late usage added, not corrected | I2 |
+| `dropped-question`: a dropped decision counts as an answer | I3 |
+
+## 11. Negative and crash cases
+
+Each has a test that is red without its guard. "Unit" owns the guard and its test; C3-8 and C3-9 run the marked ones end to end.
+
+| ID | Case | Window | Expected | Inv. | Unit | E2E |
+|---|---|---|---|---|---|---|
+| X1 | Runner dies before the launch is saved | W1 | no attempt, no start | I4 | C3-3 | C3-8 |
+| X2 | Dies while queued; spec unchanged | W2 | launched once, after a fresh consume | I5 | C3-3 | C3-8 |
+| X3 | Dies in the rename of the launch | W3 | old or new state, whole | I4 | C3-1 | C3-8 |
+| X4 | Dies after the launch, before the start | W4 | sealed, 0 charged, planned again | I3, I8 | C3-5 | C3-8 |
+| X5 | As X4, host does not seal | W4 | unknown, asked, reservation charged | I3, I8 | C3-5 | C3-8 |
+| X6 | As X4, and the first runner's start arrives late | W4 | refused by the seal | I3 | C3-1 | C3-9 |
+| X7 | Fourth unstarted attempt in a row | W4 | a person is asked | I3 | C3-3 | - |
+| X8 | Start answer lost, run is alive | W5 | supervised, one start | I3 | C3-5 | C3-8 |
+| X9 | Dies during the run; host says `lost` or `unknown` | W6 | asked, reservation charged once | I3, I8 | C3-5 | C3-8 |
+| X10 | Host unreachable | W6 | nothing until `unreachableMs`, then as X9 | I3 | C3-5 | - |
+| X11 | Dies after the receipt | W8 | committed once | I1, I2 | C3-5 | C3-8 |
+| X12 | Dies in the rename of the commit | W9 | all or nothing, then one commit | I1, I2 | C3-1 | C3-8 |
+| X13 | Dies after the commit | W10 | acknowledged, state unchanged | I2, I10 | C3-5 | C3-8 |
+| X14 | Save throws after it wrote | W3, W9 | decided again, no second effect | I1, I2 | C3-2 | C3-8 |
+| X15 | Two runners launch the same item | - | one launch; the other decides again | I1, I4 | C3-2 | C3-9 |
+| X16 | Two runners ingest the same receipt | - | one commit, one `already` | I2 | C3-4 | C3-9 |
+| X17 | Old holder wakes and commits, renews or cancels | - | `stale-lease`; host `fenced` | I7 | C3-2 | C3-9 |
+| X18 | Takeover while the run is alive; clock ahead | - | no start, run goes on | I3, I7 | C3-5 | C3-9 |
+| X19 | State lock taken over while the old holder saves | - | nothing written by the old one | I7 | C3-1 | C3-9 |
+| X20 | Receipt with another digest for an ended attempt | - | noted, no step, no charge | I1, I2 | C3-4 | - |
+| X21 | Wrong actor, input digest, host or attempt | - | ignored and noted, attempt goes on | I11 | C3-4 | C3-9 |
+| X22 | Success claimed with stale or foreign evidence, or none | - | `not-accepted`, charged, asked | I8 | C3-4 | - |
+| X23 | Engine gate refuses the handoff | - | `not-accepted`, charged once, asked | I2, I8 | C3-4 | - |
+| X24 | Usage unknown, or its attestation forged | - | reservation charged, line marked | I8 | C3-4 | - |
+| X25 | Actual usage arrives after `unknown` | - | line corrected once, item not moved | I2 | C3-4 | C3-8 |
+| X26 | Three launches one by one against a budget for one | - | one is admitted | I6 | C3-3 | C3-9 |
+| X27 | Spec changed while queued (S1) | W2 | `denied`, fresh B runs | I5 | C3-3 | C3-9 |
+| X28 | Revoked while queued (S2) | W2 | `denied`, not charged | I5 | C3-3 | C3-9 |
+| X29 | Revoked while running (S3, S4); C5 N67, both halves: revoke against consume, change against consume | W7 | exactly one of the two orders; effect refused, or run cancelled and effect reconciled | I5 | C3-3 | C3-9 |
+| X30 | Same effect key again; two consumes from one loaded state (S6; C5 N28, first half) | W7 | `effect-replayed`; the second save is a `conflict`, then refused | I5 | C3-3 | C3-9 |
+| X31 | Cancel meets a finished run | - | result accepted | I1 | C3-6 | C3-9 |
+| X32 | Cancel after real work | - | charged, asked | I8 | C3-6 | C3-8 |
+| X33 | Dies after a cancel was asked | - | next runner cancels | I3 | C3-6 | C3-8 |
+| X34 | A sprint cancel drops the question | - | asked again, not started | I3 | C3-2 | C3-8 |
+| X35 | A role answers the question | - | asked again | I3 | C3-2 | - |
+| X36 | A person rejects, with `decide()` alone | - | blocked before the next plan | I3 | C3-2 | C3-8 |
+| X37 | `exwf` ends the run by hand | - | `left`, host cancelled, charged once | I1, I2 | C3-4 | C3-9 |
+| X38 | Required fact missing; grants not enforced (S8) | - | `unsupported-host`, no launch | I5 | C3-3 | - |
+| X39 | Malformed record in `state.ext` | - | `invalid-record`, no write, no start | I11 | C3-2 | - |
+| X40 | Capacity 0 | - | nothing dispatched, nobody asked | I4 | C3-6 | - |
+| X41 | Interrupt with running attempts | - | `stopped`; the next runner takes over at once | I7 | C3-6 | C3-8 |
+| X42 | An import of bantamkit in any file of `src/` | - | boundary test red | - | C3-1 | - |
+| X43 | Start grant rejected, or closed by a plain `decide()` | W2 | blocked; or asked again; never started | I5 | C3-3 | - |
+| X44 | Effect permitted, receipt does not say what became of it | W7 | `not-accepted`, charged, asked | I3 | C3-4 | C3-8 |
+| X45 | Evidence stale while the gate is open (C5 N58) | - | approve refused; `verifyAgain`, then approve passes; item moved once, each run charged once | I1, I2 | C3-6 | C3-8 |
+| X46 | `verifyAgain` by a role, twice at once, or over the budget | - | refused | I3, I6 | C3-6 | - |
+| X47 | A gate passed by a plain `decide()` without trusted evidence | - | `untrusted-pass`, no launch | I11 | C3-3 | - |
+| X48 | Reviewer has the actor of a lost worker attempt | - | `actor-conflict`, not dispatched | I11 | C3-3 | - |
+| X49 | The 9th refused report or denied use of an attempt | - | counted, no new event | I12 | C3-2 | - |
+| X50 | Report that cannot be read, run is finished | W6 | noted; unknown after `receiptGraceMs` | I3, I8 | C3-5 | - |
+| X51 | Question for an attempt that ended as `unknown` | W6 | the text warns that it may still be running; for a known end it does not | I3 | C3-2 | C3-8 |
+| P1 | Control: a Scrum and a `drive` job from first item to done, with a rework and an approval | - | done; each run charged once | all | C3-6 | C3-8 |
+
+## 12. Unit interfaces
+
+Signatures are binding. A type without a source here is from `src/core/types.ts`, `src/common/adlc/types.ts` or section 10 of `C5-spec.md`; `WorkerActor` is the alias defined there, and each file writes it itself. Tests sit beside each file.
+
+**C3-1**
+
+```ts
+// ports.ts: section 1
+// node-ports.ts
+export function fileStore(root: string, options?: { methodology?: "drive" }): StateStorePort;
+export function nodeClock(): ClockPort;
+export function nodeIds(): IdPort;
+export function nodeDigest(): DigestPort;
+// fake-host.ts: test support, exported by no entry
+export function memoryStore<N extends string>(state: WorkflowState<N>): MemoryStore<N>;
+export function fakeHost(options?: FakeHostOptions): FakeHost;
+```
+
+`MemoryStore` adds `failNext("before" | "after")` for a save that throws before or after it wrote, and `writes: number`. `FakeHost` is a `HostPorts` without the store, and adds: `clock.advance(ms)`; `script(itemId, plan)`, where a plan is the report to give, `hang`, `lose` or `forget`; `failNext(method, "before" | "after")`; `holdStart()` and `releaseStart()` for a late start; `restart()`, which keeps only what a real host would keep; and `starts`, `effects` and `calls`, which the tests count. Its facts say `kind: "fake"`. The boundary test is `test/integration-boundary.test.ts`: it scans all of `src/` for a bantamkit import, and `src/integration/` for a Python or compiler one.
+
+**C3-2**
+
+```ts
+// record.ts: the types of sections 2 and 6, and
+export function readRecord(state: WorkflowState<string>): Answer<IntegratedRecord | undefined>;
+export function writeRecord<N extends string>(state: WorkflowState<N>, record: IntegratedRecord): WorkflowState<N>;
+// attempts.ts
+export function issueRecordedAttempt(record: IntegratedRecord, attempt: Attempt, reservation: BudgetReservation): Answer<IntegratedRecord>; // reserve
+export function launchAttempt(record: IntegratedRecord, launch: LaunchInput): Answer<IntegratedRecord>; // running + lease
+export function endAttempt(record: IntegratedRecord, attemptId: ContractId, end: EndInput): Answer<IntegratedRecord>;
+export function noteRefused<N extends string>(state: WorkflowState<N>, attemptId: ContractId, note: { type: "attempt.refused" | "authorization.denied"; digest?: Digest; codes: string[] }, now: Timestamp): WorkflowState<N>;
+export function attemptsOf(record: IntegratedRecord, itemId: string): Attempt[]; // oldest first
+// lease.ts
+export function checkLease(record: IntegratedRecord, hold: Hold): Answer<Attempt>;
+export function takeOver(record: IntegratedRecord, holder: ContractId, now: Timestamp, times: LeaseTimes): { record: IntegratedRecord; holds: Hold[] };
+export function renewLeases(record: IntegratedRecord, holder: ContractId, now: Timestamp, times: LeaseTimes): IntegratedRecord;
+export function giveUpLeases(record: IntegratedRecord, holder: ContractId, now: Timestamp): IntegratedRecord;
+export function nextFence(record: IntegratedRecord): { record: IntegratedRecord; fence: number };
+// questions.ts
+export function askPerson<N extends string>(state: WorkflowState<N>, attemptId: ContractId, now: Timestamp): WorkflowState<N>;
+export function settleAnswers<N extends string>(state: WorkflowState<N>, now: Timestamp): WorkflowState<N>;
+// current.ts: the one place that prepares calls of C5
+export function setupOf<N extends string>(options: IntegratedOptions<N>, now: Timestamp): AuthorizationSetup<N>; // wrapped methodology (D17)
+export function currentOf<N extends string>(state: WorkflowState<N>, setup: AuthorizationSetup<N>, attempt: Attempt, now: Timestamp, sha256: DigestPort["sha256"]): Checked<Current>;
+export function workersOfItem(record: IntegratedRecord, itemId: string): WorkerActor[];
+export function envelopeOf<N extends string>(state: WorkflowState<N>, setup: AuthorizationSetup<N>, attempt: Attempt): DispatchEnvelope; // brief of this state
+// update.ts
+export function updateState<T, N extends string>(store: StateStorePort<N>, decide: (state: WorkflowState<N>) => Decision<T, N>): Promise<Answer<T>>;
+
+// options.ts: types only
+export interface IntegratedOptions<N extends string = string> {
+  /** not wrapped; the runtime does that (D17) */
+  methodologyAt: MethodologyAt<N>;
+  trustedHosts: string[];
+  evidence: Omit<TrustedEvidenceOptions, "trustedHosts"> | "none";
+  /** event position up to which a person has looked at untrusted passes; default 0 */
+  trustSince?: number;
+  policy: AuthorizationPolicy;
+  /** facts of the methodology outside the brief (C5 D10) */
+  facts: AuthorizationSetup<N>["facts"];
+  /** the action a run needs a grant for before it starts; undefined when it needs none */
+  startGrant(brief: Brief): { action: string; resource: string } | undefined;
+  actorFor(item: WorkItem, role: Role): string;
+  modelFor(item: WorkItem, role: Role): string;
+  maxParallel?: number; // default 1
+  advisory?: boolean;
+  attemptMs?: number;
+  leaseMs?: number;
+  skewMs?: number;
+  pollMs?: number; // default 1,000
+  unreachableMs?: number;
+  receiptGraceMs?: number;
+  onInterrupt?: "detach" | "cancel";
+}
+export interface UseInput<N extends string> { options: IntegratedOptions<N>; now: Timestamp; sha256: DigestPort["sha256"] }
+
+export interface LeaseTimes { leaseMs: number; skewMs: number }
+export interface LaunchInput {
+  attemptId: ContractId; // `issued` in the record
+  holder: ContractId;
+  now: Timestamp;
+  times: LeaseTimes;
+}
+export interface EndInput {
+  hold?: Hold; // absent only for a queued attempt and for `left`
+  state: TerminalAttemptState;
+  result?: AttemptResult;
+  outcome: AttemptOutcome;
+  why?: string;
+  usage: Usage | "none"; // "none" releases the reservation
+  receipt?: Digest;
+  line?: number;
+  now: Timestamp;
+}
+```
+
+These functions move states with `issueAttempt` and `transitionAttempt`, and the ledger with `reserve`, `reconcile` and `release`. A sealed attempt ends as `crashed` with outcome `never-started`; a denied one as `cancelled`; an unknown one as `crashed` with outcome `unknown`.
+
+**C3-3**
+
+```ts
+// admission.ts
+export function heldTokens(record: IntegratedRecord | undefined): number;
+export function withHeldTokens<N extends string>(methodology: Methodology<unknown, N>, held: number): Methodology<unknown, N>;
+export function reservationFor<N extends string>(state: WorkflowState<N>, methodology: Methodology<unknown, N>, itemId: string, ref: AttemptRef, attemptMs: number): BudgetReservation;
+// launch.ts
+export function planLaunch<N extends string>(state: WorkflowState<N>, input: PlanInput<N>): Decision<LaunchPlan, N>;
+// dispatch.ts
+export function dispatchReady<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, holder: ContractId, places: number): Promise<Answer<LaunchPlan>>;
+// unstarted.ts
+/** sealed (with `hold`), or still `issued` (without) */
+export function endUnstarted<N extends string>(state: WorkflowState<N>, attemptId: ContractId, hold: Hold | undefined, end: { outcome: "never-started" | "denied" | "cancelled"; why: string; ask: boolean }, now: Timestamp): Decision<Attempt, N>;
+// effect.ts
+export function decideEffect<N extends string>(state: WorkflowState<N>, request: EffectRequest, input: UseInput<N>): Decision<EffectPermit, N>;
+export function requestEffect<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, ask: { attemptId: ContractId; action: string; resource: string; by: string }): Promise<Answer<{ grantId: ContractId; pending: string }>>;
+export function authorizeEffect<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, request: EffectRequest): Promise<Answer<EffectPermit>>;
+
+export interface PlanInput<N extends string> {
+  options: IntegratedOptions<N>;
+  facts: CapabilityFacts;
+  holder: ContractId;
+  places: number;
+  now: Timestamp;
+  newId: IdPort["next"];
+  sha256: DigestPort["sha256"];
+}
+export interface LaunchPlan {
+  orders: StartOrder[];
+  holds: Hold[];
+  asked: Array<{ item: string; attemptId: ContractId; grantId: ContractId; pending: string }>;
+  denied: Array<{ item: string; attemptId: ContractId; refusals: Refusal[] }>;
+  skipped: Skipped[];
+  reason?: PlanReason;
+}
+/** Built by the host from the real call, never from the agent's text (C5 section 5). */
+export interface EffectRequest { grantId: ContractId; request: AuthorizationRequest; effectKey: string; fence: number }
+export interface EffectPermit { grantId: ContractId; effectKey: string; expiresAt: Timestamp }
+```
+
+A host passes the highest fence it has seen. Just after a takeover that can be one too low: the refusal is then `stale-lease`, it consumes nothing, writes no event, and the call may be made again.
+
+`decideEffect` checks, in this order: attempt `running`, fence equal to its lease token, no cancel asked, effect key new; then `consumeAuthorization` with `purpose: "effect"`. Its save is the point of C5 section 5: a permit is returned only after `saved`. If the save threw, the next load shows the key, the answer is `effect-replayed`, and the effect must not start.
+
+`newId` is called inside the decision and may be called again after a conflict; unused ids are lost, which is harmless.
+
+**C3-4**
+
+```ts
+// report-check.ts
+export type ReportReading =
+  | { kind: "accepted"; report: ExecutionReport }
+  | { kind: "not-accepted"; report: ExecutionReport; usage: Usage; refusals: Refusal[] }
+  | { kind: "foreign"; refusals: Refusal[] };
+/** recordSubject, acceptExecution and the sorting of section 6, step 3; the state has the books of C5 updated */
+export function readReport<N extends string>(state: WorkflowState<N>, receipt: Receipt, attempt: Attempt, input: UseInput<N>): { state: WorkflowState<N>; reading: ReportReading };
+// charge.ts
+export function lineFor(attempt: Attempt, usage: Usage, reserved: number, times: { startedAt: Timestamp; endedAt: Timestamp }, drive: boolean): Accounting;
+export function chargeBeside<N extends string>(state: WorkflowState<N>, attemptId: ContractId, line: Accounting, turn: boolean): WorkflowState<N>; // `left` and verify attempts
+export function chargeLate<N extends string>(state: WorkflowState<N>, methodology: Methodology<unknown, N>, attemptId: ContractId, usage: Usage, now: Timestamp): WorkflowState<N>;
+export function settleLeft<N extends string>(state: WorkflowState<N>, now: Timestamp): WorkflowState<N>;
+// end-run.ts
+export function endRun<N extends string>(state: WorkflowState<N>, methodology: Methodology<unknown, N>, hold: Hold, end: RunEnd, now: Timestamp): Decision<Attempt, N>;
+export function endVerify<N extends string>(state: WorkflowState<N>, hold: Hold, end: RunEnd, now: Timestamp): Decision<Attempt, N>;
+// ingest.ts
+export type Ingested = { kind: "committed" | "already" | "late" | "ignored"; attemptId: ContractId };
+export function decideIngest<N extends string>(state: WorkflowState<N>, input: IngestInput<N>): Decision<Ingested, N>;
+export function ingestReceipt<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, hold: Hold | undefined, ref: AttemptRef): Promise<Answer<Ingested | { kind: "none" | "lost" }>>;
+
+export type RunEnd =
+  | { kind: "report"; reading: Exclude<ReportReading, { kind: "foreign" }>; receipt: Digest }
+  | { kind: "unknown"; why: string };
+export interface IngestInput<N extends string> {
+  options: IntegratedOptions<N>;
+  hold?: Hold; // absent for an ended attempt
+  ref: AttemptRef;
+  receipt: Receipt;
+  digest: Digest; // of C5's canonicalJson of the receipt
+  sha256: DigestPort["sha256"];
+  now: Timestamp;
+}
+```
+
+`planLaunch` calls `settleLeft`. C3-3 and C3-4 run side by side, so C3-3 works against this signature and the driver joins them; its own tests use no left item. `endRun` is the only caller of `complete()`.
+
+**C3-5**
+
+```ts
+// recover-rules.ts
+export type Seen =
+  | { from: "status"; answer: RunStatus | { kind: "unreachable" } }
+  | { from: "cancel"; answer: CancelAnswer | { kind: "unreachable" } }
+  | { from: "receipt"; answer: { kind: "none" | "lost" | "unreachable" } };
+export type RecoverAction = "supervise" | "seal" | "read-receipt" | "end-unstarted" | "end-unknown" | "wait" | "let-go";
+export function recoverStep(attempt: Attempt, seen: Seen, clock: { now: Timestamp; since: Timestamp }, limits: { unreachableMs: number; receiptGraceMs: number }, seals: boolean): RecoverAction;
+// observe.ts
+export function observeAttempt<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, hold: Hold): Promise<Answer<"running" | "ended" | "let-go">>;
+// recover.ts
+export function recoverIntegrated<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, holder: ContractId): Promise<Answer<Hold[]>>;
+```
+
+`since` is when this process first saw the same bad answer. It is not stored: after a restart the wait begins again, which only delays a question. `recoverIntegrated` takes over, ingests all of `receipts.pending`, observes each attempt it holds, and seals unknown ones.
+
+**C3-6**
+
+```ts
+// limits.ts
+export function freePlaces(record: IntegratedRecord | undefined, capacity: number, maxParallel: number): number;
+// cancel.ts
+export function requestCancel<N extends string>(state: WorkflowState<N>, attemptId: ContractId, ask: { by: string; reason: string }, now: Timestamp): Decision<Attempt, N>;
+export function cancelAttempt<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, attemptId: ContractId, ask: { by: string; reason: string }): Promise<Answer<Attempt>>;
+export function revokeGrant<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, grantId: ContractId, ask: { by: string; reason: string }): Promise<Answer<{ started: boolean }>>;
+// answer.ts
+export interface PersonAnswer { pendingId: string; decision: "approve" | "reject"; by: string; actor?: string; note: string; expiresAt?: Timestamp }
+export function decideAnswer<N extends string>(state: WorkflowState<N>, answer: PersonAnswer, input: UseInput<N>): Decision<{ grantId?: ContractId }, N>;
+export function answerPending<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, answer: PersonAnswer): Promise<Answer<{ grantId?: ContractId }>>;
+// verify.ts
+export function planVerify<N extends string>(state: WorkflowState<N>, ask: { item: string; role: string; by: string }, input: PlanInput<N>): Decision<StartOrder, N>;
+export function verifyAgain<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, ask: { item: string; role: string; by: string }): Promise<Answer<Attempt>>;
+// artifact.ts
+export function recordArtifact<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, input: { item: string; commit: CommitId; artifactDigest: Digest; stage: "delivered" | "integrated"; hostId: string }): Promise<Answer<undefined>>;
+// run.ts
+export interface RunResult {
+  status: "done" | "waiting" | "idle" | "stopped";
+  pending: PendingHuman[];
+  skipped: Skipped[];
+  problems: Refusal[];
+}
+export function runIntegrated<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, signal?: AbortSignal): Promise<RunResult>;
+```
+
+`cancelAttempt` only saves the request and tells the host; the holder of the lease, or the next one, ends the attempt. `verifyAgain` launches with a lease of a new holder that gives it up at once after the start, so the run loop takes the attempt over; if nothing supervises, the next `recoverIntegrated` does.
+
+**C3-7**: `src/integration/index.ts` (section 14).
+
+**Changes to the plan these interfaces need** (for the driver): C3-1 also touches `src/integration/node-ports.ts` and `test/integration-boundary.test.ts`. C3-2 waits for C3-1 (`ports.ts`) and touches all its files above, `options.ts` and `current.ts` included, because C3-3 and C3-4 both use them. C3-3 to C3-6 touch all theirs. C3-6 waits for C3-5 (`observe.ts`) and is now the largest unit: `cancel.ts`, `answer.ts`, `verify.ts`, `artifact.ts`, `limits.ts`, `run.ts`. If it must be split, `answer.ts`, `verify.ts` and `artifact.ts` form the second half. C3-7 also touches `scripts/size.mjs` and `test/api-surface.test.ts`, which name every entry.
+
+## 13. What bantamkit must provide
+
+For the owner of [#374](https://github.com/Ink01101011/bantamkit/issues/374), [#376](https://github.com/Ink01101011/bantamkit/issues/376) and [#377](https://github.com/Ink01101011/bantamkit/issues/377). "Proof" is a test of C3-H on a real host.
+
+| # | Issue | Requirement | Port | Proof |
+|---|---|---|---|---|
+| 1 | #374 | A start is stored under its key before anything runs. The same key and input digest again starts nothing (`exists`); another digest is `key-conflict`. | `runner.start` | X8 with the process killed between the store and the run |
+| 2 | #374 | A cancel of an attempt the host does not know seals its key, durably; a later start is refused. | `runner.cancel` | X4, X6 with a delayed start |
+| 3 | #374 | The highest fence for each attempt is kept over a restart, and lower ones are refused. | `status`, `cancel`, `start` | X17 with two processes |
+| 4 | #374 | "I do not know" (`unknown`), "not here" (`absent`) and "cannot be reached" (throws) are three answers. | `runner.status` | X9, X10 with the host's data removed or its service stopped |
+| 5 | #374 | Capacity: how many starts it takes now. | `runner.capacity` | X40 |
+| 6 | #374 | Honest facts, computed by the host adapter and not by a caller's configuration. | `facts` | X38 for each supported host |
+| 7 | #374 | A store for `drive` states if it does not use `fileStore`: compare-and-swap, durable before it returns. | `store` | X3, X12, X14, X15 on that store |
+| 8 | #376 | One receipt for each attempt, durable before the run counts as finished, kept until acknowledged, listed by run. | `receipts` | X11, X13 with a kill after the run |
+| 9 | #376 | The final commit and artifact digest are inspected by the host after the run ended, for every end, also a crash. | `Receipt.artifact` | X22 with an agent that reports another commit |
+| 10 | #376 | Usage from the host's own meter, for crashed and cancelled runs too; `unknown` with a reason when it has none, never 0. | report `usage` | X24, X25, X32 |
+| 11 | #376 | Evidence names attempt, commit, artifact, harness and verifier as the host saw them. The agent cannot write these fields. | report `evidence` | X21, X22 with a forged self-report |
+| 12 | #376 | `observedAt` comes from the clock given as `clock`. | report, `clock` | P1 with a skewed agent clock |
+| 13 | #377 | Every path to a privileged effect asks `authorizeEffect` immediately before it, with facts the host saw itself: resource, action, actor, attempt, fence. A grant it does not have yet is asked for with `requestEffect`. | `authorizeEffect` | S3, S5, S7: direct and by another path, nothing changes outside |
+| 14 | #377 | No permit, no effect, also when the state cannot be read. The permit is for one effect key and is never given to the agent. The time from permit to effect is bounded; after it the effect is given up and the grant stays spent. | `authorizeEffect` | X29 with the state file locked |
+| 15 | #377 | No broad credential in the agent's context, environment, trace or logs. | - | S7 with a search of all four |
+| 16 | #377 | An effect that has started can be looked up by its key, is never repeated by the host, and its real state is in the receipt, `unknown` when it cannot be found out. | `Receipt.effects` | S4, W7 with a kill during the effect |
+| 17 | #377 | A run stops when it is cancelled or passes its deadline, its workspace is confined, and the reviewer cannot see the author's. | `runner.cancel`, `isolation` | X32, X33; sibling read and write refused |
+| 18 | #377 | The list of paths it cannot intercept. If there is one, `grants` is not `enforced`. | `facts` | S8 |
+| 19 | #376 | The paths the evidence depends on, when the host knows them; after a merge, the integrated commit and artifact. | `Receipt.scope`, `recordArtifact` | X45; a change outside and inside the scope |
+| 20 | #377 | The name `human` is passed on only for a person the host has authenticated. | `answerPending`, `verifyAgain` | An agent that calls it with `human` is refused by the host |
+
+## 14. Entry point `ex-workflow/integrated`
+
+Marked `@experimental` in its header, in the guide and in the changelog. On `feat/adlc` only.
+
+- **Values**: `runIntegrated`, `recoverIntegrated`, `cancelAttempt`, `requestEffect`, `authorizeEffect`, `revokeGrant`, `answerPending`, `verifyAgain`, `recordArtifact`, `fileStore`, `nodeClock`, `nodeIds`, `nodeDigest`, `CONTRACT_VERSION`.
+- **Types**: all of `ports.ts`; `IntegratedOptions`, `MethodologyAt`, `RunResult`, `EffectRequest`, `EffectPermit`, `PersonAnswer`, `Refusal`, `RefusalCode`, `Answer`, `Hold`, `Attempt`, `AttemptOutcome`, `IntegratedRecord`; and the contract types a host must build or read: `DispatchEnvelope`, `ExecutionReport`, `ExecutionEvidence`, `Usage`, `Provenance`, `AttemptRef`, `AttemptIdentity`, `AuthorizationRequest`, `AuthorizationPolicy`, `ActionRule`, `TrustedEvidenceOptions`, `BudgetReservation`, `Digest`, `CommitId`, `Timestamp`, `ContractId`.
+- Not exported: the fake host, and every decision function.
+- The functions of C5 are not exported: a host reaches them through the calls above, which add the lock, the present texts and the workers.
+- No existing entry imports `src/integration/`; the boundary test checks it. Their budgets and names do not move. The new entry gets its own rows in `size-budget.json` at measured size (C3-J).
+
+## 15. What C5 asks of C3, and where it is
+
+`C5-spec.md`, section 11. Nothing more is needed from C5.
+
+| # | Asked | Here |
+|---|---|---|
+| 1 | Load, texts, digests, `Current` from the stored attempt, consume, save: one step | `current.ts`; `planLaunch` step 4; `decideEffect`; I5 |
+| 2 | Start grant with `running`; effect grant in its own write | D1, D15; section 3, L and E |
+| 3 | `supersedeStale` after a relevant change | `planLaunch` step 3 |
+| 4 | `workers` from all stored attempts | `workersOfItem`; the actor rule in section 6 |
+| 5 | `recordSubject` before `acceptExecution`; `integrated` after a merge | `decideIngest` step 2; `recordArtifact` |
+| 6 | Acceptance, `complete()` and charge in one write; refusals as events | section 6; D8 |
+| 7 | Wrapped methodology always; stop on `untrustedPasses` | D17, D10; `planLaunch` step 1; X47 |
+| 8 | Verify again while `awaiting_human` | D16; section 7; X45 |
+| 9 | `started: true`: cancel, reconcile, ask when unknown | `revokeGrant`; W7; X29, X44 |
+
+Rows of C5 proven here: N28 (first half) by X30, N67 by X29, both in C3-9.
+
+## 16. Requirements and their proof
+
+| ID | Requirement of #62 | Proof |
+|---|---|---|
+| R1 | Items move only through `next()`, `complete()`, `decide()` and, after a run that never started, `returnToQueue`; the host runs only assigned work. A verify attempt moves no item (D16) | section 6; P1; I1, I4; X45 |
+| R2 | Intent before side effects, durable ids, leases, fencing, compare-and-swap | sections 2 to 4; C3-M; X1 to X6, X15, X17 |
+| R3 | Recovery before and after execution, commit and receipt; unknown outcomes are reconciled | section 3; X4 to X14 |
+| R4 | Backpressure, cancel, resume, interruption, open decisions, stale results, idempotent ingest | section 7; X16, X20, X21, X31 to X36, X40, X41 |
+| R5 | Rejected and failed attempts are kept; one charge for each execution | I2, I12; X22 to X25, X32 |
+| R6 | A fake host drives a delivery workflow; no bantamkit import | P1; X42 |
+| R7 | No double transition, charge or reservation, no uncontrolled replay | C3-8, C3-9; I1 to I3, I6, I9 |
+| R8 | Existing tests pass; all authority in `.workflow`; no second checkpoint | section 2; the full gate at C3-J |
+| R9 | The scenarios of 2026-12-27 | section 8; X27 to X30, X38, X43 to X45 |
+
+## 17. Limits
+
+- A fake host proves decisions, not enforcement: S7 and the real halves of S3 to S6 wait for C3-H.
+- An effect that has started is not undone. The runtime says that it does not know, and asks.
+- A person who approves "plan it again" while an unreachable old run is still alive can have two runs at work. The question says so (section 3), and the old one is fenced when the host answers again.
+- After the state is restored from an older copy, runs launched since then are unknown to it. Their receipts match no attempt and are not acknowledged. A person has to look at them.
+- A run that costs more than its reservation can pass the budget; it is charged and stops the next admission.
+- An open request for a grant stops every other new unit in `drive` until it is answered: a decision without an item is about the whole job there.
+- A queued attempt holds its WIP place and its reservation while a person thinks.
+- Stopping on an untrusted pass finds it afterwards; a plain `decide()` cannot be prevented.
+- `exwf next` on the same state starts items this runtime does not supervise. It leaves them alone.
+- Python: the decision files compile with crabpot if they stay plain functions and data. The shells and `node-ports.ts` are Node only, and no unit of #62 ships them for Python.
