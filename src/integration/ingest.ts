@@ -8,7 +8,7 @@ import type { WorkflowState } from "../core/types.ts";
 import { readExt, writeExt } from "../interface/ext.ts";
 import { noteRefused } from "./attempts.ts";
 import { chargeLate, settleLeft } from "./charge.ts";
-import { setupOf } from "./current.ts";
+import { guardRules, setupOf } from "./current.ts";
 import { endRun, endVerify } from "./end-run.ts";
 import { checkLease } from "./fence.ts";
 import { guardDigest, guardProblems, passProblems } from "./guard.ts";
@@ -194,7 +194,7 @@ export function decideIngest<N extends string>(
   const done =
     attempt.purpose === "verify"
       ? endVerify(ready, hold, end, now)
-      : endRun(ready, methodology, hold, end, now);
+      : endRun(ready, methodology, hold, end, now, guardRules(options, now));
   if (!done.answer.ok) return { answer: done.answer };
   return answer("committed", moveTrust(done.state!, options, sha256));
 }

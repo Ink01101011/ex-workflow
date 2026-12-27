@@ -7,9 +7,10 @@ import { remaining } from "../core/budget.ts";
 import { runOf } from "../core/items/requeue.ts";
 import { atWork } from "../core/items/running.ts";
 import { waitsSince } from "../core/items/waiting.ts";
-import { openIteration } from "../core/planner.ts";
+import { stageOf } from "../core/items/stage.ts";
+import { openIteration, resourceCapsFor } from "../core/planner.ts";
 import { roleOf } from "../core/roles/lookup.ts";
-import type { Iteration, Methodology, WorkItem, WorkflowState } from "../core/types.ts";
+import type { Iteration, Methodology, Role, WorkItem, WorkflowState } from "../core/types.ts";
 import { independentIn } from "../interface/evidence-independence.ts";
 import { EVIDENCE_KEY, recordDispatch } from "../interface/evidence-state.ts";
 import { readExt } from "../interface/ext.ts";
@@ -66,6 +67,9 @@ function carrierOf(state: WorkflowState<string>, item: WorkItem): Iteration | un
     : undefined;
 }
 
+/** They have no iterations at all: a run of theirs is booked, and no budget carries it. */
+const WITHOUT_ITERATIONS: readonly string[] = ["kanban"];
+
 /** Why the item is not one that waits for an answer at a gate. */
 function placeProblems(state: WorkflowState<string>, item: WorkItem): Refusal[] {
   if (state.methodology === "drive") return noPlace("a unit of drive has no stage gate");
@@ -74,7 +78,9 @@ function placeProblems(state: WorkflowState<string>, item: WorkItem): Refusal[] 
   );
   if (item.status !== "awaiting_human" || !asked)
     return noPlace(`"${item.id}" does not wait for an answer at a gate`);
-  return carrierOf(state, item) ? [] : noPlace("no open iteration can carry its charge");
+  return carrierOf(state, item) || WITHOUT_ITERATIONS.includes(state.methodology)
+    ? []
+    : noPlace("no open iteration can carry its charge");
 }
 
 /** The limits of the planner, for one more run beside those that are under way. */
@@ -95,6 +101,38 @@ function budgetProblems<N extends string>(
   const underWay = Object.values(state.items).filter(atWork).length + checking;
   if (left.turns !== undefined && left.turns <= underWay) return over("no turn is left");
   return left.wallclockMs === 0 ? over("the wall-clock budget is spent") : [];
+}
+
+/**
+ * The limits of the planner where no iteration has a budget: the places of the stage and those of the
+ * role. The item keeps its place in the column; each check that is under way takes one of its role.
+ */
+function flowProblems<N extends string>(
+  state: WorkflowState<N>,
+  methodology: Methodology<unknown, N>,
+  record: IntegratedRecord,
+  item: WorkItem,
+  role: Role,
+): Refusal[] {
+  const { wipCounts = ["in_progress"], wipLimitOf } = methodology.plannerOptions(state);
+  const stage = stageOf(state, item.stage);
+  const checks = openIn(record).filter((a) => a.purpose === "verify");
+  const others = Object.values(state.items).filter((i) => i.id !== item.id);
+  const taken = others.filter((i) => i.stage === stage.id && wipCounts.includes(i.status)).length;
+  const limit = wipLimitOf ? wipLimitOf(stage, item) : stage.wipLimit;
+  if (limit !== undefined && taken >= limit)
+    return over(`stage "${stage.id}" is at its WIP limit of ${limit}`);
+  const classOf = (id: string | undefined) => {
+    const r = id === undefined ? undefined : roleOf(state, id);
+    return r && (r.resourceClass ?? r.id);
+  };
+  const own = classOf(role.id)!;
+  const busy = [...others.filter(atWork), ...checks].filter((x) => classOf(x.role) === own).length;
+  const caps = resourceCapsFor(state);
+  const cap = Object.hasOwn(caps, own) ? caps[own]! : undefined;
+  return cap !== undefined && busy >= cap
+    ? over(`resource class "${own}" is at its cap of ${cap}`)
+    : [];
 }
 
 /** Whoever made what is to be checked can bring no independent word about it. */
@@ -214,8 +252,10 @@ function decideVerify<N extends string>(
     };
   const { attemptMs = ATTEMPT_MS, leaseMs = LEASE_MS, skewMs = SKEW_MS } = options;
   const reservation = reservationFor(state, setup.methodology, item.id, ref, attemptMs);
-  const iteration = carrierOf(state, item)!;
-  const tooMuch = budgetProblems(state, setup.methodology, record, iteration, reservation.tokens);
+  const iteration = carrierOf(state, item);
+  const tooMuch = iteration
+    ? budgetProblems(state, setup.methodology, record, iteration, reservation.tokens)
+    : flowProblems(state, setup.methodology, record, item, role);
   if (tooMuch.length) return refusal(tooMuch);
 
   const attempt = {

@@ -9,7 +9,7 @@ import { PROFILES_KEY } from "../interface/profile-plan.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import { hostProblems } from "./admission.ts";
 import { decideAnswer } from "./answer.ts";
-import { setupOf } from "./current.ts";
+import { guardRules, setupOf } from "./current.ts";
 import { decideEffect, decideRequest } from "./effect-rules.ts";
 import { fakeHost } from "./fake-host.ts";
 import { at, attemptFixture, D, optionsFixture, recordFixture } from "./fixtures.ts";
@@ -56,6 +56,11 @@ test("the operator's settings, a guard or none: each is asked in the same way", 
   assert.deepEqual(kinds({ ...settings, reviews }), ["review", "code-review"]);
   const policy = { actions: {} };
   assert.equal(guardOf(optionsFixture({ evidence: settings }))!.policy(policy), policy);
+});
+
+test("the rules of a guard are known by name, beside the one of #61", () => {
+  assert.equal(guardRules(optionsFixture(), at(1)), undefined);
+  assert.deepEqual(guardRules(withGuard(), at(1)), ["trusted-evidence", "mine"]);
 });
 
 test("the setup has the methodology and the policy of the guard", () => {

@@ -15,6 +15,7 @@ import type { EvidenceGuard, IntegratedOptions } from "../integration/options.ts
 import type { HostPorts, Receipt, StartOrder } from "../integration/ports.ts";
 import { readRecord, type Attempt } from "../integration/record.ts";
 import { runIntegrated } from "../integration/run.ts";
+import { updateState } from "../integration/update.ts";
 import { verifyAgain } from "../integration/verify.ts";
 import { PROFILES_KEY } from "../interface/profile-plan.ts";
 import type { ProfileBinding } from "../interface/profile-binding.ts";
@@ -372,6 +373,8 @@ const write = async (b: Bench, change: (s: State) => State) => {
 /** What the item is changes, so its plan does not say any more what its gate asks. */
 const retyped = (s: State) =>
   editItem(s, "T-1", { type: "task", tags: ["class:feature"] }, "human", NOW);
+const released = (s: State) =>
+  editItem(s, "T-1", { type: "task", tags: RELEASE.tags! }, "human", NOW);
 const replanned = (job: Job) => (s: State) =>
   must(recordPlan(s, { item: "T-1", by: "human" }, job.binding, NOW)).state;
 const without = (binding: ProfileBinding, id: string): ProfileBinding => ({
@@ -559,3 +562,97 @@ test("a ceremony of the wrapped methodology between two runs keeps the plan aske
   assert.match(result.problems[0]!.message, /withProfiles/);
   assert.equal(b.host.starts.length, 0);
 });
+
+for (const name of ["kanban", "scrum"])
+  test(`X70: ${name}: a runner that dies at any write while the plan gets old and a new one comes: nothing starts twice`, async () => {
+    const need = { action: "run.start", resource: "repo:o/r" };
+    /** Until the job is done: a person answers, and the item changes while its first start waits. */
+    const drive = async (b: Bench, ports: HostPorts, job: Job) => {
+      const change = (to: (s: State) => State) =>
+        updateState(ports.store, (s) => ({ state: to(s), answer: { ok: true, value: undefined } }));
+      for (let n = 0; n < 30; n++) {
+        const result = await runIntegrated(ports, b.options);
+        if (result.status === "done") return "ended" as const;
+        const s = (await ports.store.load()).state as State;
+        const [question] = result.pending;
+        if (question && !question.item && s.items["T-1"]!.type === "bug") await change(released);
+        else if (question) {
+          const now = b.host.clock.now();
+          const expiresAt = new Date(Date.parse(now) + 900_000).toISOString();
+          await answerPending(ports, b.options, {
+            pendingId: question.id,
+            decision: "approve",
+            by: "human",
+            note: "",
+            ...(question.item ? {} : { expiresAt }),
+          });
+        } else if (codesOf(result).some((c) => c.endsWith("/plan"))) await change(replanned(job));
+        else throw new Error(JSON.stringify(result));
+      }
+      throw new Error("no end");
+    };
+    let deaths = 0;
+    for (const when of ["before", "after"] as const)
+      for (let n = 1; ; n++) {
+        const job = jobOf(name, [LOW]);
+        const b = bench(job);
+        b.options.startGrant = () => need;
+        b.options.policy = {
+          actions: { "run.start": { issuer: "human", use: "once", maxTtlMs: 3_600_000 } },
+        };
+        const { ports, died } = mortal(b, n, when);
+        const ended = await Promise.race([died, drive(b, ports, job)]);
+        if (ended === "died") {
+          deaths++;
+          b.host.clock.advance(300_000);
+          await drive(b, b.ports, job);
+        }
+        const s = await load(b);
+        const at = `${when} write ${n}`;
+        const started = b.host.starts.map((o) => o.envelope.identity.attemptId);
+        assert.equal(new Set(started).size, started.length, at);
+        // two stages, one run each, whatever died
+        assert.deepEqual([started.length, s.accounting.length], [2, 2], at);
+        const read = readRecord(s);
+        assert.ok(read.ok);
+        const lines = Object.values(read.value!.ledger.lines);
+        assert.ok(
+          lines.every((l) => l.status !== "reserved"),
+          at,
+        );
+        assert.equal(lines.filter((l) => l.status === "reconciled").length, 2, at);
+        // the start that waited with the old plan never went out
+        assert.ok(
+          attemptsOf(s).some((a) => a.outcome === "denied"),
+          at,
+        );
+        assert.equal(s.events.filter((e: any) => e.type === "profile.resolved").length, 2, at);
+        if (ended === "ended") break;
+      }
+    assert.ok(deaths > 20, String(deaths));
+  });
+
+for (const name of ["kanban", "scrum"])
+  test(`X71: ${name}: five approvals of a high item that nobody reviewed start nothing; a new look opens the gate`, async () => {
+    const b = bench(jobOf(name, [HIGH]), {
+      kinds: (order) =>
+        order.envelope.identity.role === "auditor" ? [...CHECKS, ...REVIEWS] : CHECKS,
+    });
+    await runIntegrated(b.ports, b.options);
+    const before = await load(b);
+    const word = { decision: "approve" as const, by: "human", note: "" };
+    for (let n = 0; n < 5; n++) {
+      const said = await answerPending(b.ports, b.options, {
+        ...word,
+        pendingId: before.pending[0]!.id,
+      });
+      assert.equal(said.ok, false);
+      await runIntegrated(b.ports, b.options);
+      assert.deepEqual(await load(b), before);
+    }
+    assert.equal(b.host.starts.length, 2);
+    const ask = { item: "T-1", role: "auditor", by: "human" };
+    assert.ok((await verifyAgain(b.ports, b.options, ask)).ok);
+    assert.deepEqual(await work(b), ["T-1"]);
+    assert.equal(b.host.starts.length, 3);
+  });
