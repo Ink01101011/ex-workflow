@@ -62,7 +62,7 @@ export interface Grant {
   /** effect key, "" for a start grant */
   key: string;
   spec: number;
-  state: "asked" | "approved" | "used" | "revoked" | "closed";
+  state: "asked" | "approved" | "used" | "expired" | "revoked" | "closed";
   pending: string;
   expires: number;
 }
@@ -113,6 +113,11 @@ export function cloneState(s: State): State {
     fence: s.fence,
   };
 }
+
+/** Runs that another hand started, as `exwf next` does: no attempt has such an id. */
+export const HAND = "hand";
+export const byHand = (item: Item): boolean =>
+  item.status === "in_progress" && item.current.startsWith(HAND);
 
 export const attemptOf = (s: State, id: string) => s.attempts.find((a) => a.id === id);
 

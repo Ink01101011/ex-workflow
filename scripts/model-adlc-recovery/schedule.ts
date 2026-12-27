@@ -3,10 +3,10 @@
 import { forget, pendingReceipts, startArrives, wipe } from "./host.ts";
 import type { Mail } from "./host.ts";
 import { exwfActs, personCall } from "./people.ts";
-import { Others, planOf } from "./orders.ts";
+import { AHEAD, Others, planOf } from "./orders.ts";
 import { Random } from "./random.ts";
 import { Runner } from "./runner.ts";
-import { attemptOf } from "./state.ts";
+import { attemptOf, byHand } from "./state.ts";
 import type { Job } from "./state.ts";
 import type { Broken, Variant } from "./variants.ts";
 import { World } from "./world.ts";
@@ -15,10 +15,9 @@ import type { Proc } from "./world.ts";
 export const STEPS = 200;
 /** rounds with faults off until it counts as stuck */
 const ROUNDS = 400;
-/** Parts the two generators of a seed. With this number the seeds named in the test still catch. */
+/** Part the three generators of a seed. With these numbers the seeds named in the test catch. */
 const MORE = 776;
-/** a clock that is wrong by more than a whole schedule, in seconds */
-const AHEAD = 1_000_000;
+const LATE = 179;
 /** seconds; mostly within a lease, sometimes past every limit */
 const JUMPS = [5, 5, 5, 40, 40, 40, 40, 160, 160, 160, 160, 950];
 
@@ -55,15 +54,26 @@ class Schedule {
   readonly #others: Others;
   /** the seat whose clock is still far ahead */
   #ahead: number;
+  #wobbled: Runner | "no" | "over" = "no";
   #person: Proc | undefined;
   constructor(seed: number, variant: Variant, counts: Map<string, number>, trace?: string[]) {
     this.#random = new Random(seed);
     const random = this.#random;
     const more = new Random(seed ^ MORE);
     const job = jobOf(random, more);
-    const plan = planOf(more);
+    const late = new Random(seed ^ LATE);
+    const plan = planOf(more, late);
     this.#ahead = plan.ahead;
-    this.w = new World({ random, more, plan, job, variant, counts, ...(trace ? { trace } : {}) });
+    this.w = new World({
+      random,
+      more,
+      late,
+      plan,
+      job,
+      variant,
+      counts,
+      ...(trace ? { trace } : {}),
+    });
     this.#others = new Others(this.w);
     this.#skews = [0, 1].map(() => this.#random.pick([0, 0, 20, -20, 100, -100]));
     this.#exwf = this.#random.pick([0, 0.1, 0.3]);
@@ -100,6 +110,34 @@ class Schedule {
   #wroteAhead(): boolean {
     const { stored, time } = this.w;
     return stored.attempts.some((a) => a.lease && a.lease.until > time + AHEAD / 2);
+  }
+  /** The clock of the only runner goes ahead, and is right again while the same process lives. */
+  #wobble(): void {
+    const { w } = this;
+    const { runner, proc } = this.#seats[0]!;
+    if (!runner || !proc || this.#wobbled === "over") return;
+    if (this.#wobbled === "no") {
+      if (!w.late.chance(0.05)) return;
+      runner.skew = AHEAD;
+      this.#wobbled = runner;
+      w.say(() => "the clock of runner 1 goes far ahead");
+      return;
+    }
+    const { time, stored } = w;
+    const wrote = stored.attempts.some(
+      (a) => a.state === "running" && Math.max(a.deadline, a.cancelAt) > time + AHEAD / 2,
+    );
+    if (this.#wobbled === runner && !(wrote && w.late.chance(0.04))) return;
+    if (this.#wobbled === runner) w.count("order: clock of a living runner ahead for a while");
+    this.#rightClock();
+  }
+  #rightClock(): void {
+    const { runner } = this.#seats[0]!;
+    if (this.#wobbled === runner && runner) {
+      runner.skew = this.#skews[0]!;
+      this.w.say(() => "the clock of runner 1 is right again");
+    }
+    this.#wobbled = "over";
   }
 
   /** Where on the disk and at the host the dead runner left its attempts (section 3). */
@@ -147,7 +185,7 @@ class Schedule {
     const mail = w.time < w.backAt ? [] : w.mail.filter((m) => !m.slow || this.#random.chance(0.1));
     const actors: [number, () => void][] = [
       [this.#seats[0]!.away > 0 ? 0 : 3, () => this.#runnerSteps(0)],
-      [this.#seats[1]!.away > 0 ? 0 : 3, () => this.#runnerSteps(1)],
+      [this.#seats[1]!.away > 0 || w.plan.wobble ? 0 : 3, () => this.#runnerSteps(1)],
       [Math.min(2, w.runs.size) * 2, () => this.#random.pick([...w.runs.values()]).next()],
       [mail.length > 0 ? 2 : 0, () => this.#deliver(this.#random.pick(mail))],
       [0.5, () => this.#clock(this.#random.pick(JUMPS))],
@@ -170,6 +208,7 @@ class Schedule {
       w.say(() => `host unreachable until ${w.backAt}`);
     }
     this.#others.step();
+    if (this.w.plan.wobble) this.#wobble();
     w.observer.receipts((id) => w.table.get(id)?.receipt !== undefined);
   }
 
@@ -182,10 +221,13 @@ class Schedule {
     this.#person = undefined;
     if (this.#ahead >= 0) this.#seats[this.#ahead]!.proc = undefined;
     this.#ahead = -1;
+    this.#rightClock();
     for (const seat of this.#seats) seat.away = 0;
+    const seats = this.w.plan.wobble ? [0] : [0, 1];
     for (let round = 0; round < ROUNDS; round++) {
       for (const mail of w.mail.slice()) this.#deliver(mail);
-      for (const i of [0, 1]) for (let k = 0; k < 8; k++) this.#runnerSteps(i);
+      if (round === 5) this.#others.handsEnd();
+      for (const i of seats) for (let k = 0; k < 8; k++) this.#runnerSteps(i);
       for (const run of w.runs.values())
         for (let k = 1 + this.#random.below(3); k > 0; k--) run.next();
       this.#clock(25);
@@ -236,6 +278,7 @@ class Schedule {
     }
     for (const [i, item] of s.items.entries()) {
       const { current } = item;
+      if (byHand(item)) return `item ${i} is at work by another hand`;
       if (item.status === "in_progress" && attemptOf(s, current)?.state === "ended")
         return `item ${i} in progress, its run is over`;
       if (item.status === "awaiting_human" && !s.pendings.some((p) => p.item === i))

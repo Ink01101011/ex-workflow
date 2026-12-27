@@ -12,7 +12,9 @@ export type Broken =
   | "I9"
   | "I10"
   | "I13"
-  | "I14";
+  | "I14"
+  | "I15"
+  | "I16";
 
 /** The table of section 10 of the spec. The last six came from this model: the first spec had no guard there. */
 export const VARIANTS = {
@@ -55,10 +57,23 @@ export const LATER = {
   "lease-from-ahead": ["I13"],
   // such a lease is taken at once: two live runners take the work from each other for ever
   "ahead-at-once": ["I13"],
-  // only the lease of such a clock is repaired, not the deadline it wrote
+  // only the lease of such a clock is repaired, by nobody the deadline it wrote
   "deadline-from-ahead": ["I13"],
   "cancel-once": ["I13"],
   "expiry-cancels": ["I14"],
+  // an answer, or a question that is asked again, ends the run that another hand has started
+  "stops-other-hand": ["I15"],
+  // the same for the question about a run that left, asked for the first time
+  "left-stops-hand": ["I15"],
+  // a "no" given during such a run is stored, and does not hold the item after it
+  "reject-forgotten": ["I3"],
+  // the times of a clock that was ahead are put right at a takeover only, and none happens
+  "own-deadline-kept": ["I13"],
+  "cancel-from-ahead": ["I13"],
+  // so is the moment for the next cancel, that this process keeps for itself
+  "retry-from-ahead": ["I13"],
+  // a used grant that ran out cannot be taken back
+  "revoke-refused": ["I16"],
 } as const satisfies Record<string, readonly Broken[]>;
 
 export type VariantName = keyof typeof VARIANTS;
