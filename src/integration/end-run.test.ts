@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { sampleReport } from "../common/adlc/fixtures.ts";
 import type { ExecutionReport, Usage } from "../common/adlc/types.ts";
 import { next } from "../core/brief.ts";
+import type { WorkflowError } from "../core/errors.ts";
 import { decide, raisePending } from "../core/gates.ts";
 import { addItem, editItem } from "../core/items/record.ts";
 import { releaseItem } from "../core/items/release.ts";
@@ -16,7 +17,15 @@ import { drive } from "../methodologies/drive/index.ts";
 import { scrum } from "../methodologies/scrum/index.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { endRun, endVerify, type RunEnd } from "./end-run.ts";
-import { at, attemptFixture, D, launchFixture, lostUsage, reservationFixture } from "./fixtures.ts";
+import {
+  at,
+  attemptFixture,
+  D,
+  foreignError,
+  launchFixture,
+  lostUsage,
+  reservationFixture,
+} from "./fixtures.ts";
 import {
   readRecord,
   writeRecord,
@@ -365,13 +374,31 @@ test("a throwing hook on the handoff of the agent does not stop the runtime", ()
   assert.equal(calls, 2);
 });
 
+/** The methodology of another copy of the package: its errors are of another class. */
+function ofAnotherCopy(m: Method): Method {
+  const rethrown =
+    <A extends unknown[], R>(hook: (...args: A) => R) =>
+    (...args: A): R => {
+      try {
+        return hook.apply(m, args);
+      } catch (error) {
+        const { code, message } = error as WorkflowError;
+        throw foreignError(code, message);
+      }
+    };
+  return { ...m, afterComplete: rethrown(m.afterComplete!) };
+}
+
 test("a model the job does not allow is booked as the one that was asked for", () => {
-  const s = end(bench("drive"), { report: { usage: { ...usage, model: "model-z" } } });
-  assert.equal(attemptOf(s).outcome, "not-accepted");
-  assert.equal(s.accounting[0]!.model, "model-x");
-  assert.equal(spent(s).tokens, 500);
-  assert.match(completed(s).notes, /it ran on model "model-z"/);
-  assert.equal(readExt<{ runs: unknown[] }>(s, "drive")!.runs.length, 1);
+  const b = bench("drive");
+  for (const m of [b.m, ofAnotherCopy(b.m)]) {
+    const s = end({ ...b, m }, { report: { usage: { ...usage, model: "model-z" } } });
+    assert.equal(attemptOf(s).outcome, "not-accepted");
+    assert.equal(s.accounting[0]!.model, "model-x");
+    assert.equal(spent(s).tokens, 500);
+    assert.match(completed(s).notes, /it ran on model "model-z"/);
+    assert.equal(readExt<{ runs: unknown[] }>(s, "drive")!.runs.length, 1);
+  }
 });
 
 test("what the engine refuses in every form is not written, and the attempt goes on", () => {
@@ -390,9 +417,11 @@ test("what the engine refuses in every form is not written, and the attempt goes
   ]);
   // also when the model that was asked for is not allowed any more
   const d = bench("drive", { model: "model-old" });
-  assert.deepEqual(refusalsOf(endRun(d.state, d.m, hold, { kind: "unknown", why: "w" }, at(20))), [
-    "engine-refused /handoff",
-  ]);
+  for (const how of [d.m, ofAnotherCopy(d.m)])
+    assert.deepEqual(
+      refusalsOf(endRun(d.state, how, hold, { kind: "unknown", why: "w" }, at(20))),
+      ["engine-refused /handoff"],
+    );
 });
 
 test("an item that got another role meanwhile still ends its run", () => {

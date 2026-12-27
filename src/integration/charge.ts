@@ -6,7 +6,6 @@ import { usageToAccounting } from "../common/adlc/usage.ts";
 import { runOf } from "../core/items/requeue.ts";
 import { atWork } from "../core/items/running.ts";
 import { endUnknownRun, hasUnrecordedRun } from "../core/items/unknown-run.ts";
-import { WorkflowError } from "../core/errors.ts";
 import { rolesWith } from "../core/roles/lookup.ts";
 import { appendEvent } from "../core/state.ts";
 import type { Accounting, Iteration, Methodology, WorkflowState } from "../core/types.ts";
@@ -14,6 +13,7 @@ import { correctAccounting } from "../interface/accounting.ts";
 import { readExt } from "../interface/ext.ts";
 import type { DriveRun } from "../methodologies/drive/usage-runs.ts";
 import { endAttempt } from "./attempts.ts";
+import { errorCode } from "./error-code.ts";
 import { nextSeal } from "./lease.ts";
 import { askPerson } from "./questions.ts";
 import {
@@ -212,7 +212,7 @@ function correctInDrive<N extends string>(
     next = give(usage.model);
   } catch (error) {
     // a model the job does not allow: the run was real, so it is paid under the one it was asked to use
-    if (!(error instanceof WorkflowError) || error.code !== "accounting-invalid") throw error;
+    if (errorCode(error) !== "accounting-invalid") throw error;
     next = give(attempt.model);
   }
   if (own) return next;
@@ -261,7 +261,7 @@ export function chargeLate<N extends string>(
         line,
       );
   } catch (error) {
-    if (error instanceof WorkflowError) return state;
+    if (errorCode(error) !== undefined) return state;
     throw error;
   }
   return writeRecord(s, withLine(record, { ...held, usage, charged: total(usage), at: now }));

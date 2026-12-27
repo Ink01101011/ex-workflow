@@ -17,7 +17,7 @@ import { answerPending, decideAnswer, personProblems, type PersonAnswer } from "
 import { dispatchReady } from "./dispatch.ts";
 import { requestEffect } from "./effect.ts";
 import { fakeHost, memoryStore, type MemoryStore } from "./fake-host.ts";
-import { at, D, optionsFixture } from "./fixtures.ts";
+import { at, D, foreignError, optionsFixture } from "./fixtures.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts, StateStorePort } from "./ports.ts";
 import { askPerson } from "./questions.ts";
@@ -501,9 +501,13 @@ const throwing = (error: Error) =>
   });
 
 test("what the engine refuses is a refusal; an error of the operator's code is not hidden", () => {
-  const refusing = throwing(new WorkflowError("gate-unmet", "not yet", "wait"));
-  const d = at20(waiting(), {}, refusing);
-  assert.deepEqual([codes(d.answer), d.state], [["engine-refused /decision"], undefined]);
-  assert.match(said(d.answer), /not yet/);
+  for (const error of [
+    new WorkflowError("gate-unmet", "not yet", "wait"),
+    foreignError("gate-unmet", "not yet"),
+  ]) {
+    const d = at20(waiting(), {}, throwing(error));
+    assert.deepEqual([codes(d.answer), d.state], [["engine-refused /decision"], undefined]);
+    assert.match(said(d.answer), /not yet/);
+  }
   assert.throws(() => at20(waiting(), {}, throwing(new TypeError("a bug"))), /a bug/);
 });

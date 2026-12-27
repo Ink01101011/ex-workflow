@@ -4,7 +4,6 @@ import { nameIssue } from "../common/adlc/authorization-policy.ts";
 import type { AuthorizationRecord } from "../common/adlc/authorization.ts";
 import { plainCopy, readEvidenceBook } from "../common/adlc/evidence-book.ts";
 import type { ContractId, Timestamp } from "../common/adlc/types.ts";
-import { WorkflowError } from "../core/errors.ts";
 import { decide } from "../core/gates.ts";
 import { raiseBlocker } from "../core/items/blockers.ts";
 import { waitsSince } from "../core/items/waiting.ts";
@@ -15,6 +14,7 @@ import { EVIDENCE_KEY } from "../interface/evidence-state.ts";
 import { readExt } from "../interface/ext.ts";
 import { attemptsOf } from "./attempts.ts";
 import { currentOf, setupOf, workersOfItem } from "./current.ts";
+import { errorCode } from "./error-code.ts";
 import type { IntegratedOptions, UseInput } from "./options.ts";
 import type { HostPorts } from "./ports.ts";
 import { settleAnswers } from "./questions.ts";
@@ -225,8 +225,8 @@ export function decideAnswer<N extends string>(
       ? answerGrant(state, grant, read.value, input)
       : answerEntry(state, entry, read.value, input);
   } catch (error) {
-    if (!(error instanceof WorkflowError)) throw error;
-    return { answer: refused("engine-refused", "/decision", error.message) };
+    if (errorCode(error) === undefined) throw error;
+    return { answer: refused("engine-refused", "/decision", (error as Error).message) };
   }
 }
 

@@ -1160,6 +1160,7 @@ Marked `@experimental` in its header, in the guide and in the changelog. On `fea
 - **Values**: `runIntegrated`, `recoverIntegrated`, `cancelAttempt`, `requestEffect`, `authorizeEffect`, `revokeGrant`, `answerPending`, `verifyAgain`, `recordArtifact`, `fileStore`, `nodeClock`, `nodeIds`, `nodeDigest`, `CONTRACT_VERSION`.
 - **Types**: all of `ports.ts`; `IntegratedOptions`, `MethodologyAt`, `RunResult`, `EffectRequest`, `EffectPermit`, `PersonAnswer`, `Refusal`, `RefusalCode`, `Answer`, `Hold`, `Attempt`, `AttemptOutcome`, `IntegratedRecord`; and the contract types a host must build or read: `DispatchEnvelope`, `ExecutionReport`, `ExecutionEvidence`, `Usage`, `Provenance`, `AttemptRef`, `AttemptIdentity`, `AuthorizationRequest`, `AuthorizationPolicy`, `ActionRule`, `TrustedEvidenceOptions`, `BudgetReservation`, `Digest`, `CommitId`, `Timestamp`, `ContractId`.
 - Not exported: the fake host, and every decision function.
+- The methodology can come from another copy of the package (ESM beside CJS). `error-code.ts` knows an error of the engine by `name` and `code`; `src/integration/` never asks for its class.
 - The functions of C5 are not exported: a host reaches them through the calls above, which add the lock, the present texts and the workers.
 - No existing entry imports `src/integration/`; the boundary test checks it. Their budgets and names do not move. The new entry gets its own rows in `size-budget.json` at measured size (C3-J).
 

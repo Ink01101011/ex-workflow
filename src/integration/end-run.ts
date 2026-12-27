@@ -12,13 +12,13 @@ import type {
   Usage,
 } from "../common/adlc/types.ts";
 import { complete } from "../core/complete.ts";
-import { WorkflowError } from "../core/errors.ts";
 import { runOf } from "../core/items/requeue.ts";
 import { atWork } from "../core/items/running.ts";
 import { oneLine } from "../core/one-line.ts";
 import type { Accounting, Handoff, Methodology, WorkflowState } from "../core/types.ts";
 import { endAttempt } from "./attempts.ts";
 import { chargeBeside, lineFor } from "./charge.ts";
+import { errorCode } from "./error-code.ts";
 import { checkLease } from "./lease.ts";
 import { askPerson } from "./questions.ts";
 import {
@@ -198,13 +198,13 @@ function book<N extends string>(
     try {
       return booked(partial(line.model));
     } catch (error) {
-      const model = error instanceof WorkflowError && error.code === "accounting-invalid";
+      const model = errorCode(error) === "accounting-invalid";
       if (!model || line.model === attempt.model) throw error;
       return booked(partial(attempt.model, ` (it ran on model "${line.model}")`));
     }
   } catch (error) {
-    if (!(error instanceof WorkflowError)) throw error;
-    return refused("engine-refused", "/handoff", error.message);
+    if (errorCode(error) === undefined) throw error;
+    return refused("engine-refused", "/handoff", messageOf(error));
   }
 }
 
