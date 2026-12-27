@@ -181,6 +181,26 @@ test("a record put in by hand does not pass by its status alone", () => {
   assert.deepEqual(refused(stored(never)), ["invalid-shape /book/records/0/uses"]);
 });
 
+test("N83: a hidden character in a name is refused, one of a script or an emoji is not", () => {
+  const hidden = [
+    0x00, 0x1f, 0x7f, 0x9f, 0x61c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069, 0xad, 0x180e,
+    0x200b, 0x200d, 0x2028, 0x2029, 0x2060, 0x2064, 0xfeff, 0xe0041,
+  ];
+  for (const c of hidden)
+    for (const key of ["action", "resource", "actor", "grantId"]) {
+      const bad = record({ [key]: `a${String.fromCodePoint(c)}b` });
+      assert.deepEqual(refused(addRequest(EMPTY, bad)), [`invalid-shape /${key}`], c.toString(16));
+    }
+  for (const c of [0x20, 0x7e, 0xa0, 0xac, 0xae, 0x61b, 0x200a, 0x2010, 0x2027, 0x202f, 0x1f680])
+    assert.ok(addRequest(EMPTY, record({ resource: `a${String.fromCodePoint(c)}b` })).ok);
+  const alias = { ...human, issuerActor: "agent-7\u200b" };
+  assert.deepEqual(refused(issueRecord(requested(), "g-1", alias, T0)), [
+    "invalid-shape /issuedBy/actor",
+  ]);
+  const byHand = { ...raw(issued()), issuerActor: "agent-7\u200b" };
+  assert.deepEqual(refused(stored(byHand)), ["invalid-shape /book/records/0/issuerActor"]);
+});
+
 test("a new record is requested, with an id of its own and one open record for a target", () => {
   assert.deepEqual(refused(addRequest(EMPTY, record({ action: "" }))), ["invalid-shape /action"]);
   const done = issued().records[0]!;

@@ -102,7 +102,7 @@ export const target = { action: "git.push", resource: "git:o/r#main" };
 
 export function request(s: State, setup: Setup, grantId = "g-1", over: object = {}): State {
   const input = { grantId, ...target, identity, workflowRevision: seqOf(s), by: "host", ...over };
-  return deepFreeze(value(requestAuthorization(s, setup, input, currentOf(s, setup, 2))));
+  return deepFreeze(value(requestAuthorization(s, setup, input, currentOf(s, setup, 2))).state);
 }
 
 export function approve(s: State, setup: Setup, grantId = "g-1", over: object = {}): State {

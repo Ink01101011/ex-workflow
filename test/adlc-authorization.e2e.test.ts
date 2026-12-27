@@ -189,7 +189,7 @@ for (const flow of flows) {
   const ask = (s: State, grantId = "g-1"): State => {
     const workflowRevision = `seq:${s.events.at(-1)!.seq}`;
     const input = { grantId, ...target, identity, workflowRevision, by: "host" };
-    return deepFreeze(value(requestAuthorization(s, setup, input, currentOf(s, 2))));
+    return deepFreeze(value(requestAuthorization(s, setup, input, currentOf(s, 2))).state);
   };
   const answer = (s: State, over: object = {}, grantId = "g-1") =>
     issueAuthorization(
@@ -313,7 +313,7 @@ for (const flow of flows) {
   test(`P4 ${name}: after A became B, a new approval of B works and the record of A stays`, () => {
     const b = edit(approved, { acceptance: ["B"] });
     const swept = value(supersedeStale(b, setup, "T-1", currentOf(b, 5)));
-    assert.deepEqual(swept.superseded, ["g-1"]);
+    assert.deepEqual(swept.superseded, [{ grantId: "g-1", started: false }]);
     const again = granted(deepFreeze(swept.state), "g-2");
     assert.ok(consume(again, currentOf(again, 5), {}, "g-2").ok);
     assert.deepEqual(statuses(again), ["g-1 superseded", "g-2 issued"]);

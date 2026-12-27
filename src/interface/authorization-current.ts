@@ -13,10 +13,11 @@ import type {
   Timestamp,
 } from "../common/adlc/types.ts";
 import { workersOf } from "../common/workers.ts";
-import { authorsOf } from "../core/authors.ts";
 import { synthesizeBrief } from "../core/brief.ts";
+import { atWork } from "../core/items/running.ts";
 import { roleOf } from "../core/roles/lookup.ts";
-import type { Methodology, WorkItem, WorkflowState } from "../core/types.ts";
+import type { Event, Methodology, WorkItem, WorkflowState } from "../core/types.ts";
+import { copyOf } from "./authorization-input.ts";
 import { readExt } from "./ext.ts";
 
 type WorkerActor = Pick<AttemptIdentity, "actor" | "role">;
@@ -33,6 +34,11 @@ export interface AuthorizationSetup<N extends string> {
   policy: AuthorizationPolicy;
   /** Relevant facts the methodology keeps outside the brief; `{}` when there are none (D10). */
   facts: (state: WorkflowState<N>, item: WorkItem) => Record<string, unknown>;
+  /**
+   * Whether an event may have changed `facts` of the item. Give it when they can return to an old
+   * value: without it such a change shows only while it lasts. Anything but `false` counts (D11).
+   */
+  factsChanged?: (event: Event, item: WorkItem) => boolean;
 }
 /** What the host read under the state lock. */
 export interface Current {
@@ -61,6 +67,7 @@ export function currentTexts<N extends string>(
     );
   if (typeof facts !== "function")
     out.push(rejection("invalid-shape", "/setup/facts", "facts is not a function"));
+  if (typeof itemId !== "string") return refuse([denied("/item", "no item is named")]);
   const item = Object.hasOwn(state.items, itemId) ? state.items[itemId] : undefined;
   // synthesizeBrief throws for each of these
   if (item?.id !== itemId) out.push(denied("/item", `item "${itemId}" is not in the state`));
@@ -97,9 +104,12 @@ export function checkCurrent<N extends string>(
 ): Checked<{ inputDigest: Digest; profileRevision: string }> {
   const texts = currentTexts(state, setup, itemId);
   if (!texts.ok) return texts;
+  const given = copyOf({ current: current ?? {} });
+  if (!given.ok) return given;
+  ({ current } = given.value as { current: Current });
   const out: Rejection[] = [];
   for (const key of ["brief", "profile"] as const) {
-    const pair = current?.[key] as Partial<DigestPair> | null | undefined;
+    const pair = current[key] as Partial<DigestPair> | null | undefined;
     if (typeof pair?.digest !== "string" || !DIGEST.test(pair.digest))
       out.push(denied(`/current/${key}`, `the current ${key} has no SHA-256 digest`));
     else if (pair.text !== texts.value[key])
@@ -127,10 +137,11 @@ export function issuerProblems<N extends string>(
   if (!own.ok) return own.rejections;
   if (!isWorkerList(workers))
     return [rejection("invalid-shape", "/workers", "workers is not a list of { actor, role }")];
-  // the grant's own attempt is stored, so a list without it is not the whole list
-  if (!workers.some((w) => w.actor === record.actor))
+  // every attempt is stored, so a list without an actor of the book is not the whole list
+  const absent = own.value.find((r) => !workers.some((w) => w.actor === r.actor));
+  if (absent)
     return [
-      rejection("invalid-shape", "/workers", `workers does not name "${record.actor}", who works`),
+      rejection("invalid-shape", "/workers", `workers does not name "${absent.actor}", who works`),
     ];
   const out: Rejection[] = [];
   const { by, actor } = issuer;
@@ -142,10 +153,17 @@ export function issuerProblems<N extends string>(
       !held?.includes("approve-gate") ||
       !held.includes(rule.issuer.capability)
     )
-      out.push(denied("/issuedBy", `"${by}" has no right to approve "${record.action}"`));
+      out.push(
+        denied(
+          "/issuedBy",
+          `${typeof by === "string" ? `"${by}"` : "nobody"} has no right to approve "${record.action}"`,
+        ),
+      );
+    // `workersOf` begins at the last rework; every dispatch counts here, and so every author
     const roles = [
       ...workersOf(state, item),
-      ...authorsOf(state, item),
+      ...item.transitions.filter((t) => atWork(t.to)).map((t) => t.by),
+      ...own.value.map((r) => r.role),
       record.role,
       ...workers.map((w) => w.role),
     ];
@@ -154,7 +172,8 @@ export function issuerProblems<N extends string>(
       out.push(denied("/issuedBy/actor", "a role that approves must name its actor"));
   }
   if (actor !== undefined) {
-    const actors = [...workers.map((w) => w.actor), ...own.value.map((r) => r.actor)];
+    // the list names every actor of the book: checked above
+    const actors = workers.map((w) => w.actor);
     if (typeof actor !== "string" || actor === "")
       out.push(denied("/issuedBy/actor", "the actor of the issuer is empty"));
     else if (actors.includes(actor))
