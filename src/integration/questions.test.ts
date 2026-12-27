@@ -353,15 +353,11 @@ test("another hand is at work on the item: no word stops that run, and a lost qu
     const todo = moveItem(state, "T-1", { status: "todo" }, "human", at(4));
     const busy = next(todo, m, { now: at(5), max: 1 }).state;
     assert.equal(statusOf(busy), "in_progress", name);
-    for (const decision of ["approve", "reject"] as const) {
-      const decided = decide(busy, pending, decision, "human", "no", at(6), m);
-      const settled = settleAnswers(decided, at(7));
-      assert.deepEqual(attemptOf(settled).answer, { decision, by: "human", at: at(6) });
-      assert.deepEqual(settled.items, busy.items, `${name} ${decision}`);
-      assert.deepEqual(settled.pending, []);
-      const after = stops(settled, m, 8);
-      assert.equal(settleAnswers(after, at(9)), after, "the word was for the run before");
-    }
+    const approved = settleAnswers(decide(busy, pending, "approve", "human", "", at(6), m), at(7));
+    assert.deepEqual(attemptOf(approved).answer, { decision: "approve", by: "human", at: at(6) });
+    assert.deepEqual([approved.items, approved.pending], [busy.items, []], name);
+    const after = stops(approved, m, 8);
+    assert.equal(settleAnswers(after, at(9)), after, "it may be planned again");
     const role = attemptOf(state).role;
     const wrong = decide(busy, pending, "approve", role, "", at(6), m);
     assert.equal(settleAnswers(wrong, at(7)), wrong, `${name}: asked later`);
@@ -372,6 +368,36 @@ test("another hand is at work on the item: no word stops that run, and a lost qu
       [[attemptOf(again).pending, "T-1"]],
     );
     assert.match(again.pending[0]!.question, /did not count/);
+  }
+});
+
+test('a "no" given while another hand is at work holds the item when that run has ended', () => {
+  for (const name of Object.keys(boards)) {
+    const { m, state, pending } = asked(name);
+    const byHand = (s: State, minute: number) => next(s, m, { now: at(minute), max: 1 }).state;
+    const todo = moveItem(state, "T-1", { status: "todo" }, "human", at(4));
+    const refused = decide(byHand(todo, 5), pending, "reject", "human", "not again", at(6), m);
+    assert.equal(
+      settleAnswers(refused, at(7)),
+      refused,
+      `${name}: it waits for the end of that run`,
+    );
+    // that run ended and another began before the runtime looked
+    const again = byHand(stops(refused, m, 8), 9);
+    assert.equal(settleAnswers(again, at(10)), again, name);
+    const held = settleAnswers(stops(again, m, 11), at(12));
+    assert.equal(statusOf(held), "blocked", name);
+    assert.deepEqual(
+      held.items["T-1"]!.blockers.map((b) => [b.reason, b.owner]),
+      [["not again", "human"]],
+    );
+    assert.deepEqual(attemptOf(held).answer, { decision: "reject", by: "human", at: at(6) });
+    assert.equal(settleAnswers(held, at(13)), held, "once");
+    // a run that finished the item leaves nothing to hold
+    const done = moveItem(refused, "T-1", { status: "done" }, "human", at(8));
+    const over = settleAnswers(done, at(9));
+    assert.deepEqual(over.items, done.items);
+    assert.equal(attemptOf(over).answer!.decision, "reject");
   }
 });
 

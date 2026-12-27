@@ -81,9 +81,9 @@ interface Runner<N extends string> extends BoundPorts<N> {
   times: LeaseTimes;
   /** leases of a clock ahead, as this process has seen them */
   seen: SeenLeases;
-  /** ended attempts that this process has asked the host to seal, and when it may ask again */
+  /** ended attempts that this process has asked the host to seal, and when to ask again (`isDue`) */
   sealed: Map<ContractId, number>;
-  /** requested cancels that the host has answered, and when to ask again */
+  /** requested cancels that the host has answered, and when to ask again (`isDue`) */
   told: Map<ContractId, number>;
   /** so long a run may go on after its cancel was asked, until a person is told */
   unreachableMs: number;
@@ -182,13 +182,20 @@ async function gather<N extends string>(runner: Runner<N>, problems: Problems): 
 }
 
 /** Ended attempts that nobody saw stop. */
+/** Is it time to ask again? A moment later than a wait from now was set by this clock when it was ahead. */
+function isDue(next: number | undefined, now: Timestamp): boolean {
+  if (next === undefined) return true;
+  const wait = next - Date.parse(now);
+  return wait <= 0 || (wait > RETRY_MS && next !== Infinity);
+}
+
 function unseen(state: WorkflowState<string>): ContractId[] {
   const record = recordOf(state);
   return Object.keys(record?.attempts ?? {}).filter((id) => nextSeal(record!, id).ok);
 }
 /** Those that the host has to be asked to seal now. */
 const unsealed = (sealed: Runner<string>["sealed"], state: WorkflowState<string>, now: Timestamp) =>
-  unseen(state).filter((id) => Date.parse(now) >= (sealed.get(id) ?? -Infinity));
+  unseen(state).filter((id) => isDue(sealed.get(id), now));
 
 /** They may still run, and only a further call books what they really used: also a job that is done says so. */
 function noteUnseen(problems: Problems, state: WorkflowState<string>): void {
@@ -249,7 +256,7 @@ async function supervise<N extends string>(
         return requestCancel(s, attemptId, ask, clock.now());
       });
     }
-    if (cancel && Date.parse(clock.now()) >= (told.get(attemptId) ?? -Infinity)) {
+    if (cancel && isDue(told.get(attemptId), clock.now())) {
       // what the host makes of it is seen below, and in the next rounds
       const { answer } = await askCancel(ports, attempt, token, cancel.reason);
       if (answer.kind !== "unreachable") told.set(attemptId, Date.parse(clock.now()) + RETRY_MS);

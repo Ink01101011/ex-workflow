@@ -74,7 +74,8 @@ export function boundPorts<N extends string>(
   limitMs: number,
   signal?: AbortSignal,
 ): BoundPorts<N> {
-  const { store, clock, runner, receipts } = given;
+  // one by one: the ports of a host class may be getters
+  const { store, clock, ids, digest, runner, receipts } = given;
   const thrown = new Set<unknown>();
   const check = () => {
     if (signal?.aborted) throw INTERRUPTED;
@@ -93,7 +94,9 @@ export function boundPorts<N extends string>(
     }
   };
   const ports: HostPorts<N> = {
-    ...given,
+    clock,
+    ids,
+    digest,
     store: {
       load: () => stored(() => store.load()),
       save: (state, expected) => stored(() => store.save(state, expected)),

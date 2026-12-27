@@ -3,8 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sampleReport } from "../common/adlc/fixtures.ts";
+import { next } from "../core/brief.ts";
 import { decide } from "../core/gates.ts";
 import { dropItem } from "../core/items/drop.ts";
+import { moveItem } from "../core/items/move.ts";
 import { addItem, editItem } from "../core/items/record.ts";
 import { releaseItem } from "../core/items/release.ts";
 import { init } from "../core/methodology.ts";
@@ -1711,6 +1713,102 @@ test("a runner whose own clock was ahead for a while brings the deadline of its 
   assert.equal(cancel!.by, "system");
   assert.ok(Date.parse(deadlineAt!) - T0 < 720_000, deadlineAt);
   assert.equal([...seen].filter(Boolean).length, 2);
+});
+
+test("the next cancel, and the next seal, wait for no time of a clock that was ahead", async () => {
+  for (const ahead of [0, 30 * DAY]) {
+    const b = bench(board(), {
+      options: { pollMs: 10_000, attemptMs: 60_000, unreachableMs: 7_200_000 },
+      acts: { "T-1": ["hang"] },
+    });
+    let by = 0;
+    b.clock.later(20_000, () => (by = ahead));
+    b.clock.later(80_000, () => (by = 0));
+    const end = () => {
+      const [order] = b.h.starts;
+      const { attemptId } = order!.envelope.identity;
+      b.h.finish(attemptId, receiptOf(order!, b.clock.now(), stopped as object));
+    };
+    b.clock.later(600_000, end);
+    assert.equal(
+      (
+        await run(
+          b,
+          undefined,
+          withClock(b, () => by),
+        )
+      ).status,
+      "waiting",
+    );
+    assert.ok(cancels(b) >= 8, `${ahead}: asked ${cancels(b)} times in 10 minutes`);
+  }
+  for (const ahead of [0, 30 * DAY]) {
+    const b = bench(board(["T-1", "T-2"]), {
+      options: { maxParallel: 2, pollMs: 10_000 },
+      acts: { "T-1": ["hang"], "T-2": [{ after: 600 }, {}] },
+    });
+    let by = 0;
+    b.clock.later(3000, async () => {
+      b.h.finish((await only(b)).ref.attemptId, "lose");
+      b.h.failNext("cancel", "before");
+      by = ahead;
+    });
+    b.clock.later(60_000, () => (by = 0));
+    await run(
+      b,
+      undefined,
+      withClock(b, () => by),
+    );
+    const [lost] = attempts(await load(b));
+    const seals = b.h.calls.filter(
+      (c) => c.method === "cancel" && c.attemptId === lost!.ref.attemptId,
+    );
+    assert.equal(seals.length, 2, `${ahead}: the seal is asked for again, and once`);
+  }
+});
+
+/** Another hand starts T-1 past what the runtime does, as `exwf next` does. */
+const startsByHand = (b: Bench) =>
+  change(b, (s) => {
+    const free = moveItem(s, "T-1", { status: "todo" }, "human", b.clock.now());
+    return next(free, kanban() as unknown as Method, { max: 1, now: b.clock.now() }).state;
+  });
+const endsByHand = (b: Bench) =>
+  change(b, (s) => moveItem(s, "T-1", { status: "todo" }, "human", b.clock.now()));
+
+test('a "no" given while another hand is at work: nothing starts again after that run', async () => {
+  const b = bench(board(), { options: { receiptGraceMs: 0 } });
+  b.h.script("T-1", "lose");
+  const [question] = (await run(b)).pending;
+  await startsByHand(b);
+  const no = { pendingId: question!.id, decision: "reject" as const, by: "human", note: "no" };
+  value(await answerPending(b.ports, b.options, no));
+  await run(b);
+  assert.deepEqual(stagesOf(await load(b)), ["T-1 dev in_progress"]);
+  await endsByHand(b);
+  await run(b);
+  assert.deepEqual(stagesOf(await load(b)), ["T-1 dev blocked"]);
+  assert.equal(b.h.starts.length, 1);
+});
+
+test("a run that another hand ended and started again is not stopped by the question about ours", async () => {
+  const b = bench(board(), { options: { pollMs: 60_000 }, acts: { "T-1": ["hang"] } });
+  const stop = new AbortController();
+  b.clock.later(5000, () => stop.abort());
+  await run(b, stop.signal);
+  await startsByHand(b);
+  const during = await run(b);
+  assert.deepEqual(stagesOf(await load(b)), ["T-1 dev in_progress"]);
+  assert.deepEqual(
+    [during.status, during.pending, outcomes(await load(b))],
+    ["idle", [], ["left"]],
+  );
+  assert.ok(during.problems.length > 0, "it does not stop in silence");
+  await endsByHand(b);
+  const after = await run(b);
+  assert.deepEqual([after.status, after.pending.length], ["waiting", 1]);
+  assert.match(after.pending[0]!.question, /lost its item/);
+  assert.equal(b.h.starts.length, 1);
 });
 
 test("X61: a state restored from an older copy: its run is unknown, and the loop ends", async () => {

@@ -305,7 +305,10 @@ interface Seen {
 
 const LEFT = "lost its item: another hand ended the run";
 
-/** Ends one attempt whose item left, charges what its run cost and asks a person. */
+/**
+ * Ends one attempt whose item left, charges what its run cost and asks a person; when another hand is
+ * at work on the item by now, that waits for the end of its run (`askPerson`).
+ */
 function leave<N extends string>(
   given: WorkflowState<N>,
   attempt: Attempt,
@@ -354,7 +357,7 @@ function leave<N extends string>(
 
 /**
  * Ends every open work attempt whose item is no longer in its run: charged, `left`, and a person is
- * asked in the same write. One that was still queued is only released. `seen` names the receipt that
+ * asked in the same write, or when the run of another hand has ended. One that was still queued is only released. `seen` names the receipt that
  * told how one of them ended. The given state when there is none, or the record cannot be read.
  */
 export function settleLeft<N extends string>(
