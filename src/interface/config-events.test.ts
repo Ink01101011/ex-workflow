@@ -15,7 +15,7 @@ import { investigation } from "../methodologies/investigation/index.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import { scrum } from "../methodologies/scrum/index.ts";
 import { waterfall } from "../methodologies/waterfall/index.ts";
-import { changesConfig } from "./config-events.ts";
+import { changesConfig, changesDrive } from "./config-events.ts";
 
 const T0 = "2026-12-27T00:00:00.000Z";
 const says = (type: string, payload: unknown) => changesConfig({ type, payload });
@@ -70,6 +70,21 @@ test("a strategy review counts unless before and after are there and equal", () 
     { before: same, after: { a: 1n } },
   ])
     assert.equal(says(type, payload), true);
+});
+
+test("a drive.changed counts when it names the job or the unit, or does not say what it changed", () => {
+  const drives = (payload: unknown, type = "drive.changed") =>
+    changesDrive({ type, payload }, "U1");
+  const update = (data: unknown) => drives({ ceremony: "update", data });
+  assert.equal(update({ job: ["goal"], units: [] }), true);
+  assert.equal(update({ job: [], units: ["U1"] }), true);
+  assert.equal(update({ job: [], units: ["U2"] }), false);
+  assert.equal(drives({ ceremony: "measure", data: { row: "R1", n: 1 } }), true);
+  assert.equal(drives({ ceremony: "assign", data: { item: "U1" } }), false);
+  for (const data of [undefined, null, {}, { job: [] }, { units: [] }, { job: "goal", units: [] }])
+    assert.equal(update(data), true, JSON.stringify(data));
+  for (const payload of [null, {}, "x"]) assert.equal(drives(payload), true);
+  assert.equal(drives(null, "drive.other"), false);
 });
 
 // ---- every writer of the config, found by running ----------------------
@@ -397,8 +412,18 @@ test("drive: every ceremony tells when it changes the config", () => {
     config: { concurrency: 4, checks: { feedback: true }, review: { everyMerges: 9 } },
     now: T0,
   }).state;
-  const does = (name: string, input: object = {}) =>
-    (s = call(s, name, { by: "planner", ...input }));
+  const factsOf = (x: any, id: string) => [x.ext?.drive?.job, x.ext?.drive?.units[id]];
+  const does = (name: string, input: object = {}) => {
+    const before = s;
+    s = call(s, name, { by: "planner", ...input });
+    const events = s.events.slice(before.events.length);
+    for (const id of Object.keys(before.items)) {
+      const changed = !isDeepStrictEqual(factsOf(before, id), factsOf(s, id));
+      const told = events.some((e: any) => changesDrive(e, id));
+      assert.equal(told, changed, `${name} for ${id}: changed=${changed}`);
+    }
+    return s;
+  };
   const unit = (id: string, over: object = {}, record: object = {}) => ({
     item: { id, title: id, ...over },
     unit: record,
@@ -432,6 +457,8 @@ test("drive: every ceremony tells when it changes the config", () => {
   does("agree", { text: "test first" });
   does("add", { units: [unit("E"), unit("Q2", { type: "question", role: "planner" })] });
   does("update", { job: { next: "D" } });
+  does("update", { units: { D: { verify: "pnpm test" } } });
+  does("update", { budget: { tokens: 9 } });
   does("release", { item: "B", reason: "died" });
   does("drop", { item: "E", reason: "r" });
   does("resolve", { item: "Q2", text: "yes", by: "Ada" });

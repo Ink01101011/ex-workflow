@@ -15,7 +15,7 @@ export interface AuthorizationPolicy {
 }
 
 /** An action nobody listed counts as irreversible: forgetting one must not make it easier (D20). */
-const UNLISTED: ActionRule = Object.freeze({
+const UNLISTED: ActionRule = /* @__PURE__ */ Object.freeze({
   issuer: "human" as const,
   use: "once" as const,
   maxTtlMs: 900_000,
@@ -23,6 +23,10 @@ const UNLISTED: ActionRule = Object.freeze({
 
 /** A validated, frozen copy of the host's policy. */
 export function authorizationPolicy(input: unknown): Checked<AuthorizationPolicy> {
+  return readable(() => policyOf(input));
+}
+
+function policyOf(input: unknown): Checked<AuthorizationPolicy> {
   if (!isPlain(input) || !isPlain(input.actions))
     return refuse([rejection("invalid-shape", "/actions", "the policy has no object of actions")]);
   const out: Rejection[] = [];
@@ -75,6 +79,10 @@ export function actionRule(policy: AuthorizationPolicy, action: string): ActionR
 
 /** The grant as the contract carries it (issuedBy = "pending:<id>"); refuses a record that is not issued. */
 export function grantOf(record: AuthorizationRecord): Checked<AuthorizationGrant> {
+  return readable(() => grantFrom(record));
+}
+
+function grantFrom(record: AuthorizationRecord): Checked<AuthorizationGrant> {
   const { issuedAt, expiresAt } = record;
   if (record.status !== "issued" || issuedAt === undefined || expiresAt === undefined)
     return refuse([
@@ -94,6 +102,28 @@ export function grantOf(record: AuthorizationRecord): Checked<AuthorizationGrant
     expiresAt,
     use: record.use,
   });
+}
+
+/** A value that throws when it is read, or that no message can show, is a refusal, not a throw. */
+export function readable<T>(build: () => Checked<T>): Checked<T> {
+  try {
+    return build();
+  } catch {
+    return refuse<T>([rejection("invalid-shape", "", "the value cannot be read")]);
+  }
+}
+
+/** True for a C0 or C1 control character or a bidirectional formatting character. */
+export function isHidden(c: number): boolean {
+  return (
+    c < 0x20 ||
+    (c >= 0x7f && c <= 0x9f) ||
+    c === 0x61c ||
+    c === 0x200e ||
+    c === 0x200f ||
+    (c >= 0x202a && c <= 0x202e) ||
+    (c >= 0x2066 && c <= 0x2069)
+  );
 }
 
 function isPlain(v: unknown): v is Record<string, unknown> {

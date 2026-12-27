@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { actionRule, type ActionRule } from "../common/adlc/authorization-policy.ts";
+import { workersOf } from "../common/workers.ts";
+import { authorsOf } from "../core/authors.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import type { WorkflowState } from "../core/types.ts";
 import {
@@ -128,7 +130,7 @@ test("N19, N21, N22: a worker, a role without the right and an unknown id may no
   assert.deepEqual(problems({ by: "worker", actor: "agent-9" }, { state }), no);
 });
 
-test("N19: a role counts as a worker by dispatch, by authorship and by a stored attempt", () => {
+test("N19, N81: a role counts as a worker by dispatch, by authorship and by a stored attempt", () => {
   const lead = { by: "lead", actor: "agent-9" };
   const no = ["grant-denied /issuedBy"];
   const all = [...workers, { actor: "agent-3", role: "lead" }];
@@ -179,10 +181,43 @@ test("N20: the actor of the issuer is none of the known workers", () => {
   const all = [...workers, { actor: "agent-3", role: "worker" }];
   assert.deepEqual(problems({ by: "lead", actor: "agent-3" }, { workers: all }), no);
   assert.deepEqual(problems({ by: "human", actor: "" }), no);
-  // an actor known only from an older record of the item
-  const older = { ...record, grantId: "g-0", actor: "agent-1", resource: "other" };
+});
+
+test("N81, N82: the book knows who worked before, also when the list of workers does not", () => {
+  const older = { ...record, grantId: "g-0", actor: "agent-1", role: "lead", resource: "other" };
   const state = writeExt(s1, AUTHORIZATION_KEY, { version: 1, records: [older, record] });
-  assert.deepEqual(problems({ by: "lead", actor: "agent-1" }, { state }), no);
+  // N82: the list lacks an actor of the book, whoever issues
+  for (const issuer of [{ by: "human" }, { by: "lead", actor: "agent-9" }])
+    assert.deepEqual(problems(issuer, { state }), ["invalid-shape /workers"]);
+  // N81: the role of an older record, under which the list does not name its actor
+  const all = [...workers, { actor: "agent-1", role: "worker" }];
+  assert.deepEqual(problems({ by: "human" }, { state, workers: all }), []);
+  const lead = { by: "lead", actor: "agent-9" };
+  assert.deepEqual(problems(lead, { state, workers: all }), ["grant-denied /issuedBy"]);
+  const alias = { by: "human", actor: "agent-1" };
+  assert.deepEqual(problems(alias, { state, workers: all }), ["grant-denied /issuedBy/actor"]);
+});
+
+test("N81: a role dispatched before a rework may not approve the run after it", () => {
+  // dispatched by lead on the stage that is reworked now; the authors are those since the rework
+  const t = (by: string) => ({ ...s1.items["T-1"]!.transitions.at(-1)!, by });
+  const seq = s1.events.length;
+  const event = (n: number, type: string) => {
+    const base = { seq: seq + n, at: "2026-12-27T09:00:00.000Z", by: "x" };
+    return { ...base, type, payload: { id: "T-1" } };
+  };
+  const events = [
+    ...s1.events.filter((e) => e.type !== "item.transition"),
+    event(1, "item.transition"),
+    event(2, "item.rework"),
+    event(3, "item.transition"),
+  ];
+  const card = { ...s1.items["T-1"]!, transitions: [t("lead"), t("worker")] };
+  const state = { ...s1, events, items: { ...s1.items, "T-1": card } };
+  assert.ok(!workersOf(state, card).includes("lead") && !authorsOf(state, card).includes("lead"));
+  assert.deepEqual(problems({ by: "lead", actor: "agent-9" }, { state }), [
+    "grant-denied /issuedBy",
+  ]);
 });
 
 test("N24: a role without an actor, and a list of workers that is missing or not whole", () => {

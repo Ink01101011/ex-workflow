@@ -11,7 +11,6 @@ import {
   type AuthorizationBook,
   type AuthorizationRecord,
 } from "../common/adlc/authorization.ts";
-import { RELEVANT_ITEM_FIELDS } from "../common/adlc/canonical.ts";
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
 import type {
   AttemptRef,
@@ -28,7 +27,7 @@ import {
   type AuthorizationSetup,
   type Current,
 } from "./authorization-current.ts";
-import { changesConfig } from "./config-events.ts";
+import { relevantEvent } from "./authorization-events.ts";
 import { readExt } from "./ext.ts";
 
 const REF_KEYS = ["runId", "dispatchId", "itemId", "attemptId"] as const;
@@ -53,13 +52,6 @@ export function firstOf(...steps: (() => Rejection[])[]): Rejection[] {
   return [];
 }
 
-/** A whole argument that is missing: a refusal, not a throw at the first read. */
-export function absentProblems(given: Record<string, unknown>): Rejection[] {
-  return Object.keys(given)
-    .filter((name) => !isObject(given[name]))
-    .map((name) => malformed(`/${name}`, `${name} is missing`));
-}
-
 export function find(
   state: WorkflowState<string>,
   grantId: string,
@@ -68,9 +60,8 @@ export function find(
   if (!book.ok) return book;
   const record = book.value.records.find((r) => r.grantId === grantId);
   if (record) return accept({ book: book.value, record });
-  return refuse([
-    rejection("unknown-key", "/grantId", `no authorization ${JSON.stringify(grantId)} in the book`),
-  ]);
+  const name = typeof grantId === "string" ? JSON.stringify(grantId) : "without an id";
+  return refuse([rejection("unknown-key", "/grantId", `no authorization ${name} in the book`)]);
 }
 
 /** The rule of an action, from a policy that is checked again: the host may have built it by hand. */
@@ -89,6 +80,7 @@ export function itemProblems(
   itemId: string,
   run?: number,
 ): Rejection[] {
+  if (typeof itemId !== "string") return [denied("/item", "no item is named")];
   const item = Object.hasOwn(state.items, itemId) ? state.items[itemId] : undefined;
   if (item?.id !== itemId) return [denied("/item", `item "${itemId}" is not in the state`)];
   const out: Rejection[] = [];
@@ -100,9 +92,10 @@ export function itemProblems(
 }
 
 export function attemptShape(attempt: unknown): Rejection[] {
-  if (!isObject(attempt) || !isObject(attempt.ref) || !STATES.includes(attempt.state as string))
-    return [denied("/attempt", "the current attempt is missing or malformed")];
-  return [];
+  const ref = isObject(attempt) && isObject(attempt.ref) ? attempt.ref : undefined;
+  const named = ref && REF_KEYS.every((key) => typeof ref[key] === "string" && ref[key] !== "");
+  if (named && STATES.includes((attempt as { state?: unknown }).state as string)) return [];
+  return [denied("/attempt", "the current attempt is missing or malformed")];
 }
 
 export function attemptProblems(
@@ -147,9 +140,13 @@ export function digestProblems(
   return out;
 }
 
-/** A relevant event after the position: it counts also when the text is the old one again (D11). */
-export function changeProblems(
-  state: WorkflowState<string>,
+/**
+ * A relevant event after the position: it counts also when the text is the old one again (D11). The
+ * callers have checked the item, and have made its brief once.
+ */
+export function changeProblems<N extends string>(
+  state: WorkflowState<N>,
+  setup: AuthorizationSetup<N>,
   itemId: string,
   revision: unknown,
 ): Rejection[] {
@@ -160,15 +157,7 @@ export function changeProblems(
   // a position that is still to come would hide every change until then
   if (since > (state.events.at(-1)?.seq ?? 0))
     return [malformed("/workflowRevision", `${String(revision)} is after the last event`)];
-  const hit = state.events.find((e) => {
-    if (e.seq <= since) return false;
-    if (changesConfig(e)) return true;
-    if (e.type !== "item.edited") return false;
-    const p = e.payload as { id?: unknown; changed?: unknown } | null;
-    if (p?.id !== itemId) return false;
-    // an edit that does not say what it changed counts
-    return !Array.isArray(p.changed) || p.changed.some((k) => RELEVANT_ITEM_FIELDS.includes(k));
-  });
+  const hit = relevantEvent(state, setup, state.items[itemId]!, since);
   return hit ? [denied("/revision", `${hit.type} at seq:${hit.seq} came after ${revision}`)] : [];
 }
 

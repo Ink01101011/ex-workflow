@@ -34,7 +34,6 @@ import {
   type Current,
 } from "./authorization-current.ts";
 import {
-  absentProblems,
   attemptProblems,
   attemptShape,
   changeProblems,
@@ -52,15 +51,22 @@ import {
   timeProblems,
   unsupported,
 } from "./authorization-checks.ts";
+import { copyOf, textProblems } from "./authorization-input.ts";
 import { readExt, writeExt } from "./ext.ts";
 
 type WorkerActor = Pick<AttemptIdentity, "actor" | "role">;
+
+/** A record that a call ended. `started`: it was used before, so its effect may have started. */
+export interface SupersededGrant {
+  grantId: string;
+  started: boolean;
+}
 
 const PENDING: readonly AttemptState[] = ["issued", "running"];
 
 /**
  * Writes a `requested` record and asks for the decision. An open record for the same item, action and
- * resource is superseded. The entry names no item: one with an item would end the run (D16).
+ * resource is superseded, and named in the result. The entry names no item: one with an item would end the run (D16).
  */
 export function requestAuthorization<N extends string>(
   state: WorkflowState<N>,
@@ -74,14 +80,17 @@ export function requestAuthorization<N extends string>(
     by: string;
   },
   current: Current,
-): Checked<WorkflowState<N>> {
-  const absent = absentProblems({ input, current });
-  if (absent.length) return refuse(absent);
+): Checked<{ state: WorkflowState<N>; superseded: SupersededGrant[] }> {
+  const given = copyOf({ input, current });
+  if (!given.ok) return given;
+  ({ input, current } = given.value);
   const read = readBook(readExt(state, AUTHORIZATION_KEY));
   if (!read.ok) return read;
   const { grantId, action, resource, identity, workflowRevision, by } = input;
   if (!isObject(identity)) return refuse([malformed("/identity", "the request has no identity")]);
   const { runId, dispatchId, itemId, attemptId, role, actor } = identity;
+  const texts = textProblems({ grantId, action, resource, actor, role, requestedBy: by });
+  if (texts.length) return refuse(texts);
   const ref: AttemptRef = { runId, dispatchId, itemId, attemptId };
   const rule = ruleOf(setup, action);
   if (!rule.ok) return rule;
@@ -93,7 +102,7 @@ export function requestAuthorization<N extends string>(
   if (problems.length) return refuse(problems);
   const digests = checkCurrent(state, setup, itemId, current);
   if (!digests.ok) return digests;
-  const changed = changeProblems(state, itemId, workflowRevision);
+  const changed = changeProblems(state, setup, itemId, workflowRevision);
   if (changed.length) return refuse(changed);
   const { now } = current;
   const record: AuthorizationRecord = {
@@ -115,12 +124,14 @@ export function requestAuthorization<N extends string>(
   };
   let s = state;
   let book = read.value;
+  const superseded: SupersededGrant[] = [];
   for (const r of read.value.records) {
     if (!isOpen(r) || r.attempt.itemId !== itemId) continue;
     if (r.action !== action || r.resource !== resource) continue;
     const ended = supersede(s, book, r, by, `replaced by grant ${JSON.stringify(grantId)}`, now);
     if (!ended.ok) return ended;
     ({ state: s, book } = ended.value);
+    superseded.push(ended.value.grant);
   }
   s = raisePending(s, { kind: "decision", question: questionOf(record) }, now);
   const pendingId = s.pending.at(-1)!.id;
@@ -128,7 +139,7 @@ export function requestAuthorization<N extends string>(
   if (!added.ok) return added;
   const payload = { ...about(record), pending: pendingId };
   s = appendEvent(s, "authorization.requested", by, payload, now);
-  return accept(writeExt(s, AUTHORIZATION_KEY, added.value));
+  return accept({ state: writeExt(s, AUTHORIZATION_KEY, added.value), superseded });
 }
 
 /**
@@ -150,8 +161,9 @@ export function issueAuthorization<N extends string>(
   },
   current: Current,
 ): Checked<WorkflowState<N>> {
-  const absent = absentProblems({ input, current });
-  if (absent.length) return refuse(absent);
+  const given = copyOf({ input, current });
+  if (!given.ok) return given;
+  ({ input, current } = given.value);
   const found = find(state, input.grantId);
   if (!found.ok) return found;
   const { book, record } = found.value;
@@ -171,7 +183,7 @@ export function issueAuthorization<N extends string>(
     () => itemProblems(state, record.attempt.itemId, record.run),
     () => attemptProblems(record.attempt, current.attempt, PENDING),
     () => currentProblems(state, setup, record, current),
-    () => changeProblems(state, record.attempt.itemId, record.workflowRevision),
+    () => changeProblems(state, setup, record.attempt.itemId, record.workflowRevision),
     () => issuerProblems(state, rule.value, record, issuer(by, actor), workers),
   );
   if (problems.length) return refuse(problems);
@@ -233,8 +245,9 @@ export function consumeAuthorization<N extends string>(
   },
   current: Current,
 ): Checked<{ state: WorkflowState<N>; grant: AuthorizationGrant }> {
-  const absent = absentProblems({ input, current });
-  if (absent.length) return refuse(absent);
+  const given = copyOf({ input, current });
+  if (!given.ok) return given;
+  ({ input, current } = given.value);
   const found = find(state, input.grantId);
   if (!found.ok) return found;
   const { book, record } = found.value;
@@ -254,7 +267,11 @@ export function consumeAuthorization<N extends string>(
   if (before.length) return refuse(before);
   const digests = checkCurrent(state, setup, itemId, current);
   if (!digests.ok) return digests;
-  const old = digestProblems(request, digests.value, "the request");
+  const old = firstOf(
+    () => digestProblems(request, digests.value, "the request"),
+    // not only by way of the request: the grant itself has to be for what is current
+    () => digestProblems(record, digests.value, `grant "${grantId}"`),
+  );
   if (old.length) return refuse(old);
   const { now } = current;
   const used = useRecord(book, grantId, request, now);
@@ -262,7 +279,7 @@ export function consumeAuthorization<N extends string>(
   const rule = ruleOf(setup, record.action);
   if (!rule.ok) return rule;
   const after = firstOf(
-    () => changeProblems(state, itemId, record.workflowRevision),
+    () => changeProblems(state, setup, itemId, record.workflowRevision),
     () => [
       ...issuerProblems(
         state,
@@ -292,8 +309,9 @@ export function revokeAuthorization<N extends string>(
   input: { grantId: string; by: string; reason: string },
   now: Timestamp,
 ): Checked<{ state: WorkflowState<N>; started: boolean }> {
-  const absent = absentProblems({ input });
-  if (absent.length) return refuse(absent);
+  const given = copyOf({ input });
+  if (!given.ok) return given;
+  ({ input } = given.value);
   const found = find(state, input.grantId);
   if (!found.ok) return found;
   const { book, record } = found.value;
@@ -308,19 +326,22 @@ export function revokeAuthorization<N extends string>(
 
 /**
  * Marks every open record of the item that no longer matches `current` as superseded and closes its
- * entry. An issued grant that has expired counts too: it cannot be used any more.
+ * entry. An issued grant that has expired counts too: it cannot be used any more. One that was
+ * `started` needs what a revoke of it needs: the host cancels and reconciles.
  */
 export function supersedeStale<N extends string>(
   state: WorkflowState<N>,
   setup: AuthorizationSetup<N>,
   itemId: string,
   current: Current,
-): Checked<{ state: WorkflowState<N>; superseded: string[] }> {
-  const absent = absentProblems({ current });
-  if (absent.length) return refuse(absent);
+): Checked<{ state: WorkflowState<N>; superseded: SupersededGrant[] }> {
+  const given = copyOf({ current });
+  if (!given.ok) return given;
+  ({ current } = given.value);
   const read = readBook(readExt(state, AUTHORIZATION_KEY));
   if (!read.ok) return read;
   const { attempt, now } = current;
+  if (typeof itemId !== "string") return refuse([denied("/item", "no item is named")]);
   // facts of another item, or none at all, would make every record look stale
   const facts = [...attemptShape(attempt), ...timeProblems(now)];
   if (!facts.length && attempt.ref.itemId !== itemId)
@@ -330,7 +351,7 @@ export function supersedeStale<N extends string>(
   if (facts.length) return refuse(facts);
   let s = state;
   let book = read.value;
-  const superseded: string[] = [];
+  const superseded: SupersededGrant[] = [];
   for (const r of read.value.records) {
     if (!isOpen(r) || r.attempt.itemId !== itemId) continue;
     let stale = [
@@ -343,7 +364,7 @@ export function supersedeStale<N extends string>(
       if (!digests.ok) return digests;
       stale = [
         ...digestProblems(r, digests.value, `grant "${r.grantId}"`),
-        ...changeProblems(state, itemId, r.workflowRevision),
+        ...changeProblems(state, setup, itemId, r.workflowRevision),
       ];
       if (r.expiresAt !== undefined && Date.parse(now) >= Date.parse(r.expiresAt))
         stale.push(denied("/expiresAt", "expired"));
@@ -353,7 +374,7 @@ export function supersedeStale<N extends string>(
     const ended = supersede(s, book, r, "system", reason, now);
     if (!ended.ok) return ended;
     ({ state: s, book } = ended.value);
-    superseded.push(r.grantId);
+    superseded.push(ended.value.grant);
   }
   if (!superseded.length) return accept({ state, superseded });
   return accept({ state: writeExt(s, AUTHORIZATION_KEY, book), superseded });
@@ -370,14 +391,16 @@ function supersede<N extends string>(
   by: string,
   reason: string,
   now: Timestamp,
-): Checked<{ state: WorkflowState<N>; book: AuthorizationBook }> {
+): Checked<{ state: WorkflowState<N>; book: AuthorizationBook; grant: SupersededGrant }> {
   const ended = endRecord(book, record.grantId, "superseded", { by, reason }, now);
   if (!ended.ok) return ended;
   const s = closeEntry(state, record, by, reason, now);
-  const payload = { ...about(record), reason };
+  const { started } = ended.value;
+  const payload = { ...about(record), reason, started };
   return accept({
     state: appendEvent(s, "authorization.superseded", by, payload, now),
     book: ended.value.book,
+    grant: { grantId: record.grantId, started },
   });
 }
 

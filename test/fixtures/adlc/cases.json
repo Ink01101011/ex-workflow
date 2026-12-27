@@ -1988,6 +1988,90 @@
       }
     },
     {
+      "name": "authorization: a bidirectional character in the resource is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#\u202eniam"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a zero-width character in the action is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "action": "git\u200b.push"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a control character in the actor is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\u0007"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a tag character in the actor is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\udb40\udc41"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: names in other scripts and an emoji are accepted",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#ไทย/日本/🚀"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": [{ "grantId": "g-1", "status": "requested", "uses": 0 }]
+      }
+    },
+    {
       "name": "authorization: workflowRevision with a trailing newline is refused",
       "check": "authorization",
       "ops": [

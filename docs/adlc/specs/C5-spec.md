@@ -107,13 +107,14 @@ A missing item, role, acceptance list or stage list is `invalid-shape`, never an
 |---|---|---|
 | Acceptance criteria, title, description | Yes, by digest and by `item.edited` | Yes, by `item.edited` |
 | `type`, `parent`, `dependsOn`, `traces`, `affects`, `impactAnalysis` | Yes, both ways | Yes, by `item.edited` |
-| `role` of the item, or that role's definition | Yes, by digest | No: the author set is computed again at the gate |
+| `role` of the item, or that role's definition | Yes, by digest, by `item.edited`, and by `role.retired` of that role (a definition can only change after it) | No: the author set is computed again at the gate |
+| The stage of the item | Yes, by digest and by `item.transition` with another stage | No: a gate is asked on the stage it guards |
 | Priority, weight, deadline, class of service, tags, iteration, phase | No | No |
 | Budget left, spent, run history, prior handoffs | No | No |
-| A dependency's result or answer (`upstream`) | Yes, by digest | No: a changed file arrives as `repo.changed` or a new subject |
+| A dependency's result or answer (`upstream`), the result of what a bug or change request `affects`, or of the parent of a question | Yes, by digest and by `item.completed` with another result than the one before. An answer is final: it cannot return to an old value | No: a changed file arrives as `repo.changed` or a new subject |
 | A bug or change request filed against the item | No: it is not a change of the spec. Who files it may revoke | No |
-| Gate definition or stage policy | Yes, through the profile text | No: the gate asks its present questions again |
-| Config value (also a budget in the config), agreements | Yes, through the profile text. Config also by event (`changesConfig`, D13) | Config: yes, by event (`changesConfig`, D13). Agreements: no |
+| Gate definition or stage policy | Yes, through the profile text and by event (`changesConfig`, D13) | No: the gate asks its present questions again |
+| Config value (also a budget in the config), agreements | Yes, through the profile text. Config also by event (`changesConfig`, D13), agreements by `agreement.retired`: one that comes back, or goes again, was retired in between | Config: yes, by event (`changesConfig`, D13). Agreements: no |
 | Another role added or changed | No; the issuer's own right is checked again at use | No |
 | Event of another item, planner event, lesson, accounting | No | No |
 | New attempt of the same dispatch | Yes: attempt id | No for reports already accepted; the new attempt brings its own |
@@ -121,7 +122,12 @@ A missing item, role, acceptance list or stage list is `invalid-shape`, never an
 | A person rejects the gate (`gate.failed`) | Yes: run number | Yes. `decide()` writes no `item.rework` here, so `freshEvidence` alone would still count it |
 | New subject (another commit or artifact) | No by itself: `resource` must name the exact object when the action is about one | Yes, and it stays so when the first one is delivered again |
 | Integration or merge (subject stage `integrated`) | As above | Yes, also when the bytes are the same |
-| `repo.changed`, path cited by the context snapshot | Yes, by digest (`context.stale`) | See the next two rows |
+| `repo.changed`, path cited by the context snapshot | Yes, by digest (`context.stale`) and by event, also when the path was stale already: the event does not tell what the file holds | See the next two rows |
+| Another context snapshot of the item, by whoever | Yes, by digest and by `item.evidence`, when its `ref` or its data is not that of the snapshot before it | No |
+| The role that recorded a snapshot of the item is retired: its snapshot no longer counts | Yes, by digest and by `role.retired` | No |
+| The two rows above and cited paths, when the methodology gives briefs no context | No | See the next two rows |
+| `facts`: job and unit of `drive` | Yes, by digest and by `drive.changed`: of `update` when it names a key of the job or this unit, and of `measure`, which writes a done row of the job | No |
+| `facts` of any other host | Yes, by digest; by event when the setup has `factsChanged` (section 10) | No |
 | `repo.changed`, path inside the report's `scope`, or the report has no `scope` | No | Yes |
 | `repo.changed`, path outside the `scope`, or its revision is the report's own commit | No | No |
 | Harness digest no longer pinned for the kind | No | Yes |
@@ -129,6 +135,7 @@ A missing item, role, acceptance list or stage list is `invalid-shape`, never an
 | # | Decision | Reason | Refused |
 |---|---|---|---|
 | D11 | Approval: digest and event check, both must hold. After A → B → A the approval of A stays dead | The answer must not depend on whether somebody looked while the brief was B | Digest only |
+| D11a | An event counts when it may have moved a text, also when the text is the old one again. One that shows it changed nothing (an equal snapshot, an equal result, an empty review) does not count. One that does not tell counts: a payload that cannot be read, an `update` of `drive` that sets the old value, a `repo.changed` on a path that was stale already | A wrong "no change" uses an approval of something else; a wrong "change" costs one more question | Denying on every event of the item |
 | D12 | Evidence: events only, no digest | The gate check is pure and cannot hash; every relevant edit leaves an event | Storing the whole brief text with each report |
 | D13 | A config change is relevant as a whole | The engine cannot know what a config key means. A needless new approval costs minutes, a wrong "fresh" costs the action. `changeConfig` already refuses while an iteration is open | A list of keys for each methodology (D1 may give one) |
 
@@ -156,8 +163,8 @@ Expired is not a status: it is `now >= expiresAt`, computed at each check. `reje
 | # | Decision | Reason | Refused |
 |---|---|---|---|
 | D14 | Own `ext` key, one array for all items | One read under the lock sees every approval | A field on the item: a core type and every bundle would change |
-| D15 | Nothing is deleted. Bound: one record for each request; at most 16 open (`requested` or `issued`) records an item; `action` and `resource` at most 512 characters, notes at most 500 | The book grows as the event log does, with attempts and not with time | Pruning: the audit of A would be lost |
-| D16 | The approval goes through `raisePending` and `decide()`, kind `decision`, **without** `item`. The question names item, action, resource, actor and attempt | An entry with an item on a running item moves it to `awaiting_human`, and `decide()` then ends its run as unknown usage | A second approval queue; an entry with `item` |
+| D15 | `action`, `resource`, `actor`, the actor of the issuer and the grant id have no control, bidirectional or zero-width character: the person sees the name that is approved. Nothing is deleted. Bound: one record for each request; at most 16 open (`requested` or `issued`) records an item; `action` and `resource` at most 512 characters, notes at most 500 | The book grows as the event log does, with attempts and not with time | Pruning: the audit of A would be lost |
+| D16 | The approval goes through `raisePending` and `decide()`, kind `decision`, **without** `item`. The question names item, action, resource, actor and attempt | An entry with an item on a running item moves it to `awaiting_human`, and `decide()` then ends its run as unknown usage | A second approval queue; an entry with `item`. Known limit: in `drive` a decision without an item is about the job, so an open question holds back the start of every unit until it is answered (security review F3). Changing that would grow `drive`; the runtime of #62 handles it, see section 11 |
 | D17 | Only `issueAuthorization` issues. It calls `decide()` itself. A plain `decide()` (for example `exwf decide`) closes the entry and issues nothing; a new request is then needed | For an entry without a gate `decide()` does not check who decides | Reading a recorded decision back as an approval |
 | D18 | A grant is requested for an attempt that exists and is pending: `issued` (queued), or `running` for a privileged action found on the way. A retry needs a new approval | A crashed attempt may have done the action already | A grant for a dispatch |
 | D19 | The record stores `run` (`runOf(item)`). At use the item must be `in_progress` and in the same run | Cancel, release, rework, block and drop then deny from core state alone, without C3's records | Trusting the attempt record only |
@@ -169,11 +176,11 @@ Expired is not a status: it is `now >= expiresAt`, computed at each check. `reje
 | # | Decision | Reason | Refused |
 |---|---|---|---|
 | D20 | An action that is not listed counts as irreversible: issuer `human`, `once`, at most 15 minutes | Forgetting to list an action must not make it easier | Refusing it (nobody could approve), or a default role |
-| D21 | A role issuer must be registered, hold `approve-gate` and the capability of the rule, and be in neither `workersOf` nor `authorsOf` of the item. It must give its `actor`, and that actor must not be the grant's actor nor any known worker actor | One agent under two roles is still one agent | Comparing role ids only |
+| D21 | A role issuer must be registered, hold `approve-gate` and the capability of the rule, and must not have worked on the item: not in `workersOf`, never dispatched for the item, also not before a rework (this includes every role of `authorsOf`), and not the role of a record of the item or of a `workers` entry. It must give its `actor`, and that actor must not be the grant's actor nor any known worker actor | One agent under two roles is still one agent | Comparing role ids only |
 | D22 | The issuer's right is checked again at each use | The role may have lost the capability or worked on the item since | Checking once |
 | D23 | For `human` the engine checks the word only; a given `actor` is compared as in D21 | The engine cannot see a person | Pretending otherwise: see section 11 |
 
-Known worker actors = the actor of every record of the item, plus `workers`, which the caller must pass: every attempt of the item that C3 has stored. A missing or malformed list refuses.
+Known worker actors = the actor of every record of the item, plus `workers`, which the caller must pass: every attempt of the item that C3 has stored. A missing or malformed list refuses, and so does one that lacks an actor of a record of the item: it is not the whole list.
 
 ## 5. Linearization point
 
@@ -196,7 +203,7 @@ Known worker actors = the actor of every record of the item, plus `workers`, whi
 | D26 | A `once` grant is consumed even when the effect then fails | Whether a failed push reached the server is often unknown | Giving the grant back |
 | D27 | When current state, texts, digests, time or attempt cannot be established: refuse | The comment of 2026-12-27 asks for it | A last known value |
 
-Order of checks in `consumeAuthorization` (all problems of one step are listed; a later step runs only if the earlier passed): book readable → record exists → status `issued` → item in progress and same run → attempt is the record's and is pending → current texts equal the given texts → the request's `inputDigest` and `profileRevision` equal the current ones → `checkGrant` of the grant built from the record against the request and `now` → no relevant `item.edited` or `config.changed` after the record's position → issuer still allowed → write.
+Order of checks in `consumeAuthorization` (all problems of one step are listed; a later step runs only if the earlier passed): book readable → record exists → status `issued` → item in progress and same run → attempt is the record's and is pending → current texts equal the given texts → the request's `inputDigest` and `profileRevision` equal the current ones → those of the record do too → `checkGrant` of the grant built from the record against the request and `now` → no relevant event (table 3.2) after the record's position → issuer still allowed → write.
 
 ### What C1 (bantamkit #377) has to do
 
@@ -340,6 +347,22 @@ Base for approvals: item T-1 in progress, brief A, attempt a-1 `issued`, grant g
 | N70 | A validated, then integrated, then B delivered, then A delivered again | `integrated` (and `other-subject`) | subject history | C5-3 |
 | N71 | Approval issued, then a kanban review changes the config and another changes it back (A → B → A) | GD `/revision` | event check | C5-6 |
 | N72 | Evidence accepted, then a scrum retrospective changes the Definition of Done | `config-changed` | `changesConfig` | C5-6 |
+| N73 | The item goes to another stage and back in the same run | GD `/revision` | event check: `item.transition` | C5-7 |
+| N74 | An agreement comes and is retired again | GD `/revision` | event check: `agreement.retired` | C5-7 |
+| N75 | A cited path changes, then the same snapshot is recorded again | GD `/revision` | event check: `repo.changed` | C5-7 |
+| N76 | Another snapshot, then the first one again | GD `/revision` | event check: `item.evidence` | C5-7 |
+| N77 | The recorder of the snapshot is retired and registered again | GD `/revision` | event check: `role.retired` | C5-7 |
+| N78 | A dependency, an affected item or the parent of a question completes anew, and then as before | GD `/revision` | event check: `item.completed` | C5-7 |
+| N79 | The job or the unit of `drive` changes and changes back | GD `/revision` | event check: `drive.changed` | C5-7 |
+| N80 | Facts of a host change and change back; the hook says so, answers nothing clear, or throws | GD `/revision` | `factsChanged` | C5-7 |
+| N81 | A role that worked on the item before a rework, or under an older record, issues | GD `/issuedBy` | D21: every dispatch, every record | C5-7 |
+| N82 | `workers` lacks an actor that a record of the item names | `invalid-shape` `/workers` | D21 | C5-7 |
+| N83 | A control, bidirectional or zero-width character in action, resource, actor, grant id or the actor of the issuer | `invalid-shape` at that field | D15 | C5-7 |
+| N84 | Junk in any field of any argument: BigInt, a cyclic object, a symbol, a getter that throws | A refusal, never a throw | shape before use | C5-7 |
+| N85 | A sweep with a current attempt that lacks one of its four ids | GD `/attempt`; nothing is superseded | attempt shape | C5-7 |
+| N86 | A request whose getter gives the current digest first and the old one after | GD `/inputDigest`; read once | arguments are copied | C5-7 |
+| N87 | The grant is for an old digest, the request for the current one, and the resource is wrong too | GD `/inputDigest` only | the record is compared with current itself | C5-7 |
+| N88 | A used `attempt` grant is superseded by a sweep or by a new request | `started: true` in the result and in the event | `started` | C5-7 |
 
 Positive controls:
 
@@ -358,6 +381,9 @@ Positive controls:
 | P11 | Unwrapped methodology, state without books | Every present test unchanged | C5-4 |
 | P12 | `attempt` grant used twice in one attempt, then revoked | Two uses, then GD `/status` | C5-2 |
 | P13 | A kanban review or a scrum retrospective that changed nothing | Approval and evidence both stay | C5-6 |
+| P14 | An equal snapshot again, a path nobody cites, another role retired, other evidence; or no context in the briefs at all | Consumed | C5-7 |
+| P15 | A dependency completes with the same result; an item no brief takes from completes | Consumed | C5-7 |
+| P16 | `drive` updates another unit; `factsChanged` answers `false` | Consumed | C5-7 |
 
 ## 9. Shared fixture
 
@@ -447,6 +473,8 @@ export interface DigestPair { text: string; digest: Digest }
 export interface AuthorizationSetup<N extends string> {
   methodology: Methodology<unknown, N>; policy: AuthorizationPolicy;
   facts: (state: WorkflowState<N>, item: WorkItem) => Record<string, unknown>;
+  /** Whether an event may have changed `facts` of the item; anything but `false` counts (D11). */
+  factsChanged?: (event: Event, item: WorkItem) => boolean;
 }
 export interface Current { attempt: AttemptRecord; brief: DigestPair; profile: DigestPair; now: Timestamp }
 /** The two texts of the state as it is; the host hashes them. */
@@ -459,8 +487,11 @@ export function issuerProblems<N extends string>(state: WorkflowState<N>, rule: 
 export function authorizationsOf(state: WorkflowState<string>, itemId?: string): Checked<AuthorizationRecord[]>;
 
 // src/interface/authorization.ts: every function returns a new state or refuses
+/** A record that a call ended. `started`: it was used before, so its effect may have started. */
+export interface SupersededGrant { grantId: string; started: boolean }
 export function requestAuthorization(state, setup, input: { grantId: string; action: string; resource: string;
-  identity: AttemptIdentity; workflowRevision: WorkflowRevision; by: string }, current: Current): Checked<WorkflowState<N>>;
+  identity: AttemptIdentity; workflowRevision: WorkflowRevision; by: string },
+  current: Current): Checked<{ state: WorkflowState<N>; superseded: SupersededGrant[] }>;
 export function issueAuthorization(state, setup, input: { grantId: string; decision: "approve" | "reject"; by: string;
   actor?: string; note: string; expiresAt?: Timestamp; workers: readonly WorkerActor[] },
   current: Current): Checked<WorkflowState<N>>;
@@ -471,11 +502,14 @@ export function revokeAuthorization(state, input: { grantId: string; by: string;
   now: Timestamp): Checked<{ state: WorkflowState<N>; started: boolean }>;
 /** Marks every open record of the item that no longer matches `current` as superseded and closes its entry. */
 export function supersedeStale(state, setup, itemId: string,
-  current: Current): Checked<{ state: WorkflowState<N>; superseded: string[] }>;
+  current: Current): Checked<{ state: WorkflowState<N>; superseded: SupersededGrant[] }>;
 ```
 
 - `purpose: "start"` needs the attempt `issued`; `"effect"` needs it `running`.
-- The event check looks at `item.edited` of the item whose `changed` meets `RELEVANT_ITEM_FIELDS`, and at every event for which `changesConfig` is true (D13), both after the number in the record's `workflowRevision`. The path is `/revision`.
+- The event check (`relevantEvent` in `src/interface/authorization-events.ts`) looks at every event after the number in the record's `workflowRevision` that table 3.2 names. The path is `/revision`.
+- Every argument is copied once before it is checked, so a getter cannot answer two checks differently. An argument that is not data (a function, a symbol, a getter that throws) is `invalid-shape`. No function that returns `Checked` throws for a malformed argument.
+- The current attempt needs all four ids, not empty; without them a sweep ends nothing.
+- `superseded` names each record the call ended. `started: true` means the same as from a revoke: the grant was used, so its effect may have started. The event `authorization.superseded` has `started` too.
 - `issueAuthorization` runs the current check first: a brief that changed while the question was open is refused, and `supersedeStale` closes it.
 - `issueAuthorization` checks that the entry is open before it calls `decide()`, which throws for an unknown one. An error thrown by the methodology's own `afterDecide` goes to the caller; nothing is stored then.
 - Anybody may revoke; it can only remove a permission. `by` and `reason` must not be empty.
@@ -569,7 +603,9 @@ For C3 (#62):
 6. `acceptExecution`, `complete()` and the charge in one write; keep refused reports and denied uses as own events.
 7. Always pass the wrapped methodology to `complete()` and `decide()`; stop when `untrustedPasses` is not empty.
 8. Offer a way to verify again while an item is `awaiting_human` (N58), without `next()`; otherwise only a rejection leads out.
-9. `started: true` from a revoke: cancel, then reconcile; an unknown outcome waits for a person.
+9. `started: true` from a revoke, or of a record in `superseded` (`supersedeStale`, `requestAuthorization`): cancel, then reconcile; an unknown outcome waits for a person.
+10. In `drive` an open authorization question holds back the start of every unit (D16, security review F3). The runtime has to handle it: ask while other units already run, or answer before it plans, and close stale questions with `supersedeStale`. `dist/drive` must not grow for this.
+11. When `facts` can return to an old value, give `factsChanged` too. The engine knows the events of `drive` only; the frozen base and harness of an experimentation, for example, are facts of the host. Without the hook such a change denies while it lasts, and no longer after it was undone.
 
 Limits, which no fake host can remove:
 
