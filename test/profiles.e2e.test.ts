@@ -13,6 +13,7 @@ import { profilePasses } from "../src/interface/profile-passes.ts";
 import { recordPlan } from "../src/interface/profile-plan.ts";
 import {
   AUDITOR,
+  CODE_AUDITOR,
   bindingOf,
   BUG,
   GATE,
@@ -75,7 +76,7 @@ test("P1: one feature in scrum and in kanban: equal requirements, another path, 
     ask();
     run.evidence("test-run");
     ask();
-    run.evidence("code-review", AUDITOR);
+    run.evidence("code-review", CODE_AUDITOR);
     ask();
     run.finish({ produced: [{ kind: "design-alternatives", ref: "d.md" }] });
     here();
@@ -145,7 +146,7 @@ test("P3: a feature at medium: the code review is asked, no person; in all six",
   for (const flow of FLOWS) {
     const run = new Run(flow).ground().plan().toGate().proof("medium", ["test-run"]);
     assert.match(refusal(run), /"code-review" is missing$/, flow.name);
-    run.evidence("code-review", AUDITOR);
+    run.evidence("code-review", CODE_AUDITOR);
     const produced = [...(flow.produced ?? []), { kind: "design-alternatives", ref: "d.md" }];
     run.finish({ produced });
     assert.equal(run.passed, true, flow.name);
@@ -165,7 +166,7 @@ test("P4: a release at high: the integrated artifact, the security review and a 
     // what was seen before the integration does not speak for it
     assert.match(refusal(run), /"rollback-check" is stale/, flow.name);
     for (const kind of CHECKS) run.evidence(kind);
-    run.evidence("code-review", AUDITOR);
+    run.evidence("code-review", CODE_AUDITOR);
     assert.match(refusal(run), /"security-review" is stale/, flow.name);
     run.evidence("security-review", AUDITOR).finish();
     assert.equal(run.item.status, "awaiting_human", flow.name);
@@ -191,6 +192,13 @@ const FAULTS = [
 ] as const;
 type Fault = (typeof FAULTS)[number];
 
+/** Each kind of review of the random profiles has a reviewer of its own. */
+const REVIEWERS = {
+  "security-review": AUDITOR,
+  "code-review": CODE_AUDITOR,
+  x: { role: "third-auditor", actor: "agent-third" },
+};
+
 /** One random item at high risk at the gate; undefined when these profiles give no plan. */
 function highRisk(flow: Flow, pick: (n: number) => number) {
   const one = <T>(list: readonly T[]): T => list[pick(list.length)]!;
@@ -207,8 +215,11 @@ function highRisk(flow: Flow, pick: (n: number) => number) {
     profiles,
     active: profiles.map((p): `${string}@${number}` => `${p.id}@${p.version}`),
     harness: { "test-run": [HARNESS], x: [HARNESS] },
+    reviewers: Object.values(REVIEWERS).map((w) => w.role),
   });
   const run = new Run(flow, { binding, item: BUG });
+  const third = { ...run.s.roles["auditor"]!, id: "third-auditor" };
+  run.s = { ...run.s, roles: { ...run.s.roles, [third.id]: third } };
   const said: OperatorWord = { by: "human", reason: "a random word" };
   if (pick(3) === 0) said.atLeast = one(["low", "medium", "high", "critical"] as const);
   if (pick(3) === 0) said.drop = [one(["acceptance", "grounding", "record:notes", "review:x"])];
@@ -280,4 +291,37 @@ for (const flow of FLOWS)
     for (const fault of FAULTS) assert.ok((seen.get(fault) ?? 0) >= 3, `${fault}: too few rounds`);
   });
 
-const review = (run: Run, kind: string, who = AUDITOR) => run.evidence(kind, who);
+const review = (run: Run, kind: string, who = REVIEWERS[kind as keyof typeof REVIEWERS]) =>
+  run.evidence(kind, who);
+
+/** The flows with the gate on the stage of the author, and those with a stage for reviews. */
+const OWN_STAGE = FLOWS.filter((f) =>
+  ["drive", "investigation", "experimentation"].includes(f.name),
+);
+const REVIEW_STAGE = FLOWS.filter((f) => !OWN_STAGE.includes(f));
+
+test("P4: with a stage for reviews one reviewer brings both reviews of a release", () => {
+  assert.equal(REVIEW_STAGE.length, 3);
+  for (const flow of REVIEW_STAGE) {
+    const binding = bindingOf(flow, { reviewers: [AUDITOR.role] });
+    const run = new Run(flow, { binding, item: RELEASE }).plan().toGate().proof("high", CHECKS);
+    for (const kind of REVIEWS) run.evidence(kind, AUDITOR);
+    assert.equal(run.finish().item.status, "awaiting_human", flow.name);
+    assert.equal(run.decide().passed, true, flow.name);
+  }
+});
+
+test("N44b: one reviewer in the author's run does not bring both reviews", () => {
+  assert.equal(OWN_STAGE.length, 3);
+  for (const flow of OWN_STAGE) {
+    const run = new Run(flow, { item: RELEASE }).plan().toGate().proof("high", CHECKS);
+    for (const kind of REVIEWS) run.evidence(kind, AUDITOR);
+    assert.match(refusal(run), /review by "auditor" is not independent/, flow.name);
+    run.evidence("code-review", CODE_AUDITOR);
+    // the auditor was sent for the other kind, and that stays so
+    assert.match(refusal(run), /review by "auditor" is not independent/, flow.name);
+    run.evidence("security-review", { role: "assessor", actor: "agent-20" });
+    assert.equal(run.finish().item.status, "awaiting_human", flow.name);
+    assert.equal(run.decide().passed, true, flow.name);
+  }
+});

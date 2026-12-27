@@ -21,7 +21,7 @@ import type {
 } from "../core/types.ts";
 import { violation } from "../core/violation.ts";
 import { changesConfig, changesPlan } from "./config-events.ts";
-import { assessorIn } from "./evidence-independence.ts";
+import { assessorIn, independentIn } from "./evidence-independence.ts";
 import {
   EVIDENCE_KEY,
   trustedEvidence,
@@ -100,10 +100,6 @@ const ofAnother = (data: unknown, { commit, artifactDigest }: ArtifactSubject): 
   data.subject !== commit &&
   data.subject !== artifactDigest;
 
-/** Every kind that counts as a review under these options. */
-const reviewKinds = (o: TrustedEvidenceSettings): string[] =>
-  [o.review, ...(o.reviews ?? [])].map((r) => r.kind);
-
 /**
  * The risk assessments made of the item as it is now, by a role that made nothing of it: only these
  * may lower the level (D41, D41a).
@@ -118,7 +114,8 @@ function currentAssessments(
   const book = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
   // a subject comes from the entry of the item
   if (!book.ok) return [];
-  const mayLower = assessorIn(state, item, book.value.items[item.id]!, reviewKinds(o));
+  // a further review of the settings frees nobody here, or adding one would let a helper say low
+  const mayLower = assessorIn(state, item, book.value.items[item.id]!, o.review.kind);
   const after = lastChange(state, item.id, subject);
   const at = eventIndex(state).evidence.get(item.id) ?? [];
   // entries and events have the same order; an entry without its event has no position
@@ -155,6 +152,18 @@ function riskOf(
   return { level, factor: factor ?? null, high };
 }
 
+/**
+ * Whose review of a further kind is independent. A run sent into the author's run for this kind alone
+ * makes nobody an author here; for every other review and for the risk it does, or one more review in
+ * the settings would make a helper independent (D34b).
+ */
+function reviewerOf(state: State, item: WorkItem, kind: string) {
+  const book = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
+  // the caller has read the evidence of the item from it
+  if (!book.ok) return () => false;
+  return independentIn(state, item, book.value.items[item.id]!, kind);
+}
+
 const rankOf = (level: RiskLevel) => RISK_LEVELS.indexOf(level);
 
 /** Does a requirement hold that is asked from this level on? High risk by a factor is at least high. */
@@ -163,6 +172,14 @@ const askedFrom = (from: RiskLevel, risk: { level: RiskLevel; high: boolean }): 
 
 /** One run that speaks for or against a kind; without `item` it ended badly and brought none of it. */
 type Voice = Pick<FailedRun, "report" | "dispatched" | "stale"> & { item?: TrustedItem };
+
+/**
+ * Did a run that was sent for this review end against the item? A crash, a timeout or a cancel says
+ * nothing of it. When nobody knows what the run was sent for, the evidence it brought tells (D35c).
+ */
+const failedLook = ({ report, kinds }: FailedRun, kind: string): boolean =>
+  (report.outcome === "failed" || report.outcome === "inconclusive") &&
+  (kinds ? kinds.includes(kind) : report.evidence.some((e) => e.kind === kind));
 
 /** What is wrong with the evidence that decides for its kind; undefined when it is good. */
 function flaw(x: TrustedItem, o: TrustedEvidenceSettings): string | undefined {
@@ -188,7 +205,7 @@ function judge(
   const reports = new Set<string>();
   const bad = (what: string, fix: string) =>
     problems.push(violation(RULE, `gate "${gate}" on "${item.id}": ${what}`, fix, item.id));
-  const read = trustedEvidence(state, item, stage, reviewKinds(o));
+  const read = trustedEvidence(state, item, stage, o.review.kind);
   if (!read.ok) {
     const why = read.rejections.map((r) => `${r.path} ${r.message}`).join("; ");
     bad(`the evidence cannot be read: ${why}`, "repair the evidence book or the event it names");
@@ -226,28 +243,38 @@ function judge(
     return last!.item;
   };
   /**
-   * A kind this level does not ask for: a failure still counts when it is of the present commit or of
-   * the present artifact, whatever was recorded since, until a newer run on both that is `good`
-   * answers it (D35b).
+   * A kind this level does not ask for: a failure still counts, whatever artifact it was of and
+   * whatever was recorded since, until a newer run on the present commit and artifact that is `good`
+   * answers it (D35b). `ended`: runs that count as a failure whatever their evidence says.
    */
-  const unanswered = (kind: string, good: (x: TrustedItem) => boolean): void => {
-    const last = items
-      .filter((x) => x.evidence.kind === kind)
-      .filter((x) => {
-        const commit = x.report.commit === subject.commit;
-        const artifact = x.report.artifactDigest === subject.artifactDigest;
-        if (x.evidence.result !== "succeeded") return commit || artifact;
-        return commit && artifact && flaw(x, o) === undefined && good(x);
-      })
-      .reduce<TrustedItem | undefined>(
-        (a, b) => (a && a.dispatched > b.dispatched ? a : b),
-        undefined,
-      );
-    if (last && last.evidence.result !== "succeeded")
-      bad(
-        `"${kind}" says ${last.evidence.result} in run "${last.report.id}", which ended ${last.report.outcome}, and no newer run answers it`,
-        `run "${kind}" again, or record another artifact`,
-      );
+  const unanswered = (
+    kind: string,
+    good: (x: TrustedItem) => boolean,
+    ended: readonly FailedRun[] = [],
+  ): void => {
+    const answers = (x: TrustedItem) =>
+      x.report.commit === subject.commit &&
+      x.report.artifactDigest === subject.artifactDigest &&
+      flaw(x, o) === undefined &&
+      good(x);
+    const looks = [
+      ...items
+        .filter((x) => x.evidence.kind === kind)
+        .map((x) => ({ ...x, against: x.evidence.result !== "succeeded" }))
+        .filter((x) => x.against || answers(x)),
+      ...ended.map((f) => ({ ...f, against: true })),
+    ];
+    const last = looks.reduce<(typeof looks)[number] | undefined>(
+      (a, b) => (a && a.dispatched > b.dispatched ? a : b),
+      undefined,
+    );
+    if (!last?.against) return;
+    const { id, outcome, evidence } = last.report;
+    const said = evidence.filter((e) => e.kind === kind).at(-1)?.result ?? "nothing";
+    bad(
+      `"${kind}" says ${said} in run "${id}", which ended ${outcome}, and no newer run answers it`,
+      `run "${kind}" on the current artifact`,
+    );
   };
   const risk = riskOf(state, { ...item, stage }, gate, o, subject);
   for (const { kind, harness, from } of o.checks) {
@@ -262,17 +289,23 @@ function judge(
   const { review } = o;
   // the main review is asked at high risk whatever its level says
   const main = risk.high || (review.from !== undefined && askedFrom(review.from, risk));
+  const further = (o.reviews ?? []).map(({ kind, from }) => {
+    const mayReview = reviewerOf(state, { ...item, stage }, kind);
+    const free = (x: TrustedItem) => mayReview(x.evidence.verifier);
+    return { kind, asked: askedFrom(from, risk), free };
+  });
   const reviews = [
-    { kind: review.kind, asked: main },
-    ...(o.reviews ?? []).map((r) => ({ kind: r.kind, asked: askedFrom(r.from, risk) })),
+    { kind: review.kind, asked: main, free: (x: TrustedItem) => x.independent },
+    ...further,
   ];
-  for (const { kind, asked } of reviews) {
+  for (const { kind, asked, free } of reviews) {
     if (!asked) {
-      unanswered(kind, (x) => x.independent);
+      const ended = failed.filter((f) => failedLook(f, kind));
+      unanswered(kind, free, ended);
       continue;
     }
     const x = deciding(kind);
-    if (x && !x.independent)
+    if (x && !free(x))
       bad(
         `the review by "${x.evidence.verifier.role}" is not independent of the authors`,
         "let another role and another actor review it",

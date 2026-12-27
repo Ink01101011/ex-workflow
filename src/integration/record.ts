@@ -85,6 +85,8 @@ export interface Attempt {
   /** the fence of the last try to seal it after its end, when it has no lease any more */
   sealToken?: number;
   pending?: string;
+  /** its handoff asked for a review, and its gate refused it */
+  review?: true;
   answer?: { decision: "approve" | "reject"; by: string; at: Timestamp };
   /** refused reports, denied uses, and receipts after `late` with another digest; the first 8 are events (D8) */
   refused?: { count: number; digests: Digest[] };
@@ -239,6 +241,7 @@ const OF_ENDED: Checks = {
   sealed: oneOf(true),
   sealToken: positive,
   pending: nonEmpty,
+  review: oneOf(true),
   answer: closed({ decision: oneOf("approve", "reject"), by: nonEmpty, at: instant }),
 };
 const OPTIONAL: Checks = {

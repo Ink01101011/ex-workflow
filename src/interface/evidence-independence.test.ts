@@ -423,3 +423,22 @@ test("N127: when the runs of the authors are not known, whoever was at work or s
     [false, false, false, true, true],
   );
 });
+
+test("N132: a role that the actor of a maker had on this item does not lower the risk", () => {
+  const built = deliver(toVerify(work(start(), "dev", DEV)), who("agent-10", "lead"));
+  assert.equal(lowers(built, "qa"), true);
+  // the author, the deliverer, and another actor who was sent under the role of the author
+  const second = send(built, who("agent-12", "dev"));
+  for (const actor of [DEV.actor, "agent-10", "agent-12"]) {
+    const s = send(second, who(actor, "qa"), ["review"]);
+    assert.equal(lowers(s, "qa"), false, actor);
+    // also when an independent actor has the role as well, for an assessment names no actor
+    assert.equal(lowers(send(s, QA), "qa"), false, actor);
+    assert.equal(lowers(s, "ops"), true, "another role leads out");
+    assert.equal(lowers(s, "human"), true, "or a person");
+  }
+  assert.equal(lowers(send(second, QA), "qa"), true);
+  // before the work too
+  const early = send(start(), who(DEV.actor, "ops"));
+  assert.equal(lowers(toVerify(work(early, "dev", DEV)), "ops"), false);
+});

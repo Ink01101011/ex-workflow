@@ -14,6 +14,8 @@ type Given<N extends string> = Pick<IntegratedOptions<N>, "evidence" | "trustedH
 
 /** Where the plans of `ex-workflow/profiles` are; the runtime imports nothing of it. */
 const PLAN_BOOK = "adlc-profiles";
+/** The entry policy of their stages. */
+const PLAN_POLICY = "profile-plan";
 
 /** The guard the operator gave. Without a type check of the caller there may be anything here. */
 const givenGuard = <N extends string>(
@@ -35,6 +37,7 @@ export function guardOf<N extends string>({
     trustedHosts,
     wrap: (methodology) => withTrustedEvidence(methodology, settings),
     passes: (state, since) => untrustedPasses(state, settings, since),
+    startProblems: () => [],
     reviewKinds: () => [own.review, ...(own.reviews ?? [])].map((r) => r.kind),
     policy: (base) => base,
   };
@@ -51,6 +54,10 @@ export function guardDigest<N extends string>(
   return text.ok ? sha256(text.value) : undefined;
 }
 
+/** A job of `withProfiles`, also one that has no plan yet. */
+const asksForPlans = (state: WorkflowState<string>): boolean =>
+  state.stages.some((s) => s.entryPolicy.some((p) => p.kind === "custom" && p.id === PLAN_POLICY));
+
 /**
  * Why nothing may be decided with these options: a job with plans would lose what they ask for, or
  * the guard and the runtime would believe different hosts.
@@ -64,9 +71,9 @@ export function guardProblems<N extends string>(
   ];
   const guard = givenGuard(evidence);
   if (!guard)
-    return readExt(state, PLAN_BOOK) === undefined
-      ? []
-      : no("/options/evidence", "the items have plans of profiles, and the options give no guard");
+    return readExt(state, PLAN_BOOK) !== undefined || asksForPlans(state)
+      ? no("/options/evidence", "the items have plans of profiles, and the options give no guard")
+      : [];
   const same =
     guard.trustedHosts.every((h) => trustedHosts.includes(h)) &&
     trustedHosts.every((h) => guard.trustedHosts.includes(h));
@@ -85,4 +92,14 @@ export function passProblems<N extends string>(
     path: `/events/${seq}`,
     message: `item "${item}" passed gate "${gate}" at seq:${seq} without trusted evidence`,
   }));
+}
+
+/** Why the guard lets no run of the item start now; a later run is asked about like the first. */
+export function startProblems<N extends string>(
+  state: WorkflowState<N>,
+  options: Given<N>,
+  itemId: string,
+): Refusal[] {
+  const problems = guardOf(options)?.startProblems(state, itemId) ?? [];
+  return problems.map((message) => ({ code: "engine-refused", path: "/plan", message }));
 }

@@ -578,3 +578,21 @@ test("a verify attempt whose item moved on is still charged", () => {
   assert.equal(attemptOf(s).outcome, "verified");
   assert.equal(s.accounting.length, 1);
 });
+
+test("X78: a report whose author is its verifier: the question says why, and what a new run would meet", () => {
+  const path = "/evidence/0/verifier/actor";
+  const forged = {
+    code: "forged-attestation" as const,
+    path,
+    message: "cannot verify its own work",
+  };
+  const s = end(bench(), { refusals: [forged] });
+  const { kind, question } = s.pending[0]!;
+  assert.equal(kind, "decision");
+  assert.match(
+    question,
+    /refused because it names its author as the verifier \(a new run meets the same refusal while the setup is the same\): forged-attestation at/,
+  );
+  const other = end(bench(), { refusals: [{ ...forged, path: "/evidence/0/verifier/hostId" }] });
+  assert.doesNotMatch(other.pending[0]!.question, /same refusal/);
+});

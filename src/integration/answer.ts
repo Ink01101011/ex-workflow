@@ -11,6 +11,8 @@ import { authorizationsOf } from "../interface/authorization-current.ts";
 import { issueAuthorization } from "../interface/authorization.ts";
 import { currentOf, setupOf, workersOfItem } from "./current.ts";
 import { errorCode } from "./error-code.ts";
+import { approveAtGate, workAgain } from "./gate-answer.ts";
+import { changedSince } from "./gate-question.ts";
 import { guardProblems } from "./guard.ts";
 import type { IntegratedOptions, UseInput } from "./options.ts";
 import type { HostPorts } from "./ports.ts";
@@ -35,6 +37,11 @@ export interface PersonAnswer {
   /** who the person is, when the host knows more than `by` */
   actor?: string;
   note: string;
+  /**
+   * With `approve`, on the question about a run that a guarded gate refused: work again, and pass no
+   * gate. Every other question refuses it.
+   */
+  again?: true;
   /** required to approve a grant */
   expiresAt?: Timestamp;
 }
@@ -50,12 +57,14 @@ function readAnswer(given: unknown): Answer<PersonAnswer> {
     return refused("invalid-shape", "/", "the answer is not plain data");
   const out: Refusal[] = [];
   const bad = (path: string, message: string) => out.push({ code: "invalid-shape", path, message });
-  const { pendingId, decision, note, expiresAt } = v as Record<string, unknown>;
+  const { pendingId, decision, note, expiresAt, again } = v as Record<string, unknown>;
   if (typeof pendingId !== "string" || !pendingId) bad("/pendingId", "no question is named");
   if (decision !== "approve" && decision !== "reject")
     bad("/decision", 'the decision is neither "approve" nor "reject"');
   if (typeof note !== "string" || note.length > MAX_NOTE)
     bad("/note", `the note is not a text of at most ${MAX_NOTE} characters`);
+  if (again !== undefined && (again !== true || decision !== "approve"))
+    bad("/again", 'it is `true`, and goes with "approve" only');
   if (
     expiresAt !== undefined &&
     (typeof expiresAt !== "string" || instantAfter(expiresAt, 0) === undefined)
@@ -128,11 +137,17 @@ const stale = (message: string) => ({
   answer: refused("unsupported-transition", "/pendingId", message),
 });
 
+const NOT_AGAIN = refused(
+  "unsupported-transition",
+  "/again",
+  "the question is not about a run that a guarded gate refused",
+);
+
 /** The answer to every other question, by the one function of the engine that takes it. */
 function answerEntry<N extends string>(
   state: WorkflowState<N>,
   entry: PendingHuman,
-  { decision, by, note }: PersonAnswer,
+  { decision, by, note, again }: PersonAnswer,
   { options, now }: UseInput<N>,
 ): Answered<N> {
   const { id, item: itemId, kind } = entry;
@@ -145,13 +160,31 @@ function answerEntry<N extends string>(
   const about = item !== undefined && waitsSince(state, item, id);
   if (item && !about && kind === "gate" && decision === "approve")
     return stale(`"${itemId}" went on without it; reject closes the question`);
-  const ended = Object.values(read.value?.attempts ?? {}).some((a) => a.pending === id);
+  const attempts = Object.values(read.value?.attempts ?? {});
+  const attempt = attempts.find((a) => a.pending === id);
   if (kind === "gate" && by !== "human")
     return { answer: refused("engine-refused", "/by", 'a gate takes the word of "human"') };
+  const ofRun = kind === "gate" && item && about ? attempt : undefined;
+  if (again && !ofRun) return { answer: NOT_AGAIN };
   const { methodology } = setupOf(options, now);
+  if (ofRun && decision === "approve") {
+    const word = { id, by, note };
+    const open = attempts.find((a) => a.ref.itemId === ofRun.ref.itemId && a.outcome === undefined);
+    if (again && open)
+      return stale(`attempt "${open.ref.attemptId}" of "${itemId}" has not ended; answer then`);
+    const change = again ? undefined : changedSince(state, ofRun.ref.itemId, id);
+    if (change)
+      return stale(
+        `"${itemId}" is not what the question showed (${change}); plan the job for a new question, approve with "again", or reject`,
+      );
+    const said = again
+      ? workAgain(state, methodology, ofRun.ref.itemId, word, now)
+      : approveAtGate(state, methodology, ofRun, word, now);
+    return { state: settleAnswers(said, now), answer: { ok: true, value: {} } };
+  }
   // stores the answer about an ended attempt, and its rejection raises the blocker if it is the last one
   let s = settleAnswers(decide(state, id, decision, by, note, now, methodology), now);
-  if (item && about && kind !== "gate" && decision === "reject" && !ended) {
+  if (item && about && kind !== "gate" && decision === "reject" && !attempt) {
     const reason = note.trim() || `question "${id}" was rejected without a reason`;
     s = raiseBlocker(s, item.id, reason, by, "system", now);
   }
@@ -178,6 +211,7 @@ export function decideAnswer<N extends string>(
   const problems = personProblems(state, read.value, grant?.attempt.itemId ?? entry?.item);
   if (problems.length) return { answer: { ok: false, refusals: problems } };
   if (!entry) return { answer: gone(state, pendingId) };
+  if (grant && read.value.again) return { answer: NOT_AGAIN };
   try {
     return grant
       ? answerGrant(state, grant, read.value, input)

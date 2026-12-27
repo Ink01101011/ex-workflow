@@ -28,11 +28,13 @@ const binding: ProfileBinding = {
   start: ["dev"], // the stages in which work starts
   gates: [{ id: "release", stage: "review" }],
   harness: { "regression-test": [`sha256:${"0".repeat(64)}`] }, // the digest of your harness
+  reviewers: ["reviewer"], // a role you register, which does not work on the items
   trustedHosts: ["my-host"],
 };
 
 const methodology = withProfiles(kanban(), binding);
-// after init() and the ceremony that plans the item, and before it starts:
+// give init() the default roles and your `reviewer`; then,
+// after the ceremony that plans the item and before it starts:
 // const planned = recordPlan(state, { item: "T-1", by: "human" }, binding, now);
 ```
 
@@ -45,6 +47,20 @@ Ready profiles for seven classes of work are in [`docs/adlc/profiles`](../adlc/p
 3. The plan is frozen. A new version of a profile applies to new plans only; keep the old version in `profiles` as long as an item still uses it.
 
 `withProfiles` then asks for the plan three times: before the item starts, when it is completed at a guarded gate, and when a person approves there. An item without a plan does not start. `planView(plan, "high")` lists what is asked at a level.
+
+### When a plan gets weaker
+
+Whoever may edit an item can give it another class. So a new plan that lacks or loosens a row of the present one is refused at `/operator`, with the names of the rows. There are two ways on:
+
+- Undo the edit. The item has its plan already.
+- An operator gives a reason: `recordPlan(state, { item: "T-1", by: "human", operator: { by: "human", reason: "only a number changes" } }, binding, now)`. The same holds when you go back to an older version of a profile that asks for less.
+
+The operator is a person, or a role with `approve-gate` that made nothing of the item: it did not work on it, was not sent into a run of the author, and did not deliver the artifact. What was let go stays in the record. Show it to the person who decides:
+
+```ts
+const record = planOf(state, "T-1"); // { ok: true, value: { plan, gone, ... } }
+if (record.ok && record.value) planView(record.value.plan, "high", record.value.gone);
+```
 
 ## Risk, and the floor
 
@@ -64,7 +80,21 @@ What a worker writes in a handoff is not evidence for a `check` or a `review`. T
 
 **Record the dispatch of the author too.** Without it the engine cannot tell who made the work, so no review counts as independent, and the gate says "not independent" although the reviewer is another agent.
 
-**Somebody else has to review.** In Scrum and Kanban the default roles have one worker for both stages, and that worker is the author. Let another registered role review, and have the host name it as the `verifier` of the evidence.
+**Somebody else has to review.** In Scrum and Kanban the default roles have one worker for both stages, and that worker is the author. Do three things:
+
+1. Give `init()` one role more, for example `reviewer` with the capability `verify`, beside the default roles.
+2. Name it in `reviewers` of the binding.
+3. Have the host name it as the `verifier` of the evidence.
+
+Every plan has a review, because the floor has one. So `recordPlan` refuses a plan at `/binding/reviewers` when no reviewer is registered, or when each of them works on the item. As long as nobody has the item, every role that can deliver counts as working on it: name a reviewer that cannot, or assign the item first. That another role exists, such as the Scrum Master, is no answer.
+
+**In `drive`, `investigation` and `experimentation` each kind of review needs its own reviewer.** The gate is on the stage of the author there, so reviewers are sent into the author's run. Such a run frees its worker for the one kind of review it was sent for, and for the others they count as a helper of the author. A plan with a `code-review` and the `security-review` of the floor needs two roles:
+
+```ts
+reviewers: ["code-reviewer", "security-reviewer"], // both registered, neither works on the items
+```
+
+Dispatch each with its own kind, `kinds: ["code-review"]` and `kinds: ["security-review"]`, and as different actors. With only one of the two in the binding, `recordPlan` refuses the plan before anything starts and says how many are missing. In Kanban, Scrum and Waterfall the review comes after the author's run, and one reviewer may bring both.
 
 ## With the integrated runtime
 

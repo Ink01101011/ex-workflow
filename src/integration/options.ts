@@ -19,6 +19,11 @@ export interface EvidenceGuard<N extends string = string> {
   wrap(methodology: Methodology<unknown, N>): Methodology<unknown, N>;
   /** the passes after `since` that nobody confirmed */
   passes(state: WorkflowState<N>, since: number): { item: string; gate: string; seq: number }[];
+  /**
+   * Why no run may start for this item now, empty when one may: what its gate would ask for is not
+   * settled any more. Each message says what leads out. Asked at every start, not only the first.
+   */
+  startProblems(state: WorkflowState<N>, itemId: string): string[];
   /** Kinds that count as a review for this item. */
   reviewKinds(state: WorkflowState<N>, itemId: string): string[];
   policy(base: AuthorizationPolicy): AuthorizationPolicy;
