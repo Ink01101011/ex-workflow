@@ -128,6 +128,17 @@ test("N17: a book that is malformed is refused, each fault at its place", () => 
   row("practice field", (q) => (q.practice.maxTtlMs = 0), "invalid-shape", "/maxTtlMs");
   cases.push(
     ["rows", (_, r) => (r.plan.requirements = {}), `invalid-shape ${at}`],
+    ["rows let go", (_, r) => (r.gone = {}), `invalid-shape ${one}/gone`],
+    ["no row let go", (_, r) => (r.gone = []), `invalid-shape ${one}/gone`],
+    ["a row let go", (_, r) => (r.gone = [{ key: "a" }]), `invalid-shape ${one}/gone/0`],
+    [
+      "rows that nobody let go",
+      (_, r) => {
+        r.gone = structuredClone(r.plan.requirements);
+        delete r.plan.operator;
+      },
+      `invalid-shape ${one}/gone`,
+    ],
     [
       "a text as guardrail",
       (_, r) => {

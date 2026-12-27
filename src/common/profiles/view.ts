@@ -11,13 +11,27 @@ export function activeAt(plan: ResolvedPlan, level: RiskLevel): Requirement[] {
   return plan.requirements.filter((r) => LEVELS.indexOf(r.practice.from) <= reached);
 }
 
-/** One line for each fact; the first three to four are the head. */
-export function planView(plan: ResolvedPlan, level: RiskLevel): string[] {
+/**
+ * One line for each fact; the first three to four are the head. `gone` is that of the stored record:
+ * what the plan before asked, at any level, and the operator let go.
+ */
+export function planView(
+  plan: ResolvedPlan,
+  level: RiskLevel,
+  gone: readonly Requirement[] = [],
+): string[] {
   const lines = [
     `plan of item ${quoted(plan.item)}: class ${plan.class}, risk level ${LEVELS.includes(level) ? level : "unknown, taken as the highest"}`,
     `profiles: ${names(plan.profiles)}`,
   ];
   if (plan.operator !== undefined) lines.push(operatorLine(plan.operator));
+  for (const { key, practice, sources } of gone) {
+    const now = plan.requirements.find((r) => r.key === key);
+    const less = now ? `; now ${terms(now.practice)}` : "";
+    lines.push(
+      `${now ? "loosened" : "let go"}: ${terms(practice)}; asked by ${names(sources)}${less}`,
+    );
+  }
   for (const { practice, sources } of activeAt(plan, level)) {
     const drop = practice.optional ? "; optional" : "";
     lines.push(`asked: ${demand(practice)}${drop}; by ${names(sources)}`);
@@ -40,6 +54,9 @@ function operatorLine(o: OperatorWord): string {
   if (o.drop !== undefined) parts.push(`drops ${o.drop.map(quoted).join(", ")}`);
   return parts.join("; ");
 }
+
+const terms = (p: Guardrail): string =>
+  `${demand(p)}, from risk level ${p.from}${p.optional ? ", optional" : ""}`;
 
 function demand(p: Guardrail): string {
   switch (p.kind) {

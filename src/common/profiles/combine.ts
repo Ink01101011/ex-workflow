@@ -96,7 +96,7 @@ function filled(practice: Checkable, from: RiskLevel): Guardrail {
 }
 
 /** The stricter of two demands with the same key. */
-function join(a: Requirement, b: Requirement): Requirement {
+export function join(a: Requirement, b: Requirement): Requirement {
   const from = lower(a.practice.from, b.practice.from);
   const optional = a.practice.optional && b.practice.optional;
   const sources = union(a.sources, b.sources);

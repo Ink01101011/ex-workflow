@@ -413,6 +413,7 @@ function gateOpens(name, { core, kanban, profiles }) {
     start: ["dev"],
     gates: [{ id: "release", stage: "review" }],
     harness: { "test-run": [harnessDigest] },
+    reviewers: ["assessor"],
     trustedHosts: ["host-1"],
   };
   let wrong;
