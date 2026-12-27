@@ -1560,10 +1560,8 @@ test("N125: only a newer run that is good answers a failed look", () => {
     "lint",
   );
   // the run says failed and its evidence says succeeded
-  no(
-    review(review(checked(), LEAD, failed), LEAD, (r) => (r.result = "failed")),
-    "review",
-  );
+  const ended = review(review(checked(), LEAD, failed), LEAD, (r) => (r.result = "failed"));
+  refuses(assess(ended, "low"), (x) => finish(x, LEVELLED), /"review" says succeeded in run/);
   const other = review(
     review(checked(), LEAD, failed),
     LEAD,
@@ -1592,18 +1590,55 @@ test("P31: a newer run of the kind, or another subject, leads out of a failed lo
   }
 });
 
-test("P31: a run that ended without evidence is no failed look", () => {
-  for (const result of ["failed", "crashed", "timed-out", "cancelled"]) {
+test("P31: a run that crashed without evidence is no failed look", () => {
+  for (const state of ["crashed", "timed-out", "cancelled"]) {
     const s = review(checked(), LEAD, (r) => {
-      if (result === "failed") r.result = result;
-      else {
-        r.state = result;
-        delete r.result;
-      }
+      r.state = state;
+      delete r.result;
       r.evidence = [];
     });
-    assert.equal(stageNow(finish(assess(s, "low"), LEVELLED)), "ship", result);
+    assert.equal(stageNow(finish(assess(s, "low"), LEVELLED)), "ship", state);
   }
+});
+
+test("N133: a run sent for a review that ended failed is a failed look, whatever its evidence says", () => {
+  for (const [kind, look] of LOOKS.filter(([k]) => k !== "lint"))
+    for (const result of ["failed", "inconclusive"]) {
+      const ended = (evidence?: Loose[]) =>
+        look(checked(), (r) => {
+          r.result = result;
+          if (evidence) r.evidence = evidence;
+        });
+      const again = `in run "run-1/d-1/x-\\d+", which ended ${result}, and no newer`;
+      for (const [s, word] of [
+        [ended(), "succeeded"],
+        [ended([]), "nothing"],
+      ] as const) {
+        refuses(
+          assess(s, "low"),
+          (x) => finish(x, LEVELLED),
+          new RegExp(`"${kind}" says ${word} ${again}`),
+        );
+        assert.equal(stageNow(finish(assess(look(s), "low"), LEVELLED)), "ship", "one new look");
+      }
+      // it answers no failure either, and is one after a good look
+      const late = look(look(checked()), (r) => (r.result = result));
+      refuses(assess(late, "low"), (x) => finish(x, LEVELLED), new RegExp(again));
+    }
+});
+
+test("N133: a failed run that nobody sent for the review, with evidence of it or without", () => {
+  const run = (kinds: string[] | undefined, kind: string) =>
+    assess(
+      // the check again, for a run with an unknown purpose speaks against it too
+      check(report(checked(), kind, LEAD, (r) => (r.result = "failed"), kinds ? { kinds } : {})),
+      "low",
+    );
+  // what it was sent for is not known, and it brought a review
+  refuses(run(undefined, "review"), (x) => finish(x, LEVELLED), /"review" says succeeded in run/);
+  refuses(run(["review", "audit"], "review"), (x) => finish(x, LEVELLED), /"audit" says nothing/);
+  assert.equal(stageNow(finish(run(undefined, "notes"), LEVELLED)), "ship");
+  assert.equal(stageNow(finish(run(["notes"], "review"), LEVELLED)), "ship");
 });
 
 const levelOf = (s: WorkflowState, meth = m) =>
