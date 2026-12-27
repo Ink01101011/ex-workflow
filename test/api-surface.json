@@ -200,6 +200,22 @@
       "riskEscalation",
       "withContextGrounding",
       "withRiskGate"
+    ],
+    "./integrated": [
+      "CONTRACT_VERSION",
+      "answerPending",
+      "authorizeEffect",
+      "cancelAttempt",
+      "fileStore",
+      "nodeClock",
+      "nodeDigest",
+      "nodeIds",
+      "recordArtifact",
+      "recoverIntegrated",
+      "requestEffect",
+      "revokeGrant",
+      "runIntegrated",
+      "verifyAgain"
     ]
   },
   "usage": [

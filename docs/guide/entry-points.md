@@ -18,5 +18,6 @@
 | `ex-workflow/schema` | the eleven schema documents, `validate`, `assertValid` |
 | `ex-workflow/cli` | `runCommand`, `parseArgs`, `USAGE`: the `exwf` command as a library |
 | `ex-workflow/types` | every public type |
+| `ex-workflow/integrated` | **experimental**: `runIntegrated`, `recoverIntegrated`, `answerPending`, `cancelAttempt`, `requestEffect`, `authorizeEffect`, `revokeGrant`, `verifyAgain`, `recordArtifact`, `fileStore`, `nodeClock`, `nodeIds`, `nodeDigest`, `CONTRACT_VERSION`; the port types of a host ([the integrated runtime](integrated.md)) |
 
-Each entry ships ESM, CommonJS and `.d.ts`. Core plus one of the five methodologies is about 68–83 kB minified; core plus `drive` is about 119 kB (`size-budget.json`).
+Each entry ships ESM, CommonJS and `.d.ts`. Core plus one of the five methodologies is about 68–83 kB minified; core plus `drive` is about 119 kB (`size-budget.json`). `ex-workflow/integrated` is built by itself and carries its own copy of the engine, about 292 kB minified; it takes `WorkflowError` from the root entry, so `instanceof` works.

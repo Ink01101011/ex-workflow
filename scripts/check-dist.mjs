@@ -110,4 +110,36 @@ for (const ext of ["mjs", "cjs"]) {
   if (!holds("drive-import")) throw new Error("the mark of the import code is gone; update this check");
   if (holds("drive")) throw new Error(`dist/drive/index.${ext} loads the import code`);
 }
+// C3-spec section 14: the integrated entry in both formats, and no other entry loads code of it
+const INTEGRATED = [
+  "CONTRACT_VERSION", "answerPending", "authorizeEffect", "cancelAttempt", "fileStore", "nodeClock",
+  "nodeDigest", "nodeIds", "recordArtifact", "recoverIntegrated", "requestEffect", "revokeGrant",
+  "runIntegrated", "verifyAgain",
+];
+for (const [ext, core, integrated] of [
+  ["mjs", await import(url("dist/index.mjs")), await import(url("dist/integrated/index.mjs"))],
+  ["cjs", require("./../dist/index.cjs"), require("./../dist/integrated/index.cjs")],
+]) {
+  const names = Object.keys(integrated).sort().join();
+  if (names !== [...INTEGRATED].sort().join()) throw new Error(`integrated ${ext} exports ${names}`);
+  let caught;
+  try {
+    await integrated.fileStore(resolve("dist/no-such-project")).load();
+  } catch (e) {
+    caught = e;
+  }
+  if (!(caught instanceof core.WorkflowError) || caught.code !== "invalid-input")
+    throw new Error(`integrated ${ext} error identity or code differs from core WorkflowError`);
+  if (!/^sha256:[0-9a-f]{64}$/.test(integrated.nodeDigest().sha256("x")))
+    throw new Error(`integrated ${ext} digest`);
+
+  const holds = (entry) =>
+    [...loads(resolve(entry))].some((f) => readFileSync(f, "utf8").includes("the runner was interrupted"));
+  if (!holds(`dist/integrated/index.${ext}`)) throw new Error("the mark of the integrated code is gone; update this check");
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  for (const [name, target] of Object.entries(pkg.exports)) {
+    const file = target[ext === "mjs" ? "import" : "require"].default;
+    if (name !== "./integrated" && holds(file)) throw new Error(`${file} loads the integrated code`);
+  }
+}
 console.log("ok");
