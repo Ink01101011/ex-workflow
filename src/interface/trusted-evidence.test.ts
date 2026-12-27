@@ -28,7 +28,7 @@ import type {
 } from "../core/types.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import { waterfall } from "../methodologies/waterfall/index.ts";
-import { acceptExecution, EVIDENCE_KEY, recordSubject } from "./evidence-state.ts";
+import { acceptExecution, EVIDENCE_KEY, recordDispatch, recordSubject } from "./evidence-state.ts";
 import { readExt, writeExt } from "./ext.ts";
 import { withContextGrounding, withRiskGate } from "./policies.ts";
 import {
@@ -96,6 +96,8 @@ const dispatch = (s: WorkflowState, by: string) =>
     by,
     NOW,
   );
+const DEV = { role: "dev", actor: "agent-7" };
+const QA = { role: "qa", actor: "agent-8" };
 const subject = (s: WorkflowState, over: Loose = {}) =>
   value(
     recordSubject(
@@ -106,6 +108,7 @@ const subject = (s: WorkflowState, over: Loose = {}) =>
         artifactDigest: ARTIFACT,
         stage: "delivered",
         hostId: "host-1",
+        by: DEV,
         ...over,
       },
       HOSTS,
@@ -114,6 +117,11 @@ const subject = (s: WorkflowState, over: Loose = {}) =>
   );
 
 let attempts = 0;
+/** The host's record of a new attempt it is about to start. */
+const send = (s: WorkflowState, worker = DEV, attemptId = `x-${++attempts}`) => {
+  const attempt = { runId: "run-1", dispatchId: "d-1", itemId: "T-1", attemptId };
+  return value(recordDispatch(s, { attempt, worker }, NOW));
+};
 /** Accepts the report of a new attempt that was dispatched now. */
 function report(
   s: WorkflowState,
@@ -136,10 +144,8 @@ function report(
   if (kind === "test-run") e.harnessDigest = HARNESS;
   change(r);
   const ctx = { dispatch: d, attempt: a, trustedHosts: HOSTS };
-  return value(acceptExecution(s, r as never, ctx, NOW)).state;
+  return value(acceptExecution(send(s, who, attemptId), r as never, ctx, NOW)).state;
 }
-const DEV = { role: "dev", actor: "agent-7" };
-const QA = { role: "qa", actor: "agent-8" };
 const check = (s: WorkflowState, change?: (r: Loose) => void) => report(s, "test-run", DEV, change);
 const review = (s: WorkflowState, who = QA, change?: (r: Loose) => void) =>
   report(s, "review", who, change);
@@ -165,7 +171,7 @@ function inVerify(requires = REVIEW, stages = stagesOf(requires)): WorkflowState
     now: NOW,
   });
   s = addItem(s, { id: "T-1", title: "T-1" }, "human", NOW);
-  s = dispatch(s, "dev");
+  s = send(dispatch(s, "dev"));
   s = moveItem(s, "T-1", { stage: stages[1]!.id, status: "todo" }, "dev", NOW);
   return dispatch(s, "qa");
 }
@@ -262,9 +268,9 @@ test("needs-review is judged as done is; the other verdicts pass no gate", () =>
 
 test("no subject, or an evidence book that was deleted, is a refusal", () => {
   refuses(inVerify(), (x) => finish(x), /no commit and artifact/);
-  refuses(writeExt(ready(), EVIDENCE_KEY, undefined), (x) => finish(x), /no commit and artifact/);
+  refuses(writeExt(ready(), EVIDENCE_KEY, undefined), (x) => finish(x), /cannot be read/);
   const { ext: _gone, ...bare } = ready();
-  refuses(bare as WorkflowState, (x) => finish(x), /no commit and artifact/);
+  refuses(bare as WorkflowState, (x) => finish(x), /cannot be read/);
 });
 
 test("N55: a book or an event that cannot be read is a violation, not a pass", () => {
@@ -308,6 +314,50 @@ test("N40, N41: at high risk a review by an author, under any role, is refused",
   refuses(review(base, DEV), (x) => finish(x), /not independent/);
   refuses(review(base, { role: "qa", actor: "agent-7" }), (x) => finish(x), /not independent/);
   assert.equal(getItem(finish(review(base)), "T-1").status, "awaiting_human");
+});
+
+test("N91: an author whose attempt was never accepted does not review their own work", () => {
+  const base = assess(subject(inVerify()), "high");
+  const alias = { role: "qa", actor: "agent-7" };
+  // no report at all, only a dispatch; the check came from somebody else
+  const silent = report(base, "test-run", QA);
+  refuses(review(silent, alias), (x) => finish(x), /not independent/);
+  // the attempt crashed, another agent of the same role finished
+  const crashed = report(base, "test-run", { role: "dev", actor: "agent-12" });
+  refuses(review(crashed, alias), (x) => finish(x), /not independent/);
+  // the report was offered and refused
+  assert.throws(() => check(base, (r) => (r.reportedBy.hostId = "evil")));
+  assert.equal(getItem(finish(review(silent)), "T-1").status, "awaiting_human");
+});
+
+test("N93: who changed the artifact inside the guarded stage does not review it", () => {
+  const LEAD = { role: "lead", actor: "agent-9" };
+  const commit = "b".repeat(40);
+  const onB = (r: Loose) => (r.evidence[0].commit = commit);
+  let s = finish(review(check(assess(subject(inVerify()), "high"))));
+  s = decide(s, "p1", "reject", "human", "fix", NOW, m);
+  s = dispatch(moveItem(s, "T-1", { status: "todo" }, "human", NOW), "lead");
+  s = check(subject(s, { commit, by: LEAD }), onB);
+  refuses(review(s, LEAD, onB), (x) => finish(x), /not independent/);
+  refuses(review(s, { ...LEAD, role: "qa" }, onB), (x) => finish(x), /not independent/);
+  assert.equal(getItem(finish(review(s, QA, onB)), "T-1").status, "awaiting_human");
+});
+
+test("P17: an author from before a rework reviews what another one made after it", () => {
+  const LEAD = { role: "lead", actor: "agent-9" };
+  const commit = "b".repeat(40);
+  const onB = (r: Loose) => (r.evidence[0].commit = commit);
+  let s = finish(check(assess(subject(inVerify()), "high")), m, { verdict: "rework" });
+  s = send(dispatch(s, "lead"), LEAD);
+  s = dispatch(moveItem(s, "T-1", { stage: "verify", status: "todo" }, "lead", NOW), "qa");
+  s = report(subject(s, { commit, by: LEAD }), "test-run", LEAD, onB);
+  assert.equal(getItem(finish(review(s, DEV, onB)), "T-1").status, "awaiting_human");
+  refuses(review(s, { ...LEAD, role: "qa" }, onB), (x) => finish(x), /not independent/);
+});
+
+test("N98: a review by a role that the state does not know is refused", () => {
+  const s = check(assess(subject(inVerify()), "high"));
+  refuses(review(s, { role: "ghost", actor: "agent-66" }), (x) => finish(x), /not independent/);
 });
 
 test("N50: a run that did not succeed passes nothing, whatever its evidence says", () => {

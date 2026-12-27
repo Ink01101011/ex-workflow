@@ -11,6 +11,7 @@ import {
   type AcceptedReport,
   type ArtifactSubject,
   type Bad,
+  type DispatchRecord,
   type ReportOutcome,
 } from "./evidence-book.ts";
 import { accountingKey } from "./ledger.ts";
@@ -33,6 +34,8 @@ export interface AcceptanceContext {
   trustedHosts: readonly string[];
   /** the current subject of the item, from the stored book only */
   subject: ArtifactSubject;
+  /** the stored dispatch of the attempt; without one the report is refused */
+  dispatched?: DispatchRecord;
   scope?: readonly string[];
   /** the position the acceptance will have; the dispatch must be older */
   seq: number;
@@ -110,8 +113,12 @@ function formProblems(report: ExecutionReport, ctx: AcceptanceContext, bad: Bad)
   if (!nonEmpty(revisions.profileRevision))
     bad("/dispatch/revisions/profileRevision", "the profile revision is missing");
   const since = sinceOf(revisions.workflowRevision);
-  if (since === undefined || since >= ctx.seq)
-    bad("/dispatch/revisions/workflowRevision", "not seq:<n> of an event that exists");
+  // a later position would hide a change made after the run was started
+  if (since === undefined || since >= ctx.seq || !(since <= ctx.dispatched!.seq))
+    bad(
+      "/dispatch/revisions/workflowRevision",
+      "not seq:<n> of an event that was there when the run was started",
+    );
   if (ctx.scope !== undefined && !isScope(ctx.scope))
     bad("/scope", "the scope is a non-empty list of paths; leave it out when it is unknown");
 }
@@ -120,6 +127,29 @@ function sinceOf(revision: unknown): number | undefined {
   if (!matches(REVISION, revision)) return undefined;
   const n = Number(revision.slice(4));
   return isPosition(n) ? n : undefined;
+}
+
+/** The stored dispatch must be of this attempt and of this worker. */
+function dispatchProblems(report: ExecutionReport, d: DispatchRecord | undefined): Rejection[] {
+  if (!isObject(d) || !isObject(d.attempt) || !isObject(d.worker))
+    return [
+      rejection("unknown-key", "/identity/attemptId", "no dispatch is recorded for this attempt"),
+    ];
+  const { identity } = report;
+  const attempt = d.attempt;
+  const worker = d.worker;
+  return [
+    ...(["runId", "dispatchId", "itemId", "attemptId"] as const)
+      .filter((k) => attempt[k] !== identity[k])
+      .map((k) =>
+        rejection("wrong-attempt", `/identity/${k}`, `the recorded dispatch has another ${k}`),
+      ),
+    ...(["actor", "role"] as const)
+      .filter((k) => worker[k] !== identity[k])
+      .map((k) =>
+        rejection("wrong-dispatch", `/identity/${k}`, `the attempt was given to another ${k}`),
+      ),
+  ];
 }
 
 /**
@@ -150,6 +180,8 @@ export function acceptReport(
     expected: { commit, artifactDigest },
   });
   if (!checked.ok) return checked;
+  const foreign = dispatchProblems(r, c.dispatched);
+  if (foreign.length) return refuse(foreign);
   formProblems(r, c, bad);
   if (out.length) return refuse(out);
   const outcome = outcomeOf(r.state, r.result);
@@ -242,6 +274,26 @@ export function sameReport(record: AcceptedReport, report: unknown): boolean {
   );
 }
 
+/** A path in a scope covers itself and, as a folder, every path under it. */
+const covers = (scope: string, path: string): boolean =>
+  path === scope || path.startsWith(`${scope}/`);
+
+/**
+ * Does a run speak against `kind` although it brought no evidence of it? A run that did not succeed
+ * failed for every kind it was started for; without `kinds` nobody knows, so for every kind.
+ */
+export function failsKind(
+  report: AcceptedReport,
+  kinds: readonly string[] | undefined,
+  kind: string,
+): boolean {
+  return (
+    report.outcome !== "succeeded" &&
+    !report.evidence.some((e) => e.kind === kind) &&
+    (kinds === undefined || kinds.includes(kind))
+  );
+}
+
 /**
  * Every reason why the record no longer speaks for the item; an empty list means it is current.
  * A reason stays: another subject or an integration after the dispatch counts also when the
@@ -265,7 +317,7 @@ export function standing(record: AcceptedReport, facts: StandingFacts): StaleRea
       (c) =>
         after(c.seq) &&
         c.revision !== record.commit &&
-        (scope === undefined || c.paths.some((p) => scope.includes(p))),
+        (scope === undefined || c.paths.some((p) => scope.some((s) => covers(s, p)))),
     )
   )
     out.push("repo-changed");

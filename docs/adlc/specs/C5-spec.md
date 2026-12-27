@@ -128,7 +128,7 @@ A missing item, role, acceptance list or stage list is `invalid-shape`, never an
 | The two rows above and cited paths, when the methodology gives briefs no context | No | See the next two rows |
 | `facts`: job and unit of `drive` | Yes, by digest and by `drive.changed`: of `update` when it names a key of the job or this unit, and of `measure`, which writes a done row of the job | No |
 | `facts` of any other host | Yes, by digest; by event when the setup has `factsChanged` (section 10) | No |
-| `repo.changed`, path inside the report's `scope`, or the report has no `scope` | No | Yes |
+| `repo.changed`, path inside the report's `scope` (a folder in it covers every path under it), or the report has no `scope` | No | Yes |
 | `repo.changed`, path outside the `scope`, or its revision is the report's own commit | No | No |
 | Harness digest no longer pinned for the kind | No | Yes |
 
@@ -217,29 +217,36 @@ Order of checks in `consumeAuthorization` (all problems of one step are listed; 
 
 ## 6. Evidence acceptance (C5-3)
 
-Key `adlc-evidence`, value `{ version: 1, items: Record<itemId, ItemEvidence> }`, `ItemEvidence = { subjects: ArtifactSubject[]; reports: AcceptedReport[]; workers: { actor, role }[] }`. The last subject is the current one; earlier ones stay for audit.
+Key `adlc-evidence`, value `{ version: 1, items: Record<itemId, ItemEvidence> }`, `ItemEvidence = { subjects: ArtifactSubject[]; dispatches: DispatchRecord[]; reports: AcceptedReport[] }`. The last subject is the current one; earlier ones stay for audit.
 
 | # | Decision | Reason | Refused |
 |---|---|---|---|
 | D28 | The binding is in `ext`. The item gets a plain `Evidence` entry through `addEvidence`, with `data: { accepted: <report id> }` | Static gates keep working on `kind`. `Evidence.data` exists since 1.3 (the unit brief says it does not), so no core type changes and no entry grows | New fields on `Evidence` |
 | D29 | The book decides; an evidence entry alone is never trusted | A worker can write any `kind` with `handoff.produced`, and `addEvidence` takes any `data` | Marking trust in the entry |
 | D30 | The expected commit and artifact are the current subject from the book, set by `recordSubject` from host facts. The caller of `acceptExecution` cannot pass them | A stale caller would confirm its own stale value | `expected` as an argument |
+| D30a | `recordDispatch` stores who runs an attempt (`worker`) and what evidence it was started to bring (`kinds`), before the run starts. A report whose attempt has no such record, or names another worker, is refused. One attempt has one record; another one for it is refused | A worker known only from an accepted report is unknown when the run crashed or its report was refused, and could then review its own work | Learning the workers at the acceptance |
+| D30b | A subject says who delivered or integrated it (`by`), a host fact | Whoever changes the artifact inside the guarded stage is no author by the transitions of the item | Authors by stage only |
 | D31 | Staleness is counted from the position the **dispatch** was decided on (`workflowRevision`), not from the acceptance | A check that started before a change and reported after it saw the old tree | Counting from the acceptance |
 | D32 | The verifier is `evidence.verifier`, else the reporting attempt's own actor and role | `checkReport` refuses a verifier equal to the attempt's actor, so a review attempt leaves the field out and is itself the verifier | A second verifier shape |
 | D33 | Two questions, two rules. A **check** (deterministic) needs a pinned harness digest and host attestation; it may come from the worker's own attempt. A **review** needs a verifier independent of every author | The result of a pinned harness seen by the host is not the author's word; a review by the author is | Independence for a test run; a review without it |
-| D34 | Independence is computed again at the gate: the verifier's role is not in `authorsOf` for the gated stage, and its actor is not the actor of any worker with such a role | Somebody may have become an author since | A stored flag |
+| D34 | Independence is computed again at the gate. The reviewer's role is registered in the state, is no role in `authorsOf` for the gated stage, no role of a worker in a run of an author and no role of a deliverer; the reviewer's actor is none of these workers or deliverers, nor anybody who was dispatched for the item under such a role. Deliverers: `by` of the current subject and of every subject since the last rework | Somebody may have become an author since. A role nobody registered has no meaning in this state | A stored flag |
+| D34a | A run of an author stage lasts from the transition into `in_progress` to the next transition of the item. When one of the runs `authorsOf` counts has no dispatch record of its role in that time, nobody is independent | Who is not known cannot be compared | Judging with the known workers |
 | D35 | For each kind the last report that is not stale decides | A later failure must not be hidden by an earlier pass. `drive` counts the last run too | Any pass counts |
+| D35a | A report that did not succeed is listed in `failed` too, with the `kinds` of its dispatch. For each of these kinds it has no evidence of, it counts as a failure (`failsKind`); without `kinds`, for every kind; with an empty list, for none. An attempt that was dispatched and never reported is not a failure by itself | A re-run that crashes brings no evidence, and the older pass would stay the last word | Looking at evidence only |
 | D36 | Evidence of kind `risk-assessment`, `context-snapshot` or `policy:*` in a report is refused | These kinds are read by other policies as statements of a different source | Accepting every kind |
 | D37 | Only evidence `succeeded` in a report `succeeded` becomes an item entry. Every other terminal outcome is stored in the book only | `checkGate` looks at `kind` only and would read a failed run as a pass | Adding all |
-| D38 | The report's `scope` (repository paths it depends on) is a host fact. Missing = every later `repo.changed` counts. Empty is refused | Unknown coverage is full coverage | Missing = none |
+| D38 | The report's `scope` (repository paths it depends on) is a host fact. Missing = every later `repo.changed` counts. Empty is refused. A path covers itself and, as a folder, everything under it: `src` covers `src/a.ts`, not `src2/a.ts` | Unknown coverage is full coverage | Missing = none |
+| D38a | The events `evidence.dispatched`, `evidence.subject` and `evidence.accepted` hold the item and the whole record. Every read compares: each record equals the event at its `seq`, and each such event has its record. A difference is `invalid-shape` | A book that lost a failed report, or has an edited subject, must not be read as good. This finds a book that disagrees with the log, not a forged state (section 11) | Trusting the book alone |
 
 Outcomes: `succeeded`, `failed`, `inconclusive` (completed), `timed-out`, `cancelled`, `crashed` are stored as such. **Rejected** is a refusal of the document: nothing is stored here, C3 keeps the receipt. **Unknown** is an attempt without a terminal report: it has no report record, C3 holds it open for a person.
 
-`acceptExecution` steps: book readable → item exists and is open → subject exists → same report already stored: equal projection returns the state unchanged with `added: false`, another projection is `unsupported-transition` at `/identity/attemptId` → `checkReport` with the subject as `expected` → kinds allowed (D36) → `workflowRevision` is `seq:<n>` and not after the last event → a report `issued` or `running` is refused (`unsupported-transition`; heartbeats are C3's) → write the record, the worker, the item entries and one event `evidence.accepted`.
+`acceptExecution` steps: book readable → item exists and is open → subject exists → same report already stored: equal projection returns the state unchanged with `added: false`, another projection is `unsupported-transition` at `/identity/attemptId` → `checkReport` with the subject as `expected` → the attempt has a dispatch record with this worker (D30a) → kinds allowed (D36) → `workflowRevision` is `seq:<n>` and not after the dispatch record → a report `issued` or `running` is refused (`unsupported-transition`; heartbeats are C3's) → write the record, the item entries and one event `evidence.accepted`.
 
 Stale reasons (`StaleReason`), all listed: `reworked` (`item.rework` or `gate.failed` of the item after `since`), `other-subject` (the current subject, or any subject recorded after `since`, has another commit or artifact), `integrated` (any subject recorded after `since` has the stage `integrated`, also when a later one is `delivered`), `edited`, `config-changed`, `repo-changed`. `freshEvidence` keeps ordering the item's entries; the book adds to it and never makes a stale entry fresh. Staleness is sticky, as for approvals (D11): A → B → A does not make the evidence of A current again. The only subject after `since` being the attempt's own delivery is the normal case and stays current.
 
-Growth: one record for each terminal attempt, one subject for each distinct delivery or integration.
+`recordDispatch` steps: book readable → attempt, worker, `kinds` and time well formed (`kinds` may be empty, never a reserved kind) → item exists and is open → the same record already stored: state unchanged, a different one is `unsupported-transition` at `/attempt/attemptId` → write the record and one event `evidence.dispatched`.
+
+Growth: one record for each dispatched attempt, one for each terminal attempt, one subject for each distinct delivery or integration; each is in the event log a second time.
 
 ## 7. Policy `withTrustedEvidence` (C5-4)
 
@@ -363,6 +370,17 @@ Base for approvals: item T-1 in progress, brief A, attempt a-1 `issued`, grant g
 | N86 | A request whose getter gives the current digest first and the old one after | GD `/inputDigest`; read once | arguments are copied | C5-7 |
 | N87 | The grant is for an old digest, the request for the current one, and the resource is wrong too | GD `/inputDigest` only | the record is compared with current itself | C5-7 |
 | N88 | A used `attempt` grant is superseded by a sweep or by a new request | `started: true` in the result and in the event | `started` | C5-7 |
+| N89 | A report of an attempt that has no dispatch record | `unknown-key` `/identity/attemptId` | D30a | C5-8 |
+| N90 | A report by another actor or role than the one the attempt was given to, or a record of another attempt | `wrong-dispatch` `/identity/actor` or `/role`; `wrong-attempt` | D30a | C5-8 |
+| N91 | The author's attempt never reported, crashed, or its report was refused; the same actor reviews under another role | Not independent: gate violation | D30a, D34 | C5-8 |
+| N92 | A run of an author stage has no dispatch record, or the runs cannot be placed in the log; anybody reviews | Not independent | D34a | C5-8 |
+| N93 | Who delivered or integrated the artifact, also inside the guarded stage, reviews it, by actor or by role | Not independent: gate violation | D30b, D34 | C5-8 |
+| N94 | A run after a pass ends `failed`, `inconclusive`, `timed-out`, `crashed` or `cancelled` without evidence | In `failed`, with its `kinds`, or without them when nobody gave them; `failsKind` is true | D35a | C5-8 |
+| N95 | The scope is `src`, `src/a.ts` changes | `repo-changed` | D38 | C5-8 |
+| N96 | A subject, dispatch or report of the book differs from its event, or has none | `invalid-shape` at the record | D38a | C5-8 |
+| N97 | A report, a dispatch, a subject or the whole book is gone and the event is still there | `invalid-shape` `/events/<seq>` | D38a | C5-8 |
+| N98 | A review by a role that is not registered in the state | Not independent: gate violation | D34 | C5-8 |
+| N99 | A second, different dispatch record for one attempt | `unsupported-transition` `/attempt/attemptId` | D30a | C5-8 |
 
 Positive controls:
 
@@ -384,6 +402,9 @@ Positive controls:
 | P14 | An equal snapshot again, a path nobody cites, another role retired, other evidence; or no context in the briefs at all | Consumed | C5-7 |
 | P15 | A dependency completes with the same result; an item no brief takes from completes | Consumed | C5-7 |
 | P16 | `drive` updates another unit; `factsChanged` answers `false` | Consumed | C5-7 |
+| P17 | An author or a deliverer from before a rework reviews what another one made after it | Independent | C5-8 |
+| P18 | An attempt was dispatched and never reported | Not in `failed` | C5-8 |
+| P19 | The scope is `src`, `src2/a.ts` changes | Evidence stays current | C5-8 |
 
 ## 9. Shared fixture
 
@@ -396,6 +417,8 @@ Positive controls:
 | `authorization` | `ops`: a list of `request`, `issue`, `use`, `end` on an empty book | `ok`, codes, final statuses and `uses` |
 | `acceptance` | report, context, `scope` | `ok`, codes, `outcome`, evidence kept |
 | `standing` | a report record and the facts | the list of stale reasons |
+| `fails-kind` | a report record, `kinds` of its dispatch, one kind | true or false |
+| `evidence-book` | the stored book and the events | `ok`, codes, the paths of the faults, or the items read |
 
 The state functions in `src/interface/` need `ex-flow` through core; they are tested on Node only. Nothing is written by hand in Python.
 
@@ -521,7 +544,10 @@ export function supersedeStale(state, setup, itemId: string,
 // src/common/adlc/evidence-book.ts (pure): the book and its reader
 export type ReportOutcome = AttemptResult | "timed-out" | "cancelled" | "crashed";
 export interface ArtifactSubject { commit: CommitId; artifactDigest: Digest; stage: "delivered" | "integrated";
-  hostId: string; seq: number; at: Timestamp }
+  hostId: string; by: WorkerActor; seq: number; at: Timestamp }
+/** One attempt the host was about to start. `kinds` missing = unknown, empty = none. */
+export interface DispatchRecord { id: string; attempt: AttemptRef; worker: WorkerActor; kinds?: string[];
+  seq: number; at: Timestamp }
 export interface AcceptedEvidence { kind: string; ref: string; at: Timestamp; result: AttemptResult;
   harnessDigest?: Digest; hostId: string; verifier: VerifierIdentity }
 export interface AcceptedReport {
@@ -532,12 +558,15 @@ export interface AcceptedReport {
   since: number; seq: number; at: Timestamp; scope?: string[]; evidence: AcceptedEvidence[];
 }
 export interface EvidenceBook { version: 1; items: Record<string, { subjects: ArtifactSubject[];
-  reports: AcceptedReport[]; workers: WorkerActor[] }> }
-export function readEvidenceBook(value: unknown): Checked<EvidenceBook>;
+  dispatches: DispatchRecord[]; reports: AcceptedReport[] }> }
+export interface LogEvent { type: string; seq: number; payload: unknown }
+/** The stored book, checked in full and compared with the events that wrote it. */
+export function readEvidenceBook(value: unknown, log: readonly LogEvent[]): Checked<EvidenceBook>;
 
 // src/common/adlc/acceptance.ts (pure)
 export interface AcceptanceContext { dispatch: DispatchEnvelope; attempt: AttemptRecord;
-  trustedHosts: readonly string[]; subject: ArtifactSubject; scope?: readonly string[]; seq: number }
+  trustedHosts: readonly string[]; subject: ArtifactSubject; dispatched?: DispatchRecord;
+  scope?: readonly string[]; seq: number }
 export type StaleReason = "reworked" | "other-subject" | "integrated" | "edited" | "config-changed" | "repo-changed";
 /** Positions of the events of one item that matter, already filtered by the state file. */
 export interface StandingFacts { subjects: ArtifactSubject[]; reworked: number[]; edited: number[]; config: number[];
@@ -546,24 +575,35 @@ export function acceptReport(report: ExecutionReport, ctx: AcceptanceContext): C
 /** Compares a stored record with a report field by field, without trusting its shape. */
 export function sameReport(record: AcceptedReport, report: unknown): boolean;
 export function standing(record: AcceptedReport, facts: StandingFacts): StaleReason[];
+/** Does a run that brought no evidence of `kind` speak against it? (D35a) */
+export function failsKind(report: AcceptedReport, kinds: readonly string[] | undefined, kind: string): boolean;
+
+// src/interface/evidence-independence.ts
+/** The test for a reviewer of `item` in its stage (D34, D34a). */
+export function independentIn(state, item: WorkItem, entry: ItemEvidence): (reviewer: WorkerActor) => boolean;
 
 // src/interface/evidence-state.ts
 export const EVIDENCE_KEY = "adlc-evidence";
 export interface TrustedItem { report: AcceptedReport; evidence: AcceptedEvidence; independent: boolean; stale: StaleReason[] }
+/** A run that did not succeed, with the `kinds` of its dispatch. */
+export interface FailedRun { report: AcceptedReport; kinds?: string[]; stale: StaleReason[] }
+/** Host fact, written before the run starts. The same again changes nothing. */
+export function recordDispatch(state, input: { attempt: AttemptRef; worker: WorkerActor; kinds?: string[] },
+  now: Timestamp): Checked<WorkflowState<N>>;
 /** Host fact: what the item stands for now. The same subject and stage again changes nothing. */
 export function recordSubject(state, input: { item: string; commit: CommitId; artifactDigest: Digest;
-  stage: "delivered" | "integrated"; hostId: string }, trustedHosts: readonly string[],
+  stage: "delivered" | "integrated"; hostId: string; by: WorkerActor }, trustedHosts: readonly string[],
   now: Timestamp): Checked<WorkflowState<N>>;
-export function acceptExecution(state, report: ExecutionReport, ctx: Omit<AcceptanceContext, "subject" | "seq">,
+export function acceptExecution(state, report: ExecutionReport, ctx: Omit<AcceptanceContext, "subject" | "dispatched" | "seq">,
   now: Timestamp): Checked<{ state: WorkflowState<N>; added: boolean }>;
-/** All evidence of the item, oldest first, judged for a gate on `stage`. */
+/** All evidence of the item and all runs that did not succeed, oldest first, judged for a gate on `stage`. */
 export function trustedEvidence(state: WorkflowState<string>, item: WorkItem,
-  stage: string): Checked<{ subject?: ArtifactSubject; items: TrustedItem[] }>;
+  stage: string): Checked<{ subject?: ArtifactSubject; items: TrustedItem[]; failed: FailedRun[] }>;
 ```
 
-- `independent`: verifier role not in `authorsOf(state, { ...item, stage })`, and verifier actor not equal to the actor of any `workers` entry whose role is in that set.
-- C5-3 keeps its own copy of the relevant field names until C5-J, because C5-1 runs beside it; a C5-5 test holds the two lists equal. For evidence `role` is not in the list (section 3.2).
-- `recordSubject` writes `evidence.subject`, `acceptExecution` writes `evidence.accepted`. Going from `integrated` back to `delivered` is allowed only with another commit.
+- `independent`: D34 and D34a, for the verifier of the evidence.
+- The fields whose edit counts are `RELEVANT_ITEM_FIELDS` without `role` (section 3.2).
+- `recordDispatch` writes `evidence.dispatched`, `recordSubject` writes `evidence.subject`, `acceptExecution` writes `evidence.accepted`. Going from `integrated` back to `delivered` is allowed only with another commit.
 - Path form: the rules of `repoPathIssue` (`src/common/context/snapshot.ts`), applied in the state file; `acceptReport` refuses an empty list or an empty string.
 
 ### C5-4: `src/interface/trusted-evidence.ts`
@@ -599,7 +639,7 @@ For C3 (#62):
 2. Start grant: consume and move the attempt to `running` in one write. Effect grant: consume in its own write, then answer the broker.
 3. After any relevant change call `supersedeStale` for the items concerned; correctness does not depend on it.
 4. Pass `workers` from all stored attempts of the item, also failed ones.
-5. Call `recordSubject` from inspected host facts before `acceptExecution`; after a merge with stage `integrated`.
+5. Call `recordDispatch` for every attempt, also a verify attempt, after the item went to `in_progress` and in the launch write, before the start: actor and role of the worker, and `kinds`, the evidence the run is to bring (an empty list for none; leave it out only when nobody knows, then a bad end counts against every kind). Without it no report of the attempt is accepted, and without it for an author's run no review of the item is independent. Call `recordSubject` from inspected host facts before `acceptExecution`, with `by`, who made the delivery; after a merge with stage `integrated` and who integrated it.
 6. `acceptExecution`, `complete()` and the charge in one write; keep refused reports and denied uses as own events.
 7. Always pass the wrapped methodology to `complete()` and `decide()`; stop when `untrustedPasses` is not empty.
 8. Offer a way to verify again while an item is `awaiting_human` (N58), without `next()`; otherwise only a rejection leads out.
@@ -613,7 +653,7 @@ Limits, which no fake host can remove:
 - A trusted host that lies about a digest, an actor, a harness or a subject is believed. N16 shows how far the event check helps.
 - `human` is a word from the caller. Who may say it is the host's matter.
 - Actors are as distinct as the host makes them: one agent with two host-given actor ids looks like two.
-- Whoever can write `.workflow/state.json` can write an approval. The state is not signed.
+- Whoever can write `.workflow/state.json` can write an approval. The state is not signed. The comparison of the evidence book with the log (D38a) finds a book that disagrees with it, not a state in which both were written to agree.
 - Between acknowledgement and effect there is a window that only the host can make small.
 - Waterfall phase gates and other moves by ceremonies are not guarded by this wrapper; a phase gate id is refused (N61), and moves out of a guarded stage are found by `untrustedPasses`.
 - #61 stays open until the N rows pass on a real enforcing host (C3-H).
