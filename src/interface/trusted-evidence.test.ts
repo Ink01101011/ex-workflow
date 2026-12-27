@@ -1502,7 +1502,7 @@ const lowOn = (s: WorkflowState, of: typeof OTHER) =>
 test("N128: another subject in between does not take a failed look away", () => {
   for (const [kind, look] of LOOKS) {
     const onB = subject(look(checked(), failed), OTHER);
-    // B is another artifact, and a good look at B says nothing of A
+    // a good look at B says nothing of A
     const good = look(onB, onOther);
     assert.equal(stageNow(finish(lowOn(good, OTHER), LEVELLED)), "ship", kind);
     for (const s of [onB, good]) {
@@ -1514,6 +1514,32 @@ test("N128: another subject in between does not take a failed look away", () => 
     const answered = subject(subject(look(look(checked(), failed)), OTHER));
     assert.equal(stageNow(finish(lowOn(answered, PRESENT), LEVELLED)), "ship", kind);
   }
+});
+
+test("N134: a failed look counts on every later artifact until a new look at that one", () => {
+  for (const [kind, look] of LOOKS) {
+    const s = look(checked(), failed);
+    const built = [
+      subject(s, OTHER),
+      subject(appendEvent(s, "item.rework", "x", { id: "T-1" }, NOW), OTHER),
+      subject(subject(s, { ...OTHER, commit: "c".repeat(40) }), OTHER),
+      // answered on the old artifact, which is not the present one
+      subject(look(s), OTHER),
+    ];
+    for (const next of built) {
+      refuses(lowOn(next, OTHER), (x) => finish(x, LEVELLED), says(kind));
+      assert.equal(stageNow(finish(lowOn(look(next, onOther), OTHER), LEVELLED)), "ship", kind);
+    }
+  }
+  // no failed look, so another artifact asks for nothing
+  const none = lowOn(subject(review(checked(), LEAD), OTHER), OTHER);
+  assert.equal(stageNow(finish(none, LEVELLED)), "ship");
+  // a run that ended badly and whose evidence is good counts too
+  const ended = subject(
+    review(checked(), LEAD, (x) => (x.result = "failed")),
+    OTHER,
+  );
+  refuses(lowOn(ended, OTHER), (x) => finish(x, LEVELLED), /"review" says succeeded in run/);
 });
 
 test("N129: the same artifact under another commit, or the same commit with another artifact", () => {
@@ -1578,15 +1604,21 @@ test("N125: only a newer run that is good answers a failed look", () => {
   );
 });
 
-test("P31: a newer run of the kind, or another subject, leads out of a failed look", () => {
+const failedOn = (r: Loose) => {
+  failed(r);
+  onOther(r);
+};
+
+test("P31: one newer good run of the kind leads out of a failed look", () => {
   for (const [kind, look] of LOOKS) {
     const s = look(checked(), failed);
     assert.equal(stageNow(finish(assess(look(s), "low"), LEVELLED)), "ship", kind);
     // answered is answered, also when a later change makes both runs stale
     const later = appendEvent(look(s), "config.changed", "x", {}, NOW);
     assert.equal(stageNow(finish(assess(check(later), "low"), LEVELLED)), "ship", kind);
-    const next = assess(check(subject(s, OTHER), onOther), "low");
-    assert.equal(stageNow(finish(next, LEVELLED)), "ship", kind);
+    // on the repaired artifact, and after a second failure
+    const next = look(look(subject(s, OTHER), failedOn), onOther);
+    assert.equal(stageNow(finish(lowOn(next, OTHER), LEVELLED)), "ship", kind);
   }
 });
 

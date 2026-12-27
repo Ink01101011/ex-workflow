@@ -235,8 +235,8 @@ function judge(
     return last!.item;
   };
   /**
-   * A kind this level does not ask for: a failure still counts when it is of the present commit or of
-   * the present artifact, whatever was recorded since, until a newer run on both that is `good`
+   * A kind this level does not ask for: a failure still counts, whatever artifact it was of and
+   * whatever was recorded since, until a newer run on the present commit and artifact that is `good`
    * answers it (D35b). `ended`: runs that count as a failure whatever their evidence says.
    */
   const unanswered = (
@@ -244,16 +244,18 @@ function judge(
     good: (x: TrustedItem) => boolean,
     ended: readonly FailedRun[] = [],
   ): void => {
-    const brought = items.filter((x) => x.evidence.kind === kind);
+    const answers = (x: TrustedItem) =>
+      x.report.commit === subject.commit &&
+      x.report.artifactDigest === subject.artifactDigest &&
+      flaw(x, o) === undefined &&
+      good(x);
     const looks = [
-      ...brought.map((x) => ({ ...x, against: x.evidence.result !== "succeeded" })),
+      ...items
+        .filter((x) => x.evidence.kind === kind)
+        .map((x) => ({ ...x, against: x.evidence.result !== "succeeded" }))
+        .filter((x) => x.against || answers(x)),
       ...ended.map((f) => ({ ...f, against: true })),
-    ].filter((x) => {
-      const commit = x.report.commit === subject.commit;
-      const artifact = x.report.artifactDigest === subject.artifactDigest;
-      if (x.against) return commit || artifact;
-      return commit && artifact && "evidence" in x && flaw(x, o) === undefined && good(x);
-    });
+    ];
     const last = looks.reduce<(typeof looks)[number] | undefined>(
       (a, b) => (a && a.dispatched > b.dispatched ? a : b),
       undefined,
@@ -263,7 +265,7 @@ function judge(
     const said = evidence.filter((e) => e.kind === kind).at(-1)?.result ?? "nothing";
     bad(
       `"${kind}" says ${said} in run "${id}", which ended ${outcome}, and no newer run answers it`,
-      `run "${kind}" again, or record another artifact`,
+      `run "${kind}" on the current artifact`,
     );
   };
   const risk = riskOf(state, { ...item, stage }, gate, o, subject);

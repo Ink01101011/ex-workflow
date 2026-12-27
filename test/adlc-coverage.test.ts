@@ -91,7 +91,7 @@ const rows = specRows(spec);
 
 test("the spec tables are read in full: N and P to their last row, without a gap or a repeat", () => {
   for (const [letter, least] of [
-    ["N", 133],
+    ["N", 134],
     ["P", 33],
   ] as const) {
     const numbers = rows.filter((r) => r.startsWith(letter)).map((r) => Number(r.slice(1)));
