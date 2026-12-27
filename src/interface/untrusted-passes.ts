@@ -4,7 +4,7 @@
 import { EVIDENCE_ITEM_FIELDS } from "../common/adlc/acceptance.ts";
 import { failInput } from "../core/errors.ts";
 import type { Event, WorkItem, WorkflowState } from "../core/types.ts";
-import { sameData } from "./config-events.ts";
+import { changesPlan, sameData } from "./config-events.ts";
 import {
   gateSettings,
   trustedOptions,
@@ -170,6 +170,9 @@ export function untrustedPasses(
     } else if (type === "item.rework") {
       reached.delete(nameOf(p.id));
     } else if (type === "gate.failed" || type === "evidence.subject") {
+      reached.delete(id);
+    } else if (changesPlan(e, id)) {
+      // the evidence of that pass is stale since, so a way back up is a new pass
       reached.delete(id);
     } else if (type === "gate.passed" && o.gates.includes(p.gate as string)) {
       const gate = p.gate as string;

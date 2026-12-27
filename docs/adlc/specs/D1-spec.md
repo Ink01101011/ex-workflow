@@ -269,18 +269,21 @@ export function withProfiles<C, N extends string>(methodology: Methodology<C, N>
   binding: ProfileBinding): Methodology<C, N>;
 ```
 
-The binding is checked, copied and frozen once; anything missing, empty or unknown is `invalid-input`.
+The binding is checked, copied and frozen once; anything missing, empty, twice or unknown is `invalid-input`. A stage has at most one guarded gate.
 
 | Member | What it does |
 |---|---|
 | `defaultStages` | Adds the custom entry policy `profile-plan` to each start stage, and the gate `{ id, requires: [], evidence: [], onFail: block }` to a named stage that has none. Refuses a stage that does not exist, a stage with a gate of another id, and a gate that comes before a start stage |
-| `customPolicy` | Answers `profile-plan`: `planProblems`, `acceptance`, `grounding`. Every other id goes to the inner hook |
+| `customPolicy` | Answers `profile-plan`: `planProblems`, `acceptance`, `grounding`, the last two at the level known at the start (below). Every other id goes to the inner hook |
 | `candidates` | Throws `invalid-input` when the state lacks a named gate or start policy. `next()` and `preview()` both ask it (probe `e`, six methodologies) |
-| `rules` | One rule `profiles`. On `init` and `item.complete`: the places are there. On a completion that asks to pass a guarded gate: `planProblems`, `acceptance`, then the `trusted-evidence` rule of the item's guard. In `experimentation` the ceremony `start` is refused (section 7) |
+| `rules` | One rule `profiles`. On `init` and `item.complete`: the places are there. On a completion that asks to pass a guarded gate: `planProblems`, `acceptance`, then the `trusted-evidence` rule of the item's guard. A plan that the binding can no longer ask for (`planFits`) counts as no plan |
+| `ceremonies` | In `experimentation` the ceremony `start` is refused (section 7): a built-in ceremony runs its rules with the methodology it belongs to, so a rule of the wrapper would not see it. After every other ceremony, a stage that asked for a plan still asks for one: the service delivery review of Kanban writes the entry policies of the column after the commitment point anew |
 | `escalateGate` | The answer of the item's guard, plus `approval` and `record` rows that are active at the level in its `reason["trusted-level"]`, or at `high` when `trusted-factor` is not null. Adds `reason["profile-plan"]`, the refs. Without a good plan it asks for `human`; the rule has refused already |
-| `afterComplete`, `afterDecide` | Those of the item's guard. An approval without a good plan throws `gate-unmet`, so the question stays open |
+| `afterComplete`, `afterDecide` | Those of the item's guard. An approval without a good plan throws `gate-unmet`, so the question stays open. `acceptance`, `approval` and `record` are asked again here, at the level found now: a question raised by hand carries nothing of the plan |
 | `invariants` | The inner lines, then one line for each requirement with its `from`, and for each guidance, with who asks. `invariants` is in no canonical text (C5 D9); the plan is, through `profileText` |
 | `briefContext` | `withGroundingHooks` |
+
+**The level at the start.** The level of the gate is found on the artifact, and before the start there is none. So `profile-plan` takes the fresh, independent assessment that is there; without one the level is `critical`. A higher level or an irreversible factor counts whoever names it, as at the gate. `acceptance` and `grounding` have the `from` of their profile (`applies.from`), or `low` by `operator.atLeast`, and are asked at the start when it is at or below that level. So a row with a `from` above `low` is asked of every item that nobody assessed, and an assessment of `low` before the start takes it away for the start only: the gate finds its own level and asks `acceptance` again. `grounding` is not asked at the gate.
 
 **Guard of an item**: `withTrustedEvidence(methodology, evidenceSettings(plan, binding))`, kept by the canonical text of the settings so that it is built once. A question and an item outside the guarded gates go to the inner hooks alone.
 
@@ -306,7 +309,7 @@ reviews?: { kind: string; from: RiskLevel }[];                     // further in
 
 ### Passes that nobody confirmed
 
-`profilePasses(state, binding, since)` is `untrustedPasses` for each plan: every record of an item is asked with its own settings, for the events from its `seq` to the next record. Events from before the first record, and items without one, are asked with settings nobody can meet, so every pass is listed. Rows without a readable item are always listed. Probe `b` shows the need: with the settings of one item the good pass of the other is listed.
+`profilePasses(state, binding, since)` is `untrustedPasses` for each plan: every record of an item is asked with its own settings, for the events from its `seq` to the next record. Events from before the first record, and items without one, are asked with settings nobody can meet, so every pass is listed. Rows without a readable item are always listed. A plan that the binding has no harness for confirms nothing. A new plan also ends the way back: an item that was past the gate, went back and goes up again after `profile.resolved` is listed, even when both plans give the same settings, because the evidence of that pass is stale since (`untrustedPasses`). Probe `b` shows the need: with the settings of one item the good pass of the other is listed.
 
 ### Composition
 
@@ -587,7 +590,7 @@ Files: `src/interface/{trusted-evidence,trusted-evidence-options}.ts` with tests
 
 ### D1-4: the wrapper (200k)
 
-Files: `src/interface/{profiles,profile-binding,profile-settings,profile-passes,profile-policy}.ts` with tests; `test/profiles.e2e.test.ts`. Cases N21–N23, N28–N38, P1–P4, P8–P10.
+Files: `src/interface/{profiles,profile-binding,profile-stages,profile-settings,profile-rows,profile-gate,profile-passes,profile-policy}.ts` with tests and `profiles.fixtures.ts`; `test/profiles.e2e.test.ts`; `src/interface/untrusted-passes.ts` (the way back after a new plan). Cases N21–N23, N28–N38, P1–P4, P8–P10.
 
 ```ts
 // profile-binding.ts
@@ -634,6 +637,8 @@ After D1-5: one security review of D1-3 and D1-4, then the join with the full ga
 - Until somebody assesses the present artifact, the risk is `critical`. A low-risk item needs an independent role with `verify` or a person for that, once for each new subject.
 - A stock role set has one role that can review, so a review needs one more role (C5 section 11).
 - Waterfall phase gates, the conclusion of an investigation, and the selection and integration ceremonies of an experimentation are not guarded.
+- An `approval` by a capability is given by the role that completes the item in the stage for reviews. When a role without that capability completes it, the gate refuses; it does not ask a second role.
+- A role that has not worked on the item yet may assess it before the start and work on it later. That assessment counts for the start only.
 - A new plan makes all evidence of the item stale, also what both plans ask for.
 - A profile taken out of the binding stops its open items. That is meant: it is the way to withdraw a bad version.
 - Whoever can write the state can write a plan that agrees with the log (C5 section 11).
