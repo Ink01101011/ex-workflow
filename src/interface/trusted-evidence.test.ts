@@ -1412,3 +1412,264 @@ test("a person cannot approve when a further review became stale or went missing
   refuses(changed(waiting, ["src"]), (x) => approve(x, meth), /"audit" is stale/, "gate-unmet");
   assert.equal(stageNow(approve(waiting, meth)), "ship");
 });
+
+// ---- a failed look, and the risk of one's own work (#61, D35b and D41a) ----
+
+const LEAD = { role: "lead", actor: "agent-9" };
+const ASSESSOR = { role: "assessor", actor: "agent-20" };
+/** The check passed; nobody has assessed the item, so the level is critical. */
+const checked = () => check(subject(inVerify()));
+const LEVELLED = using({
+  checks: [...OPTIONS.checks, { ...LINT, from: "medium" }],
+  reviews: [{ kind: "audit", from: "medium" }],
+});
+const lintOnly = (s: WorkflowState, change: (r: Loose) => void = () => {}) =>
+  report(
+    s,
+    "lint",
+    DEV,
+    (r) => {
+      r.evidence[0].harnessDigest = HARNESS;
+      change(r);
+    },
+    { kinds: ["lint"] },
+  );
+type Look = (s: WorkflowState, change?: (r: Loose) => void) => WorkflowState;
+/** Kinds that a low level does not ask for. */
+const LOOKS: [string, Look][] = [
+  ["review", (s, change) => review(s, LEAD, change)],
+  ["audit", (s, change) => audit(s, LEAD, change)],
+  ["lint", lintOnly],
+];
+const says = (kind: string, result = "failed") =>
+  new RegExp(
+    `"${kind}" says ${result} in run "run-1/d-1/x-\\d+", which ended ${result}, and no newer`,
+  );
+
+test("N123: a failed look counts at the gate, also when the level found does not ask for it", () => {
+  assert.equal(stageNow(finish(assess(checked(), "low"), LEVELLED)), "ship");
+  for (const [kind, look] of LOOKS) {
+    for (const by of ["assessor", "human"])
+      refuses(
+        assess(look(checked(), failed), "low", [], by),
+        (x) => finish(x, LEVELLED),
+        says(kind),
+      );
+    refuses(look(assess(checked(), "low"), failed), (x) => finish(x, LEVELLED), says(kind));
+    const unsure = look(checked(), (r) => {
+      r.result = "inconclusive";
+      r.evidence[0].result = "inconclusive";
+    });
+    refuses(assess(unsure, "low"), (x) => finish(x, LEVELLED), says(kind, "inconclusive"));
+  }
+});
+
+test("N123: a failed look stops the approval of a person, whatever the level is by then", () => {
+  for (const [kind, look] of LOOKS) {
+    const waiting = finish(audit(lintOnly(review(checked()))), LEVELLED);
+    assert.equal(getItem(waiting, "T-1").status, "awaiting_human");
+    const s = assess(look(waiting, failed), "low");
+    refuses(s, (x) => approve(x, LEVELLED), says(kind), "gate-unmet");
+    // the question stays open, and a newer run leads out
+    assert.equal(stageNow(approve(look(s), LEVELLED)), "ship", kind);
+  }
+});
+
+test("N124: a failed look that is stale by another plan, a rework or a config still counts", () => {
+  const events: [string, object][] = [
+    ["profile.resolved", { item: "T-1" }],
+    ["item.rework", { id: "T-1" }],
+    ["config.changed", {}],
+    ["repo.changed", { revision: "c".repeat(40), paths: ["src"] }],
+  ];
+  for (const [kind, look] of LOOKS)
+    for (const [type, payload] of events) {
+      const s = appendEvent(look(checked(), failed), type, "x", payload, NOW);
+      refuses(assess(check(s), "low"), (x) => finish(x, LEVELLED), says(kind));
+    }
+  const same = subject(review(checked(), LEAD, failed), { stage: "integrated" });
+  refuses(assess(check(same), "low"), (x) => finish(x, LEVELLED), says("review"));
+});
+
+const PRESENT = { commit: COMMIT, artifactDigest: ARTIFACT };
+/** The check of the subject that is recorded now, and a low assessment of it. */
+const lowOn = (s: WorkflowState, of: typeof OTHER) =>
+  assess(
+    check(s, (r) => Object.assign(r.evidence[0], of)),
+    "low",
+  );
+
+test("N128: another subject in between does not take a failed look away", () => {
+  for (const [kind, look] of LOOKS) {
+    const onB = subject(look(checked(), failed), OTHER);
+    // B is another artifact, and a good look at B says nothing of A
+    const good = look(onB, onOther);
+    assert.equal(stageNow(finish(lowOn(good, OTHER), LEVELLED)), "ship", kind);
+    for (const s of [onB, good]) {
+      const back = subject(s);
+      refuses(lowOn(back, PRESENT), (x) => finish(x, LEVELLED), says(kind));
+      assert.equal(stageNow(finish(lowOn(look(back), PRESENT), LEVELLED)), "ship", kind);
+    }
+    // a failure that was answered on A stays answered
+    const answered = subject(subject(look(look(checked(), failed)), OTHER));
+    assert.equal(stageNow(finish(lowOn(answered, PRESENT), LEVELLED)), "ship", kind);
+  }
+});
+
+test("N129: the same artifact under another commit, or the same commit with another artifact", () => {
+  for (const part of [{ commit: OTHER.commit }, { artifactDigest: OTHER.artifactDigest }]) {
+    const near = { ...PRESENT, ...part };
+    const onNear = (r: Loose) => Object.assign(r.evidence[0], near);
+    for (const [kind, look] of LOOKS) {
+      const s = subject(look(checked(), failed), near);
+      refuses(lowOn(s, near), (x) => finish(x, LEVELLED), says(kind));
+      assert.equal(stageNow(finish(lowOn(look(s, onNear), near), LEVELLED)), "ship", kind);
+      // a pass of the near one is no pass of the present one
+      const passed = subject(look(s, onNear));
+      refuses(lowOn(passed, PRESENT), (x) => finish(x, LEVELLED), says(kind));
+    }
+  }
+});
+
+test("N130: what a level asks for does not come back to life with an old subject", () => {
+  const asks = using({
+    checks: [...OPTIONS.checks, { ...LINT, from: "low" }],
+    review: { kind: "review", from: "low" },
+    reviews: [{ kind: "audit", from: "low" }],
+  });
+  const all = () => audit(lintOnly(review(checked(), LEAD)), LEAD);
+  assert.equal(stageNow(finish(assess(all(), "low"), asks)), "ship");
+  for (const [kind, look] of LOOKS)
+    for (const before of [all(), look(all(), failed)]) {
+      let s = subject(subject(before, OTHER));
+      for (const [other, again] of LOOKS) if (other !== kind) s = again(s);
+      const stale = new RegExp(`"${kind}" is stale \\(other-subject\\)`);
+      refuses(lowOn(s, PRESENT), (x) => finish(x, asks), stale);
+      assert.equal(stageNow(finish(lowOn(look(s), PRESENT), asks)), "ship", kind);
+    }
+});
+
+test("N125: only a newer run that is good answers a failed look", () => {
+  const no = (s: WorkflowState, kind: string, meth = LEVELLED) =>
+    refuses(assess(s, "low"), (x) => finish(x, meth), says(kind));
+  // the author of the item answers no review of it
+  no(review(review(checked(), LEAD, failed), DEV), "review");
+  no(audit(audit(checked(), LEAD, failed), DEV), "audit");
+  no(
+    lintOnly(lintOnly(checked(), failed), (r) => (r.evidence[0].harnessDigest = ARTIFACT)),
+    "lint",
+  );
+  // the run says failed and its evidence says succeeded
+  no(
+    review(review(checked(), LEAD, failed), LEAD, (r) => (r.result = "failed")),
+    "review",
+  );
+  const other = review(
+    review(checked(), LEAD, failed),
+    LEAD,
+    (r) => (r.evidence[0].provenance.hostId = "host-2"),
+  );
+  no(other, "review", using({ trustedHosts: ["host-1"] }));
+  // a pass that was sent first and reports last is not newer
+  const before = checked();
+  const since = last(before);
+  const early = send(before, LEAD, "early", ["review"]);
+  no(
+    report(review(early, LEAD, failed), "review", LEAD, undefined, { attemptId: "early", since }),
+    "review",
+  );
+});
+
+test("P31: a newer run of the kind, or another subject, leads out of a failed look", () => {
+  for (const [kind, look] of LOOKS) {
+    const s = look(checked(), failed);
+    assert.equal(stageNow(finish(assess(look(s), "low"), LEVELLED)), "ship", kind);
+    // answered is answered, also when a later change makes both runs stale
+    const later = appendEvent(look(s), "config.changed", "x", {}, NOW);
+    assert.equal(stageNow(finish(assess(check(later), "low"), LEVELLED)), "ship", kind);
+    const next = assess(check(subject(s, OTHER), onOther), "low");
+    assert.equal(stageNow(finish(next, LEVELLED)), "ship", kind);
+  }
+});
+
+test("P31: a run that ended without evidence is no failed look", () => {
+  for (const result of ["failed", "crashed", "timed-out", "cancelled"]) {
+    const s = review(checked(), LEAD, (r) => {
+      if (result === "failed") r.result = result;
+      else {
+        r.state = result;
+        delete r.result;
+      }
+      r.evidence = [];
+    });
+    assert.equal(stageNow(finish(assess(s, "low"), LEVELLED)), "ship", result);
+  }
+});
+
+const levelOf = (s: WorkflowState, meth = m) =>
+  meth.escalateGate!(s, getItem(s, "T-1"), s.stages.find((x) => x.gate)!.gate!)!.reason[
+    "trusted-level"
+  ];
+/** The gate is on the stage of the work, so everyone who is sent there is sent into the author's run. */
+const inWork = () => {
+  const [build, verify, ...rest] = stagesOf([]);
+  const { gate, ...open } = verify!;
+  const s: WorkflowState = createState({
+    methodology: "kanban",
+    config: plain.validateConfig({}),
+    stages: [{ ...build!, gate: gate! }, open, ...rest],
+    roles: ROLES,
+    now: NOW,
+  });
+  return check(subject(dispatch(addItem(s, { id: "T-1", title: "T-1" }, "human", NOW), "dev")));
+};
+const unreviewed = /"review" is missing/;
+
+test("N126: who delivered the artifact does not lower its risk, under any actor", () => {
+  // nobody delivered anything yet, so there is nothing to assess
+  assert.equal(levelOf(assess(inVerify(), "low")), "critical");
+  for (const actor of [ASSESSOR.actor, "agent-21"]) {
+    const by = { ...ASSESSOR, actor };
+    const s = assess(check(subject(inVerify(), { by })), "low");
+    assert.equal(levelOf(s), "critical");
+    refuses(s, (x) => finish(x), unreviewed);
+    // also one who delivered the same commit earlier, and another one integrated it
+    const merged = subject(subject(inVerify(), { by }), { stage: "integrated", by: LEAD });
+    refuses(assess(check(merged), "low"), (x) => finish(x), unreviewed);
+  }
+});
+
+test("N126: who was sent into the run of the author does not lower the risk", () => {
+  assert.equal(stageNow(finish(assess(inWork(), "low"))), "verify");
+  for (const kinds of [undefined, [], ["test-run"], ["review", "test-run"], ["audit"]]) {
+    const s = assess(send(inWork(), ASSESSOR, undefined, kinds), "low");
+    assert.equal(levelOf(s), "critical", String(kinds));
+    refuses(s, (x) => finish(x), unreviewed);
+  }
+  // sent for the reviews of these options and nothing else: that is no work on the item
+  assert.equal(levelOf(assess(send(inWork(), ASSESSOR, undefined, ["review"]), "low")), "low");
+  const audited = assess(send(inWork(), ASSESSOR, undefined, ["audit"]), "low");
+  assert.equal(levelOf(audited, using({ reviews: [{ kind: "audit", from: "high" }] })), "low");
+});
+
+test("P32: an independent assessor or a person lowers what a maker could not", () => {
+  const s = assess(check(subject(inVerify(), { by: ASSESSOR })), "low");
+  refuses(s, (x) => finish(x), unreviewed);
+  assert.equal(stageNow(finish(assess(s, "low", [], "human"))), "ship");
+  const roles = { ...s.roles, second: { ...s.roles["assessor"]!, id: "second" } };
+  const two = { ...s, roles } as WorkflowState;
+  assert.equal(stageNow(finish(assess(two, "low", [], "second"))), "ship");
+  // or the review and the person that the level asks for
+  assert.equal(stageNow(through(review(s), m)), "ship");
+  // sent into the guarded stage behind the work: the same role may review there too
+  assert.equal(levelOf(assess(send(checked(), ASSESSOR), "low")), "low");
+});
+
+test("P32: a maker still raises the level", () => {
+  const made = check(subject(inVerify(), { by: ASSESSOR }));
+  for (const level of ["high", "critical"]) {
+    const s = assess(assess(made, level), "low", [], "human");
+    assert.equal(levelOf(s), level);
+    refuses(s, (x) => finish(x), unreviewed);
+  }
+});

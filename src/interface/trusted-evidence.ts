@@ -2,7 +2,7 @@
 // guarded gate opens only on accepted, fresh evidence of the evidence book, at high risk also on an
 // independent review. It only adds: what the wrapped methodology refuses stays refused.
 import { EVIDENCE_ITEM_FIELDS, failsKind } from "../common/adlc/acceptance.ts";
-import type { ArtifactSubject } from "../common/adlc/evidence-book.ts";
+import { readEvidenceBook, type ArtifactSubject } from "../common/adlc/evidence-book.ts";
 import { isRiskData, riskEscalation, type RiskLevel } from "../common/risk/escalation.ts";
 import { RISK_LEVELS } from "../common/risk/options.ts";
 import { fail } from "../core/errors.ts";
@@ -21,7 +21,14 @@ import type {
 } from "../core/types.ts";
 import { violation } from "../core/violation.ts";
 import { changesConfig, changesPlan } from "./config-events.ts";
-import { trustedEvidence, type FailedRun, type TrustedItem } from "./evidence-state.ts";
+import { assessorIn } from "./evidence-independence.ts";
+import {
+  EVIDENCE_KEY,
+  trustedEvidence,
+  type FailedRun,
+  type TrustedItem,
+} from "./evidence-state.ts";
+import { readExt } from "./ext.ts";
 import {
   gateSettings,
   trustedOptions,
@@ -93,9 +100,25 @@ const ofAnother = (data: unknown, { commit, artifactDigest }: ArtifactSubject): 
   data.subject !== commit &&
   data.subject !== artifactDigest;
 
-/** The risk assessments made of the item as it is now: only these may lower the level (D41). */
-function currentAssessments(state: State, item: WorkItem, subject: ArtifactSubject | undefined) {
-  if (!subject) return [];
+/** Every kind that counts as a review under these options. */
+const reviewKinds = (o: TrustedEvidenceSettings): string[] =>
+  [o.review, ...(o.reviews ?? [])].map((r) => r.kind);
+
+/**
+ * The risk assessments made of the item as it is now, by a role that made nothing of it: only these
+ * may lower the level (D41, D41a).
+ */
+function currentAssessments(
+  state: State,
+  item: WorkItem,
+  o: TrustedEvidenceSettings,
+  subject: ArtifactSubject | undefined,
+) {
+  if (!subject || !item.evidence.some((e) => e.kind === ASSESSMENT)) return [];
+  const book = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
+  // a subject comes from the entry of the item
+  if (!book.ok) return [];
+  const mayLower = assessorIn(state, item, book.value.items[item.id]!, reviewKinds(o));
   const after = lastChange(state, item.id, subject);
   const at = eventIndex(state).evidence.get(item.id) ?? [];
   // entries and events have the same order; an entry without its event has no position
@@ -104,7 +127,7 @@ function currentAssessments(state: State, item: WorkItem, subject: ArtifactSubje
     const event = state.events[at[i - first] ?? -1];
     const { kind, ref } = payloadOf(event);
     const own = e.kind === ASSESSMENT && kind === e.kind && ref === e.ref;
-    return own && event!.seq > after && !ofAnother(e.data, subject);
+    return own && event!.seq > after && !ofAnother(e.data, subject) && mayLower(e.by);
   });
 }
 
@@ -117,7 +140,7 @@ function riskOf(
   subject: ArtifactSubject | undefined,
 ) {
   const asked = { id: gate, requires: [], evidence: [], onFail: { action: "block" as const } };
-  const evidence = currentAssessments(state, item, subject);
+  const evidence = currentAssessments(state, item, o, subject);
   // without an assessment that counts this says critical
   const found = riskEscalation(state, { ...item, evidence }, asked, { gates: [gate] });
   // whoever names a danger or a higher level is heard, however old and whoever it is
@@ -165,10 +188,7 @@ function judge(
   const reports = new Set<string>();
   const bad = (what: string, fix: string) =>
     problems.push(violation(RULE, `gate "${gate}" on "${item.id}": ${what}`, fix, item.id));
-  const read = trustedEvidence(state, item, stage, [
-    o.review.kind,
-    ...(o.reviews ?? []).map((r) => r.kind),
-  ]);
+  const read = trustedEvidence(state, item, stage, reviewKinds(o));
   if (!read.ok) {
     const why = read.rejections.map((r) => `${r.path} ${r.message}`).join("; ");
     bad(`the evidence cannot be read: ${why}`, "repair the evidence book or the event it names");
@@ -205,9 +225,36 @@ function judge(
     reports.add(last!.report.id);
     return last!.item;
   };
+  /**
+   * A kind this level does not ask for: a failure still counts when it is of the present commit or of
+   * the present artifact, whatever was recorded since, until a newer run on both that is `good`
+   * answers it (D35b).
+   */
+  const unanswered = (kind: string, good: (x: TrustedItem) => boolean): void => {
+    const last = items
+      .filter((x) => x.evidence.kind === kind)
+      .filter((x) => {
+        const commit = x.report.commit === subject.commit;
+        const artifact = x.report.artifactDigest === subject.artifactDigest;
+        if (x.evidence.result !== "succeeded") return commit || artifact;
+        return commit && artifact && flaw(x, o) === undefined && good(x);
+      })
+      .reduce<TrustedItem | undefined>(
+        (a, b) => (a && a.dispatched > b.dispatched ? a : b),
+        undefined,
+      );
+    if (last && last.evidence.result !== "succeeded")
+      bad(
+        `"${kind}" says ${last.evidence.result} in run "${last.report.id}", which ended ${last.report.outcome}, and no newer run answers it`,
+        `run "${kind}" again, or record another artifact`,
+      );
+  };
   const risk = riskOf(state, { ...item, stage }, gate, o, subject);
   for (const { kind, harness, from } of o.checks) {
-    if (!askedFrom(from ?? "low", risk)) continue;
+    if (!askedFrom(from ?? "low", risk)) {
+      unanswered(kind, (x) => harness.includes(x.evidence.harnessDigest ?? ""));
+      continue;
+    }
     const x = deciding(kind);
     if (x && !harness.includes(x.evidence.harnessDigest ?? ""))
       bad(`"${kind}" ran on a harness that is not pinned`, "run it with a pinned harness");
@@ -215,8 +262,15 @@ function judge(
   const { review } = o;
   // the main review is asked at high risk whatever its level says
   const main = risk.high || (review.from !== undefined && askedFrom(review.from, risk));
-  const further = (o.reviews ?? []).filter((r) => askedFrom(r.from, risk));
-  for (const { kind } of [...(main ? [review] : []), ...further]) {
+  const reviews = [
+    { kind: review.kind, asked: main },
+    ...(o.reviews ?? []).map((r) => ({ kind: r.kind, asked: askedFrom(r.from, risk) })),
+  ];
+  for (const { kind, asked } of reviews) {
+    if (!asked) {
+      unanswered(kind, (x) => x.independent);
+      continue;
+    }
     const x = deciding(kind);
     if (x && !x.independent)
       bad(
