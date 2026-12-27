@@ -10,6 +10,7 @@ import {
 } from "../common/adlc/fixtures.ts";
 import type { Checked } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
+import { sampleProfile } from "../common/profiles/fixtures.ts";
 import { complete } from "../core/complete.ts";
 import { WorkflowError } from "../core/errors.ts";
 import { decide, raisePending } from "../core/gates.ts";
@@ -39,6 +40,7 @@ import {
 import { readExt, writeExt } from "./ext.ts";
 import { withContextGrounding, withRiskGate } from "./policies.ts";
 import { withTrustedEvidence, type TrustedEvidenceOptions } from "./trusted-evidence.ts";
+import { recordPlan } from "./profile-plan.ts";
 import { untrustedPasses } from "./untrusted-passes.ts";
 
 type Loose = Record<string, any>;
@@ -917,6 +919,33 @@ test("P20: what changes nothing for the evidence leaves the assessment as it is"
     ),
   ])
     assert.equal(stageNow(finish(s)), "ship");
+});
+
+test("N19: another plan of the item makes its check stale and its low assessment out of date", () => {
+  const plan = (s: WorkflowState) => {
+    const { status } = getItem(s, "T-1");
+    const to = (x: WorkflowState, now: typeof status): WorkflowState => ({
+      ...x,
+      items: { ...x.items, "T-1": { ...getItem(x, "T-1"), status: now } },
+    });
+    const input = {
+      item: "T-1",
+      by: "human",
+      operator: { by: "human", reason: "a bug", class: "bug-fix" as const },
+    };
+    const source = { profiles: [sampleProfile()], active: ["sample@1"] };
+    // only the plan is under test: the move that comes before a plan is not in the log
+    return to(value(recordPlan(to(s, "review"), input, source, () => [], NOW)).state, status);
+  };
+  const level = (s: WorkflowState) =>
+    m.escalateGate!(s, getItem(s, "T-1"), s.stages[1]!.gate!)!.reason["trusted-level"];
+  const s = plan(ready());
+  assert.deepEqual([level(ready()), level(s)], ["low", "critical"]);
+  refuses(s, (x) => finish(x), /"test-run" is stale \(config-changed\)/);
+  // a new run is not enough: what the assessment was made of is another task now
+  refuses(check(s), (x) => finish(x), /"review" is stale/);
+  assert.equal(level(assess(s, "low")), "low");
+  assert.equal(stageNow(finish(assess(check(s), "low"))), "ship");
 });
 
 test("N101: after each event an assessment is out of date exactly when evidence is stale", () => {

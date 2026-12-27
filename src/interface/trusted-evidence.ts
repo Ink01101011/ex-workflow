@@ -20,7 +20,7 @@ import type {
   WorkflowState,
 } from "../core/types.ts";
 import { violation } from "../core/violation.ts";
-import { changesConfig } from "./config-events.ts";
+import { changesConfig, changesPlan } from "./config-events.ts";
 import { trustedEvidence, type FailedRun, type TrustedItem } from "./evidence-state.ts";
 import {
   gateSettings,
@@ -73,6 +73,7 @@ function lastChange(state: State, id: string, subject: ArtifactSubject): number 
     const p = payloadOf(e);
     if (
       changesConfig({ type, payload }) ||
+      changesPlan({ type, payload }, id) ||
       (type === "item.rework" && p.id === id) ||
       (type === "gate.failed" && p.item === id) ||
       (type === "item.edited" &&
