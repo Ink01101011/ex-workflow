@@ -1021,6 +1021,13 @@ export function recoverIntegrated<N extends string>(
 
 `since` is when this process first saw the same bad answer. It is not stored: after a restart the wait begins again, which only delays a question. `recoverIntegrated` takes over, ingests all of `receipts.pending`, observes each attempt it holds, and seals ended ones that are `unknown` or `left` (`nextSeal`, `cancel`, facts, `recordSeal`). The run loop of C3-6 takes over and ingests in each round too.
 
+- `recoverIntegrated` finishes everything it can, then answers `ok: false` with all refusals, their paths under `/attempts/<id>`; the holds are then read from the record. An error for one attempt is `engine-refused`; a host that fails is `unsupported-host`; an error of the store outside the work on one attempt goes to the caller.
+- `since` is kept for each runner port object, holder and attempt: the caller uses the same port object in each round. A clock that went back starts the wait again.
+- An answer without a meaning is `unknown` (from the receipts: `lost`), no answer is `unreachable`. When the host says `unknown` and its receipts cannot be read, the attempt waits: a receipt may be there.
+- `observeAttempt` answers `running` also when the end is not known yet. It does not send a requested cancel again, and does not settle an item that left while its run is alive: the loop does.
+- An attempt that the host has sealed and whose item has left ends as `never-started`: 0 charged, no question.
+- A seal is not asked for from another table; no fence is spent on it. With `seals: false` the cancel is still sent, for it can stop a run that is alive.
+
 **C3-6**
 
 ```ts
