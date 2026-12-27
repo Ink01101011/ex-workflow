@@ -98,13 +98,90 @@ test("P6: the same plan again is the same state; another plan is put beside the 
   const s = planned(s1);
   const again = value(put(s, { by: "system" }));
   assert.equal(again.state, s);
-  const other = planned(s, {}, newer);
+  const operator = word({ reason: "the other version" });
+  const other = planned(s, { operator }, newer);
   const entries = readExt<{ items: Record<string, unknown[]> }>(other, PROFILES_KEY)!.items["T-2"]!;
   assert.equal(entries.length, 2);
   assert.deepEqual(value(planOf(other, "T-2"))!.plan.profiles, ["fix@2"]);
-  const back = planned(other);
-  assert.deepEqual(value(planOf(back, "T-2"))!.plan, value(planOf(s, "T-2"))!.plan);
+  const back = planned(other, { operator });
+  assert.deepEqual(value(planOf(back, "T-2"))!.plan, {
+    ...value(planOf(s, "T-2"))!.plan,
+    operator,
+  });
+  assert.equal(value(put(back, { operator })).state, back, "with the same word too");
   assert.equal(back.events.length, s.events.length + 2);
+});
+
+test("N42: a plan that lacks or loosens a row of the one before needs an operator's reason", () => {
+  const A: Practice[] = [
+    TESTS,
+    { ...NOTES, optional: false },
+    { kind: "review", evidence: "look", from: "medium" },
+    { kind: "check", evidence: "lint", optional: true, from: "medium" },
+    { kind: "approval", by: { capability: "approve-gate" }, from: "medium" },
+    { kind: "action", action: "push", issuer: "human", use: "once", maxTtlMs: 1000 },
+  ];
+  const of = (practices: Practice[]): PlanSource => ({
+    profiles: [profile({ practices })],
+    active: ["fix@1"],
+  });
+  /** The rows of A with the one at `i` changed, or taken out. */
+  const but = (i: number, over?: object) =>
+    of(A.flatMap((p, n) => (n !== i ? [p] : over ? [{ ...p, ...over } as Practice] : [])));
+  const s = planned(s1, {}, of(A));
+  const weaker: [string, PlanSource, string][] = [
+    ["a mandatory row", but(1), "record:notes"],
+    ["a review", but(2), "review:look"],
+    ["an optional row", but(3), "check:lint"],
+    ["a review from a later level", but(2, { from: "high" }), "review:look"],
+    ["a check from a later level", but(3, { from: "critical" }), "check:lint"],
+    ["a row that is optional now", but(1, { optional: true }), "record:notes"],
+    ["another capability", but(4, { by: { capability: "review" } }), "approval:approve-gate"],
+    ["an issuer that is no person", but(5, { issuer: { capability: "review" } }), "action:push"],
+    ["a grant for the attempt", but(5, { use: "attempt" }), "action:push"],
+    ["a longer grant", but(5, { maxTtlMs: 1001 }), "action:push"],
+  ];
+  const before = value(planOf(s, "T-2"))!;
+  for (const [name, from, key] of weaker) {
+    const said = put(s, {}, from);
+    assert.deepEqual(refused(said), ["grant-denied /operator"], name);
+    assert.ok(!said.ok && said.rejections[0]!.message.includes(` ${JSON.stringify(key)}:`), name);
+    // the way out: an operator with a reason; what went is kept as it was
+    const next = value(planOf(planned(s, { operator: word() }, from), "T-2"))!;
+    const row = before.plan.requirements.find((r) => r.key === key);
+    assert.deepEqual(next.gone, [row], name);
+    assert.equal(next.plan.operator!.reason, "said so");
+  }
+  const stronger: [string, PlanSource][] = [
+    ["one row more", of([...A, { kind: "check", evidence: "more" }])],
+    ["an earlier level", but(2, { from: "low" })],
+    ["mandatory now", but(3, { optional: false })],
+    ["a shorter grant", but(5, { maxTtlMs: 999 })],
+  ];
+  for (const [name, from] of stronger) {
+    const next = value(planOf(planned(s, {}, from), "T-2"))!;
+    assert.ok(!Object.hasOwn(next, "gone"), name);
+  }
+  // another title or advice asks for nothing less
+  assert.ok(put(s, {}, of([...A, { kind: "advice", text: "be kind" }])).ok);
+});
+
+test("N42: what the operator asked for beyond the profiles does not go without a word either", () => {
+  const s = planned(s1, { operator: word({ atLeast: "high" }) });
+  assert.deepEqual(refused(put(s)), ["grant-denied /operator"]);
+  const next = planned(s, { operator: word({ reason: "low after all" }) });
+  assert.deepEqual(
+    value(planOf(next, "T-2"))!.gone!.map((r) => r.key),
+    ["approval:human", "review:security-review"],
+  );
+  // the event has it, and the book is good
+  assert.deepEqual(next.events.at(-1)!.payload, { item: "T-2", ...value(planOf(next, "T-2"))! });
+  const stored = JSON.parse(JSON.stringify(next)) as State;
+  assert.deepEqual(value(planOf(stored, "T-2")), value(planOf(next, "T-2")));
+  // a word that nobody may give changes nothing
+  assert.deepEqual(refused(put(s, { operator: word({ by: "clerk" }) })), [
+    "grant-denied /operator/by",
+  ]);
 });
 
 test("the level known at the time comes from an independent assessment only", () => {
@@ -241,7 +318,7 @@ test("N17: a good reading is kept for the same book and the same log only", () =
   events.push({ ...last, payload: null });
   assert.equal(planOf(open, "T-2").ok, false, "another last event");
   // two plans: the older event is changed, the last one is the same object
-  const two = planned(s, {}, newer);
+  const two = planned(s, { operator: word() }, newer);
   assert.ok(planOf(two, "T-2").ok);
   const older = two.events.findIndex((e) => e.type === "profile.resolved");
   const changed = two.events.map((e, i) => (i === older ? { ...e, payload: null } : e));

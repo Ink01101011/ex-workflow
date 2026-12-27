@@ -112,7 +112,7 @@ test("N23: the class or the type is edited after the plan: refused until a new p
     const run = new Run(kanban).ground().plan();
     run.s = editItem(run.s, run.id, edit, "human", NOW);
     assert.equal(run.next().item.status, "todo");
-    run.plan();
+    run.plan({ by: "human", reason: "it was named wrongly" });
     assert.equal(run.next().item.status, "in_progress");
     const gate = ready(new Run(kanban).ground().plan());
     gate.s = editItem(gate.s, gate.id, edit, "human", NOW);
@@ -502,7 +502,7 @@ test("P8 and P9: version 2 is activated while 1 stays, then 1 again; a running i
   ready(run);
   refuses(run, (r) => r.finish(), /"package-check" is missing/);
   run.s = at2;
-  rebind(run, back).plan();
+  rebind(run, back).plan({ by: "human", reason: "version 2 asks too much" });
   assert.deepEqual(refs(), ["feature@1", "feature@2", "feature@1"]);
   assert.equal(ready(run).finish().passed, true);
 });

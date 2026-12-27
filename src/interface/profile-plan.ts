@@ -7,6 +7,7 @@ import { readPlanBook } from "../common/profiles/book.ts";
 import { readOperator } from "../common/profiles/operator.ts";
 import { resolvePlan } from "../common/profiles/resolve.ts";
 import { quoted } from "../common/profiles/text.ts";
+import { weakened } from "../common/profiles/weaker.ts";
 import type {
   OperatorWord,
   PlanBook,
@@ -139,12 +140,22 @@ function record<N extends string>(
   const misfits = fits(plan);
   if (misfits.length) return refuse(misfits);
   const own = Object.hasOwn(items, itemId) ? items[itemId]! : [];
-  if (sameData(own.at(-1)?.plan ?? null, plan)) return accept({ state, plan });
+  const before = own.at(-1)?.plan;
+  if (sameData(before ?? null, plan)) return accept({ state, plan });
+  // else whoever may edit the item could drop a review that failed (D15)
+  const gone = before ? weakened(before, plan) : [];
+  if (gone.length && !operator)
+    return no(
+      "grant-denied",
+      "/operator",
+      `the plan of "${itemId}" would let go of ${gone.map((r) => quoted(r.key)).join(", ")}: an operator who made nothing of the item must give a reason, or the item goes back to what it was`,
+    );
 
   const entry: PlanRecord = {
     plan,
     by,
     found: found(state, item),
+    ...(gone.length ? { gone } : {}),
     seq: (state.events.at(-1)?.seq ?? 0) + 1,
     at: now,
   };

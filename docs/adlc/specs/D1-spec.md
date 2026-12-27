@@ -36,6 +36,7 @@ This spec binds units D1-1 to D1-5. Experimental and opt-in. A job without profi
 | D12 | New entry `ex-workflow/profiles` | Section 8 | `ex-workflow/integrated` |
 | D13 | A lower risk level comes only from an independent assessment. The operator can raise the level, never lower it | #35 and C5 D41 | `atMost` |
 | D14 | No key for a model exists, and a text or name with a known model name is refused | Ruling 9 | Ignoring it |
+| D15 | A plan that lacks or loosens a row of the plan it replaces needs an operator with a reason (N42) | Whoever may edit an item can give it another class. Without this the author of a feature whose review had failed made it `performance`, recorded the plan and passed with no review | Asking only for rows whose look failed: a worker would change the class before the look |
 
 ## 1. Types (`src/common/profiles/types.ts`)
 
@@ -215,10 +216,15 @@ A prototype held I1 and independence of the order over 20,000 random combination
 
 ## 5. Stored plan and staleness
 
-`recordPlan` (`src/interface/profile-plan.ts`) checks in this order: book readable → item exists, is open and is no question → status is `todo`, `blocked` or `review` (D7) → `by` and, when there is one, `operator.by` and `operator.reason` → resolve → every `check` has a harness in the binding, and an `approval` by capability only when every guarded gate is on a stage with `review: true` → the same plan as the present one returns the state unchanged → write the record and one event `profile.resolved` `{ item, ...record }`.
+`recordPlan` (`src/interface/profile-plan.ts`) checks in this order: book readable → item exists, is open and is no question → status is `todo`, `blocked` or `review` (D7) → `by` and, when there is one, `operator.by` and `operator.reason` → resolve → every `check` has a harness in the binding, and an `approval` by capability only when every guarded gate is on a stage with `review: true` → the same plan as the present one returns the state unchanged → a plan that is weaker than the present one has an operator (D15) → write the record and one event `profile.resolved` `{ item, ...record }`.
 
 - An approval by capability on the author's own stage could never pass: `checkGate` refuses the author. So it is refused when the plan is made.
 - `operator.by` is `human`, or a registered role with `approve-gate` that is not in `workersOf` of the item. Stock Kanban and Scrum have no role with `approve-gate`, so there only a person can override.
+- **Weaker** (`weakened`, D15): a row of the present plan, mandatory or optional, is gone, or it is asked from a later level, is optional now, or is an `action` with a looser issuer, use or lifetime. The order is that of I1: joining the old row to the new one changes nothing. It does not matter why: another class, another version, an operator's `atLeast` or `add` that is not given again. Guidance does not count. The refusal is `grant-denied` at `/operator` and names the rows.
+- Two ways lead out of that refusal. An operator gives a reason (`{ by, reason }` is enough), or the item is what it was before the edit, and then it has its plan already. The first plan of an item has nothing to be weaker than. The floor is in every plan, whatever an operator says.
+- What the operator let go is `gone` in the record and in the event: the rows as they were. `planView(record.plan, level, record.gone)` shows them with the operator's name and reason. A record with `gone` and no operator is refused by the reader.
+- So every kind that was ever asked is in the present plan, and a failed look of that kind counts (C5 D35b), unless an operator let it go.
+- A plan does not name the harness of a check; the binding does, and no worker reaches the binding. Another check in its place is another key, so the old row is gone. Another digest for the same kind is a change of the site: `profilePasses` looks at the old passes again.
 - `readPlanBook` compares every record with the event at its `seq`, and each `profile.resolved` with its record, as C5 D38a does. A difference refuses. A missing key is an empty book.
 
 `planProblems(state, item, options)` is asked at the start, at the gate and at the decision: book readable, the item has a plan, and the plan derived again (D8) is the stored one. A profile version that is no longer in the binding refuses with its name.
@@ -226,7 +232,7 @@ A prototype held I1 and independence of the order over 20,000 random combination
 | Change | Plan | Approval stale? | Evidence stale? |
 |---|---|---|---|
 | First plan of an item | New | Yes, by digest and by event | Yes, by event. There is none yet in the normal case |
-| Another plan is recorded | Replaced | Yes, both ways, also after A → B → A | Yes, `config-changed`. An older risk assessment no longer lowers the level |
+| Another plan is recorded, a weaker one by an operator only | Replaced | Yes, both ways, also after A → B → A | Yes, `config-changed`. An older risk assessment no longer lowers the level |
 | The same plan is recorded again | Unchanged | No | No |
 | A new version is activated, the old one is still in the binding | Stays | No | No |
 | Another content under the same version, or a version is taken away | Refused at start, gate and decision until a plan is recorded | Yes, once the new plan is recorded | As left |
@@ -444,6 +450,7 @@ Each names a way to weaken a guardrail. The test is red without its guard.
 | N39 | Runtime: a plan book and no guard; other trusted hosts in guard and options | Refused, nothing starts | D1-5 |
 | N40 | Runtime: the binding changes after a clean look at the passes | Old passes are looked at again | D1-5 |
 | N41 | An import of `src/profiles/` or `src/common/profiles/` from an existing entry or from `src/integration/` | The boundary test is red | D1-5 |
+| N42 | A plan that lacks or loosens a row of the one before, without an operator: a feature whose `code-review` failed becomes `performance`; a bug whose `regression-test` failed becomes a task | Refused with the names of the rows; with an operator's reason recorded, and event and view have what went | D1-8 |
 
 ## 11. Positive cases
 
@@ -633,7 +640,8 @@ After D1-5: one security review of D1-3 and D1-4, then the join with the full ga
 - The engine does not see whether a test was written first. The harness of `regression-test` shows that the test fails without the change, and that is all.
 - `security-review` proves that an independent verifier answered, not that the look was good.
 - The model name rule knows a list of words. A name that is not on it passes as text; it has no effect.
-- Anybody who may edit an item can change its type or tags. The plan is then refused, and the floor holds in any case.
+- Anybody who may edit an item can change its type or tags. The plan is then refused, a weaker one needs an operator (D15), and the floor holds in any case. Before the first plan nothing stops a wrong class.
+- `gone` is what one plan let go of the plan before it. When a later plan is recorded, the view of that one does not repeat it; the book and the log keep it.
 - Until somebody assesses the present artifact, the risk is `critical`. A low-risk item needs an independent role with `verify` or a person for that, once for each new subject.
 - A stock role set has one role that can review, so a review needs one more role (C5 section 11).
 - Waterfall phase gates, the conclusion of an investigation, and the selection and integration ceremonies of an experimentation are not guarded.
