@@ -63,3 +63,36 @@ test("shape errors are invalid-shape with a JSON pointer", () => {
   const n = readContractDocument("DispatchEnvelope", negative);
   assert.deepEqual(n.ok ? [] : n.rejections.map((x) => x.path), ["/reservation/tokens"]);
 });
+
+test("a dispatch whose grant has the old shape, or a free-form workflow revision, is invalid-shape", () => {
+  const grant = {
+    grantId: "g-1",
+    resource: "git:acme/alpha-service#feat-x",
+    action: "git.push",
+    actor: "agent-7",
+    attempt: { runId: "run-1", dispatchId: "d-1", itemId: "T-1", attemptId: "a-1" },
+    workflowRevision: "seq:42",
+    inputDigest: sampleDispatch().revisions.inputDigest,
+    profileRevision: "scrum@1",
+    issuedBy: "pending:P3",
+    issuedAt: "2026-12-18T00:00:00.000Z",
+    expiresAt: "2026-12-18T01:00:00.000Z",
+    use: "once" as const,
+  };
+  const paths = (grants: unknown[], revisions = sampleDispatch().revisions) => {
+    const r = readContractDocument("DispatchEnvelope", { ...sampleDispatch(), revisions, grants });
+    return r.ok ? [] : r.rejections.map((x) => [x.code, x.path]);
+  };
+  assert.deepEqual(paths([grant]), []);
+  for (const key of ["inputDigest", "profileRevision"] as const) {
+    const { [key]: _gone, ...old } = grant;
+    assert.ok(paths([old]).length > 0, key);
+    assert.ok(
+      paths([old]).every(([code]) => code === "invalid-shape"),
+      key,
+    );
+  }
+  assert.ok(paths([{ ...grant, inputDigest: "md5:abc" }]).length > 0);
+  assert.ok(paths([{ ...grant, workflowRevision: "42" }]).length > 0);
+  assert.ok(paths([], { ...sampleDispatch().revisions, workflowRevision: "42" }).length > 0);
+});

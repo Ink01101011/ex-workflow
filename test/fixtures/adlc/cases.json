@@ -144,6 +144,8 @@
         "attemptId": "a-1"
       },
       "workflowRevision": "seq:42",
+      "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "profileRevision": "scrum@1",
       "issuedBy": "pending:P3",
       "issuedAt": "2026-12-18T00:00:00.000Z",
       "expiresAt": "2026-12-18T01:00:00.000Z",
@@ -159,7 +161,8 @@
         "itemId": "T-1",
         "attemptId": "a-1"
       },
-      "workflowRevision": "seq:42"
+      "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "profileRevision": "scrum@1"
     }
   },
   "cases": [
@@ -602,6 +605,177 @@
       "consumed": [],
       "set": {
         "/request/attempt/attemptId": "a-2"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant without brief digest and profile revision is denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "remove": ["/grant/inputDigest", "/grant/profileRevision"],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant and request both without brief digest and profile revision are denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "remove": [
+        "/grant/inputDigest",
+        "/grant/profileRevision",
+        "/request/inputDigest",
+        "/request/profileRevision"
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant for another resource",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/resource": "git:acme/beta-web#main"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant for another action",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/action": "git.force-push"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant for another actor",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/actor": "agent-8"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant for another brief digest",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/inputDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant for another profile revision",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/profileRevision": "scrum@2"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant whose workflowRevision is not seq:<n> is denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/workflowRevision": "42"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant whose workflowRevision ends in a newline is denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/workflowRevision": "seq:42\n"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant whose workflowRevision has a non-ASCII digit is denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/workflowRevision": "seq:\u0664"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "an extra workflowRevision in the request is not compared",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/workflowRevision": "seq:99"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "equal malformed digests are denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/inputDigest": "sha256:short",
+        "/request/inputDigest": "sha256:short"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "equal digests with a trailing newline are denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+        "/request/inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
       },
       "expect": {
         "ok": false,

@@ -7,14 +7,18 @@ import type {
   Timestamp,
 } from "./types.ts";
 
+const DIGEST = /^sha256:[0-9a-f]{64}$/;
+const SEQ = /^seq:\d+$/;
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 const USES = ["once", "attempt"];
+const SAME_KEYS = ["resource", "action", "actor", "inputDigest", "profileRevision"] as const;
 const REF_KEYS = ["runId", "dispatchId", "itemId", "attemptId"] as const;
 
 /**
  * Fail-closed grant check, pure (`now` and the consumed grant ids are injected). Every mismatch is
- * listed as `grant-denied`: resource, action, actor, attempt, workflow revision, not yet valid,
- * expired, and a `once` grant presented again (replay).
+ * listed as `grant-denied`: resource, action, actor, attempt, brief digest, profile revision, not
+ * yet valid, expired, and a `once` grant presented again (replay). The grant's `workflowRevision`
+ * is only checked for its form: an unrelated event moves it.
  */
 export function checkGrant(
   grant: AuthorizationGrant,
@@ -32,15 +36,18 @@ export function checkGrant(
   const g = (grant ?? {}) as Partial<AuthorizationGrant>;
   const q = (request ?? {}) as Partial<AuthorizationRequest>;
   if (!nonEmpty(g.grantId)) deny("/grantId", "grant has no id (malformed grant)");
-  for (const k of ["resource", "action", "actor", "workflowRevision"] as const) {
-    if (!nonEmpty(g[k]) || !nonEmpty(q[k]))
-      deny(`/${k}`, `grant "${id}" or request has a missing or empty ${k} (malformed)`);
+  for (const k of SAME_KEYS) {
+    const wellFormed = k === "inputDigest" ? isDigest : nonEmpty;
+    if (!wellFormed(g[k]) || !wellFormed(q[k]))
+      deny(`/${k}`, `grant "${id}" or request has a missing or malformed ${k}`);
     else if (g[k] !== q[k])
       deny(
         `/${k}`,
         `grant "${id}" is for ${k} ${JSON.stringify(g[k])}, not ${JSON.stringify(q[k])}`,
       );
   }
+  if (!isSeq(g.workflowRevision))
+    deny("/workflowRevision", `grant "${id}" has no workflowRevision of the form seq:<n>`);
   const ga = isObject(g.attempt) ? g.attempt : undefined;
   const qa = isObject(q.attempt) ? q.attempt : undefined;
   if (!ga || !qa) deny("/attempt", `grant "${id}" or request has no attempt (malformed)`);
@@ -77,6 +84,12 @@ export function checkGrant(
 
 function nonEmpty(v: unknown): v is string {
   return typeof v === "string" && v.length > 0;
+}
+function isDigest(v: unknown): boolean {
+  return typeof v === "string" && DIGEST.test(v);
+}
+function isSeq(v: unknown): boolean {
+  return typeof v === "string" && SEQ.test(v);
 }
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null;

@@ -11,6 +11,8 @@ const grant: AuthorizationGrant = {
   actor: "agent-7",
   attempt,
   workflowRevision: "seq:42",
+  inputDigest: `sha256:${"b".repeat(64)}`,
+  profileRevision: "profile-1",
   issuedBy: "pending:P3",
   issuedAt: "2026-12-18T00:00:00.000Z",
   expiresAt: "2026-12-18T01:00:00.000Z",
@@ -21,7 +23,8 @@ const request: AuthorizationRequest = {
   action: grant.action,
   actor: grant.actor,
   attempt,
-  workflowRevision: grant.workflowRevision,
+  inputDigest: grant.inputDigest,
+  profileRevision: grant.profileRevision,
 };
 const NOW = "2026-12-18T00:30:00.000Z";
 const denied = (r: Checked<unknown>) => (r.ok ? [] : r.rejections.map((x) => x.path));
@@ -41,9 +44,12 @@ test("every mismatch is denied, fail closed, and listed", () => {
   assert.deepEqual(denied(checkGrant(grant, { ...request, actor: "agent-8" }, NOW, [])), [
     "/actor",
   ]);
-  assert.deepEqual(denied(checkGrant(grant, { ...request, workflowRevision: "seq:43" }, NOW, [])), [
-    "/workflowRevision",
-  ]);
+  const otherDigest = { ...request, inputDigest: `sha256:${"c".repeat(64)}` };
+  assert.deepEqual(denied(checkGrant(grant, otherDigest, NOW, [])), ["/inputDigest"]);
+  assert.deepEqual(
+    denied(checkGrant(grant, { ...request, profileRevision: "profile-2" }, NOW, [])),
+    ["/profileRevision"],
+  );
   assert.deepEqual(
     denied(checkGrant(grant, { ...request, attempt: { ...attempt, attemptId: "a-2" } }, NOW, [])),
     ["/attempt/attemptId"],
@@ -103,7 +109,7 @@ test("a missing or unknown use is refused, including with a replayed id", () => 
 });
 
 test("empty or missing identity fields are refused, never matched", () => {
-  for (const k of ["resource", "action", "actor", "workflowRevision"] as const)
+  for (const k of ["resource", "action", "actor", "inputDigest", "profileRevision"] as const)
     for (const v of ["", undefined]) {
       assert.ok(
         REFUSED(
@@ -147,5 +153,58 @@ test("attempt refs: each key mismatch, empty, or a missing attempt is refused wi
         [],
       ),
     ),
+  );
+});
+
+test("a grant without the brief digest or the profile revision is refused, also on both sides", () => {
+  const { inputDigest: _i, profileRevision: _p, ...oldGrant } = grant;
+  const { inputDigest: _j, profileRevision: _q, ...oldRequest } = request;
+  assert.deepEqual(
+    denied(checkGrant(loose(oldGrant), oldRequest as AuthorizationRequest, NOW, [])),
+    ["/inputDigest", "/profileRevision"],
+  );
+  for (const v of ["", 7, null])
+    assert.deepEqual(
+      denied(
+        checkGrant(
+          loose({ ...grant, profileRevision: v }),
+          { ...request, profileRevision: v } as AuthorizationRequest,
+          NOW,
+          [],
+        ),
+      ),
+      ["/profileRevision"],
+      String(v),
+    );
+});
+
+test("a digest that is not sha256:<64 hex> is refused even when both sides hold it", () => {
+  const hex = "b".repeat(64);
+  for (const v of [
+    "x",
+    hex,
+    `sha256:${hex.slice(1)}`,
+    `sha256:${hex}b`,
+    `sha256:${"B".repeat(64)}`,
+    `sha256:${hex}\n`,
+    ` sha256:${hex}`,
+  ]) {
+    const r = checkGrant({ ...grant, inputDigest: v }, { ...request, inputDigest: v }, NOW, []);
+    assert.deepEqual(denied(r), ["/inputDigest"], JSON.stringify(v));
+  }
+});
+
+test("workflowRevision is not compared, but the grant's must be seq:<n>", () => {
+  const extra = { ...request, workflowRevision: "seq:9999" };
+  assert.equal(checkGrant(grant, extra, NOW, []).ok, true);
+  for (const v of ["42", "seq:", "seq:-1", "seq:4.2", "seq:42\n", "xseq:42", "seq:\u0664", "", 42])
+    assert.deepEqual(
+      denied(checkGrant(loose({ ...grant, workflowRevision: v }), request, NOW, [])),
+      ["/workflowRevision"],
+      JSON.stringify(v),
+    );
+  assert.deepEqual(
+    denied(checkGrant(loose({ ...grant, workflowRevision: undefined }), request, NOW, [])),
+    ["/workflowRevision"],
   );
 });

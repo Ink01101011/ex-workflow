@@ -2041,7 +2041,13 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       attempt: {
         $ref: "#/definitions/AttemptRef",
       },
-      workflowRevision: TEXT,
+      workflowRevision: {
+        $ref: "#/definitions/WorkflowRevision",
+      },
+      inputDigest: {
+        $ref: "#/definitions/Digest",
+      },
+      profileRevision: TEXT,
       issuedBy: TEXT,
       issuedAt: {
         $ref: "#/definitions/Timestamp",
@@ -2061,6 +2067,8 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       "actor",
       "attempt",
       "workflowRevision",
+      "inputDigest",
+      "profileRevision",
       "issuedBy",
       "issuedAt",
       "expiresAt",
@@ -2306,7 +2314,9 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
   ContractRevisions: {
     type: "object",
     properties: {
-      workflowRevision: TEXT,
+      workflowRevision: {
+        $ref: "#/definitions/WorkflowRevision",
+      },
       profileRevision: TEXT,
       inputDigest: {
         $ref: "#/definitions/Digest",
@@ -2944,5 +2954,9 @@ export const ADLC_DEFINITIONS: Record<string, JsonSchema> = {
       "transitions",
     ],
     additionalProperties: false,
+  },
+  WorkflowRevision: {
+    type: "string",
+    pattern: "^seq:\\d+$",
   },
 };
