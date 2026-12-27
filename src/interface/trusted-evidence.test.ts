@@ -1491,6 +1491,64 @@ test("N124: a failed look that is stale by another plan, a rework or a config st
   refuses(assess(check(same), "low"), (x) => finish(x, LEVELLED), says("review"));
 });
 
+const PRESENT = { commit: COMMIT, artifactDigest: ARTIFACT };
+/** The check of the subject that is recorded now, and a low assessment of it. */
+const lowOn = (s: WorkflowState, of: typeof OTHER) =>
+  assess(
+    check(s, (r) => Object.assign(r.evidence[0], of)),
+    "low",
+  );
+
+test("N128: another subject in between does not take a failed look away", () => {
+  for (const [kind, look] of LOOKS) {
+    const onB = subject(look(checked(), failed), OTHER);
+    // B is another artifact, and a good look at B says nothing of A
+    const good = look(onB, onOther);
+    assert.equal(stageNow(finish(lowOn(good, OTHER), LEVELLED)), "ship", kind);
+    for (const s of [onB, good]) {
+      const back = subject(s);
+      refuses(lowOn(back, PRESENT), (x) => finish(x, LEVELLED), says(kind));
+      assert.equal(stageNow(finish(lowOn(look(back), PRESENT), LEVELLED)), "ship", kind);
+    }
+    // a failure that was answered on A stays answered
+    const answered = subject(subject(look(look(checked(), failed)), OTHER));
+    assert.equal(stageNow(finish(lowOn(answered, PRESENT), LEVELLED)), "ship", kind);
+  }
+});
+
+test("N129: the same artifact under another commit, or the same commit with another artifact", () => {
+  for (const part of [{ commit: OTHER.commit }, { artifactDigest: OTHER.artifactDigest }]) {
+    const near = { ...PRESENT, ...part };
+    const onNear = (r: Loose) => Object.assign(r.evidence[0], near);
+    for (const [kind, look] of LOOKS) {
+      const s = subject(look(checked(), failed), near);
+      refuses(lowOn(s, near), (x) => finish(x, LEVELLED), says(kind));
+      assert.equal(stageNow(finish(lowOn(look(s, onNear), near), LEVELLED)), "ship", kind);
+      // a pass of the near one is no pass of the present one
+      const passed = subject(look(s, onNear));
+      refuses(lowOn(passed, PRESENT), (x) => finish(x, LEVELLED), says(kind));
+    }
+  }
+});
+
+test("N130: what a level asks for does not come back to life with an old subject", () => {
+  const asks = using({
+    checks: [...OPTIONS.checks, { ...LINT, from: "low" }],
+    review: { kind: "review", from: "low" },
+    reviews: [{ kind: "audit", from: "low" }],
+  });
+  const all = () => audit(lintOnly(review(checked(), LEAD)), LEAD);
+  assert.equal(stageNow(finish(assess(all(), "low"), asks)), "ship");
+  for (const [kind, look] of LOOKS)
+    for (const before of [all(), look(all(), failed)]) {
+      let s = subject(subject(before, OTHER));
+      for (const [other, again] of LOOKS) if (other !== kind) s = again(s);
+      const stale = new RegExp(`"${kind}" is stale \\(other-subject\\)`);
+      refuses(lowOn(s, PRESENT), (x) => finish(x, asks), stale);
+      assert.equal(stageNow(finish(lowOn(look(s), PRESENT), asks)), "ship", kind);
+    }
+});
+
 test("N125: only a newer run that is good answers a failed look", () => {
   const no = (s: WorkflowState, kind: string, meth = LEVELLED) =>
     refuses(assess(s, "low"), (x) => finish(x, meth), says(kind));

@@ -226,13 +226,19 @@ function judge(
     return last!.item;
   };
   /**
-   * A kind this level does not ask for: a failure of the present artifact still counts, also when it
-   * is stale for another reason, until a newer run that is `good` answers it (D35b).
+   * A kind this level does not ask for: a failure still counts when it is of the present commit or of
+   * the present artifact, whatever was recorded since, until a newer run on both that is `good`
+   * answers it (D35b).
    */
   const unanswered = (kind: string, good: (x: TrustedItem) => boolean): void => {
     const last = items
-      .filter((x) => x.evidence.kind === kind && !x.stale.includes("other-subject"))
-      .filter((x) => x.evidence.result !== "succeeded" || (flaw(x, o) === undefined && good(x)))
+      .filter((x) => x.evidence.kind === kind)
+      .filter((x) => {
+        const commit = x.report.commit === subject.commit;
+        const artifact = x.report.artifactDigest === subject.artifactDigest;
+        if (x.evidence.result !== "succeeded") return commit || artifact;
+        return commit && artifact && flaw(x, o) === undefined && good(x);
+      })
       .reduce<TrustedItem | undefined>(
         (a, b) => (a && a.dispatched > b.dispatched ? a : b),
         undefined,
