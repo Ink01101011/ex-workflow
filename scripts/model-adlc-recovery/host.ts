@@ -41,7 +41,8 @@ function entryOf(w: World, id: string): Entry {
 export function startArrives(w: World, mail: Mail): void {
   const e = entryOf(w, mail.attempt);
   const answer = ((): NonNullable<Mail["answer"]> => {
-    if (e.forgotten || e.sealed) return "refused";
+    // an order for a table that is gone: this one cannot know whether the key was used or sealed
+    if (mail.tableId !== w.tableId || e.forgotten || e.sealed) return "refused";
     if (mail.token < e.fence || (e.state === "none" && w.hits("busy"))) {
       e.sealed = e.state === "none";
       return "refused";
@@ -122,13 +123,23 @@ export const pendingReceipts = (w: World): string[] =>
 /** One entry, a receipt with it. The run itself goes on: nobody told it. */
 export function forget(w: World, id: string): void {
   const e = blank();
-  if (w.variant !== "forget-is-absent") {
-    e.forgotten = true;
-    e.lost = true;
-  }
+  e.forgotten = w.variant !== "forget-is-absent";
   w.table.set(id, e);
   const seen = w.observer.seen.get(id);
   if (seen) seen.forgotten = true;
+}
+
+export const hostFacts = (w: World): { tableId: string } | "unreachable" =>
+  rpcAnswer(w, "facts", () => ({ tableId: w.tableId }));
+
+/** All of it, and the new table has a new id. Runs go on, and no receipt of them will come. */
+export function wipe(w: World): void {
+  for (const id of w.table.keys()) {
+    const seen = w.observer.seen.get(id);
+    if (seen) seen.forgotten = true;
+  }
+  w.table.clear();
+  w.tableId = w.newId("t");
 }
 
 function finish(

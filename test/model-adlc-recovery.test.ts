@@ -5,31 +5,33 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runSeed } from "../scripts/model-adlc-recovery/schedule.ts";
-import { FINDINGS, mustBreak, VARIANTS } from "../scripts/model-adlc-recovery/variants.ts";
+import { mustBreak, VARIANTS } from "../scripts/model-adlc-recovery/variants.ts";
 import type { VariantName } from "../scripts/model-adlc-recovery/variants.ts";
 import { WINDOWS } from "../scripts/model-adlc-recovery/world.ts";
 
 /** A seed that catches the variant. Any change of the model can move these: take new ones from its output. */
 const KNOWN: Record<VariantName, number> = {
   "no-intent": 1,
-  "no-cas": 1,
-  "no-fencing": 2,
+  "no-cas": 2,
+  "no-fencing": 1,
   "two-writes": 1,
-  "retry-unknown": 8,
+  "retry-unknown": 3,
   "lease-is-life": 1,
-  "absent-is-sealed": 11,
-  "consume-after-start": 1,
-  "consume-at-launch": 116,
+  "absent-is-sealed": 16,
+  "consume-after-start": 2,
+  "consume-at-launch": 9,
   "check-without-write": 1,
   "free-unknown": 1,
-  "held-ignored": 18,
-  "ack-first": 1,
+  "held-ignored": 1,
+  "ack-first": 2,
   "late-adds": 2,
-  "dropped-question": 2,
-  "left-not-asked": 2,
-  "forget-is-absent": 11,
-  "sealed-stays-charged": 2,
-  "holds-from-answers": 6,
+  "dropped-question": 10,
+  "left-not-asked": 11,
+  "forget-is-absent": 12,
+  "sealed-stays-charged": 7,
+  "holds-from-answers": 62,
+  "wipe-is-absent": 28,
+  "table-read-first": 6,
 };
 
 test("the right protocol holds in 400 schedules, and they meet every crash window", () => {
@@ -44,7 +46,7 @@ test("the right protocol holds in 400 schedules, and they meet every crash windo
   );
 });
 
-for (const name of [...Object.keys(VARIANTS), ...Object.keys(FINDINGS)] as VariantName[])
+for (const name of Object.keys(VARIANTS) as VariantName[])
   test(`without its guard: ${name} breaks ${mustBreak(name).join(" or ")}`, () => {
     const until = mustBreak(name);
     const { broken } = runSeed(KNOWN[name], name, { until });

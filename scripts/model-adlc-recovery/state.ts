@@ -45,6 +45,8 @@ export interface Attempt {
   sealed: boolean;
   /** token of the last try to seal it after its end */
   sealToken: number;
+  /** the host's table of keys at the launch */
+  tableId: string;
   /** its question, and whether that is settled */
   pending: string;
   settled: boolean;

@@ -1,18 +1,17 @@
 // Random schedules against a small model of the recovery protocol of docs/adlc/specs/C3-spec.md,
 // section 10. It holds no product code: it tests the protocol, before the code exists.
-// The right protocol is that spec with the four repairs named in FINDINGS (variants.ts).
 //   pnpm exec tsx scripts/model-adlc-recovery.ts [--seeds <from>-<to>] [--variant <name>|all]
 // Exit 1 when the right protocol breaks an invariant, a broken variant breaks none, or a crash
 // window or a fault never happened.
 import { runSeed } from "./model-adlc-recovery/schedule.ts";
 import type { Outcome } from "./model-adlc-recovery/schedule.ts";
-import { FINDINGS, mustBreak, VARIANTS } from "./model-adlc-recovery/variants.ts";
+import { mustBreak, VARIANTS } from "./model-adlc-recovery/variants.ts";
 import type { VariantName } from "./model-adlc-recovery/variants.ts";
 import { FAULTS, WINDOWS } from "./model-adlc-recovery/world.ts";
 
 /** A variant that fewer seeds catch is not tested well enough. */
 const ENOUGH = 5;
-const names = [...Object.keys(VARIANTS), ...Object.keys(FINDINGS)] as VariantName[];
+const names = Object.keys(VARIANTS) as VariantName[];
 
 function printSchedule(seed: number, variant: VariantName | "right"): void {
   const trace: string[] = [];
@@ -39,9 +38,7 @@ function right(from: number, to: number): boolean {
   if (failed[0]) {
     const shortest = failed.reduce((a, b) => (b.steps < a.steps ? b : a));
     const { seed, steps, broken: found } = failed[0];
-    console.log(
-      `  first: seed ${seed}, step ${steps}, ${found[0]!.invariant}: ${found[0]!.what}`,
-    );
+    console.log(`  first: seed ${seed}, step ${steps}, ${found[0]!.invariant}: ${found[0]!.what}`);
     printSchedule(seed, "right");
     console.log(`  shortest: seed ${shortest.seed}, ${shortest.steps} steps`);
   }

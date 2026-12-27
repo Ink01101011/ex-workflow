@@ -2,7 +2,7 @@
 
 export type Broken = "I1" | "I2" | "I3" | "I4" | "I5" | "I6" | "I7" | "I8" | "I9" | "I10" | "END";
 
-/** The table of section 10 of the spec. */
+/** The table of section 10 of the spec. The last six came from this model: the first spec had no guard there. */
 export const VARIANTS = {
   "no-intent": ["I4"],
   "no-cas": ["I1", "I2"],
@@ -19,28 +19,21 @@ export const VARIANTS = {
   "ack-first": ["I10"],
   "late-adds": ["I2"],
   "dropped-question": ["I3"],
-} as const satisfies Record<string, readonly Broken[]>;
-
-/**
- * Not in the table: C3-spec.md as it was written at 82a76ae, one point each. Taken literally, each
- * breaks an invariant, so the right protocol of this model is the spec with these four repaired.
- */
-export const FINDINGS = {
-  // section 5 and X37: an attempt that `left` is charged, and nobody is asked; repaired: asked as D4
+  // an attempt that `left` is charged, and nobody is asked
   "left-not-asked": ["I3"],
-  // section 1: `absent` is "no trace of it", also when the host lost its table;
-  // repaired: such a host says `unknown` and refuses the start
+  // a host that lost one entry says `absent` instead of `unknown`
   "forget-is-absent": ["I3", "I8"],
-  // section 7, "Unknown attempts": sealed later, so it never ran, and its charge stays; repaired:
-  // the line goes to 0
+  // sealed after its end, so it never ran, and its charge stays
   "sealed-stays-charged": ["I8"],
-  // section 4: the runner supervises the holds its calls returned, and renews by holder id;
-  // repaired: it reads its holds from the record
+  // the runner supervises the holds its calls returned, not those of the record
   "holds-from-answers": ["END"],
+  // the host lost its whole table, and its new table id is not compared
+  "wipe-is-absent": ["I3", "I8"],
+  // the table id is compared, but was read before the answer it has to vouch for
+  "table-read-first": ["I3", "I8"],
 } as const satisfies Record<string, readonly Broken[]>;
 
-export type VariantName = keyof typeof VARIANTS | keyof typeof FINDINGS;
+export type VariantName = keyof typeof VARIANTS;
 export type Variant = VariantName | "right";
 
-export const mustBreak = (name: VariantName): readonly Broken[] =>
-  ({ ...VARIANTS, ...FINDINGS })[name];
+export const mustBreak = (name: VariantName): readonly Broken[] => VARIANTS[name];

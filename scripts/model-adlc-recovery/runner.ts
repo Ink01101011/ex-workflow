@@ -8,7 +8,14 @@ import {
   recordSeal,
 } from "./end.ts";
 import type { Hold, Ingested, Receipt } from "./end.ts";
-import { acknowledge, hostCancel, hostStatus, pendingReceipts, readReceipt } from "./host.ts";
+import {
+  acknowledge,
+  hostCancel,
+  hostFacts,
+  hostStatus,
+  pendingReceipts,
+  readReceipt,
+} from "./host.ts";
 import type { Mail } from "./host.ts";
 import { moveLeases, planLaunch, requestCancel, takeOver, TIMES } from "./plan.ts";
 import type { Order } from "./plan.ts";
@@ -40,6 +47,8 @@ export class Runner implements Caller {
   /** when this process first saw the same bad answer */
   readonly #since = new Map<string, number>();
   readonly #asked = new Set<string>();
+  /** for the variant `table-read-first` */
+  #early = "";
   /** for the variant `holds-from-answers` */
   readonly #answered = new Map<string, Hold>();
   constructor(w: World, name: string, skew: number) {
@@ -104,20 +113,24 @@ export class Runner implements Caller {
     for (const hold of holds) {
       w.count(w.runs.has(hold.attempt) ? "takeover of a live run" : "takeover of another");
       this.#answered.set(hold.attempt, hold);
-      if (w.variant === "lease-is-life") yield* sendStart(w, hold);
+      if (w.variant === "lease-is-life") yield* sendStart(w, { ...hold, tableId: w.tableId });
     }
   }
 
   *#dispatch(): Proc {
     const w = this.#w;
-    const capacity = Math.max(0, w.capacity - w.runs.size);
+    const facts = hostFacts(w);
+    yield;
+    // no facts, no launch; answers of persons are settled all the same
+    const capacity = facts === "unreachable" ? 0 : Math.max(0, w.capacity - w.runs.size);
+    const by = { holder: this.holder, tableId: facts === "unreachable" ? "" : facts.tableId };
     const orders = yield* this.#update("plan", (s, r) => {
-      const plan = planLaunch(s, this.holder, capacity, r);
+      const plan = planLaunch(s, by, capacity, r);
       return { value: plan.orders, write: plan.changed && w.variant !== "no-intent" };
     });
     this.doing = orders.length > 0 ? "send" : "";
     for (const order of orders) {
-      const hold: Hold = { ...order, holder: this.holder };
+      const hold: Hold = { attempt: order.attempt, token: order.token, holder: this.holder };
       this.#answered.set(order.attempt, hold);
       const answer = yield* sendStart(w, order);
       if (w.variant === "consume-after-start") yield* this.#consumeLate(order.attempt);
@@ -173,14 +186,22 @@ export class Runner implements Caller {
     }
     if (this.#now >= a.deadline && !a.cancel)
       yield* this.#update("deadline", (s, r) => ({ value: 0, write: requestCancel(s, id, r) }));
+    if (w.variant === "table-read-first") {
+      this.#early = w.tableId;
+      yield;
+    }
     const asks = attemptOf(w.stored, id)?.cancel === true && !this.#asked.has(id);
     let answer: string = asks ? hostCancel(w, id, hold.token) : hostStatus(w, id, hold.token);
     if (asks && answer !== "unreachable") this.#asked.add(id);
     yield;
     if (answer === "absent" && w.variant !== "absent-is-sealed") {
-      answer = hostCancel(w, id, hold.token);
-      yield;
+      answer = yield* this.#ofTable(a.tableId, answer);
+      if (answer === "absent") {
+        answer = hostCancel(w, id, hold.token);
+        yield;
+      }
     } else if (answer === "absent") answer = "never-started";
+    if (answer === "never-started") answer = yield* this.#ofTable(a.tableId, answer);
     if (answer === "fenced") {
       this.#answered.delete(id);
       return;
@@ -196,6 +217,22 @@ export class Runner implements Caller {
       return;
     }
     this.#since.delete(`reach ${id}`);
+  }
+
+  /**
+   * "Not here" proves something only from the table the launch was made for. The facts are read after
+   * the answer: an id never comes back, so an equal id now was the id then.
+   */
+  *#ofTable(tableId: string, answer: string): Proc<string> {
+    const w = this.#w;
+    if (w.variant === "wipe-is-absent") return answer;
+    if (w.variant === "table-read-first") return this.#early === tableId ? answer : "unknown";
+    const facts = hostFacts(w);
+    yield;
+    if (facts === "unreachable") return facts;
+    if (facts.tableId === tableId) return answer;
+    w.count("answer of another table");
+    return "unknown";
   }
 
   *#ingest(id: string, hold: Hold | undefined): Proc {
@@ -214,8 +251,7 @@ export class Runner implements Caller {
       return;
     }
     if (receipt === "none") return;
-    if (ingested === "ignored") w.count("ingest: ignored, never acknowledged");
-    if (ingested !== "committed" && ingested !== "already" && ingested !== "late") return;
+    if (ingested === "ignored" || ingested === "stale") return;
     w.count(`ingest: ${ingested}`);
     this.doing = "ack";
     yield;
@@ -231,7 +267,7 @@ export class Runner implements Caller {
     }
     const ingested = yield* this.#update("commit", (s, r) => {
       const value = decideIngest(s, id, hold, receipt, r);
-      const write = value === "committed" || value === "late";
+      const write = value === "committed" || value === "late" || value === "seen";
       return { value, write, ...(value === "committed" && hold ? { holds: [hold] } : {}) };
     });
     if (ingested === "committed") yield* this.#chargeAfter(id, receipt.usage);
@@ -254,7 +290,7 @@ export class Runner implements Caller {
   /** Section 7, "Unknown attempts": ask again to seal them, once for each process. */
   *#sealEnded(): Proc {
     const w = this.#w;
-    for (const { id, state, outcome, launched, sealed, late } of w.stored.attempts) {
+    for (const { id, state, outcome, launched, sealed, late, tableId } of w.stored.attempts) {
       const open = state === "ended" && (outcome === "unknown" || outcome === "left") && launched;
       if (!open || sealed || late !== "" || this.#asked.has(`seal ${id}`)) continue;
       this.#asked.add(`seal ${id}`);
@@ -264,8 +300,9 @@ export class Runner implements Caller {
         a.sealToken = ++s.fence;
         return { value: s.fence, write: true };
       });
-      const answer = hostCancel(w, id, token);
+      let answer: string = hostCancel(w, id, token);
       yield;
+      if (answer === "never-started") answer = yield* this.#ofTable(tableId, answer);
       if (answer !== "never-started") continue;
       yield* this.#update("sealed", (s, r) => ({ value: 0, write: recordSeal(s, id, token, r) }));
     }

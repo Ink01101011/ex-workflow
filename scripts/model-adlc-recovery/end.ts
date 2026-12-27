@@ -74,7 +74,8 @@ function endRun(
   if (r.variant !== "two-writes") charge(s, a, end.usage, r);
   if (a.purpose === "verify") return;
   if (gone) {
-    if (r.variant !== "left-not-asked") askPerson(s, a, r);
+    // a closed item has nothing to plan again
+    if (r.variant !== "left-not-asked" && s.items[a.item]!.status !== "done") askPerson(s, a, r);
     return;
   }
   completeRun(s, r.job, a, end.verdict, r.newId);
@@ -103,7 +104,7 @@ export function recordSeal(s: State, id: string, token: number, r: Rules): boole
   return true;
 }
 
-export type Ingested = "committed" | "already" | "late" | "ignored" | "foreign" | "stale";
+export type Ingested = "committed" | "already" | "late" | "seen" | "ignored" | "foreign" | "stale";
 
 export function decideIngest(
   s: State,
@@ -115,8 +116,8 @@ export function decideIngest(
   const known = attemptOf(s, id);
   if (!known) return "ignored";
   if (known.receipt === receipt.digest || known.late === receipt.digest) return "already";
-  if (receipt.foreign) return "foreign";
   if (known.state === "ended") return bookLate(s, known, receipt, r);
+  if (receipt.foreign) return "foreign";
   const a = hold && heldAttempt(s, hold, r);
   if (!a) return "stale";
   a.receipt = receipt.digest;
@@ -141,12 +142,16 @@ export function decideIngest(
   return "committed";
 }
 
-/** Section 5, late usage: the guessed line is corrected once, and the item stays where it is. */
+/**
+ * Section 5, late usage: the guessed line is corrected once, and the item stays where it is. Any other
+ * receipt of an ended attempt is only marked as seen, so that it can be acknowledged.
+ */
 function bookLate(s: State, a: Attempt, receipt: Receipt, r: Rules): Ingested {
   const line = s.lines.find((l) => l.attempt === a.id);
-  if (receipt.usage === undefined || a.late !== "" || !line?.estimate) return "ignored";
-  if (a.outcome !== "unknown" && a.outcome !== "left") return "ignored";
+  if (a.late !== "") return "ignored";
   a.late = receipt.digest;
+  const open = a.outcome === "unknown" || a.outcome === "left";
+  if (receipt.foreign || receipt.usage === undefined || !open || !line?.estimate) return "seen";
   if (r.variant === "late-adds") {
     charge(s, a, receipt.usage, r);
     return "late";

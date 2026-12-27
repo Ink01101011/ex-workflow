@@ -1,6 +1,6 @@
 // The person, who works through the calls of the runtime, and `exwf`, which knows nothing of it and
 // changes the state under the state lock: one atomic step.
-import { hostCancel } from "./host.ts";
+import { hostCancel, hostFacts } from "./host.ts";
 import { planVerify, requestCancel, TIMES } from "./plan.ts";
 import { sendStart } from "./runner.ts";
 import { attemptOf, cloneState, decidePlain } from "./state.ts";
@@ -48,9 +48,12 @@ function* revokeGrant(w: World, id: string): Proc {
 }
 
 function* verifyAgain(w: World, item: number): Proc {
-  const holder = w.newId("h");
+  const facts = hostFacts(w);
+  yield;
+  if (facts === "unreachable") return;
+  const by = { holder: w.newId("h"), tableId: facts.tableId };
   const order = yield* update(w, { actor: "person", doing: "verify" }, (s, r) => {
-    const value = planVerify(s, item, holder, r);
+    const value = planVerify(s, item, by, r);
     return { value, write: value !== undefined };
   });
   if (!order) return;
@@ -111,6 +114,16 @@ export function exwfActs(w: World): void {
     item.status = "todo";
     item.current = "";
     line = "ends a run by hand";
+  } else if (what < 7 && random.chance(0.3)) {
+    const open = next.items.filter(
+      (i) => i.status === "in_progress" || i.status === "awaiting_human",
+    );
+    if (open.length === 0) return;
+    const item = random.pick(open);
+    item.status = "done";
+    item.current = "";
+    next.pendings = next.pendings.filter((p) => p.kind === "grant" || next.items[p.item] !== item);
+    line = "closes an item";
   } else if (what < 7) {
     if (!next.items.some((i) => i.status === "in_progress" || i.status === "awaiting_human"))
       return;

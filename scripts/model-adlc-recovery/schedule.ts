@@ -1,6 +1,6 @@
 // One seed is one schedule: who steps next, what fails, and at the end, with faults off, whether
 // everything has ended or waits for a person.
-import { forget, pendingReceipts, startArrives } from "./host.ts";
+import { forget, pendingReceipts, startArrives, wipe } from "./host.ts";
 import type { Mail } from "./host.ts";
 import { exwfActs, personCall } from "./people.ts";
 import { Random } from "./random.ts";
@@ -136,6 +136,10 @@ class Schedule {
       const id = this.#random.pick([...w.table.keys()]);
       w.say(() => `host forgets ${id}`);
       forget(w, id);
+    }
+    if (w.table.size > 0 && w.hits("host wiped")) {
+      wipe(w);
+      w.say(() => `host lost its table, the new one is ${w.tableId}`);
     }
     if (w.hits("host unreachable")) {
       w.backAt = w.time + this.#random.pick([60, 400, 2000]);

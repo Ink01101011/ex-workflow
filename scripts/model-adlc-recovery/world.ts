@@ -21,6 +21,7 @@ export const FAULTS = {
   "answer lost after": 0.06,
   "start delayed": 0.25,
   "host forgets": 0.003,
+  "host wiped": 0.002,
   "host unreachable": 0.004,
   "save throws before": 0.03,
   "save throws after": 0.03,
@@ -51,6 +52,8 @@ export type Window = (typeof WINDOWS)[number];
 export class World {
   stored: State;
   revision = 0;
+  /** made by the host with its table of keys */
+  tableId = "t0";
   time = 0;
   faults = true;
   /** the host cannot be reached before this time */

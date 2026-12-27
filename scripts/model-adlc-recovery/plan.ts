@@ -17,6 +17,13 @@ export const TIMES = {
 export interface Order {
   attempt: string;
   token: number;
+  tableId: string;
+}
+
+export interface Launcher {
+  holder: string;
+  /** of the facts read before the plan */
+  tableId: string;
 }
 
 /** Section 3: what became of the questions. Only the answer of a person counts. */
@@ -26,6 +33,10 @@ function settleAnswers(s: State, r: Rules): boolean {
     if (a.pending === "" || a.settled || s.pendings.some((p) => p.id === a.pending)) continue;
     changed = true;
     const answer = s.decided[a.pending];
+    if (s.items[a.item]!.status === "done") {
+      a.settled = true;
+      continue;
+    }
     if (answer?.by === "human") {
       a.settled = true;
       if (answer.decision === "reject") s.items[a.item]!.status = "blocked";
@@ -52,16 +63,17 @@ const isCurrent = (s: State, g: Grant, now: number) =>
   s.items[g.item]!.current === g.attempt &&
   now < g.expires;
 
-function launch(s: State, a: Attempt, holder: string, r: Rules): Order {
+function launch(s: State, a: Attempt, by: Launcher, r: Rules): Order {
   s.fence++;
   a.state = "running";
   a.launched = true;
   a.deadline = r.now + TIMES.attempt;
-  a.lease = { holder, token: s.fence, until: r.now + TIMES.lease };
+  a.tableId = by.tableId;
+  a.lease = { holder: by.holder, token: s.fence, until: r.now + TIMES.lease };
   if (r.variant === "consume-at-launch")
     for (const g of s.grants)
       if (g.attempt === a.id && g.key !== "" && isCurrent(s, g, r.now)) g.state = "used";
-  return { attempt: a.id, token: s.fence };
+  return { attempt: a.id, token: s.fence, tableId: a.tableId };
 }
 
 const heldTokens = (s: State, r: Rules) =>
@@ -83,6 +95,7 @@ function issue(s: State, item: number, purpose: "work" | "verify", r: Rules): At
     late: "",
     sealed: false,
     sealToken: 0,
+    tableId: "",
     pending: "",
     settled: false,
     startGrant: "",
@@ -94,7 +107,7 @@ function issue(s: State, item: number, purpose: "work" | "verify", r: Rules): At
 
 export function planLaunch(
   s: State,
-  holder: string,
+  by: Launcher,
   capacity: number,
   r: Rules,
 ): { changed: boolean; orders: Order[] } {
@@ -109,7 +122,7 @@ export function planLaunch(
       if (room <= 0) continue;
       room--;
       if (r.variant !== "consume-after-start") g.state = "used";
-      orders.push(launch(s, a, holder, r));
+      orders.push(launch(s, a, by, r));
     } else if (g.state === "asked" && g.spec === s.items[a.item]!.spec) {
       if (s.pendings.some((p) => p.id === g.pending)) continue;
       // closed by a plain decide(): an approval is no grant, a rejection is one
@@ -139,18 +152,18 @@ export function planLaunch(
     item.current = a.id;
     if (early) for (let k = 0; k < effects; k++) requestGrant(s, a, `${a.id}/e${k}`, r);
     if (startGrant) a.startGrant = requestGrant(s, a, "", r).id;
-    else orders.push(launch(s, a, holder, r));
+    else orders.push(launch(s, a, by, r));
   }
   return { changed, orders };
 }
 
 /** Section 7: a verification at an open gate. */
-export function planVerify(s: State, i: number, holder: string, r: Rules): Order | undefined {
+export function planVerify(s: State, i: number, by: Launcher, r: Rules): Order | undefined {
   if (!s.pendings.some((p) => p.kind === "gate" && p.item === i)) return undefined;
   if (s.attempts.some((a) => a.item === i && a.state !== "ended")) return undefined;
   const used = s.iterations.at(-1)!.spent + heldTokens(s, r);
   if (used + r.job.items[i]!.tokens > r.job.budget) return undefined;
-  return launch(s, issue(s, i, "verify", r), holder, r);
+  return launch(s, issue(s, i, "verify", r), by, r);
 }
 
 export function decideEffect(
