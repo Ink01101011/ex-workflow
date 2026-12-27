@@ -8,6 +8,8 @@ import {
   type Attempt,
   type Hold,
   type IntegratedRecord,
+  type Lease,
+  type Refusal,
 } from "./record.ts";
 
 export interface LeaseTimes {
@@ -43,27 +45,49 @@ export function nextFence(record: IntegratedRecord): { record: IntegratedRecord;
   return { record: { ...record, fence }, fence };
 }
 
-/** Takes each lease of another holder that is over. The record is the given one when there is none. */
+/**
+ * By how many ms the clock that wrote the lease was ahead of `now`, at least: no lease ends later than
+ * its length from now. Without a stored length it began with the run, or later, so it is not longer.
+ */
+function aheadBy({ lease, startedAt }: Attempt, now: Timestamp): number {
+  const until = Date.parse(lease!.until);
+  return until - (lease!.ms ?? until - Date.parse(startedAt!)) - Date.parse(now);
+}
+
+/**
+ * Takes each lease of another holder that is over, or that a clock ahead has written; `problems` says
+ * which ones that were. The record is the given one when there is none.
+ */
 export function takeOver(
   record: IntegratedRecord,
   holder: ContractId,
   now: Timestamp,
   times: LeaseTimes,
-): { record: IntegratedRecord; holds: Hold[] } {
+): { record: IntegratedRecord; holds: Hold[]; problems: Refusal[] } {
   const holds: Hold[] = [];
+  const problems: Refusal[] = [];
   const until = endOfLease(now, times);
   if (until === undefined || typeof holder !== "string" || !ID.test(holder))
-    return { record, holds };
+    return { record, holds, problems };
   let next = record;
   for (const attempt of Object.values(record.attempts)) {
     const { lease, ref } = attempt;
     if (!lease || lease.holder === holder) continue;
-    if (Date.parse(now) < Date.parse(lease.until) + times.skewMs) continue;
+    const ahead = aheadBy(attempt, now);
+    const over = Date.parse(now) >= Date.parse(lease.until) + times.skewMs;
+    if (!over && ahead <= times.skewMs) continue;
     const { record: raised, fence } = nextFence(next);
-    next = put(raised, { ...attempt, lease: { holder, token: fence, until } });
+    next = put(raised, { ...attempt, lease: { holder, token: fence, until, ms: times.leaseMs } });
     holds.push({ attemptId: ref.attemptId, holder, token: fence });
+    if (over) continue;
+    const by = `at least ${Math.floor(ahead / 1000)} s ahead of the one of "${holder}"`;
+    problems.push({
+      code: "unsupported-host",
+      path: `/attempts/${ref.attemptId}/lease`,
+      message: `the clocks of runners differ: the one of "${lease.holder}" was ${by}`,
+    });
   }
-  return { record: next, holds };
+  return { record: next, holds, problems };
 }
 
 /**
@@ -81,12 +105,12 @@ export function renewLeases(
   const mine = heldBy(record, holder);
   const left = (a: Attempt) => Date.parse(a.lease!.until) - Date.parse(now);
   if (!mine.some((a) => left(a) * 3 <= times.leaseMs * 2)) return record;
-  return withEnd(record, mine, until);
+  return withEnd(record, mine, { until, ms: times.leaseMs });
 }
 
 /** Lets go of all leases of the holder: the next runner takes them over at once (D14). */
 export function giveUpLeases(record: IntegratedRecord, holder: ContractId): IntegratedRecord {
-  return withEnd(record, heldBy(record, holder), GIVEN_UP);
+  return withEnd(record, heldBy(record, holder), { until: GIVEN_UP });
 }
 
 /**
@@ -127,5 +151,9 @@ const heldBy = (record: IntegratedRecord, holder: ContractId): Attempt[] =>
     (a) => a.lease?.holder === holder && a.lease.until !== GIVEN_UP,
   );
 
-const withEnd = (record: IntegratedRecord, held: Attempt[], until: Timestamp): IntegratedRecord =>
-  held.reduce((r, a) => put(r, { ...a, lease: { ...a.lease!, until } }), record);
+const withEnd = (
+  record: IntegratedRecord,
+  held: Attempt[],
+  end: Pick<Lease, "until" | "ms">,
+): IntegratedRecord =>
+  held.reduce((r, a) => put(r, { ...a, lease: { ...a.lease!, ...end } }), record);

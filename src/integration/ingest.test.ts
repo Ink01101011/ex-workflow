@@ -569,6 +569,22 @@ test("after a takeover only the new holder ends the run, once", () => {
   assert.equal(done(b, r.state, receipt, 502).kind, "already");
 });
 
+test("a receipt that waits for the lease of another holder is refused with its name and its end", () => {
+  const b = bench();
+  const { until } = attemptOf(b.state).lease!;
+  for (const wrong of [undefined, { ...hold, holder: "h-2" }, { ...hold, attemptId: "b" }]) {
+    const { answer, state } = ingest(b, b.state, receiptOf(b.state), 20, { hold: wrong });
+    assert.equal(state, undefined);
+    assert.deepEqual(answer.ok ? [] : answer.refusals, [
+      {
+        code: "stale-lease",
+        path: "/hold",
+        message: `a receipt waits, and "h-1" supervises "a" until ${until}`,
+      },
+    ]);
+  }
+});
+
 test("an end that is refused leaves the state as it was", () => {
   const b = bench();
   const rule = {

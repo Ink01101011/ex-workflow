@@ -10,7 +10,13 @@ import {
   takeOver,
   type LeaseTimes,
 } from "./lease.ts";
-import { attemptProblems, type Answer, type Attempt, type IntegratedRecord } from "./record.ts";
+import {
+  attemptProblems,
+  type Answer,
+  type Attempt,
+  type IntegratedRecord,
+  type Lease,
+} from "./record.ts";
 import { attemptFixture, recordFixture } from "./fixtures.ts";
 
 const T0 = Date.parse("2026-12-27T09:00:00.000Z");
@@ -69,10 +75,11 @@ test("a takeover waits for the end of the lease and the skew, and changes the le
   assert.equal(takeOver(record, "h-2", at(149.999), times).record, record);
   assert.deepEqual(takeOver(record, "h-2", at(149.999), times).holds, []);
   const taken = takeOver(record, "h-2", at(150), times);
-  const lease = { holder: "h-2", token: 6, until: at(270) };
+  const lease = { holder: "h-2", token: 6, until: at(270), ms: 120_000 };
   assert.deepEqual(taken, {
     record: { ...record, fence: 6, attempts: { a: { ...record.attempts.a, lease } } },
     holds: [{ attemptId: "a", holder: "h-2", token: 6 }],
+    problems: [],
   });
   assert.deepEqual(attemptProblems(taken.record.attempts.a, ""), []);
 });
@@ -128,10 +135,63 @@ test("all leases of a holder are renewed once a third of one has passed", () => 
   assert.equal(next.attempts.a!.at, at(0), "a renewal is no change of the state");
 });
 
-test("a clock that went back renews nothing and takes nothing", () => {
+test("a clock that went back renews nothing, and takes nothing within the skew", () => {
   const record = recordOf(running("a", "h-1", 5));
   assert.equal(renewLeases(record, "h-1", at(-5000), times), record);
-  assert.equal(takeOver(record, "h-2", at(-5000), times).record, record);
+  assert.equal(takeOver(record, "h-2", at(-30), times).record, record);
+});
+
+test("a lease that ends later than its length allows is of a clock that was ahead: it is taken over", () => {
+  const day = 86_400;
+  const of = (lease: Partial<Lease>, startedAt = at(0)): IntegratedRecord => {
+    const a = running("a", "h-1", 5);
+    return recordOf({ ...a, startedAt, lease: { ...a.lease!, ...lease } });
+  };
+  const taken = (record: IntegratedRecord, seconds: number) =>
+    takeOver(record, "h-2", at(seconds), times).holds.length;
+  // the length it was written with counts, not the one of this runner
+  const long = of({ until: at(day + 600), ms: 600_000 });
+  assert.equal(taken(long, day - 30), 0);
+  assert.equal(taken(long, day - 30.001), 1);
+  // a launch and an older release store no length: it began with the run, or after it
+  const launched = of({ until: at(day + 120) }, at(day));
+  assert.equal(taken(launched, day - 30), 0);
+  assert.equal(taken(launched, day - 30.001), 1);
+  const renewed = of({ until: at(day + 120) });
+  assert.equal(taken(renewed, day - 3600), 0, "nobody can tell");
+});
+
+test("the takeover of a lease of a clock ahead says whose clock differs, and by how much", () => {
+  const ahead = running("a", "h-1", 5);
+  const lease = { ...ahead.lease!, until: at(86_400), ms: 120_000 };
+  const record = recordOf({ ...ahead, lease }, running("b", "h-3", 4, at(-999)));
+  const { holds, problems } = takeOver(record, "h-2", at(0), times);
+  assert.equal(holds.length, 2);
+  assert.deepEqual(problems, [
+    {
+      code: "unsupported-host",
+      path: "/attempts/a/lease",
+      message:
+        'the clocks of runners differ: the one of "h-1" was at least 86280 s ahead of the one of "h-2"',
+    },
+  ]);
+});
+
+test("a renewal and a takeover store the length of the lease, and giving it up keeps it", () => {
+  const minute = { ...times, leaseMs: 60_000 };
+  const lengths = (r: IntegratedRecord) => Object.values(r.attempts).map((a) => a.lease?.ms);
+  const record = recordOf(running("a", "h-1", 4), running("b", "h-2", 5));
+  assert.deepEqual(lengths(record), [undefined, undefined]);
+  const renewed = renewLeases(record, "h-1", at(100), minute);
+  assert.deepEqual(lengths(renewed), [60_000, undefined]);
+  const next = takeOver(renewed, "h-1", at(150), times).record;
+  assert.deepEqual(lengths(next), [60_000, 120_000]);
+  assert.deepEqual(lengths(giveUpLeases(next, "h-1")), [60_000, 120_000]);
+  for (const a of Object.values(next.attempts)) assert.deepEqual(attemptProblems(a, ""), []);
+  for (const ms of [0, -1, 1.5, "9", null]) {
+    const lease = { ...next.attempts.a!.lease!, ms: ms as number };
+    assert.equal(attemptProblems({ ...next.attempts.a!, lease }, "").length, 1);
+  }
 });
 
 test("leases that were given up are taken over at once, on any clock, and not renewed", () => {
@@ -141,10 +201,11 @@ test("leases that were given up are taken over at once, on any clock, and not re
   assert.deepEqual(leases(next)[1], leases(record)[1]);
   assert.equal(renewLeases(next, "h-1", at(1), times), next);
   assert.deepEqual(attemptProblems(next.attempts.a, ""), []);
-  // the clock of the next runner is an hour behind
-  assert.deepEqual(takeOver(next, "h-3", at(-3600), times).holds, [
-    { attemptId: "a", holder: "h-3", token: 6 },
-  ]);
+  // the clock of the next runner is an hour behind: it takes the live lease of "b" for one of a clock ahead
+  assert.deepEqual(
+    [at(1), at(-3600)].map((now) => takeOver(next, "h-3", now, times).holds.map((h) => h.token)),
+    [[6], [6, 7]],
+  );
 });
 
 test("a malformed clock, holder or time moves no lease", () => {
@@ -160,7 +221,11 @@ test("a malformed clock, holder or time moves no lease", () => {
       [at(0), { ...times, skewMs: junk }],
     ];
     for (const [now, t] of bad) {
-      assert.deepEqual(takeOver(record, "h-2", now, t), { record, holds: [] }, String(junk));
+      assert.deepEqual(
+        takeOver(record, "h-2", now, t),
+        { record, holds: [], problems: [] },
+        String(junk),
+      );
       assert.equal(renewLeases(record, "h-1", now, t), record, String(junk));
     }
   }

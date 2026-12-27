@@ -186,10 +186,13 @@ export function decideIngest<N extends string>(
     return answer(kind, store(booked, { ...attemptAt(booked, ref)!, late: digest }));
   }
 
-  if (!hold || hold.attemptId !== attemptId)
-    return { answer: refused("stale-lease", "/hold", `nobody holds "${attemptId}" here`) };
-  const held = checkLease(read.value!, hold);
-  if (!held.ok) return { answer: held };
+  if (!hold || hold.attemptId !== attemptId || !checkLease(read.value!, hold).ok) {
+    const { lease } = attempt;
+    const who = lease
+      ? `"${lease.holder}" supervises "${attemptId}" until ${lease.until}`
+      : `nobody supervises "${attemptId}"`;
+    return { answer: refused("stale-lease", "/hold", `a receipt waits, and ${who}`) };
+  }
   const { state: judged, reading } = readReport(settled, receipt, attempt, use);
   if (reading.kind === "foreign") {
     const codes = reading.refusals.map((r) => r.code);
