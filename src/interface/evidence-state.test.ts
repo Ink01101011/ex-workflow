@@ -16,10 +16,12 @@ import { decide, raisePending } from "../core/gates.ts";
 import { freshEvidence } from "../core/items/evidence.ts";
 import { moveItem } from "../core/items/move.ts";
 import { addItem, editItem, getItem } from "../core/items/record.ts";
-import { changeConfig } from "../core/methodology.ts";
+import { changeConfig, init } from "../core/methodology.ts";
+import { next as dispatchNext } from "../core/brief.ts";
 import { appendEvent, createState } from "../core/state.ts";
 import type { ItemPatch, Methodology, Role, Stage, WorkflowState } from "../core/types.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
+import { scrum } from "../methodologies/scrum/index.ts";
 import { validate, workflowStateSchema } from "../schema/index.ts";
 import {
   acceptExecution,
@@ -606,4 +608,36 @@ test("changing an answer does not change the state", () => {
   got.items[0]!.evidence.kind = "x";
   got.subject!.commit = OTHER;
   assert.equal(JSON.stringify(s), before);
+});
+
+// ---- a config change made by a ceremony (N72, P13) ---------------------
+
+/** A scrum sprint that was run and cancelled, with T-1's evidence accepted while it was open. */
+const sprinted = () => {
+  const sm = scrum();
+  const dod = [{ kind: "acceptance-written" as const }];
+  const config = { productGoal: "p", sprintBudget: { tokens: 100000 }, definitionOfDone: dod };
+  let s = init({ methodology: sm, config, now: T0 }).state;
+  const item = { id: "T-1", title: "t", weight: 1, acceptance: ["ok"] };
+  s = addItem(s, item, "product-owner", T0);
+  s = sm.ceremonies["plan"]!(s, { by: "scrum-master", now: T0, goal: "g", items: ["T-1"] }).state;
+  s = dispatchNext(s, sm, { now: T0 }).state;
+  s = added(value(subject(s)), run(last(s)));
+  s = sm.ceremonies["cancel"]!(s, { by: "product-owner", now: T0, reason: "r" }).state;
+  const retro = (over: Loose = {}) =>
+    sm.ceremonies["retro"]!(s, { by: "scrum-master", now: T0, ...over }).state;
+  return { s, dod, retro };
+};
+
+test("N72: a scrum Definition of Done change makes evidence stale", () => {
+  const { s, dod, retro } = sprinted();
+  assert.deepEqual(stale(s), [[]]);
+  const changed = retro({ dodChanges: [...dod, { kind: "no-open-blockers" }] });
+  assert.equal(changed.events.at(-1)!.type, "retro");
+  assert.deepEqual(stale(changed), [["config-changed"]]);
+});
+
+test("P13: a retrospective without a change keeps the evidence", () => {
+  const { retro } = sprinted();
+  assert.deepEqual(stale(retro()), [[]]);
 });

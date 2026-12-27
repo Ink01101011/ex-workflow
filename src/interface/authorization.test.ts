@@ -640,3 +640,33 @@ test("supersedeStale without facts of the item ends nothing", () => {
   const lost = { ...current.attempt, ref: { ...ref, itemId: "T-9" } };
   assert.deepEqual(sweep({ attempt: lost }, "T-9"), GD("/item"));
 });
+
+// ---- a config change made by a ceremony (N71, P13) ---------------------
+
+/** A service delivery review at minute 4; `wip` is the new limit of the column of T-1. */
+const reviewWip = (s: State, limit: number | null): State => {
+  const input = { by: "service-delivery-manager", now: at(4) };
+  const wip = { [getItem(s, "T-1").stage]: limit };
+  return deepFreeze(m.ceremonies["service-delivery-review"]!(s, { ...input, wip }).state);
+};
+const limitOf = (s: State) => s.stages.find((x) => x.id === getItem(s, "T-1").stage)!.wipLimit;
+
+test("N71: a kanban review that changes the config and back leaves the old approval dead", () => {
+  const old = limitOf(granted) ?? null;
+  const back = reviewWip(reviewWip(granted, 7), old);
+  assert.equal(limitOf(back) ?? null, old);
+  assert.deepEqual(back.config, granted.config);
+  assert.deepEqual(use(back), GD("/revision"));
+  const swept = value(supersedeStale(back, setup, "T-1", now(back)));
+  assert.deepEqual(swept.superseded, ["g-1"]);
+});
+
+test("P13: a review that changed nothing keeps the approval", () => {
+  const reviewed = reviewWip(granted, limitOf(granted) ?? null);
+  assert.equal(reviewed.events.at(-1)!.type, "cadence.service-delivery-review");
+  const strategy = m.ceremonies["strategy-review"]!(reviewed, {
+    by: "service-delivery-manager",
+    now: at(4),
+  }).state;
+  assert.equal(value(consume(strategy, setup, now(strategy))).grant.grantId, "g-1");
+});
