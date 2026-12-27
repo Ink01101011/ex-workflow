@@ -1200,7 +1200,7 @@ Rows of C5 proven here: N28 (first half) by X30, N67 by X29, both in C3-9.
 - In `drive` a run that a person moved out by hand and started again by hand, both before the runtime looked, has no exit in the book of the job: it is `left` and asked about, and only the ledger has its charge.
 - A run that was alive when its host lost the table goes on unseen: nothing reaches it, and its receipt is lost. The question warns of it.
 - A run that costs more than its reservation can pass the budget; it is charged and stops the next admission.
-- An open request for a grant stops every other new unit in `drive` until it is answered: a decision without an item is about the whole job there.
+- In `drive` any other open question without an item stops every new unit until it is answered: it is about the whole job there. A question about a grant does not.
 - A queued attempt holds its WIP place and its reservation while a person thinks.
 - Stopping on an untrusted pass finds it afterwards; a plain `decide()` cannot be prevented.
 - `exwf next` on the same state starts items this runtime does not supervise. It leaves them alone.
