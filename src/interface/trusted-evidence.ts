@@ -132,6 +132,12 @@ function riskOf(
   return { level, factor: factor ?? null, high };
 }
 
+const rankOf = (level: RiskLevel) => RISK_LEVELS.indexOf(level);
+
+/** Does a requirement hold that is asked from this level on? High risk by a factor is at least high. */
+const askedFrom = (from: RiskLevel, risk: { level: RiskLevel; high: boolean }): boolean =>
+  rankOf(from) <= rankOf(risk.level) || (risk.high && rankOf(from) <= rankOf("high"));
+
 /** One run that speaks for or against a kind; without `item` it ended badly and brought none of it. */
 type Voice = Pick<FailedRun, "report" | "dispatched" | "stale"> & { item?: TrustedItem };
 
@@ -159,7 +165,10 @@ function judge(
   const reports = new Set<string>();
   const bad = (what: string, fix: string) =>
     problems.push(violation(RULE, `gate "${gate}" on "${item.id}": ${what}`, fix, item.id));
-  const read = trustedEvidence(state, item, stage, o.review.kind);
+  const read = trustedEvidence(state, item, stage, [
+    o.review.kind,
+    ...(o.reviews ?? []).map((r) => r.kind),
+  ]);
   if (!read.ok) {
     const why = read.rejections.map((r) => `${r.path} ${r.message}`).join("; ");
     bad(`the evidence cannot be read: ${why}`, "repair the evidence book or the event it names");
@@ -196,13 +205,19 @@ function judge(
     reports.add(last!.report.id);
     return last!.item;
   };
-  for (const { kind, harness } of o.checks) {
+  const risk = riskOf(state, { ...item, stage }, gate, o, subject);
+  for (const { kind, harness, from } of o.checks) {
+    if (!askedFrom(from ?? "low", risk)) continue;
     const x = deciding(kind);
     if (x && !harness.includes(x.evidence.harnessDigest ?? ""))
       bad(`"${kind}" ran on a harness that is not pinned`, "run it with a pinned harness");
   }
-  if (riskOf(state, { ...item, stage }, gate, o, subject).high) {
-    const x = deciding(o.review.kind);
+  const { review } = o;
+  // the main review is asked at high risk whatever its level says
+  const main = risk.high || (review.from !== undefined && askedFrom(review.from, risk));
+  const further = (o.reviews ?? []).filter((r) => askedFrom(r.from, risk));
+  for (const { kind } of [...(main ? [review] : []), ...further]) {
+    const x = deciding(kind);
     if (x && !x.independent)
       bad(
         `the review by "${x.evidence.verifier.role}" is not independent of the authors`,

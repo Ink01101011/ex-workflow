@@ -165,3 +165,57 @@ test("P23: the settings of a gate have one order and only what decides for it", 
   );
   assert.equal(gateSettings(trustedOptions(one, "who"), "deploy").integrated, true);
 });
+
+test("N26: a level has to be known, and one check is asked at every level", () => {
+  const check = (from: unknown, kind = "test-run") => ({ kind, harness: [HARNESS], from });
+  const odd = ["none", "", "LOW", null, 1, ["low"], "constructor"];
+  for (const from of odd) {
+    refused(but({ checks: [check(from)] }), /checks\[0\]\.from must be a known/);
+    refused(but({ review: { kind: "review", from } }), /review\.from must be a known/);
+    refused(but({ reviews: [{ kind: "audit", from }] }), /reviews\[0\]\.from must be a known/);
+  }
+  refused(but({ reviews: [{ kind: "audit" }] }), /reviews\[0\]\.from/);
+  for (const checks of [[check("medium")], [check("high"), check("critical", "lint")]])
+    refused(but({ checks }), /asked at every level/);
+  for (const from of ["low", undefined])
+    assert.ok(trustedOptions(but({ checks: [check("high", "lint"), check(from)] }), "who"));
+});
+
+test("N26: every kind is named once, and reviews is a non-empty list of rows", () => {
+  const reviews = (...kinds: string[]) =>
+    but({ reviews: kinds.map((kind) => ({ kind, from: "low" })) });
+  assert.ok(trustedOptions(reviews("audit", "design"), "who"));
+  for (const x of [reviews("audit", "audit"), reviews("review"), reviews("test-run")])
+    refused(x, /different kinds/);
+  for (const kind of ["risk-assessment", "policy:x"]) refused(reviews(kind), /reserved/);
+  refused(reviews(""), /reviews\[0\]\.kind/);
+  for (const v of [[], {}, null, "audit"]) refused(but({ reviews: v }), /reviews/);
+  refused(but({ reviews: ["audit"] }), /reviews\[0\]/);
+  refused(but({ reviews: [{ kind: "audit", from: "low", harness: [] }] }), /unknown key "harness"/);
+});
+
+test("N27, P7: the settings have the new fields only when they were given", () => {
+  const of = (over: Loose) => gateSettings(trustedOptions(but(over), "who"), "release");
+  assert.deepEqual(Object.keys(of({})), [
+    "checks",
+    "review",
+    "hosts",
+    "integrated",
+    "high",
+    "requires",
+    "factors",
+  ]);
+  assert.deepEqual(Object.keys(of({}).checks[0]!), ["kind", "harness"]);
+  const rows = [
+    { kind: "design", from: "medium" },
+    { kind: "audit", from: "low" },
+  ];
+  const lint = { kind: "lint", harness: [HARNESS], from: "high" };
+  const given = { checks: [...good().checks, lint], review: { kind: "review", from: "medium" } };
+  const settings = of({ ...given, reviews: rows });
+  assert.deepEqual(settings.checks, [lint, ...good().checks]);
+  assert.deepEqual([settings.review, settings.reviewFrom], ["review", "medium"]);
+  assert.deepEqual(settings.reviews, [rows[1], rows[0]]);
+  const turned = of({ ...given, reviews: [rows[1], rows[0]] });
+  assert.equal(JSON.stringify(turned), JSON.stringify(settings));
+});
