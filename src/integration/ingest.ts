@@ -11,7 +11,7 @@ import { noteRefused } from "./attempts.ts";
 import { chargeLate, settleLeft } from "./charge.ts";
 import { setupOf } from "./current.ts";
 import { endRun, endVerify } from "./end-run.ts";
-import { checkLease } from "./lease.ts";
+import { checkLease } from "./fence.ts";
 import type { IntegratedOptions, UseInput } from "./options.ts";
 import type { DigestPort, HostPorts, Receipt } from "./ports.ts";
 import {

@@ -31,7 +31,8 @@ import {
 } from "./fixtures.ts";
 import { decideIngest, ingestReceipt, trustStart } from "./ingest.ts";
 import { endUnstarted } from "./unstarted.ts";
-import { nextSeal, takeOver } from "./lease.ts";
+import { nextSeal } from "./fence.ts";
+import { takeOver } from "./lease.ts";
 import { nodeDigest } from "./node-ports.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts, Receipt, ReceiptAnswer } from "./ports.ts";

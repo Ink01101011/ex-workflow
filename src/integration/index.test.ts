@@ -3,8 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { addItem, init, type Methodology, type WorkflowState } from "../index.ts";
+import { addItem, init, type WorkflowState } from "../index.ts";
+import { drive } from "../methodologies/drive/index.ts";
+import { experimentation } from "../methodologies/experimentation/index.ts";
+import { investigation } from "../methodologies/investigation/index.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
+import { scrum } from "../methodologies/scrum/index.ts";
+import { waterfall } from "../methodologies/waterfall/index.ts";
 import * as entry from "./index.ts";
 import {
   CONTRACT_VERSION,
@@ -109,6 +114,21 @@ export type EveryType = [
   Usage,
 ];
 
+/** Each built-in one is taken as it is, without a cast. */
+export const methodologies: MethodologyAt[] = [
+  () => kanban(),
+  () => scrum(),
+  () => waterfall(),
+  () => investigation(),
+  () => experimentation(),
+  () => drive(),
+];
+export const ofItsOwnName: MethodologyAt<"drive"> = () => drive();
+// @ts-expect-error a methodology of another name
+export const ofAnotherName: MethodologyAt<"drive"> = () => kanban();
+// @ts-expect-error no methodology at all
+export const nothing: MethodologyAt = () => ({ name: "kanban" });
+
 test("the entry has the values of the spec, and no other", () => {
   // oxlint-disable-next-line unicorn/no-array-sort
   assert.deepEqual(Object.keys(entry).sort(), [
@@ -134,7 +154,6 @@ test("the entry has the values of the spec, and no other", () => {
 const COMMIT: CommitId = "1".repeat(40);
 const ARTIFACT: Digest = `sha256:${"d".repeat(64)}`;
 const T0: Timestamp = "2026-12-28T09:00:00.000Z";
-const method = () => kanban() as unknown as Methodology<unknown, string>;
 
 /** Its runs end as soon as they start. */
 function tinyHost(initial: WorkflowState<string>) {
@@ -261,12 +280,13 @@ function tinyHost(initial: WorkflowState<string>) {
 
 test("a host written against the exported types runs one item to done", async () => {
   const by = "service-request-manager";
-  let state = init({ methodology: method(), config: {}, now: T0 }).state;
+  let state: WorkflowState<string> = init({ methodology: kanban(), config: {}, now: T0 }).state;
   const item = { id: "T-1", title: "T-1", weight: 1, acceptance: ["A"] };
   state = addItem(state, item, by, T0);
-  state = method().ceremonies["replenishment"]!(state, { by, now: T0, items: ["T-1"] }).state;
+  const planned = { by, now: T0, items: ["T-1"] };
+  state = kanban().ceremonies["replenishment"]!(state as WorkflowState<"kanban">, planned).state;
   const options: IntegratedOptions = {
-    methodologyAt: method,
+    methodologyAt: () => kanban(),
     trustedHosts: ["host-1"],
     evidence: "none",
     policy: { actions: {} },

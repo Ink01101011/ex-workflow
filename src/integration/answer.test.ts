@@ -69,7 +69,7 @@ function bench(state: State, options = plain): Bench {
 /** T-1 is dispatched and waits for the word of a person about its start. */
 async function asksToStart(): Promise<Bench> {
   const b = bench(board(), granted);
-  value(await dispatchReady(b.ports, granted, "h-1", 1));
+  value(await dispatchReady(b.ports, granted, "h-1"));
   assert.deepEqual(grants(await load(b.store)), ["requested"]);
   b.h.clock.advance(1000);
   return b;
@@ -78,7 +78,7 @@ async function asksToStart(): Promise<Bench> {
 async function asksForEffect(): Promise<Bench> {
   const b = bench(board());
   b.h.script("T-1", "hang");
-  value(await dispatchReady(b.ports, plain, "h-1", 1));
+  value(await dispatchReady(b.ports, plain, "h-1"));
   const { attemptId } = attempts(await load(b.store))[0]!.ref;
   const ask = { attemptId, action: "git.push", resource: "git:o/r#main", by: "host" };
   value(await requestEffect(b.ports, plain, ask));
@@ -116,7 +116,7 @@ test("an approved start grant is issued under the name of the person, and the ru
   assert.equal(grantId, attempts(s)[0]!.startGrant);
   assert.deepEqual([grants(s), s.pending], [["issued"], []]);
   assert.match(JSON.stringify(s.events.concat(s.ext as never)), /"Ann"/);
-  assert.equal(value(await dispatchReady(b.ports, granted, "h-1", 1)).orders.length, 1);
+  assert.equal(value(await dispatchReady(b.ports, granted, "h-1")).orders.length, 1);
 });
 
 test("a rejected start ends the attempt and blocks the item in the same write", async () => {
@@ -341,7 +341,7 @@ test("an answer to a question whose item went on closes it and moves nothing; no
 async function lost(): Promise<State> {
   const b = bench(board());
   b.h.script("T-1", "hang");
-  value(await dispatchReady(b.ports, plain, "h-1", 1));
+  value(await dispatchReady(b.ports, plain, "h-1"));
   const s = await load(b.store);
   const record = value(readRecord(s))!;
   const [a] = attempts(s);

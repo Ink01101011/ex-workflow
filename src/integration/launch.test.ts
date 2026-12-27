@@ -90,7 +90,7 @@ function scrumBoard(tokens: number, ids = ["T-1", "T-2", "T-3"]): State {
   return m.ceremonies["plan"]!(s, { by: "scrum-master", now: at(0), goal: "g", items: ids }).state;
 }
 const scrumOptions = (over: Partial<IntegratedOptions> = {}) =>
-  optionsFixture({ methodologyAt: () => scrum() as unknown as Method, ...over });
+  optionsFixture({ methodologyAt: () => scrum(), ...over });
 const driveBoard = () =>
   openJob(
     ["T-1", "T-2", "T-3"].map((id, i) => ({
@@ -99,7 +99,7 @@ const driveBoard = () =>
     })),
   ) as unknown as State;
 const driveOptions = (over: Partial<IntegratedOptions> = {}) =>
-  granted({ methodologyAt: () => drive() as unknown as Method, facts: driveFacts, ...over });
+  granted({ methodologyAt: () => drive(), facts: driveFacts, ...over });
 
 let ids = 0;
 const planned = (

@@ -19,7 +19,7 @@ import type { Accounting, Handoff, Methodology, WorkflowState } from "../core/ty
 import { endAttempt } from "./attempts.ts";
 import { chargeBeside, lineFor } from "./charge.ts";
 import { errorCode } from "./error-code.ts";
-import { checkLease } from "./lease.ts";
+import { checkLease } from "./fence.ts";
 import { askPerson, quote } from "./questions.ts";
 import {
   readRecord,

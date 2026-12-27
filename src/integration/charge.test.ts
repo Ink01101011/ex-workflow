@@ -28,7 +28,7 @@ import {
   lostUsage,
   reservationFixture,
 } from "./fixtures.ts";
-import { nextSeal } from "./lease.ts";
+import { nextSeal } from "./fence.ts";
 import { settleAnswers } from "./questions.ts";
 import {
   readRecord,

@@ -46,7 +46,7 @@ const role = (id: string, capabilities: Role["capabilities"]): Role => ({
 });
 const optionsWith = (over: Partial<IntegratedOptions> = {}) =>
   optionsFixture({
-    methodologyAt: () => scrum() as unknown as Methodology<unknown, string>,
+    methodologyAt: () => scrum(),
     evidence,
     actorFor: (_item, r) => (r.id === "developer" ? "agent-7" : "agent-9"),
     kindsFor: (_item, r) => (r.id === "qa" ? ["test-run", "review"] : undefined),
@@ -174,7 +174,7 @@ async function atGate(
 ): Promise<Bench> {
   const b = bench(sprint(tokens));
   b.h.script("T-1", brings());
-  const sent = value(await dispatchReady(b.ports, given, "h-1", 1));
+  const sent = value(await dispatchReady(b.ports, given, "h-1"));
   const [hold] = sent.holds as [Hold];
   await updateState(b.store, (s) => ({
     state: during(s),

@@ -7,27 +7,20 @@ import type { PendingHuman, WorkflowState } from "../core/types.ts";
 import { authorizationsOf } from "../interface/authorization-current.ts";
 import { requestCancel } from "./cancel.ts";
 import { settleLeft } from "./charge.ts";
-import { planLaunch } from "./launch.ts";
+import { dispatchReady } from "./dispatch.ts";
+import { nextSeal } from "./fence.ts";
 import {
   giveUpLeases,
-  nextSeal,
   onThisClock,
   renewLeases,
   takeOver,
   type LeaseTimes,
   type SeenLeases,
 } from "./lease.ts";
-import {
-  ATTEMPT_MS,
-  boundPorts,
-  freePlaces,
-  INTERRUPTED,
-  waited,
-  type BoundPorts,
-} from "./limits.ts";
+import { ATTEMPT_MS, boundPorts, INTERRUPTED, waited, type BoundPorts } from "./limits.ts";
 import { askCancel, isLetGo, observeAttempt, readAndIngest } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
-import type { CapabilityFacts, HostPorts } from "./ports.ts";
+import type { HostPorts } from "./ports.ts";
 import {
   readRecord,
   refused,
@@ -181,7 +174,6 @@ async function gather<N extends string>(runner: Runner<N>, problems: Problems): 
   });
 }
 
-/** Ended attempts that nobody saw stop. */
 /** Is it time to ask again? A moment later than a wait from now was set by this clock when it was ahead. */
 function isDue(next: number | undefined, now: Timestamp): boolean {
   if (next === undefined) return true;
@@ -189,6 +181,7 @@ function isDue(next: number | undefined, now: Timestamp): boolean {
   return wait <= 0 || (wait > RETRY_MS && next !== Infinity);
 }
 
+/** Ended attempts that nobody saw stop. */
 function unseen(state: WorkflowState<string>): ContractId[] {
   const record = recordOf(state);
   return Object.keys(record?.attempts ?? {}).filter((id) => nextSeal(record!, id).ok);
@@ -280,44 +273,19 @@ interface Planned {
   /** others wrote all the time: nothing was planned */
   contested: boolean;
 }
-/**
- * Launches what may start and sends each order once. As `dispatchReady`, but the free places are counted
- * in the state that the launch replaces: two loops together keep to `maxParallel`.
- */
+/** The launch step of the loop: what it refuses is told as a problem. */
 async function dispatch<N extends string>(runner: Runner<N>, problems: Problems): Promise<Planned> {
   const { ports, options, holder } = runner;
-  const { store, clock, ids, digest } = ports;
   const out: Planned = { skipped: [], capacity: 0, contested: false };
   await guarded(runner, problems, "", async () => {
-    let facts: CapabilityFacts;
-    try {
-      facts = await ports.facts();
-    } catch (error) {
-      return refused("unsupported-host", "/facts", `the host gave no facts: ${messageOf(error)}`);
-    }
-    // a host that cannot tell takes nothing
-    out.capacity = await ports.runner.capacity().catch(() => 0);
-    const plan = await updateState(store, (state) =>
-      planLaunch(state, {
-        options,
-        facts,
-        holder,
-        places: freePlaces(recordOf(state), out.capacity, options.maxParallel ?? 1),
-        capacity: out.capacity,
-        now: clock.now(),
-        newId: (kind) => ids.next(kind),
-        sha256: (text) => digest.sha256(text),
-      }),
-    );
+    const plan = await dispatchReady(ports, options, holder);
     if (!plan.ok) {
       out.contested = isLetGo(plan.refusals);
       return plan;
     }
-    out.skipped = plan.value.skipped;
-    if (plan.value.reason) out.reason = plan.value.reason;
-    for (const { item, refusals } of plan.value.refused) note(problems, refusals, `/items/${item}`);
-    // `status` and `cancel` find out what became of a start, as after a crash
-    await Promise.allSettled(plan.value.orders.map((order) => ports.runner.start(order)));
+    const { skipped, reason, refused: items, capacity } = plan.value;
+    Object.assign(out, { skipped, capacity }, reason ? { reason } : {});
+    for (const { item, refusals } of items) note(problems, refusals, `/items/${item}`);
     return plan;
   });
   return out;

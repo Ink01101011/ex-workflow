@@ -68,7 +68,7 @@ async function bench(facts: FakeHostOptions["facts"] = {}, plan?: "late") {
   const store = memoryStore(board());
   const ports: HostPorts = { ...h, store };
   if (plan === "late") h.holdStart();
-  const launched = dispatchReady(ports, options, "h-1", 1);
+  const launched = dispatchReady(ports, options, "h-1");
   // a start that is held back does not let the dispatch return
   if (plan === "late") await new Promise((done) => setImmediate(done));
   else value(await launched);
@@ -189,7 +189,7 @@ test("X9, X56: lost, forgotten or not known any more: charged once, asked once",
   h.script("T-1", "forget");
   const store = memoryStore(board());
   const ports = { ...h, store };
-  const [hold] = value(await dispatchReady(ports, options, "h-1", 1)).holds;
+  const [hold] = value(await dispatchReady(ports, options, "h-1")).holds;
   assert.equal(value(await observeAttempt(ports, options, hold!)), "ended");
   const [a] = Object.values(value(readRecord((await store.load()).state))!.attempts);
   assert.equal(a!.outcome, "unknown");

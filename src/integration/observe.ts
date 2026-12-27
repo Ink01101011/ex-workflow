@@ -7,7 +7,7 @@ import { settleLeft } from "./charge.ts";
 import { setupOf } from "./current.ts";
 import { endRun, endVerify } from "./end-run.ts";
 import { ingestReceipt } from "./ingest.ts";
-import { checkLease } from "./lease.ts";
+import { checkLease } from "./fence.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CancelAnswer, HostPorts, ReceiptAnswer, RunStatus } from "./ports.ts";
 import {

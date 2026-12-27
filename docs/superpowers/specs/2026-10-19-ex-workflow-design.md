@@ -1765,5 +1765,5 @@ Date: 2026-12-27. Branch `feat/adlc`. Status: experimental and internal; no entr
 - With their default roles only the author's role can `review`, so a high-risk gate needs one more role.
 - Leaving `Brief.invariants` out (C5 D9) is wrong for experimentation: its base SHA and harness are facts of the caller and must be returned by `facts`.
 - Without interception on the host ([bantamkit #377](https://github.com/Ink01101011/bantamkit/issues/377)) a grant is a record, not a barrier. A trusted host that lies is believed; `human` and actor ids are the caller's word; the state is not signed. Phase gates and moves by ceremonies are not guarded, only listed.
-- Two cases have no test here: two real processes (N67, C3-9) and interception on a real host (N68, C1 and C3-H). The issue is not closed on fake-host evidence.
+- One case has no test here: interception on a real host (N68, C1 and C3-H). Two real processes (N67) run in `test/adlc-races-grants.e2e.test.ts`. The issue is not closed on fake-host evidence.
 - In `drive` an open authorization question holds back the start of every unit; the runtime of #62 has to handle it.
