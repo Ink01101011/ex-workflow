@@ -28,7 +28,7 @@ This spec binds units C5-1 to C5-5. Where it changes B2 (R15: the grant), this s
 | Q7 | A `once` grant is consumed once. A new attempt or a new run needs a new grant. | C5-2; N10, N11, N29, N30 |
 | Q8 | Unreadable, malformed or unknown stored records refuse. | C5-2, C5-3; N31, N32, N55 |
 | Q9 | An accepted report is bound to attempt, commit, artifact, harness, profile and verifier, and stays readable after it is stale. | C5-3; N33–N41, P7 |
-| Q10 | Rework, gate rejection, a new subject, integration, a relevant edit, config change or relevant `repo.changed` makes the evidence concerned stale and no other. | C5-3; N42–N49, P5, P6 |
+| Q10 | Rework, gate rejection, a new subject, integration, a relevant edit, config change or relevant `repo.changed` makes the evidence concerned stale and no other. | C5-3; N42–N49, N69–N72, P5, P6, P13 |
 | Q11 | `rejected`, `unknown`, `timed-out`, `failed` and `inconclusive` stay distinct; none of them passes a gate. | C5-3; N50, N51 |
 | Q12 | The same report twice adds nothing; a different report for the same attempt is refused. | C5-3; N52, P8 |
 | Q13 | `withTrustedEvidence` guards `complete()` and `decide()`; it only adds; it gives the same answer inside or outside `withRiskGate`. | C5-4; N56–N66, P9, P10 |
@@ -113,13 +113,13 @@ A missing item, role, acceptance list or stage list is `invalid-shape`, never an
 | A dependency's result or answer (`upstream`) | Yes, by digest | No: a changed file arrives as `repo.changed` or a new subject |
 | A bug or change request filed against the item | No: it is not a change of the spec. Who files it may revoke | No |
 | Gate definition or stage policy | Yes, through the profile text | No: the gate asks its present questions again |
-| Config value (also a budget in the config), agreements | Yes, through the profile text | Config: yes, by `config.changed`. Agreements: no |
+| Config value (also a budget in the config), agreements | Yes, through the profile text. Config also by event (`changesConfig`, D13) | Config: yes, by event (`changesConfig`, D13). Agreements: no |
 | Another role added or changed | No; the issuer's own right is checked again at use | No |
 | Event of another item, planner event, lesson, accounting | No | No |
 | New attempt of the same dispatch | Yes: attempt id | No for reports already accepted; the new attempt brings its own |
 | Rework, partial, release, cancel, drop, blocked | Yes: the item's run number or status differs | Rework: yes. The others: no |
 | A person rejects the gate (`gate.failed`) | Yes: run number | Yes. `decide()` writes no `item.rework` here, so `freshEvidence` alone would still count it |
-| New subject (another commit or artifact) | No by itself: `resource` must name the exact object when the action is about one | Yes |
+| New subject (another commit or artifact) | No by itself: `resource` must name the exact object when the action is about one | Yes, and it stays so when the first one is delivered again |
 | Integration or merge (subject stage `integrated`) | As above | Yes, also when the bytes are the same |
 | `repo.changed`, path cited by the context snapshot | Yes, by digest (`context.stale`) | See the next two rows |
 | `repo.changed`, path inside the report's `scope`, or the report has no `scope` | No | Yes |
@@ -131,6 +131,8 @@ A missing item, role, acceptance list or stage list is `invalid-shape`, never an
 | D11 | Approval: digest and event check, both must hold. After A → B → A the approval of A stays dead | The answer must not depend on whether somebody looked while the brief was B | Digest only |
 | D12 | Evidence: events only, no digest | The gate check is pure and cannot hash; every relevant edit leaves an event | Storing the whole brief text with each report |
 | D13 | A config change is relevant as a whole | The engine cannot know what a config key means. A needless new approval costs minutes, a wrong "fresh" costs the action. `changeConfig` already refuses while an iteration is open | A list of keys for each methodology (D1 may give one) |
+
+`changesConfig` (`src/interface/config-events.ts`) is the one place that knows which events say that the config or a stage policy may have changed: `config.changed`; the scrum `retro` unless its payload has `dodChanged: false`; the kanban `cadence.service-delivery-review` unless `wip`, `policies` and `sle` are empty lists; the kanban `cadence.strategy-review` unless `before` and `after` are equal. A payload that cannot be read counts. `dodChanged` is also true when a retrospective sets the old list again; that is counted too. `src/interface/config-events.test.ts` runs every ceremony of every methodology and holds the rule against what each call changed.
 
 ## 4. Authorization record (C5-2)
 
@@ -228,7 +230,7 @@ Outcomes: `succeeded`, `failed`, `inconclusive` (completed), `timed-out`, `cance
 
 `acceptExecution` steps: book readable → item exists and is open → subject exists → same report already stored: equal projection returns the state unchanged with `added: false`, another projection is `unsupported-transition` at `/identity/attemptId` → `checkReport` with the subject as `expected` → kinds allowed (D36) → `workflowRevision` is `seq:<n>` and not after the last event → a report `issued` or `running` is refused (`unsupported-transition`; heartbeats are C3's) → write the record, the worker, the item entries and one event `evidence.accepted`.
 
-Stale reasons (`StaleReason`), all listed: `reworked` (`item.rework` or `gate.failed` of the item after `since`), `other-subject`, `integrated` (the subject became `integrated` after `since`), `edited`, `config-changed`, `repo-changed`. `freshEvidence` keeps ordering the item's entries; the book adds to it and never makes a stale entry fresh.
+Stale reasons (`StaleReason`), all listed: `reworked` (`item.rework` or `gate.failed` of the item after `since`), `other-subject` (the current subject, or any subject recorded after `since`, has another commit or artifact), `integrated` (any subject recorded after `since` has the stage `integrated`, also when a later one is `delivered`), `edited`, `config-changed`, `repo-changed`. `freshEvidence` keeps ordering the item's entries; the book adds to it and never makes a stale entry fresh. Staleness is sticky, as for approvals (D11): A → B → A does not make the evidence of A current again. The only subject after `since` being the attempt's own delivery is the normal case and stays current.
 
 Growth: one record for each terminal attempt, one subject for each distinct delivery or integration.
 
@@ -334,6 +336,10 @@ Base for approvals: item T-1 in progress, brief A, attempt a-1 `issued`, grant g
 | N66 | `moveItem` past the guarded stage | As N65 | D44 | C5-4 |
 | N67 | Two processes: revoke against consume, and change against consume | Exactly one order of section 5 | CAS | C3-9 |
 | N68 | Privileged action without a grant, by another tool path, on a real host | No side effect | interception | C1, C3-H |
+| N69 | Subject A validated, then B delivered, then A delivered again | `other-subject` | subject history | C5-3 |
+| N70 | A validated, then integrated, then B delivered, then A delivered again | `integrated` (and `other-subject`) | subject history | C5-3 |
+| N71 | Approval issued, then a kanban review changes the config and another changes it back (A → B → A) | GD `/revision` | event check | C5-6 |
+| N72 | Evidence accepted, then a scrum retrospective changes the Definition of Done | `config-changed` | `changesConfig` | C5-6 |
 
 Positive controls:
 
@@ -351,6 +357,7 @@ Positive controls:
 | P10 | `withRiskGate(withTrustedEvidence(m))` and the reverse | Equal sets and equal outcomes on all risk levels | C5-4 |
 | P11 | Unwrapped methodology, state without books | Every present test unchanged | C5-4 |
 | P12 | `attempt` grant used twice in one attempt, then revoked | Two uses, then GD `/status` | C5-2 |
+| P13 | A kanban review or a scrum retrospective that changed nothing | Approval and evidence both stay | C5-6 |
 
 ## 9. Shared fixture
 
@@ -468,7 +475,7 @@ export function supersedeStale(state, setup, itemId: string,
 ```
 
 - `purpose: "start"` needs the attempt `issued`; `"effect"` needs it `running`.
-- The event check looks at `item.edited` of the item whose `changed` meets `RELEVANT_ITEM_FIELDS`, and at `config.changed`, both after the number in the record's `workflowRevision`. The path is `/revision`.
+- The event check looks at `item.edited` of the item whose `changed` meets `RELEVANT_ITEM_FIELDS`, and at every event for which `changesConfig` is true (D13), both after the number in the record's `workflowRevision`. The path is `/revision`.
 - `issueAuthorization` runs the current check first: a brief that changed while the question was open is refused, and `supersedeStale` closes it.
 - `issueAuthorization` checks that the entry is open before it calls `decide()`, which throws for an unknown one. An error thrown by the methodology's own `afterDecide` goes to the caller; nothing is stored then.
 - Anybody may revoke; it can only remove a permission. `by` and `reason` must not be empty.
@@ -477,7 +484,7 @@ export function supersedeStale(state, setup, itemId: string,
 ### C5-3: acceptance
 
 ```ts
-// src/common/adlc/acceptance.ts (pure)
+// src/common/adlc/evidence-book.ts (pure): the book and its reader
 export type ReportOutcome = AttemptResult | "timed-out" | "cancelled" | "crashed";
 export interface ArtifactSubject { commit: CommitId; artifactDigest: Digest; stage: "delivered" | "integrated";
   hostId: string; seq: number; at: Timestamp }
@@ -490,19 +497,21 @@ export interface AcceptedReport {
   /** the number in the dispatch's workflowRevision */
   since: number; seq: number; at: Timestamp; scope?: string[]; evidence: AcceptedEvidence[];
 }
+export interface EvidenceBook { version: 1; items: Record<string, { subjects: ArtifactSubject[];
+  reports: AcceptedReport[]; workers: WorkerActor[] }> }
+export function readEvidenceBook(value: unknown): Checked<EvidenceBook>;
+
+// src/common/adlc/acceptance.ts (pure)
 export interface AcceptanceContext { dispatch: DispatchEnvelope; attempt: AttemptRecord;
   trustedHosts: readonly string[]; subject: ArtifactSubject; scope?: readonly string[]; seq: number }
 export type StaleReason = "reworked" | "other-subject" | "integrated" | "edited" | "config-changed" | "repo-changed";
 /** Positions of the events of one item that matter, already filtered by the state file. */
-export interface StandingFacts { subject: ArtifactSubject; reworked: number[]; edited: number[]; config: number[];
+export interface StandingFacts { subjects: ArtifactSubject[]; reworked: number[]; edited: number[]; config: number[];
   changes: { seq: number; revision: string; paths: string[] }[] }
-export interface EvidenceBook { version: 1; items: Record<string, { subjects: ArtifactSubject[];
-  reports: AcceptedReport[]; workers: WorkerActor[] }> }
 export function acceptReport(report: ExecutionReport, ctx: AcceptanceContext): Checked<AcceptedReport>;
 /** Compares a stored record with a report field by field, without trusting its shape. */
 export function sameReport(record: AcceptedReport, report: unknown): boolean;
 export function standing(record: AcceptedReport, facts: StandingFacts): StaleReason[];
-export function readEvidenceBook(value: unknown): Checked<EvidenceBook>;
 
 // src/interface/evidence-state.ts
 export const EVIDENCE_KEY = "adlc-evidence";
