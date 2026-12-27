@@ -8,6 +8,7 @@ import { complete } from "../core/complete.ts";
 import { decide, raisePending } from "../core/gates.ts";
 import { clearBlocker } from "../core/items/blockers.ts";
 import { dropItem } from "../core/items/drop.ts";
+import { moveItem } from "../core/items/move.ts";
 import { addItem } from "../core/items/record.ts";
 import { runOf } from "../core/items/requeue.ts";
 import { init } from "../core/methodology.ts";
@@ -308,6 +309,63 @@ test("a question that is gone is not asked again about a closed item", () => {
   const closed = dropItem(state, m, drop, at(4)).state;
   assert.deepEqual(closed.pending, []);
   assert.equal(settleAnswers(closed, at(5)), closed);
+});
+
+test("an item that went on by hand is put back to its open question before the next plan", () => {
+  for (const name of Object.keys(boards)) {
+    const { m, state, pending } = asked(name);
+    const moved = moveItem(state, "T-1", { status: "todo" }, "human", at(4));
+    assert.ok(offered(moved, m).includes("T-1"), `${name}: the engine would start it`);
+    const back = settleAnswers(moved, at(5));
+    assert.equal(statusOf(back), "awaiting_human", name);
+    assert.deepEqual(back.pending, state.pending, "the same question");
+    assert.ok(!offered(back, m).includes("T-1"), name);
+    assert.equal(settleAnswers(back, at(6)), back, "once");
+    const yes = settleAnswers(decide(back, pending, "approve", "human", "", at(7), m), at(8));
+    assert.ok(offered(yes, m).includes("T-1"), name);
+    const no = settleAnswers(decide(back, pending, "reject", "human", "", at(7), m), at(8));
+    assert.equal(statusOf(no), "blocked", name);
+  }
+});
+
+test("an item that is blocked or at work by another hand is no candidate, and is left there", () => {
+  const { state } = asked();
+  for (const status of ["blocked", "in_progress"] as const) {
+    const s = moveItem(state, "T-1", { status }, "human", at(4));
+    assert.equal(settleAnswers(s, at(5)), s, status);
+  }
+});
+
+test("the question of a closed item, or of an older attempt, stays; a word is stored and moves nothing", () => {
+  const { m, state, pending } = asked();
+  const closed = moveItem(state, "T-1", { status: "done" }, "human", at(4));
+  // started again past the question, by a release before this rule
+  const again = start(moveItem(state, "T-1", { status: "todo" }, "human", at(4)), m, "a-2", 6);
+  const newer = lose(again, m, { outcome: "not-accepted" }, "a-2", 7);
+  for (const s of [closed, again, newer]) {
+    assert.equal(settleAnswers(s, at(8)), s, "the question stays open");
+    assert.ok(s.pending.some((p) => p.id === pending));
+    for (const decision of ["approve", "reject"] as const) {
+      const decided = decide(s, pending, decision, "human", "no", at(9), m);
+      const settled = settleAnswers(decided, at(10));
+      assert.deepEqual(attemptOf(settled).answer, { decision, by: "human", at: at(9) });
+      assert.deepEqual(settled.items, s.items);
+      assert.deepEqual(settled.pending, []);
+    }
+    // only the last attempt is asked about again
+    const byRole = decide(s, pending, "approve", "developer", "", at(9), m);
+    assert.equal(settleAnswers(byRole, at(10)), byRole);
+  }
+});
+
+test("whoever worked on the item is no person who may answer, also not by a plain decide()", () => {
+  const { m, state, pending } = asked();
+  for (const by of [attemptOf(state).actor, " ", "a\nb"]) {
+    const again = settleAnswers(decide(state, pending, "approve", by, "", at(4), m), at(5));
+    assert.equal(attemptOf(again).answer, undefined, by);
+    assert.equal(statusOf(again), "awaiting_human", by);
+    assert.notEqual(attemptOf(again).pending, pending, by);
+  }
 });
 
 test("a rejection without a note still says why the item is blocked", () => {

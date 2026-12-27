@@ -1,18 +1,29 @@
 // ADLC C3 (ex-workflow #62, docs/adlc/specs/C3-spec.md section 3, D4): the one question about a run
 // that may have changed something outside, and what became of it. Only the word of a person lets the
-// item run again.
+// item run again, and this says who is one.
+import { nameIssue } from "../common/adlc/authorization-policy.ts";
+import { readEvidenceBook } from "../common/adlc/evidence-book.ts";
 import type { ContractId, Timestamp } from "../common/adlc/types.ts";
 import { raisePending } from "../core/gates.ts";
 import { raiseBlocker } from "../core/items/blockers.ts";
 import { isOpen } from "../core/items/dependents.ts";
+import { moveItem } from "../core/items/move.ts";
+import { atWork } from "../core/items/running.ts";
+import { waits } from "../core/items/waiting.ts";
 import { oneLine } from "../core/one-line.ts";
 import type { WorkflowState } from "../core/types.ts";
+import { EVIDENCE_KEY } from "../interface/evidence-state.ts";
+import { readExt } from "../interface/ext.ts";
+import { attemptsOf } from "./attempts.ts";
 import {
   instantAfter,
   readRecord,
+  refused,
   writeRecord,
+  type Answer,
   type Attempt,
   type IntegratedRecord,
+  type Refusal,
 } from "./record.ts";
 import { openEffects } from "./report-check.ts";
 
@@ -96,15 +107,62 @@ interface Word {
   note: string;
   at: Timestamp;
 }
-/** The decision about the entry, when a person took it: not a role of the state, and not the engine. */
-function wordOn(state: WorkflowState<string>, pendingId: string, now: Timestamp): Word | undefined {
+/** Everybody the state knows to have worked on the item, or on any item when none is named. */
+function knownActors(state: WorkflowState<string>, itemId: string | undefined): Answer<string[]> {
+  const read = readRecord(state);
+  if (!read.ok) return read;
+  const book = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
+  if (!book.ok) return { ok: false, refusals: book.rejections };
+  const isIts = (id: string) => itemId === undefined || id === itemId;
+  const attempts = Object.values(read.value?.attempts ?? {}).filter((a) => isIts(a.ref.itemId));
+  const entries = Object.entries(book.value.items).filter(([id]) => isIts(id));
+  const sent = entries.flatMap(([, e]) => e.dispatches.map((d) => d.worker.actor));
+  const delivered = entries.flatMap(([, e]) => e.subjects.map((s) => s.by.actor));
+  return { ok: true, value: [...attempts.map((a) => a.actor), ...sent, ...delivered] };
+}
+
+/**
+ * Why this is not the word of a person about the item; empty when it is. A role of the state, the
+ * engine and whoever worked on the item are no such person, under either name.
+ */
+export function personProblems(
+  state: WorkflowState<string>,
+  who: { by: string; actor?: string },
+  itemId: string | undefined,
+): Refusal[] {
+  const { by, actor } = who;
+  const names: Array<[string, unknown]> = [["/by", by]];
+  if (actor !== undefined) names.push(["/actor", actor]);
+  for (const [path, name] of names) {
+    if (typeof name !== "string" || name.trim() === "")
+      return refused("invalid-shape", path, "nobody is named").refusals;
+    const issue = nameIssue(name);
+    if (issue) return refused("invalid-shape", path, `the name ${issue}`).refusals;
+    if (name === "system" || Object.hasOwn(state.roles, name))
+      return refused("actor-conflict", path, `"${name}" is not a person`).refusals;
+  }
+  const known = knownActors(state, itemId);
+  if (!known.ok) return known.refusals;
+  const worker = names.find(([, name]) => known.value.includes(name as string));
+  if (!worker) return [];
+  const about = itemId === undefined ? "on this job" : `on "${itemId}"`;
+  return refused("actor-conflict", worker[0], `"${String(worker[1])}" worked ${about}`).refusals;
+}
+
+/** The decision about the entry, when a person took it: whoever `personProblems` refuses is none. */
+function wordOn(
+  state: WorkflowState<string>,
+  pendingId: string,
+  itemId: string,
+  now: Timestamp,
+): Word | undefined {
   for (let i = state.events.length - 1; i >= 0; i--) {
     const { type, by, at, payload } = state.events[i]!;
     const p = payload as { id?: unknown; decision?: unknown; note?: unknown } | null;
     if (type !== "pending.decided" || p?.id !== pendingId) continue;
     const { decision, note } = p;
     if (decision !== "approve" && decision !== "reject") return undefined;
-    if (!by || by === "system" || Object.hasOwn(state.roles, by)) return undefined;
+    if (personProblems(state, { by }, itemId).length) return undefined;
     return {
       decision,
       by,
@@ -117,9 +175,11 @@ function wordOn(state: WorkflowState<string>, pendingId: string, now: Timestamp)
 }
 
 /**
- * Before each plan: the answers of persons are stored, and a rejection blocks the item. A question
- * that is gone without one, or that a role answered, is asked again. An unreadable record changes
- * nothing here: the plan refuses it.
+ * Before each plan: the answers of persons are stored, and a rejection blocks the item. The question
+ * about the last work attempt of an open item holds the item: one that went on by hand is put back to
+ * it, and a question that is gone without the word of a person is asked again. A word about a closed
+ * item or an older attempt is stored and changes nothing else. An unreadable record changes nothing
+ * here: the plan refuses it.
  */
 export function settleAnswers<N extends string>(
   state: WorkflowState<N>,
@@ -131,19 +191,30 @@ export function settleAnswers<N extends string>(
   let record = read.value;
   for (const attempt of Object.values(read.value.attempts)) {
     const { pending, answer, ref } = attempt;
-    if (pending === undefined || answer || s.pending.some((p) => p.id === pending)) continue;
-    if (!isOpen(s.items[ref.itemId]!)) continue;
-    const word = wordOn(s, pending, now);
+    if (pending === undefined || answer) continue;
+    const item = s.items[ref.itemId]!;
+    const last = attemptsOf(read.value, item.id)
+      .filter((a) => a.purpose === "work")
+      .at(-1);
+    const holds = isOpen(item) && last === attempt;
+    if (s.pending.some((p) => p.id === pending)) {
+      // one at work by another hand is no candidate, and its run is not ours to stop
+      if (holds && !waits(item.status) && !atWork(item))
+        s = moveItem(s, item.id, { status: "awaiting_human" }, "system", now);
+      continue;
+    }
+    const word = wordOn(s, pending, item.id, now);
     if (!word) {
-      ({ state: s, record } = ask(s, record, attempt, now));
+      if (holds) ({ state: s, record } = ask(s, record, attempt, now));
       continue;
     }
     const { note, ...said } = word;
-    if (word.decision === "reject") {
+    if (word.decision === "reject" && holds) {
       const reason = note || `attempt ${ref.attemptId} was rejected without a reason`;
-      s = raiseBlocker(s, ref.itemId, reason, word.by, "system", now);
+      s = raiseBlocker(s, item.id, reason, word.by, "system", now);
     }
     record = put(record, { ...attempt, answer: said });
   }
-  return record === read.value ? state : writeRecord(s, record);
+  if (record !== read.value) return writeRecord(s, record);
+  return s;
 }
