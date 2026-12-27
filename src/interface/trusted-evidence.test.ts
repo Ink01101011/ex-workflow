@@ -954,7 +954,7 @@ test("N101: after each event an assessment is out of date exactly when evidence 
   assert.ok(seen.stale > 20 && seen.fresh > 100, JSON.stringify(seen));
 });
 
-test("N101: an event that cannot be read is a change; no book means critical", () => {
+test("N101: a book that cannot be read means critical", () => {
   const base = check(assess(subject(inVerify()), "low"));
   const level = (s: WorkflowState) =>
     m.escalateGate!(s, getItem(s, "T-1"), s.stages[1]!.gate!)!.reason["trusted-level"];
@@ -1036,7 +1036,7 @@ test("N105: a pass that was dispatched first and arrives last does not hide a ne
   assert.equal(stageNow(finish(late)), "ship");
 });
 
-test("N106: when the newest run is stale no older one decides", () => {
+test("N106, P21: when the newest run is stale no older one decides", () => {
   const scoped = { scope: ["src"] };
   const base = check(assess(subject(inVerify()), "low"), undefined, scoped);
   const empty = (r: Loose) => {
