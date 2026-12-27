@@ -31,11 +31,8 @@ import { waterfall } from "../methodologies/waterfall/index.ts";
 import { acceptExecution, EVIDENCE_KEY, recordDispatch, recordSubject } from "./evidence-state.ts";
 import { readExt, writeExt } from "./ext.ts";
 import { withContextGrounding, withRiskGate } from "./policies.ts";
-import {
-  untrustedPasses,
-  withTrustedEvidence,
-  type TrustedEvidenceOptions,
-} from "./trusted-evidence.ts";
+import { withTrustedEvidence, type TrustedEvidenceOptions } from "./trusted-evidence.ts";
+import { untrustedPasses } from "./untrusted-passes.ts";
 
 type Loose = Record<string, any>;
 const NOW = "2026-12-18T00:20:00.000Z";
