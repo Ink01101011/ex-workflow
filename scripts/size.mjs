@@ -56,6 +56,7 @@ const measured = {
   "core+registry": statSync(".size-measure/measure-registry.mjs").size,
   "dist/policies/index.mjs": statSync("dist/policies/index.mjs").size,
   "core+policies": statSync(".size-measure/measure-policies.mjs").size,
+  "dist/integrated/index.mjs": statSync("dist/integrated/index.mjs").size,
 };
 const current = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 // the note lives in size-budget.json (hand-edited per phase); --write keeps it instead of overwriting it

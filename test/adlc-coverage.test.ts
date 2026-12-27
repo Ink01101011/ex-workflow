@@ -13,7 +13,6 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 
 /** Rows no test of this repository can hold, with who owes it. */
 const OPEN: Record<string, string> = {
-  N67: "two real processes: C3-9",
   N68: "interception on a real host: C1 (bantamkit #377), C3-H",
 };
 
@@ -147,7 +146,7 @@ test("a case that is named inside a test is there, and no title claims it", () =
 });
 
 test("the check is red for a row without a title, and only a title counts", () => {
-  assert.deepEqual(unnamed(["N1", "N2", "N67"], ["N1: x"]), ["N2"]);
+  assert.deepEqual(unnamed(["N1", "N2", "N68"], ["N1: x"]), ["N2"]);
   assert.deepEqual(unnamed(["N1"], ["N10, N11: x"]), ["N1"]);
   assert.deepEqual(unnamed(["P1", "P2"], ["P1: x"]), ["P2"]);
   const source = '// N1\nconst N2 = 1;\ntest("N3 a", f);\ntest(`N4 ${x}: N5`, f);\nit("N6", f);';

@@ -1,5 +1,6 @@
-// Developer tool (not part of `pnpm run ci`): runs test/fixtures/adlc/cases.json on Node and on Python
-// compiled from the same TypeScript by crabpot, and compares the two byte for byte.
+// Developer tool (not part of `pnpm run ci`): runs the cases of each suite below on Node and on Python
+// compiled from the same TypeScript by crabpot, holds both to the answers in the case file, and
+// compares the two byte for byte. A suite that crabpot refuses counts as 0 of its cases on Python.
 //
 //   node scripts/adlc-parity/run.mjs --compiler <crabpot> [--python <exe>] [--out <new or empty dir>]
 //       [--root <repo>] [--ex-flow <git checkout>] [--exsorted <git checkout>]
@@ -20,11 +21,23 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const COMPILER_VERSION = "crabpot 1.0.0";
 const SEEDS = ["0", "4242"];
-const RUNNER = "test/support/adlc-case-runner.ts";
-const CASES = "test/fixtures/adlc/cases.json";
+// each suite is compiled on its own, so that a refusal of one does not hide the others
+const SUITES = [
+  {
+    name: "contract",
+    runner: "test/support/adlc-case-runner.ts",
+    cases: "test/fixtures/adlc/cases.json",
+  },
+  {
+    name: "launch",
+    runner: "test/support/adlc-launch-case-runner.ts",
+    cases: "test/fixtures/adlc/launch-cases.json",
+  },
+];
 const PINNED = "test/fixtures/adlc/schema-fingerprint.json";
 const SCHEMA = { file: "src/schema/generated.ts", name: "ADLC_DEFINITIONS" };
 const PACKAGE = "ex_workflow";
@@ -114,12 +127,12 @@ function runtimeImports(ts, path) {
 }
 
 /** The runner, the contract and all they import, with the `--package` flags that needs. */
-function inputsOf(root, opts, out) {
+function inputsOf(root, runner, opts, out) {
   const ts = require("typescript");
   const contract = readdirSync(join(root, "src/common/adlc"))
     .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
     .map((f) => `src/common/adlc/${f}`);
-  const files = new Set([RUNNER, ...contract, "src/schema/adlc.ts", SCHEMA.file]);
+  const files = new Set([runner, ...contract, "src/schema/adlc.ts", SCHEMA.file]);
   const { dependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const staged = new Map();
   const flags = [];
@@ -164,13 +177,20 @@ const moduleOf = (file) =>
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const lines = (text) => text.split("\n").filter((l) => l !== "");
 
-/** The row of `text` at each case, or why it does not count. */
+/** Why the row at this case does not count; undefined when it gives the answer of the case. */
 function judge(row, c) {
   if (row === undefined) return "missing row";
   const value = JSON.parse(row);
   if (value.name !== c.name) return `row is for another case: ${value.name}`;
   if (value.error !== undefined) return `refused: ${value.error}`;
-  return undefined;
+  const { expect } = c;
+  const wrong = [];
+  if (value.ok !== expect.ok) wrong.push("ok");
+  if (!expect.ok && !isDeepStrictEqual(value.codes, expect.codes)) wrong.push("codes");
+  for (const key of ["state", "totals", "version"])
+    if (expect[key] !== undefined && !isDeepStrictEqual(value.extra?.[key], expect[key]))
+      wrong.push(key);
+  return wrong.length ? `not the answer of the case: ${wrong.join(", ")}` : undefined;
 }
 
 function compare(cases, node, python) {
@@ -190,13 +210,103 @@ function compare(cases, node, python) {
     for (const [side, rows] of python) {
       const why = judge(rows[i], c);
       if (why) found.push(`${side}: ${why}`);
-      else if (rows[i] !== node[i])
+      if (rows[i] !== undefined && rows[i] !== node[i])
         found.push(`${side}: differs\n  node ${node[i]}\n  py   ${rows[i]}`);
     }
-    if (found.length === 0) kind.matched++;
+    // without a Python side nothing is equal
+    if (found.length === 0 && python.length > 0) kind.matched++;
     for (const f of found) problems.push(`case "${c.name}": ${f}`);
   });
   return { kinds, problems };
+}
+
+/** Compiles the runner of the suite and gives the folder that holds the package. */
+function compile(binary, python, root, opts, suite, out) {
+  const { files, flags } = inputsOf(root, suite.runner, opts, out);
+  const pkg = join(out, "pkg", PACKAGE);
+  const runtimeOnly = join(out, "runtime");
+  mkdirSync(pkg, { recursive: true });
+  mkdirSync(runtimeOnly);
+  const compiled = ["--out-dir", pkg, "--runtime-module", `.${RUNTIME}`, "--package-root", "."];
+  call(binary, [...compiled, ...flags, ...files], { cwd: root });
+  for (const dir of [pkg, runtimeOnly])
+    call(binary, ["--emit-runtime", join(dir, `${RUNTIME}.py`)]);
+  initFiles(pkg);
+  console.log(`compiled ${suite.name}: ${files.length} inputs`);
+  console.log(call(python, ["-I", "-B", join(HERE, "import_scan.py"), pkg, runtimeOnly]).trim());
+  return join(out, "pkg");
+}
+
+function runPython(python, root, suite, parent, out) {
+  return SEEDS.map((seed) => {
+    const output = join(out, `py${seed}.jsonl`);
+    const stdout = call(
+      python,
+      // no -I here: it would make Python ignore PYTHONHASHSEED
+      [
+        "-B",
+        "-s",
+        join(HERE, "driver.py"),
+        parent,
+        moduleOf(suite.runner),
+        join(root, suite.cases),
+        moduleOf(SCHEMA.file),
+        SCHEMA.name,
+        output,
+      ],
+      { env: { ...process.env, PYTHONHASHSEED: seed } },
+    );
+    const side = `python seed ${seed}`;
+    return { side, fingerprint: stdout.trim(), text: readFileSync(output, "utf8") };
+  });
+}
+
+/** Prints the counts and the digests of one suite and gives what is wrong with it. */
+function runSuite(binary, python, root, opts, suite, out) {
+  mkdirSync(out);
+  const tsx = require.resolve("tsx/cli");
+  const node = JSON.parse(
+    call(process.execPath, [
+      tsx,
+      join(HERE, "node_driver.mjs"),
+      root,
+      suite.runner,
+      suite.cases,
+      SCHEMA.file,
+      SCHEMA.name,
+    ]),
+  );
+  writeFileSync(join(out, "node.jsonl"), node.output);
+
+  const refusals = [];
+  let sides = [];
+  try {
+    sides = runPython(python, root, suite, compile(binary, python, root, opts, suite, out), out);
+  } catch (e) {
+    refusals.push(`${suite.name}: nothing ran on Python\n${e.message}`);
+  }
+  const { cases } = JSON.parse(readFileSync(join(root, suite.cases), "utf8"));
+  const { kinds, problems } = compare(
+    cases,
+    lines(node.output),
+    sides.map(({ side, text }) => [side, lines(text)]),
+  );
+  for (const [kind, { total, matched }] of kinds) console.log(`${kind}: ${matched} of ${total}`);
+  const matched = [...kinds.values()].reduce((n, k) => n + k.matched, 0);
+  console.log(`total ${suite.name}: ${matched} of ${cases.length}`);
+
+  const pinned = JSON.parse(readFileSync(join(root, PINNED), "utf8")).sha256;
+  for (const { side, text, fingerprint } of [
+    { side: "node", text: node.output, fingerprint: node.fingerprint },
+    ...sides,
+  ]) {
+    console.log(`sha256 ${side}: ${sha256(text)}`);
+    console.log(`schema fingerprint ${side}: ${fingerprint}`);
+    if (text !== node.output) problems.push(`${side}: output is not byte-equal to node`);
+    if (fingerprint !== pinned)
+      problems.push(`${side}: schema fingerprint is not the pinned ${pinned}`);
+  }
+  return { problems: [...refusals, ...problems], matched, total: cases.length };
 }
 
 function main() {
@@ -215,87 +325,16 @@ function main() {
   console.log(`compiler: ${version}`);
   console.log(`node: ${process.version}; python: ${call(python, ["--version"]).trim()}`);
 
-  const { files, flags } = inputsOf(root, opts, out);
-  const pkg = join(out, "pkg", PACKAGE);
-  const runtimeOnly = join(out, "runtime");
-  mkdirSync(pkg, { recursive: true });
-  mkdirSync(runtimeOnly);
-  call(
-    binary,
-    [
-      "--out-dir",
-      pkg,
-      "--runtime-module",
-      `.${RUNTIME}`,
-      "--package-root",
-      ".",
-      ...flags,
-      ...files,
-    ],
-    { cwd: root },
-  );
-  for (const dir of [pkg, runtimeOnly])
-    call(binary, ["--emit-runtime", join(dir, `${RUNTIME}.py`)]);
-  initFiles(pkg);
-  console.log(`compiled: ${files.length} inputs`);
-  console.log(call(python, ["-I", "-B", join(HERE, "import_scan.py"), pkg, runtimeOnly]).trim());
-
-  const tsx = require.resolve("tsx/cli");
-  const node = JSON.parse(
-    call(process.execPath, [
-      tsx,
-      join(HERE, "node_driver.mjs"),
-      root,
-      RUNNER,
-      CASES,
-      SCHEMA.file,
-      SCHEMA.name,
-    ]),
-  );
-  writeFileSync(join(out, "node.jsonl"), node.output);
-
-  const fingerprints = [["node", node.fingerprint]];
-  const sides = SEEDS.map((seed) => {
-    const output = join(out, `py${seed}.jsonl`);
-    const stdout = call(
-      python,
-      // no -I here: it would make Python ignore PYTHONHASHSEED
-      [
-        "-B",
-        "-s",
-        join(HERE, "driver.py"),
-        join(out, "pkg"),
-        moduleOf(RUNNER),
-        join(root, CASES),
-        moduleOf(SCHEMA.file),
-        SCHEMA.name,
-        output,
-      ],
-      { env: { ...process.env, PYTHONHASHSEED: seed } },
-    );
-    fingerprints.push([`python seed ${seed}`, stdout.trim()]);
-    return [`python seed ${seed}`, readFileSync(output, "utf8")];
-  });
-
-  const { cases } = JSON.parse(readFileSync(join(root, CASES), "utf8"));
-  const { kinds, problems } = compare(
-    cases,
-    lines(node.output),
-    sides.map(([side, text]) => [side, lines(text)]),
-  );
-  for (const [kind, { total, matched }] of kinds) console.log(`${kind}: ${matched} of ${total}`);
-  const matched = [...kinds.values()].reduce((n, k) => n + k.matched, 0);
-  console.log(`total: ${matched} of ${cases.length}`);
-
-  for (const [side, text] of [["node", node.output], ...sides]) {
-    console.log(`sha256 ${side}: ${sha256(text)}`);
-    if (text !== node.output) problems.push(`${side}: output is not byte-equal to node`);
+  const problems = [];
+  let matched = 0;
+  let total = 0;
+  for (const suite of SUITES) {
+    const done = runSuite(binary, python, root, opts, suite, join(out, suite.name));
+    problems.push(...done.problems);
+    matched += done.matched;
+    total += done.total;
   }
-  const pinned = JSON.parse(readFileSync(join(root, PINNED), "utf8")).sha256;
-  for (const [side, value] of fingerprints) {
-    console.log(`schema fingerprint ${side}: ${value}`);
-    if (value !== pinned) problems.push(`${side}: schema fingerprint is not the pinned ${pinned}`);
-  }
+  console.log(`total: ${matched} of ${total}`);
 
   for (const p of problems) console.error(p);
   console.log(problems.length ? `FAIL: ${problems.length} problem(s)` : "PASS");

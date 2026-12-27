@@ -8,6 +8,7 @@ Prints the schema fingerprint.
 import decimal
 import hashlib
 import importlib
+import inspect
 import json
 import math
 import re
@@ -74,13 +75,19 @@ def stringify(v):
     raise TypeError(f"cannot write {type(v).__name__}")
 
 
+def run(case, base):
+    """A runner may be async: compiled code then gives a promise, and `result()` waits for it."""
+    answer = run_case(case) if base is None else run_case(case, base)
+    return answer.result() if inspect.isawaitable(answer) else answer
+
+
 with open(cases_path, encoding="utf-8") as f:
     document = json.load(f)
 
 rows = []
 for case in document["cases"]:
     try:
-        rows.append(stringify(run_case(case, document["base"])))
+        rows.append(stringify(run(case, document.get("base"))))
     except Exception as e:  # a row that says why, so run.mjs can report every failing case
         row = {"name": case.get("name"), "check": case.get("check"), "error": f"{type(e).__name__}: {e}"}
         rows.append(stringify({k: x for k, x in row.items() if x is not None}))

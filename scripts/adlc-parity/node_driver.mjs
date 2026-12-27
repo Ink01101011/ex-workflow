@@ -10,13 +10,15 @@ const { runCase } = await load(runner);
 const schema = (await load(schemaFile))[schemaName];
 const { base, cases } = JSON.parse(readFileSync(join(root, casesFile), "utf8"));
 
-const rows = cases.map((c) => {
+const rows = [];
+// one after the other: a case may be async
+for (const c of cases) {
   try {
-    return JSON.stringify(runCase(c, base));
+    rows.push(JSON.stringify(await runCase(c, base)));
   } catch (e) {
-    return JSON.stringify({ name: c.name, check: c.check, error: `${e.name}: ${e.message}` });
+    rows.push(JSON.stringify({ name: c.name, check: c.check, error: `${e.name}: ${e.message}` }));
   }
-});
+}
 process.stdout.write(
   JSON.stringify({
     output: rows.map((r) => r + "\n").join(""),

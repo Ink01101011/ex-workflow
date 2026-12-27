@@ -200,6 +200,22 @@
       "riskEscalation",
       "withContextGrounding",
       "withRiskGate"
+    ],
+    "./integrated": [
+      "CONTRACT_VERSION",
+      "answerPending",
+      "authorizeEffect",
+      "cancelAttempt",
+      "fileStore",
+      "nodeClock",
+      "nodeDigest",
+      "nodeIds",
+      "recordArtifact",
+      "recoverIntegrated",
+      "requestEffect",
+      "revokeGrant",
+      "runIntegrated",
+      "verifyAgain"
     ]
   },
   "usage": [
@@ -230,7 +246,9 @@
   "eventKinds": [
     "accounting.corrected",
     "agreement.retired",
+    "attempt.refused",
     "authorization.consumed",
+    "authorization.denied",
     "authorization.issued",
     "authorization.rejected",
     "authorization.requested",
