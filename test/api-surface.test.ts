@@ -15,6 +15,7 @@ import * as driveImport from "../src/methodologies/drive/import.ts";
 import * as schema from "../src/schema/index.ts";
 import * as registry from "../src/registry.ts";
 import * as policies from "../src/policies/index.ts";
+import * as integrated from "../src/integration/index.ts";
 import { USAGE } from "../src/cli/commands.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -95,6 +96,7 @@ function current() {
       "./schema": names(schema),
       "./registry": names(registry),
       "./policies": names(policies),
+      "./integrated": names(integrated),
     },
     usage: [...USAGE],
     schemaDocuments: sorted(

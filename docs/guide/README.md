@@ -22,6 +22,7 @@ The [project README](../../README.md) has the short version: what it is, install
 
 - [Persisting state](state.md): the file adapter, the `.workflow/` layout, the lock.
 - [CLI reference](cli.md): `exwf`.
+- [The integrated runtime](integrated.md) (experimental): run the work on your host, and what the host must provide.
 - [Errors](errors.md)
 - [JSON Schema](schema.md)
 
