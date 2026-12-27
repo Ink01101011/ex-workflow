@@ -278,6 +278,8 @@ L is the one instant that decides revoke against run. E is the instant that deci
 
 **Question to the person**, one text for every D4 end: `Attempt <id> of "<title>" (<item>) <why>. It may have changed things outside. Approve: plan it again. Reject: keep it stopped.`
 
+When the outcome is `unknown`, the text also says, before "Approve": `Nobody could confirm that it stopped: it may still be running, and approving can then put two runs at work.`
+
 - Approve: `decide()` puts the item back in its queue, and `next()` may start a new run.
 - Reject: `decide()` does the same with a non-gate decision, so the runtime raises a blocker with the note as its reason. This happens before any plan in the next write.
 - Gone without an answer (a sprint that is cancelled drops it), or answered by a role id: the runtime asks again before it plans. While it is open, the item is no candidate.
@@ -521,6 +523,7 @@ Each has a test that is red without its guard. "Unit" owns the guard and its tes
 | X48 | Reviewer has the actor of a lost worker attempt | - | `actor-conflict`, not dispatched | I11 | C3-3 | - |
 | X49 | The 9th refused report or denied use of an attempt | - | counted, no new event | I12 | C3-2 | - |
 | X50 | Report that cannot be read, run is finished | W6 | noted; unknown after `receiptGraceMs` | I3, I8 | C3-5 | - |
+| X51 | Question for an attempt that ended as `unknown` | W6 | the text warns that it may still be running; for a known end it does not | I3 | C3-2 | C3-8 |
 | P1 | Control: a Scrum and a `drive` job from first item to done, with a rework and an approval | - | done; each run charged once | all | C3-6 | C3-8 |
 
 ## 12. Unit interfaces
@@ -832,7 +835,7 @@ Rows of C5 proven here: N28 (first half) by X30, N67 by X29, both in C3-9.
 
 - A fake host proves decisions, not enforcement: S7 and the real halves of S3 to S6 wait for C3-H.
 - An effect that has started is not undone. The runtime says that it does not know, and asks.
-- A person who approves "plan it again" while an unreachable old run is still alive can have two runs at work. The question says so, and the old one is fenced when the host answers again.
+- A person who approves "plan it again" while an unreachable old run is still alive can have two runs at work. The question says so (section 3), and the old one is fenced when the host answers again.
 - After the state is restored from an older copy, runs launched since then are unknown to it. Their receipts match no attempt and are not acknowledged. A person has to look at them.
 - A run that costs more than its reservation can pass the budget; it is charged and stops the next admission.
 - An open request for a grant stops every other new unit in `drive` until it is answered: a decision without an item is about the whole job there.
