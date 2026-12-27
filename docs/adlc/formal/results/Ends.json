@@ -1,0 +1,40 @@
+{
+  "status": "holds-within-bounds",
+  "model": {
+    "file": "Lifecycle.tla",
+    "sha256": "8f8ee42b385fc803670dd5c9b98351f43512691cee0417174ce49197ff1f0332"
+  },
+  "config": {
+    "file": "Ends.cfg",
+    "sha256": "9975e908cb8e9e11fe9dab1393105e40d071b714653cbdd54ebb02c5b7c3c8d6"
+  },
+  "bounds": {
+    "Items": "{i1}",
+    "Runners": "{r1, r2}",
+    "Actors": "{x}",
+    "MaxAttempts": "2",
+    "MaxTrouble": "1",
+    "Off": "{}"
+  },
+  "constraints": [],
+  "checked": [
+    "EveryRunEnds"
+  ],
+  "tool": {
+    "name": "TLC (tla2tools.jar)",
+    "release": "v1.8.0",
+    "sha256": "660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8",
+    "version": "2026.12.27.014309",
+    "java": "Eclipse Adoptium 25.0.5"
+  },
+  "limits": {
+    "workers": 4,
+    "heapMb": 4096,
+    "limitS": 600
+  },
+  "states": 2618877,
+  "distinctStates": 1097562,
+  "statesLeft": 0,
+  "depth": 31,
+  "seconds": 56
+}
