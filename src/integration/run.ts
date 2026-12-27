@@ -11,6 +11,7 @@ import { planLaunch } from "./launch.ts";
 import {
   giveUpLeases,
   nextSeal,
+  onThisClock,
   renewLeases,
   takeOver,
   type LeaseTimes,
@@ -80,9 +81,9 @@ interface Runner<N extends string> extends BoundPorts<N> {
   times: LeaseTimes;
   /** leases of a clock ahead, as this process has seen them */
   seen: SeenLeases;
-  /** ended attempts that this process has asked the host to seal, and when it may ask again */
+  /** ended attempts that this process has asked the host to seal, and when to ask again (`isDue`) */
   sealed: Map<ContractId, number>;
-  /** requested cancels that the host has answered, and when to ask again */
+  /** requested cancels that the host has answered, and when to ask again (`isDue`) */
   told: Map<ContractId, number>;
   /** so long a run may go on after its cancel was asked, until a person is told */
   unreachableMs: number;
@@ -181,13 +182,20 @@ async function gather<N extends string>(runner: Runner<N>, problems: Problems): 
 }
 
 /** Ended attempts that nobody saw stop. */
+/** Is it time to ask again? A moment later than a wait from now was set by this clock when it was ahead. */
+function isDue(next: number | undefined, now: Timestamp): boolean {
+  if (next === undefined) return true;
+  const wait = next - Date.parse(now);
+  return wait <= 0 || (wait > RETRY_MS && next !== Infinity);
+}
+
 function unseen(state: WorkflowState<string>): ContractId[] {
   const record = recordOf(state);
   return Object.keys(record?.attempts ?? {}).filter((id) => nextSeal(record!, id).ok);
 }
 /** Those that the host has to be asked to seal now. */
 const unsealed = (sealed: Runner<string>["sealed"], state: WorkflowState<string>, now: Timestamp) =>
-  unseen(state).filter((id) => Date.parse(now) >= (sealed.get(id) ?? -Infinity));
+  unseen(state).filter((id) => isDue(sealed.get(id), now));
 
 /** They may still run, and only a further call books what they really used: also a job that is done says so. */
 function noteUnseen(problems: Problems, state: WorkflowState<string>): void {
@@ -219,7 +227,23 @@ async function supervise<N extends string>(
   const { attemptId } = attempt.ref;
   const { token } = attempt.lease!;
   const { cancel } = attempt;
+  const { attemptMs = ATTEMPT_MS } = options;
+  const hold = { attemptId, holder, token };
+  const back = (a: Attempt) => onThisClock(a, clock.now(), attemptMs);
   return guarded(runner, problems, `/attempts/${attemptId}`, async () => {
+    // a clock that was ahead wrote them: the one of a person, or this one before it was put right
+    if (back(attempt) !== attempt)
+      await updateState<undefined, N>(store, (s) => {
+        const nothing = { answer: { ok: true as const, value: undefined } };
+        const record = recordOf(s);
+        // others may have written since: what counts is the attempt that this write replaces
+        const now = record?.attempts[attemptId];
+        if (!record || now?.lease?.token !== token) return nothing;
+        const next = back(now);
+        if (next === now) return nothing;
+        const attempts = { ...record.attempts, [attemptId]: next };
+        return { ...nothing, state: writeRecord(s, { ...record, attempts }) };
+      });
     const isLate = (a: Attempt) => Date.parse(clock.now()) >= Date.parse(a.deadlineAt!);
     if (!cancel && isLate(attempt)) {
       // the next round tells the host
@@ -232,12 +256,12 @@ async function supervise<N extends string>(
         return requestCancel(s, attemptId, ask, clock.now());
       });
     }
-    if (cancel && Date.parse(clock.now()) >= (told.get(attemptId) ?? -Infinity)) {
+    if (cancel && isDue(told.get(attemptId), clock.now())) {
       // what the host makes of it is seen below, and in the next rounds
       const { answer } = await askCancel(ports, attempt, token, cancel.reason);
       if (answer.kind !== "unreachable") told.set(attemptId, Date.parse(clock.now()) + RETRY_MS);
     }
-    const seen = await observeAttempt(ports, options, { attemptId, holder, token });
+    const seen = await observeAttempt(ports, options, hold);
     const alive = seen.ok && seen.value === "running" && cancel;
     if (!alive || Date.parse(clock.now()) - Date.parse(alive.at) < unreachableMs) return seen;
     // nobody declares it dead by the clock: it stays as it is, and the next loop asks again

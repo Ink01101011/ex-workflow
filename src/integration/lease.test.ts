@@ -6,6 +6,7 @@ import {
   giveUpLeases,
   nextFence,
   nextSeal,
+  onThisClock,
   renewLeases,
   takeOver,
   type LeaseTimes,
@@ -236,6 +237,16 @@ test("the takeover of a lease of a clock ahead brings the deadline and the cance
   assert.equal(agreed.record.attempts.a!.deadlineAt, at(3600));
   // this runner sets no deadline: the one of the run stays
   assert.equal(taken({ deadlineAt: at(DAY) }, 0).deadlineAt, at(DAY));
+});
+
+test("times that are later than this clock allows are brought back; earlier ones stay", () => {
+  const cancel = { by: "p", reason: "stop", at: at(DAY) };
+  const ahead = { ...running("a", "h-1", 5), deadlineAt: at(DAY), cancel };
+  const next = onThisClock(ahead, at(10), 600_000);
+  assert.deepEqual(next, { ...ahead, deadlineAt: at(610), cancel: { ...cancel, at: at(10) } });
+  assert.equal(onThisClock(next, at(10), 600_000), next);
+  assert.equal(onThisClock(next, at(20), 600_000), next);
+  assert.equal(onThisClock(ahead, "junk", 600_000), ahead);
 });
 
 test("a renewal and a takeover store the length of the lease, and giving it up keeps it", () => {

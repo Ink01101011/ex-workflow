@@ -29,6 +29,7 @@ import {
   reservationFixture,
 } from "./fixtures.ts";
 import { nextSeal } from "./lease.ts";
+import { settleAnswers } from "./questions.ts";
 import {
   readRecord,
   writeRecord,
@@ -278,7 +279,8 @@ test("X37: in drive a run moved out and started again by hand is charged in the 
   s = settleLeft(s, at(20));
   assert.equal(attemptOf(s).outcome, "left");
   assert.equal(ledgerOf(s).charged, 700);
-  assert.deepEqual([s.accounting, s.pending.length], [[], 1]);
+  assert.deepEqual([s.accounting, s.pending], [[], []]);
+  assert.equal(s.items["T-1"]!.status, "in_progress", "the other run goes on");
   assert.equal(chargeLate(s, b.m, "a", actual(), at(30)), s);
 });
 
@@ -324,6 +326,34 @@ test("X52: a queued attempt that left is only released; a closed item asks nobod
   const d = bench("drive");
   const gone = moveItem(d.state, "T-1", { status: "dropped" }, "human", at(10));
   assert.deepEqual(types(settleLeft(gone, at(20)), gone), []);
+});
+
+test("another hand has started the item again: ours has left and is charged, and is asked about later", () => {
+  for (const name of ["scrum", "drive"] as const) {
+    const b = bench(name);
+    const freed = moveItem(release(b), "T-2", { status: "blocked" }, "human", at(11));
+    const busy = next(freed, b.m, { now: at(12), max: 1 }).state;
+    assert.equal(busy.items["T-1"]!.status, "in_progress", name);
+    const s = settleLeft(busy, at(20));
+    assert.deepEqual([s.items, s.pending], [busy.items, []], `${name}: that run goes on`);
+    assert.deepEqual([attemptOf(s).outcome, attemptOf(s).pending], ["left", undefined], name);
+    assert.equal(ledgerOf(s).charged, 700, name);
+    assert.equal(settleAnswers(s, at(21)), s, `${name}: not yet`);
+    const over = releaseItem(s, b.m, { item: "T-1", by: "human", reason: "r" }, at(22)).state;
+    const asked = settleAnswers(over, at(23));
+    assert.equal(asked.items["T-1"]!.status, "awaiting_human", name);
+    assert.deepEqual(
+      asked.pending.map((p) => [p.id, p.item]),
+      [[attemptOf(asked).pending, "T-1"]],
+    );
+    assert.match(asked.pending[0]!.question, /^Attempt a .* lost its item/);
+    assert.equal(settleAnswers(asked, at(24)), asked, "once");
+    // nothing is asked about a closed item, or about a run that never started
+    const done = moveItem(s, "T-1", { status: "done" }, "human", at(22));
+    assert.equal(settleAnswers(done, at(23)), done, name);
+  }
+  const queued = settleLeft(release(bench("scrum", false)), at(20));
+  assert.equal(settleAnswers(queued, at(21)), queued);
 });
 
 test("settleLeft leaves alone what did not leave, and what it cannot read", () => {

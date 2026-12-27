@@ -1,7 +1,7 @@
 // The word that a run has to stop, or that a permission is taken back (C3-spec section 7; case X33).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addItem } from "../core/items/record.ts";
+import { addItem, editItem } from "../core/items/record.ts";
 import { init } from "../core/methodology.ts";
 import type { Methodology, WorkflowState } from "../core/types.ts";
 import { authorizationsOf } from "../interface/authorization-current.ts";
@@ -263,6 +263,57 @@ test("revokeGrant: a used grant: the cancel of its run is in the same write, and
   assert.equal(cancels(b).length, 1);
   assert.deepEqual(value(await revokeGrant(b.ports, b.options, grantId, ask)), { started: true });
   assert.deepEqual([b.store.writes, cancels(b).length], [writes + 1, 2]);
+});
+
+test("revokeGrant of a used grant that ran out asks for the cancel of its run, as before", async () => {
+  const rule = { issuer: "human" as const, use: "attempt" as const, maxTtlMs: 3_600_000 };
+  const options = { ...granted, policy: { actions: { ...policy.actions, "run.start": rule } } };
+  const b = await dispatched(options);
+  const grantId = await approve(b);
+  value(await dispatchReady(b.ports, options, "h-1", 1));
+  b.h.clock.advance(1_000_000);
+  // the next plan closes the grant, and stops nothing
+  value(await dispatchReady(b.ports, options, "h-1", 1));
+  const before = await load(b);
+  assert.deepEqual(
+    [grants(before)[0]!.status, attempts(before)[0]!.cancel],
+    ["superseded", undefined],
+  );
+  const { writes } = b.store;
+  assert.equal((await revokeGrant(b.ports, options, grantId, { ...ask, by: "worker" })).ok, false);
+  const long = { ...ask, reason: "x".repeat(500) };
+  assert.deepEqual(value(await revokeGrant(b.ports, options, grantId, long)), { started: true });
+  const s = await load(b);
+  const { cancel } = attempts(s)[0]!;
+  assert.equal(cancel!.by, "human");
+  assert.match(cancel!.reason, new RegExp(`^grant ${grantId} was used and is revoked: "x+"$`));
+  assert.deepEqual([b.store.writes, cancels(b).length], [writes + 1, 1]);
+  assert.deepEqual(grants(s), grants(before));
+  // again: the first word stays, and the host is told again
+  assert.deepEqual(value(await revokeGrant(b.ports, options, grantId, ask)), { started: true });
+  assert.deepEqual([b.store.writes, cancels(b).length], [writes + 1, 2]);
+});
+
+test("revokeGrant of a grant that ran out without a use, or was closed for another reason, is refused", async () => {
+  const { b, grantId } = await withEffect();
+  b.h.clock.advance(1_000_000);
+  const effect = { attemptId: b.id, action: "git.push", resource: "git:o/r#main", by: "host" };
+  value(await requestEffect(b.ports, plain, effect));
+  assert.equal(grants(await load(b))[0]!.status, "superseded");
+  const refusal = ["unsupported-transition /status"];
+  assert.deepEqual(codes(await revokeGrant(b.ports, b.options, grantId, ask)), refusal);
+  assert.equal(attempts(await load(b))[0]!.cancel, undefined);
+  // used, and closed because the approved text changed: the runtime has asked for the cancel already
+  const rule = { issuer: "human" as const, use: "attempt" as const, maxTtlMs: 3_600_000 };
+  const options = { ...granted, policy: { actions: { ...policy.actions, "run.start": rule } } };
+  const c = await dispatched(options);
+  const used = await approve(c);
+  value(await dispatchReady(c.ports, options, "h-1", 1));
+  const { state, revision } = await c.store.load();
+  await c.store.save(editItem(state, "T-1", { acceptance: ["B"] }, SRM, at(10)), revision);
+  value(await dispatchReady(c.ports, options, "h-1", 1));
+  assert.equal(attempts(await load(c))[0]!.cancel!.by, "system");
+  assert.deepEqual(codes(await revokeGrant(c.ports, options, used, ask)), refusal);
 });
 
 test("revokeGrant of a used grant keeps a cancel that was asked before", async () => {

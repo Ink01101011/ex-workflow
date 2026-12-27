@@ -216,7 +216,7 @@ export async function ingestReceipt<N extends string>(
   const read = await ports.receipts.read(ref);
   if (read.kind !== "receipt") return { ok: true, value: { kind: read.kind } };
   const { receipt } = read;
-  const { sha256 } = ports.digest;
+  const sha256 = (text: string) => ports.digest.sha256(text);
   const text = canonicalJson(receipt);
   // it has no digest, so it can neither be stored nor acknowledged
   if (!text.ok) return { ok: true, value: { kind: "ignored", attemptId: ref.attemptId } };

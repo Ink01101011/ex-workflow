@@ -121,3 +121,36 @@ test("an error of the store is known as one", async () => {
   assert.equal(bound.ofStore(error), true);
   assert.equal(bound.ofStore(new Error("other")), false);
 });
+
+test("a host written as a class whose ports are getters is taken port by port", async () => {
+  const h = fakeHost({ now: at(0) });
+  const store = memoryStore({} as never);
+  class Host implements HostPorts {
+    get store() {
+      return store;
+    }
+    get clock() {
+      return h.clock;
+    }
+    get ids() {
+      return h.ids;
+    }
+    get digest() {
+      return h.digest;
+    }
+    get runner() {
+      return h.runner;
+    }
+    get receipts() {
+      return h.receipts;
+    }
+    facts() {
+      return h.facts();
+    }
+  }
+  const { ports } = boundPorts(new Host(), 1000);
+  assert.equal(ports.clock.now(), at(0));
+  assert.equal(typeof ports.ids.next("holder"), "string");
+  assert.equal(ports.digest, h.digest);
+  assert.deepEqual(await ports.facts(), await h.facts());
+});

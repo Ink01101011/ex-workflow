@@ -45,7 +45,12 @@ export function quote(text: string): string {
   return `"${plain.slice(0, MAX_QUOTE).replace(/[\uD800-\uDBFF]$/, "")}"`;
 }
 
-function questionOf(attempt: Attempt, title: string): string {
+/** An answer to the question before this one that was not the word of a person. */
+interface NoWord {
+  by: string;
+  why: string;
+}
+function questionOf(attempt: Attempt, title: string, noWord?: NoWord): string {
   const { ref, outcome, receipt } = attempt;
   const why = oneLine(attempt.why ?? "")
     .trim()
@@ -59,9 +64,12 @@ function questionOf(attempt: Attempt, title: string): string {
   const effects = open.length
     ? `; nobody knows what became of ${open.slice(0, MAX_NAMED).join(", ")}${more}`
     : "";
+  const again = noWord
+    ? ` The answer of ${quote(String(noWord.by))} did not count: ${oneLine(noWord.why)}.`
+    : "";
   return (
     `Attempt ${ref.attemptId} of "${oneLine(title)}" (${ref.itemId}) ${why || `ended as ${outcome}`}. ` +
-    `It may have changed things outside${effects}.${warning} Approve: plan it again. Reject: keep it stopped.`
+    `It may have changed things outside${effects}.${warning} Approve: plan it again. Reject: keep it stopped.${again}`
   );
 }
 
@@ -71,9 +79,10 @@ function ask<N extends string>(
   record: IntegratedRecord,
   attempt: Attempt,
   now: Timestamp,
+  noWord?: NoWord,
 ): { state: WorkflowState<N>; record: IntegratedRecord } {
   const item = state.items[attempt.ref.itemId]!;
-  const question = questionOf(attempt, item.title);
+  const question = questionOf(attempt, item.title, noWord);
   const asked = raisePending(state, { kind: "decision", item: item.id, question }, now);
   const pending = asked.pending.at(-1)!.id;
   return { state: asked, record: put(record, { ...attempt, pending }) };
@@ -82,7 +91,8 @@ function ask<N extends string>(
 /**
  * Asks a person about an attempt that ended, and lets its item wait. A closed item has nothing to
  * plan again, and an attempt is asked about once: the state is then the given one (`settleAnswers`
- * asks again). Throws for an attempt that has not ended or that no valid record holds: a question
+ * asks again). So it is while another hand is at work on the item: a question would stop that run, and
+ * `settleAnswers` asks when it has ended. Throws for an attempt that has not ended or that no valid record holds: a question
  * that got lost without a sound would let the item run again.
  */
 export function askPerson<N extends string>(
@@ -96,7 +106,8 @@ export function askPerson<N extends string>(
     record && Object.hasOwn(record.attempts, attemptId) ? record.attempts[attemptId] : undefined;
   if (!record || !attempt?.outcome)
     throw new TypeError(`askPerson: no valid record of an ended attempt "${attemptId}"`);
-  if (!isOpen(state.items[attempt.ref.itemId]!) || attempt.pending !== undefined) return state;
+  const item = state.items[attempt.ref.itemId]!;
+  if (!isOpen(item) || atWork(item) || attempt.pending !== undefined) return state;
   const asked = ask(state, record, attempt, now);
   return writeRecord(asked.state, asked.record);
 }
@@ -149,20 +160,25 @@ export function personProblems(
   return refused("actor-conflict", worker[0], `"${String(worker[1])}" worked ${about}`).refusals;
 }
 
-/** The decision about the entry, when a person took it: whoever `personProblems` refuses is none. */
+/**
+ * The last decision about the entry, when there is one. It is a word when a person took it: whoever
+ * `personProblems` refuses is none.
+ */
 function wordOn(
   state: WorkflowState<string>,
   pendingId: string,
   itemId: string,
   now: Timestamp,
-): Word | undefined {
+): Word | NoWord | undefined {
   for (let i = state.events.length - 1; i >= 0; i--) {
     const { type, by, at, payload } = state.events[i]!;
     const p = payload as { id?: unknown; decision?: unknown; note?: unknown } | null;
     if (type !== "pending.decided" || p?.id !== pendingId) continue;
     const { decision, note } = p;
-    if (decision !== "approve" && decision !== "reject") return undefined;
-    if (personProblems(state, { by }, itemId).length) return undefined;
+    if (decision !== "approve" && decision !== "reject")
+      return { by, why: "it is neither approve nor reject" };
+    const [problem] = personProblems(state, { by }, itemId);
+    if (problem) return { by, why: problem.message };
     return {
       decision,
       by,
@@ -174,12 +190,18 @@ function wordOn(
   return undefined;
 }
 
+/** A run that left while another hand was at work on its item: nobody has been asked about it yet. */
+const isOwed = ({ outcome, startedAt, pending }: Attempt): boolean =>
+  outcome === "left" && startedAt !== undefined && pending === undefined;
+
 /**
  * Before each plan: the answers of persons are stored, and a rejection blocks the item. The question
  * about the last work attempt of an open item holds the item: one that went on by hand is put back to
- * it, and a question that is gone without the word of a person is asked again. A word about a closed
- * item or an older attempt is stored and changes nothing else. An unreadable record changes nothing
- * here: the plan refuses it.
+ * it, and a question that is gone without the word of a person, or was not asked yet, is asked. While
+ * another hand is at work on the item nothing of that happens: its run is not ours to stop. A rejection
+ * and what has to be asked wait for its end, and an approval is stored. A word about a closed item or
+ * an older attempt is stored and changes nothing else. An unreadable record changes nothing here: the
+ * plan refuses it.
  */
 export function settleAnswers<N extends string>(
   state: WorkflowState<N>,
@@ -191,24 +213,26 @@ export function settleAnswers<N extends string>(
   let record = read.value;
   for (const attempt of Object.values(read.value.attempts)) {
     const { pending, answer, ref } = attempt;
-    if (pending === undefined || answer) continue;
+    if (answer || (pending === undefined && !isOwed(attempt))) continue;
     const item = s.items[ref.itemId]!;
     const last = attemptsOf(read.value, item.id)
       .filter((a) => a.purpose === "work")
       .at(-1);
-    const holds = isOpen(item) && last === attempt;
+    const decides = isOpen(item) && last === attempt;
+    const holds = decides && !atWork(item);
     if (s.pending.some((p) => p.id === pending)) {
-      // one at work by another hand is no candidate, and its run is not ours to stop
-      if (holds && !waits(item.status) && !atWork(item))
+      if (holds && !waits(item.status))
         s = moveItem(s, item.id, { status: "awaiting_human" }, "system", now);
       continue;
     }
-    const word = wordOn(s, pending, item.id, now);
-    if (!word) {
-      if (holds) ({ state: s, record } = ask(s, record, attempt, now));
+    const word = pending === undefined ? undefined : wordOn(s, pending, item.id, now);
+    if (!word || "why" in word) {
+      if (holds) ({ state: s, record } = ask(s, record, attempt, now, word));
       continue;
     }
     const { note, ...said } = word;
+    // stored now, it would be forgotten when that run ends, and the item would start again
+    if (word.decision === "reject" && decides && !holds) continue;
     if (word.decision === "reject" && holds) {
       const reason = note || `attempt ${ref.attemptId} was rejected without a reason`;
       s = raiseBlocker(s, item.id, reason, word.by, "system", now);
