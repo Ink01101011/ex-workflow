@@ -493,6 +493,41 @@ test("X44: the receipt has to say what became of each permitted effect", () => {
   assert.deepEqual(Object.keys(attemptOf(s).effects!), ["push-0", "push-1"]);
 });
 
+test("X44: a late receipt says what became of the effects too, when it is a report of the attempt", () => {
+  const b = bench();
+  const record = value(readRecord(b.state))!;
+  const effects = {
+    "push-0": { grantId: "g-0", at: at(4) },
+    "push-1": { grantId: "g-1", at: at(5) },
+  };
+  const attempts = { a: { ...record.attempts["a"]!, effects } };
+  const own = { ...b, state: writeRecord(b.state, { ...record, attempts }) };
+  const results = (s: State) => Object.values(attemptOf(s).effects!).map((e) => e.result);
+  const told = receiptOf(own.state, {}, { effects: { "push-0": "done" } });
+  const foreign = receiptOf(own.state, { inputDigest: A1 }, { effects: { "push-0": "done" } });
+
+  // its item left, and the receipt tells how it ended: the question names what is still open
+  const left = done(own, release(own), told);
+  assert.deepEqual([left.kind, results(left.state)], ["committed", ["done", "unknown"]]);
+  assert.match(left.state.pending[0]!.question, /became of "push-1"\./);
+  const strange = done(own, release(own), foreign).state;
+  assert.deepEqual(results(strange), ["unknown", "unknown"]);
+  assert.match(strange.pending[0]!.question, /became of "push-0", "push-1"\./);
+
+  // it had ended before
+  for (const ended of [lose(own), settleLeft(release(own), at(19))]) {
+    assert.deepEqual(results(ended), ["unknown", "unknown"]);
+    const late = done(own, ended, told, 30, { hold: undefined });
+    assert.deepEqual([late.kind, results(late.state)], ["late", ["done", "unknown"]]);
+    assert.deepEqual(results(done(own, ended, foreign, 30).state), ["unknown", "unknown"]);
+  }
+  // a clear word stays, whatever a second receipt says
+  const ends = done(own, own.state, told).state;
+  const both = { effects: { "push-0": "failed", "push-1": "failed" } };
+  const second = done(own, ends, receiptOf(own.state, {}, both), 30);
+  assert.deepEqual([second.kind, results(second.state)], ["seen", ["done", "failed"]]);
+});
+
 test("X57: a receipt after the seal books nothing: that run never was", () => {
   const b = bench();
   const lost = lose(b);

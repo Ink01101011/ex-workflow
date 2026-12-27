@@ -23,7 +23,7 @@ import {
   type Decision,
   type Hold,
 } from "./record.ts";
-import { readLateUsage, readReport } from "./report-check.ts";
+import { readLateUsage, readReport, withEffects } from "./report-check.ts";
 import { updateState } from "./update.ts";
 
 export type Ingested = {
@@ -130,18 +130,6 @@ function moveTrust<N extends string>(
   return guard === undefined ? state : writeExt(state, TRUST_KEY, { upTo, guard });
 }
 
-/** Each permitted effect gets what the receipt says of it; no clear word is `unknown`. */
-function withEffects(attempt: Attempt, said: unknown): Attempt {
-  if (!attempt.effects) return attempt;
-  const results = (typeof said === "object" && said !== null ? said : {}) as Record<string, string>;
-  const effects = Object.entries(attempt.effects).map(([key, effect]) => {
-    const word = Object.hasOwn(results, key) ? results[key] : undefined;
-    const result = word === "done" || word === "failed" ? word : ("unknown" as const);
-    return [key, { ...effect, result }];
-  });
-  return { ...attempt, effects: Object.fromEntries(effects) as NonNullable<Attempt["effects"]> };
-}
-
 /** What one receipt does to the state. No `state` in the decision: there is nothing to write. */
 export function decideIngest<N extends string>(
   state: WorkflowState<N>,
@@ -171,7 +159,8 @@ export function decideIngest<N extends string>(
     const usage = attempt.startedAt ? readLateUsage(settled, receipt, attempt, use) : undefined;
     if (!before.outcome && usage) {
       // its item left, and this receipt tells how the run ended: one commit, no open end
-      const left = settleLeft(state, now, { attemptId, receipt: digest });
+      const { effects } = receipt;
+      const left = settleLeft(state, now, { attemptId, receipt: digest, effects });
       return answer("committed", chargeLate(left, methodology, attemptId, usage, now));
     }
     if (attempt.late !== undefined) {
@@ -183,7 +172,9 @@ export function decideIngest<N extends string>(
         ? chargeLate(settled, methodology, attemptId, usage, now)
         : settled;
     const kind = booked === settled ? "seen" : "late";
-    return answer(kind, store(booked, { ...attemptAt(booked, ref)!, late: digest }));
+    // only a report of this attempt has a usage
+    const told = usage ? withEffects(attempt, receipt.effects) : attempt;
+    return answer(kind, store(booked, { ...told, late: digest }));
   }
 
   if (!hold || hold.attemptId !== attemptId || !checkLease(read.value!, hold).ok) {

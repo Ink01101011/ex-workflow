@@ -14,6 +14,7 @@ import {
   type Attempt,
   type IntegratedRecord,
 } from "./record.ts";
+import { openEffects } from "./report-check.ts";
 
 const put = (record: IntegratedRecord, attempt: Attempt): IntegratedRecord => ({
   ...record,
@@ -21,6 +22,8 @@ const put = (record: IntegratedRecord, attempt: Attempt): IntegratedRecord => ({
 });
 
 const MAX_QUOTE = 200;
+/** As many effects are named in a question. */
+const MAX_NAMED = 5;
 /** Words of a run for a person: they cannot leave their quotes, start a line or hide a part of it. */
 export function quote(text: string): string {
   const plain = oneLine(text)
@@ -40,9 +43,14 @@ function questionOf(attempt: Attempt, title: string): string {
   const warning = unseen
     ? " Nobody could confirm that it stopped: it may still be running, and approving can then put two runs at work."
     : "";
+  const open = openEffects(attempt).map(quote);
+  const more = open.length > MAX_NAMED ? ` and ${open.length - MAX_NAMED} more` : "";
+  const effects = open.length
+    ? `; nobody knows what became of ${open.slice(0, MAX_NAMED).join(", ")}${more}`
+    : "";
   return (
     `Attempt ${ref.attemptId} of "${oneLine(title)}" (${ref.itemId}) ${why || `ended as ${outcome}`}. ` +
-    `It may have changed things outside.${warning} Approve: plan it again. Reject: keep it stopped.`
+    `It may have changed things outside${effects}.${warning} Approve: plan it again. Reject: keep it stopped.`
   );
 }
 

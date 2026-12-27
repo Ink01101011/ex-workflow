@@ -32,7 +32,7 @@ import {
   type Hold,
   type IntegratedRecord,
 } from "./record.ts";
-import type { ReportReading } from "./report-check.ts";
+import { openEffects, withEffects, type ReportReading } from "./report-check.ts";
 
 export type RunEnd =
   | {
@@ -65,10 +65,6 @@ function timesOf(report: ExecutionReport, launched: Timestamp, now: Timestamp) {
   const startedAt = within(report.startedAt ?? launched, launched);
   return { startedAt, endedAt: within(report.endedAt ?? report.observedAt, startedAt) };
 }
-
-/** An effect without a clear word about it is unknown. */
-const openEffects = ({ effects = {} }: Attempt): string[] =>
-  Object.keys(effects).filter((key) => !["done", "failed"].includes(effects[key]!.result ?? ""));
 
 function judge(attempt: Attempt, end: RunEnd, now: Timestamp, drive: boolean): Verdict {
   const launched = attempt.startedAt!;
@@ -111,8 +107,8 @@ function judge(attempt: Attempt, end: RunEnd, now: Timestamp, drive: boolean): V
     const about = reading.refusals.map((r) => `${r.code} at ${r.path}`).join(", ");
     return no(`ended as ${result}, and its evidence was refused: ${about}`);
   }
-  const open = openEffects(attempt);
-  if (open.length) return no(`ended, and nobody knows what became of ${open.join(", ")}`);
+  // the question names them
+  if (openEffects(attempt).length) return no("ended, but not every effect of it has a known end");
   if (attempt.purpose === "verify") return { ...common, result, outcome: "verified", why: "" };
   if (!handoff) return no(`ended as ${result} without a handoff`);
   if (result !== "succeeded" && !UNFINISHED.includes(handoff.verdict))
@@ -209,6 +205,12 @@ function book<N extends string>(
   }
 }
 
+/** The record with the attempt that has just ended: what no receipt spoke of is unknown now. */
+function withEnd(record: IntegratedRecord, id: ContractId): IntegratedRecord {
+  const attempt = withEffects(record.attempts[id]!);
+  return { ...record, attempts: { ...record.attempts, [id]: attempt } };
+}
+
 const ended = <N extends string>(state: WorkflowState<N>, id: ContractId): Decision<Attempt, N> => {
   const read = readRecord(state);
   if (!read.ok) return { answer: read };
@@ -250,7 +252,7 @@ export function endRun<N extends string>(
     now,
   });
   if (!next.ok) return { answer: next };
-  const stored = writeRecord(after, next.value);
+  const stored = writeRecord(after, withEnd(next.value, attemptId));
   return ended(outcome === "accepted" ? stored : askPerson(stored, attemptId, now), attemptId);
 }
 
@@ -278,5 +280,6 @@ export function endVerify<N extends string>(
   });
   if (!next.ok) return { answer: next };
   const line = lineFor(attempt, usage, reserved, times, false);
-  return ended(chargeBeside(writeRecord(state, next.value), attemptId, line, true), attemptId);
+  const over = writeRecord(state, withEnd(next.value, attemptId));
+  return ended(chargeBeside(over, attemptId, line, true), attemptId);
 }

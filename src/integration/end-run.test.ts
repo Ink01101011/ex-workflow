@@ -336,7 +336,10 @@ test("X44: an effect nobody can vouch for stops the item, whatever the agent say
     const known = { ...effect, result: "done" as const };
     const s = end(withEffects({ "push-0": known, "push-1": bad }));
     assert.equal(attemptOf(s).outcome, "not-accepted");
-    assert.match(s.pending[0]!.question, /became of push-1\./);
+    assert.match(
+      s.pending[0]!.question,
+      /things outside; nobody knows what became of "push-1"\. Approve/,
+    );
     assert.equal(spent(s).tokens, 500);
   }
   for (const result of ["done", "failed"] as const)
@@ -344,6 +347,29 @@ test("X44: an effect nobody can vouch for stops the item, whatever the agent say
       attemptOf(end(withEffects({ "push-1": { ...effect, result } }))).outcome,
       "accepted",
     );
+});
+
+test("a run that ends without a receipt leaves its started effects unknown, and the question names them", () => {
+  const started = { grantId: "g-1", at: at(5) };
+  const effects: NonNullable<Attempt["effects"]> = { "push-0": { ...started, result: "done" } };
+  for (let i = 1; i <= 7; i++) effects[`push-${i}`] = started;
+  const lost: RunEnd = { kind: "unknown", why: "was lost" };
+  const { m, state } = bench();
+  const record = recordOf(state);
+  const of = (purpose: Attempt["purpose"]) =>
+    writeRecord(state, {
+      ...record,
+      attempts: { a: { ...record.attempts["a"]!, purpose, effects } },
+    });
+  const s = end({ m, state: of("work") }, lost);
+  const verify = endVerify(of("verify"), hold, lost, at(20)).state!;
+  for (const x of [s, verify]) {
+    const results = Object.values(attemptOf(x).effects!).map((e) => e.result);
+    assert.deepEqual(results, ["done", ...Array.from({ length: 7 }, () => "unknown")]);
+  }
+  const { question } = s.pending[0]!;
+  assert.match(question, /became of "push-1", "push-2", "push-3", "push-4", "push-5" and 2 more\./);
+  assert.doesNotMatch(question, /push-0/);
 });
 
 test("X23: a handoff the engine refuses is booked as partial, charged once, and asked about", () => {

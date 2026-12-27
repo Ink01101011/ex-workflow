@@ -213,3 +213,24 @@ export function readLateUsage<N extends string>(
     ? undefined
     : read.value.report.usage;
 }
+
+const isClear = (word: unknown): word is "done" | "failed" => word === "done" || word === "failed";
+
+/**
+ * Each permitted effect of a run that is over gets what `said` (`receipt.effects`) says of it; no clear
+ * word is `unknown`. The first clear word stays.
+ */
+export function withEffects(attempt: Attempt, said?: unknown): Attempt {
+  if (!attempt.effects) return attempt;
+  const words = (typeof said === "object" && said !== null ? said : {}) as Record<string, unknown>;
+  const effects = Object.entries(attempt.effects).map(([key, effect]) => {
+    const word = Object.hasOwn(words, key) ? words[key] : undefined;
+    const known = [effect.result, word].find(isClear);
+    return [key, { ...effect, result: known ?? ("unknown" as const) }];
+  });
+  return { ...attempt, effects: Object.fromEntries(effects) as NonNullable<Attempt["effects"]> };
+}
+
+/** The keys of the effects that nobody knows the end of. */
+export const openEffects = ({ effects = {} }: Attempt): string[] =>
+  Object.keys(effects).filter((key) => !isClear(effects[key]!.result));
