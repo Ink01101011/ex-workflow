@@ -1121,7 +1121,7 @@ test("code of the operator that throws is a problem of the plan, not the end of 
   const r = await run(b);
   assert.deepEqual(
     [r.status, codes(r), r.problems[0]!.message],
-    ["idle", ["engine-refused "], "no such model"],
+    ["idle", ["engine-refused /items/T-1", "engine-refused /items/T-2"], "no such model"],
   );
   assert.deepEqual(outcomes(await load(b)), ["accepted", "accepted"]);
 });

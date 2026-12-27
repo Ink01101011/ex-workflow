@@ -25,7 +25,7 @@ import { personProblems } from "./answer.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { currentOf, envelopeOf, setupOf } from "./current.ts";
 import { trustStart } from "./ingest.ts";
-import type { PlanInput } from "./launch.ts";
+import { watchCallbacks, type PlanInput } from "./launch.ts";
 import { giveUpLeases } from "./lease.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts, HostPorts, StartOrder } from "./ports.ts";
@@ -130,6 +130,18 @@ function untrusted<N extends string>(state: WorkflowState<N>, input: PlanInput<N
 
 /** A launched verify attempt with its order. The item stays where it is, with the role it has. */
 export function planVerify<N extends string>(
+  state: WorkflowState<N>,
+  ask: Ask,
+  input: PlanInput<N>,
+): Decision<StartOrder, N> {
+  const { options, forItem } = watchCallbacks(input.options);
+  return forItem(
+    () => decideVerify(state, ask, { ...input, options }),
+    (message) => ({ answer: refused("engine-refused", "/item", message) }),
+  );
+}
+
+function decideVerify<N extends string>(
   state: WorkflowState<N>,
   ask: Ask,
   input: PlanInput<N>,

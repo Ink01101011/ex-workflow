@@ -265,17 +265,27 @@ test("a host without facts or without an answer about its capacity starts nothin
   assert.deepEqual([store.writes, startCalls(h)], [0, 0]);
 });
 
-test("a port or an option that throws in the middle of a plan leaves the state as it was", async () => {
-  const actorFor: IntegratedOptions["actorFor"] = (item) => {
-    if (item.id === "T-2") throw new Error("no actor");
-    return "agent-7";
-  };
+test("a port that throws in the middle of a plan leaves the state as it was", async () => {
+  let made = 0;
   const store = memoryStore(board(["T-1", "T-2"]));
   const before = await loaded(store);
   const h = host();
   await assert.rejects(
-    dispatchReady(on(store, h), optionsFixture({ actorFor }), "h-1", 2),
-    /no actor/,
+    dispatchReady(
+      {
+        ...on(store, h),
+        ids: {
+          next(kind) {
+            if (made++ > 3) throw new Error("no id");
+            return `${kind}-${made}`;
+          },
+        },
+      },
+      optionsFixture(),
+      "h-1",
+      2,
+    ),
+    /no id/,
   );
   assert.deepEqual([await loaded(store), store.writes, startCalls(h)], [before, 0, 0]);
 });

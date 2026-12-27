@@ -63,6 +63,7 @@ export interface LaunchPlan {
 
 interface Context<N extends string> {
   input: PlanInput<N>;
+  forItem: ReturnType<typeof watchCallbacks>["forItem"];
   setup: AuthorizationSetup<N>;
   /** of a run that needs a grant; undefined when the host cannot give one */
   lane: Attempt["lane"] | undefined;
@@ -75,11 +76,53 @@ type Step<N extends string> =
   | { kind: "refused"; refusals: Refusal[] }
   | { kind: "waits" };
 
+/**
+ * The options with an eye on the callbacks of the operator: one that throws is about one item. What
+ * the engine or the runtime throws goes on to the caller, also when `forItem` does the work.
+ */
+export function watchCallbacks<N extends string>(given: IntegratedOptions<N>) {
+  let thrown: { error: unknown } | undefined;
+  const watch = <A extends unknown[], R>(call: (...args: A) => R): ((...args: A) => R) =>
+    typeof call === "function"
+      ? (...args) => {
+          try {
+            return call(...args);
+          } catch (error) {
+            thrown ??= { error };
+            throw error;
+          }
+        }
+      : call;
+  const { actorFor, modelFor, startGrant, facts, kindsFor } = given;
+  const options: IntegratedOptions<N> = {
+    ...given,
+    actorFor: watch(actorFor),
+    modelFor: watch(modelFor),
+    startGrant: watch(startGrant),
+    facts: watch(facts),
+    ...(kindsFor ? { kindsFor: watch(kindsFor) } : {}),
+  };
+  /** `otherwise`: with the message, when a callback threw, also when C5 caught it */
+  function forItem<T>(work: () => T, otherwise: (message: string) => T): T {
+    thrown = undefined;
+    try {
+      const done = work();
+      if (!thrown) return done;
+    } catch (error) {
+      if (!thrown) throw error;
+    }
+    const { error } = thrown as { error: unknown };
+    return otherwise(error instanceof Error ? error.message : String(error));
+  }
+  return { options, forItem };
+}
+
 const ATTEMPT_MS = 3_600_000;
 const LEASE_MS = 120_000;
 const SKEW_MS = 30_000;
 
 const no = (refusals: Refusal[]) => ({ kind: "refused" as const, refusals });
+const threw = (message: string) => no(refused("engine-refused", "", message).refusals);
 const lastOf = (state: WorkflowState<string>) => state.events.at(-1)?.seq ?? 0;
 /** A count that is no number from 1 is none. */
 const whole = (n: number) => (n >= 1 ? Math.floor(n) : 0);
@@ -358,7 +401,8 @@ function dispatchNew<N extends string>(
     );
     const steps: Array<[string, Step<N>]> = [];
     for (const brief of briefs) {
-      const step = dispatch(s, context, brief, workflowRevision);
+      const from = s;
+      const step = context.forItem(() => dispatch(from, context, brief, workflowRevision), threw);
       if (step.kind === "refused") {
         out.set(brief.item.id, step.refusals);
         break;
@@ -413,8 +457,14 @@ export function planLaunch<N extends string>(
   const grants = authorizationsOf(state);
   if (!grants.ok) return { answer: { ok: false, refusals: grants.rejections } };
 
-  const setup = setupOf(options, now);
-  const context: Context<N> = { input, setup, lane: laneOf(facts, options) };
+  const calls = watchCallbacks(options);
+  const setup = setupOf(calls.options, now);
+  const context: Context<N> = {
+    input: { ...input, options: calls.options },
+    forItem: calls.forItem,
+    setup,
+    lane: laneOf(facts, options),
+  };
   const plan: LaunchPlan = {
     orders: [],
     holds: [],
@@ -438,7 +488,9 @@ export function planLaunch<N extends string>(
     s = closeStale(s, setup, itemId, input);
   let room = whole(input.capacity);
   for (const { ref } of queuedIn(s)) {
-    const step = advance(s, context, ref.attemptId, room > 0);
+    const from = s;
+    // an approved one is left as it is: the callback may work the next time
+    const step = calls.forItem(() => advance(from, context, ref.attemptId, room > 0), threw);
     note(ref.itemId, step, ref.attemptId);
     if (step.kind === "refused" || step.kind === "waits") continue;
     s = step.state;
