@@ -1,0 +1,451 @@
+// ADLC C3 (ex-workflow #62, docs/adlc/specs/C3-spec.md sections 6 and 7): the run loop. Whatever it knows
+// it reads from the record in each round, so a runner that dies leaves nothing behind that is missed.
+import type { ContractId, Timestamp } from "../common/adlc/types.ts";
+import { isOpen } from "../core/items/dependents.ts";
+import type { PlanReason, Skipped } from "../core/planner.ts";
+import type { PendingHuman, WorkflowState } from "../core/types.ts";
+import { authorizationsOf } from "../interface/authorization-current.ts";
+import { requestCancel } from "./cancel.ts";
+import { settleLeft } from "./charge.ts";
+import { planLaunch } from "./launch.ts";
+import { giveUpLeases, nextSeal, renewLeases, takeOver, type LeaseTimes } from "./lease.ts";
+import { boundPorts, freePlaces, INTERRUPTED, type BoundPorts } from "./limits.ts";
+import { askCancel, isLetGo, observeAttempt, readAndIngest } from "./observe.ts";
+import type { IntegratedOptions } from "./options.ts";
+import type { CapabilityFacts, HostPorts } from "./ports.ts";
+import {
+  readRecord,
+  refused,
+  writeRecord,
+  type Answer,
+  type Attempt,
+  type IntegratedRecord,
+  type Refusal,
+} from "./record.ts";
+import { recoverIntegrated } from "./recover.ts";
+import { updateState } from "./update.ts";
+
+export interface RunResult {
+  /** `waiting`: for the word of a person; `idle`: nothing can start, `skipped` and `problems` say why */
+  status: "done" | "waiting" | "idle" | "stopped";
+  pending: PendingHuman[];
+  skipped: Skipped[];
+  /** what a person has to look at, each once */
+  problems: Refusal[];
+}
+
+const LEASE_MS = 120_000;
+const SKEW_MS = 30_000;
+const POLL_MS = 1_000;
+/** So long an interrupted runner waits for the runs that it asked to stop. */
+const CANCEL_MS = 60_000;
+/** A seal that the host could not hear is asked for again after this time: each try costs a write. */
+const RETRY_MS = 60_000;
+const MAX_PROBLEMS = 100;
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** By code and path: each is told once. */
+type Problems = Map<string, Refusal>;
+function note(problems: Problems, refusals: readonly Refusal[], at = ""): void {
+  for (const { code, path, message } of refusals) {
+    const key = `${code} ${at}${path}`;
+    if (problems.size < MAX_PROBLEMS && !problems.has(key))
+      problems.set(key, { code, path: at + path, message });
+  }
+}
+
+/** What one runner keeps while it runs. None of it is needed by the next one. */
+interface Runner<N extends string> extends BoundPorts<N> {
+  options: IntegratedOptions<N>;
+  holder: ContractId;
+  times: LeaseTimes;
+  /** ended attempts that this process has asked the host to seal, and when it may ask again */
+  sealed: Map<ContractId, number>;
+  /** requested cancels that the host has heard */
+  told: Set<ContractId>;
+  /** problems that a later round does not see again: a report that no attempt could use */
+  lasting: Problems;
+}
+interface Round<N extends string> {
+  state: WorkflowState<N>;
+  /** something runs, or starts in a moment, and may still change by itself */
+  moving: boolean;
+  /** this round took a step */
+  moved: boolean;
+  skipped: Skipped[];
+  problems: Problems;
+}
+
+const recordOf = (state: WorkflowState<string>): IntegratedRecord | undefined => {
+  const read = readRecord(state);
+  return read.ok ? read.value : undefined;
+};
+const attemptsIn = (state: WorkflowState<string>): Attempt[] =>
+  Object.values(recordOf(state)?.attempts ?? {});
+const loaded = async <N extends string>({ ports }: Runner<N>) => (await ports.store.load()).state;
+
+/** The steps of the job. Leases, counters and refused reports are none, or a round could go on for ever. */
+const stepsOf = (state: WorkflowState<string>): string =>
+  JSON.stringify([
+    Object.values(state.items).map((i) => [i.id, i.status, i.transitions.length]),
+    state.pending.map((p) => p.id),
+    attemptsIn(state).map((a) => [a.ref.attemptId, a.state, a.outcome, a.startGrant]),
+  ]);
+
+/** Work on one attempt or one call: its error is a problem and stops nothing else; one of the store does. */
+async function guarded<N extends string>(
+  runner: Runner<N>,
+  problems: Problems,
+  at: string,
+  work: () => Promise<Answer<unknown>>,
+): Promise<boolean> {
+  let answer: Answer<unknown>;
+  try {
+    answer = await work();
+  } catch (error) {
+    if (error === INTERRUPTED || runner.ofStore(error)) throw error;
+    answer = refused("engine-refused", "", messageOf(error));
+  }
+  if (answer.ok || isLetGo(answer.refusals)) return true;
+  note(problems, answer.refusals, at);
+  return false;
+}
+
+/** Takes over what nobody supervises, and commits every receipt that waits. */
+async function gather<N extends string>(runner: Runner<N>, problems: Problems): Promise<void> {
+  const { ports, options, holder, times, lasting } = runner;
+  const taken = await updateState<IntegratedRecord | undefined, N>(ports.store, (state) => {
+    const read = readRecord(state);
+    if (!read.ok || !read.value) return { answer: read };
+    const { record } = takeOver(read.value, holder, ports.clock.now(), times);
+    const next = record === read.value ? {} : { state: writeRecord(state, record) };
+    return { ...next, answer: { ok: true, value: record } };
+  });
+  // a record that cannot be read is told by the plan
+  const record = taken.ok ? taken.value : undefined;
+  if (!record) return;
+  await guarded(runner, problems, "", async () => {
+    const refs: unknown = await ports.receipts.pending(record.runId).catch(() => undefined);
+    if (!Array.isArray(refs))
+      return refused("unsupported-host", "/receipts", "the host did not say which receipts wait");
+    for (const ref of refs) {
+      const id: unknown = ref?.attemptId;
+      if (typeof id !== "string") continue;
+      if (!Object.hasOwn(record.attempts, id)) {
+        const message = "a receipt waits for an attempt that this state does not know";
+        note(problems, refused("unknown-attempt", `/receipts/${id}`, message).refusals);
+        continue;
+      }
+      await guarded(runner, problems, `/attempts/${id}`, async () => {
+        const { lease } = record.attempts[id]!;
+        // a token that another holder has got is refused
+        const hold = lease && { attemptId: id, holder, token: lease.token };
+        const read = await readAndIngest(ports, options, hold, ref);
+        if (read.ok && read.value.kind === "ignored") {
+          const message = "its report cannot be read, or is not about this attempt";
+          note(lasting, refused("invalid-shape", `/attempts/${id}/receipt`, message).refusals);
+        }
+        return read;
+      });
+    }
+    return { ok: true, value: undefined };
+  });
+}
+
+/** Ended attempts that nobody saw stop, and that the host has to be asked to seal now. */
+function unsealed(sealed: Runner<string>["sealed"], state: WorkflowState<string>, now: Timestamp) {
+  const record = recordOf(state);
+  const ids = Object.keys(record?.attempts ?? {});
+  const due = (id: ContractId) => Date.parse(now) >= (sealed.get(id) ?? -Infinity);
+  return ids.filter((id) => due(id) && nextSeal(record!, id).ok);
+}
+
+async function recover<N extends string>(runner: Runner<N>, problems: Problems): Promise<void> {
+  const { ports, options, holder, sealed } = runner;
+  const answer = await recoverIntegrated(ports, options, holder);
+  if (!answer.ok) note(problems, answer.refusals);
+  const now = ports.clock.now();
+  const deaf = !answer.ok && answer.refusals.some((r) => r.code === "unsupported-host");
+  const again = deaf ? Date.parse(now) + RETRY_MS : Infinity;
+  for (const id of unsealed(sealed, await loaded(runner), now)) sealed.set(id, again);
+}
+
+/** Looks at one attempt; false when it is stuck: only a person can bring it on. */
+async function supervise<N extends string>(
+  runner: Runner<N>,
+  attempt: Attempt,
+  problems: Problems,
+): Promise<boolean> {
+  const { ports, options, holder, told } = runner;
+  const { store, clock } = ports;
+  const { attemptId } = attempt.ref;
+  const { token } = attempt.lease!;
+  const { cancel } = attempt;
+  return guarded(runner, problems, `/attempts/${attemptId}`, async () => {
+    if (!cancel && Date.parse(clock.now()) >= Date.parse(attempt.deadlineAt!)) {
+      // the next round tells the host
+      const ask = { by: "system", reason: "it ran past its deadline" };
+      await updateState(store, (s) => requestCancel(s, attemptId, ask, clock.now()));
+    }
+    if (cancel && !told.has(attemptId)) {
+      // what the host makes of it is seen below, and in the next rounds
+      const { answer } = await askCancel(ports, attempt, token, cancel.reason);
+      if (answer.kind !== "unreachable") told.add(attemptId);
+    }
+    return observeAttempt(ports, options, { attemptId, holder, token });
+  });
+}
+
+const heldBy = (state: WorkflowState<string>, holder: ContractId): Attempt[] =>
+  attemptsIn(state).filter((a) => a.lease?.holder === holder);
+
+interface Planned {
+  skipped: Skipped[];
+  reason?: PlanReason;
+  capacity: number;
+  /** others wrote all the time: nothing was planned */
+  contested: boolean;
+}
+/**
+ * Launches what may start and sends each order once. As `dispatchReady`, but the free places are counted
+ * in the state that the launch replaces: two loops together keep to `maxParallel`.
+ */
+async function dispatch<N extends string>(runner: Runner<N>, problems: Problems): Promise<Planned> {
+  const { ports, options, holder } = runner;
+  const { store, clock, ids, digest } = ports;
+  const out: Planned = { skipped: [], capacity: 0, contested: false };
+  await guarded(runner, problems, "", async () => {
+    let facts: CapabilityFacts;
+    try {
+      facts = await ports.facts();
+    } catch (error) {
+      return refused("unsupported-host", "/facts", `the host gave no facts: ${messageOf(error)}`);
+    }
+    // a host that cannot tell takes nothing
+    out.capacity = await ports.runner.capacity().catch(() => 0);
+    const plan = await updateState(store, (state) =>
+      planLaunch(state, {
+        options,
+        facts,
+        holder,
+        places: freePlaces(recordOf(state), out.capacity, options.maxParallel ?? 1),
+        capacity: out.capacity,
+        now: clock.now(),
+        newId: (kind) => ids.next(kind),
+        sha256: (text) => digest.sha256(text),
+      }),
+    );
+    if (!plan.ok) {
+      out.contested = isLetGo(plan.refusals);
+      return plan;
+    }
+    out.skipped = plan.value.skipped;
+    if (plan.value.reason) out.reason = plan.value.reason;
+    for (const { item, refusals } of plan.value.refused) note(problems, refusals, `/items/${item}`);
+    // `status` and `cancel` find out what became of a start, as after a crash
+    await Promise.allSettled(plan.value.orders.map((order) => ports.runner.start(order)));
+    return plan;
+  });
+  return out;
+}
+
+/** A person approved it by a clock that is ahead of this one: it starts in a moment. */
+function startsSoon(state: WorkflowState<string>, now: Timestamp): boolean {
+  const book = authorizationsOf(state);
+  return attemptsIn(state).some((a) => {
+    const grant = book.ok && book.value.find((r) => r.grantId === a.startGrant);
+    return grant && Date.parse(grant.issuedAt!) > Date.parse(now);
+  });
+}
+
+const no = (path: string, message: string) => refused("over-budget", path, message).refusals;
+/** Why nothing starts, for a job that has open items and no question. */
+function idleReasons({ capacity, reason }: Planned, maxParallel: number): Refusal[] {
+  if (!(maxParallel >= 1)) return no("/maxParallel", "the operator allows no run");
+  if (!(capacity >= 1)) return no("/capacity", "the host takes no run now");
+  return reason ? no("/plan", `the planner starts nothing: ${reason}`) : [];
+}
+
+async function oneRound<N extends string>(runner: Runner<N>): Promise<Round<N>> {
+  const { ports, options, holder } = runner;
+  const { store, clock } = ports;
+  const problems: Problems = new Map();
+  const first = await loaded(runner);
+  const before = stepsOf(first);
+  if (unsealed(runner.sealed, first, clock.now()).length) await recover(runner, problems);
+  else await gather(runner, problems);
+  // after the receipts: one of them may tell how the run of an item that left has ended
+  await updateState<undefined, N>(store, (state) => {
+    const next = settleLeft(state, clock.now());
+    return { ...(next === state ? {} : { state: next }), answer: { ok: true, value: undefined } };
+  });
+  const stuck = new Set<ContractId>();
+  for (const attempt of heldBy(await loaded(runner), holder))
+    if (!(await supervise(runner, attempt, problems))) stuck.add(attempt.ref.attemptId);
+  const planned = await dispatch(runner, problems);
+  const state = await loaded(runner);
+  const runs = attemptsIn(state).filter((a) => a.state === "running");
+  const moving =
+    runs.some((a) => !stuck.has(a.ref.attemptId)) ||
+    planned.contested ||
+    startsSoon(state, clock.now());
+  const moved = stepsOf(state) !== before;
+  if (!moving && !moved && statusOf(state) === "idle" && !problems.size)
+    note(problems, idleReasons(planned, options.maxParallel ?? 1));
+  return { state, moving, moved, skipped: planned.skipped, problems };
+}
+
+function statusOf(state: WorkflowState<string>): "done" | "waiting" | "idle" {
+  if (state.pending.length) return "waiting";
+  const items = Object.values(state.items);
+  const open = items.some(isOpen) || attemptsIn(state).some((a) => !a.outcome);
+  return items.length && !open ? "done" : "idle";
+}
+
+/** Renews the leases beside the loop: no host call that hangs can make this runner lose the others. */
+function heartbeat<N extends string>(
+  { store, clock }: HostPorts<N>,
+  holder: ContractId,
+  times: LeaseTimes,
+) {
+  const off = new AbortController();
+  let failed: { error: unknown } | undefined;
+  const beat = async () => {
+    for (;;) {
+      await clock.wait(times.leaseMs / 6, off.signal);
+      if (off.signal.aborted) return;
+      try {
+        await updateState<undefined, N>(store, (state) => {
+          const record = recordOf(state);
+          const next = record && renewLeases(record, holder, clock.now(), times);
+          const changed = next && next !== record ? { state: writeRecord(state, next) } : {};
+          return { ...changed, answer: { ok: true, value: undefined } };
+        });
+      } catch (error) {
+        failed = { error };
+      }
+    }
+  };
+  // a clock that fails ends the loop as a store that fails does
+  const over = beat().catch((error: unknown) => {
+    failed = { error };
+  });
+  return {
+    check(): void {
+      if (failed) throw failed.error;
+    },
+    stop(): Promise<void> {
+      off.abort();
+      return over;
+    },
+  };
+}
+
+/** `onInterrupt: "cancel"`: asks for the end of each run that is held, and waits for it for a time. */
+async function stopRuns<N extends string>(
+  given: HostPorts<N>,
+  runner: Runner<N>,
+  limitMs: number,
+  pollMs: number,
+): Promise<void> {
+  const { clock } = given;
+  const late = new AbortController();
+  const timer = new AbortController();
+  void clock.wait(CANCEL_MS, timer.signal).then(() => late.abort());
+  const last: Runner<N> = { ...runner, ...boundPorts(given, limitMs, late.signal) };
+  const { store } = last.ports;
+  try {
+    const ask = { by: "system", reason: "its runner was interrupted" };
+    await updateState<undefined, N>(store, (state) => {
+      let s = state;
+      for (const { ref } of heldBy(state, runner.holder))
+        s = requestCancel(s, ref.attemptId, ask, clock.now()).state ?? s;
+      return { ...(s === state ? {} : { state: s }), answer: { ok: true, value: undefined } };
+    });
+    const stuck = new Set<ContractId>();
+    for (;;) {
+      const runs = heldBy(await loaded(last), runner.holder);
+      const open = runs.filter((a) => !stuck.has(a.ref.attemptId));
+      if (!open.length) return;
+      for (const attempt of open)
+        if (!(await supervise(last, attempt, runner.lasting))) stuck.add(attempt.ref.attemptId);
+      await clock.wait(pollMs, late.signal);
+    }
+  } catch (error) {
+    if (error !== INTERRUPTED) throw error;
+  } finally {
+    timer.abort();
+  }
+}
+
+const positive = (n: number | undefined, otherwise: number) => (n! > 0 ? n! : otherwise);
+
+/**
+ * Runs the job until it is done, waits for a person, or can start nothing. After the signal nothing new
+ * is launched; its runs go on for the next runner, or are stopped when the operator asked for that. An
+ * error of the store goes to the caller.
+ */
+export async function runIntegrated<N extends string>(
+  ports: HostPorts<N>,
+  options: IntegratedOptions<N>,
+  signal?: AbortSignal,
+): Promise<RunResult> {
+  const { store, clock, ids } = ports;
+  const leaseMs = positive(options.leaseMs, LEASE_MS);
+  const pollMs = positive(options.pollMs, POLL_MS);
+  const times = { leaseMs, skewMs: options.skewMs ?? SKEW_MS };
+  const holder = ids.next("holder");
+  const runner: Runner<N> = {
+    ...boundPorts(ports, leaseMs / 3, signal),
+    options,
+    holder,
+    times,
+    sealed: new Map(),
+    told: new Set(),
+    lasting: new Map(),
+  };
+  const heart = heartbeat(ports, holder, times);
+  const letGo = async () => {
+    await heart.stop();
+    await updateState<undefined, N>(store, (state) => {
+      const record = recordOf(state);
+      const next = record && giveUpLeases(record, holder);
+      const changed = next && next !== record ? { state: writeRecord(state, next) } : {};
+      return { ...changed, answer: { ok: true, value: undefined } };
+    });
+  };
+
+  let last: Round<N> | undefined;
+  let status: RunResult["status"] | undefined;
+  try {
+    while (!status) {
+      heart.check();
+      try {
+        last = await oneRound(runner);
+      } catch (error) {
+        if (error !== INTERRUPTED) throw error;
+        break;
+      }
+      if (last.moved) continue;
+      if (last.moving) await clock.wait(pollMs, signal);
+      else status = statusOf(last.state);
+    }
+    if (!status && options.onInterrupt === "cancel")
+      await stopRuns(ports, runner, leaseMs / 3, pollMs);
+  } catch (error) {
+    // the next runner need not wait for these leases, if the store still takes that
+    await letGo().catch(() => {});
+    throw error;
+  }
+  await letGo();
+  const state = status ? last!.state : (await store.load()).state;
+  const problems: Problems = new Map(last?.problems);
+  note(problems, [...runner.lasting.values()]);
+  return {
+    status: status ?? "stopped",
+    pending: state.pending,
+    skipped: last?.skipped ?? [],
+    problems: [...problems.values()],
+  };
+}
