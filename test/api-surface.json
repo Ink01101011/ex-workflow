@@ -230,6 +230,13 @@
   "eventKinds": [
     "accounting.corrected",
     "agreement.retired",
+    "authorization.consumed",
+    "authorization.issued",
+    "authorization.rejected",
+    "authorization.requested",
+    "authorization.revoked",
+    "authorization.superseded",
+    "authorization.used",
     "blocker.cleared",
     "blocker.raised",
     "blocker.reassigned",
