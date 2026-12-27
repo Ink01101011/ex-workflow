@@ -98,10 +98,10 @@ const files = [...testFiles("src"), ...testFiles("test")].filter((f) => OWN.test
 const have = named(files.flatMap((f) => titlesOf(f, read(f))));
 const rows = rowsOf(read(SPEC));
 
-test("the tables are read in full: N1 to N41 and P1 to P14, each once", () => {
+test("the tables are read in full: N1 to N45 and P1 to P14, each once", () => {
   const upTo = (letter: string, n: number) =>
     Array.from({ length: n }, (_, i) => `${letter}${i + 1}`);
-  assert.deepEqual(rows, [...upTo("N", 41), ...upTo("P", 14)]);
+  assert.deepEqual(rows, [...upTo("N", 45), ...upTo("P", 14)]);
 });
 
 test("every row has a test: a title in the files of the profiles, or a named proof elsewhere", () => {

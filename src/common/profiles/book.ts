@@ -62,7 +62,7 @@ function recordProblems(v: unknown, id: string, at: string, out: Rejection[]): v
     out.push(rejection("invalid-shape", at, "the record is not an object"));
     return;
   }
-  closed(v, ["plan", "by", "found", "seq", "at"], [], at, out);
+  closed(v, ["plan", "by", "found", "seq", "at"], ["gone"], at, out);
   textProblems(v.by, `${at}/by`, MAX_NAME, out);
   if (!isPosition(v.seq))
     out.push(rejection("invalid-shape", `${at}/seq`, "not an event position"));
@@ -77,6 +77,10 @@ function recordProblems(v: unknown, id: string, at: string, out: Rejection[]): v
   }
   if (isObject(v.plan)) planProblems(v.plan, id, `${at}/plan`, out);
   else out.push(rejection("invalid-shape", `${at}/plan`, "the plan is not an object"));
+  if (!Object.hasOwn(v, "gone")) return;
+  requirementsProblems(list(v.gone, `${at}/gone`, out), `${at}/gone`, out);
+  if (isObject(v.plan) && !Object.hasOwn(v.plan, "operator"))
+    out.push(rejection("invalid-shape", `${at}/gone`, "nobody let these rows go"));
 }
 
 function planProblems(p: Obj, id: string, at: string, out: Rejection[]): void {
