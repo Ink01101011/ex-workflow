@@ -214,7 +214,7 @@ test("N44: a plan is refused when every reviewer works on the item; the default 
     const [why] = reviewIssue(release(name), [author]);
     assert.match(why ?? "", WORKS, name);
     // another role is registered in each of them, and that alone is no answer
-    assert.deepEqual(reviewIssue(release(name), [author, "auditor"]), [], name);
+    assert.deepEqual(reviewIssue(release(name), [author, "auditor", "code-auditor"]), [], name);
   }
 });
 
@@ -255,7 +255,7 @@ test("N44: work behind the last gate, as the validation of a candidate, makes no
   const transitions = [...item.transitions, { ...step, by: "auditor" }];
   run.s = { ...run.s, items: { [run.id]: { ...item, transitions } } };
   assert.ok(run.s.stages.some((s: { id: string }) => s.id === "validation"));
-  assert.deepEqual(reviewIssue(run, ["auditor"]), []);
+  assert.deepEqual(reviewIssue(run, ["auditor", "code-auditor"]), []);
   assert.match(reviewIssue(run, ["builder"])[0]!, WORKS);
 });
 
@@ -266,6 +266,53 @@ test("N44: where the gate is on the stage of the author, a run there is work", (
   // the unit goes to somebody else; who began it is an author all the same
   run.s = { ...run.s, items: { [run.id]: { ...item, role: "reviewer" } } };
   assert.match(reviewIssue(run, ["implementer"])[0]!, WORKS);
+});
+
+test("N44b: on the stage of the author a plan needs a reviewer role for each kind of review", () => {
+  for (const name of ["drive", "investigation", "experimentation"]) {
+    const run = release(name);
+    const [why, ...more] = reviewIssue(run, ["auditor"]);
+    assert.match(why!, /^\/binding\/reviewers gate "release" is on the stage of the author/, name);
+    assert.match(why!, /2 kinds \("code-review", "security-review"\)/);
+    assert.match(why!, /names 1 that can review the item \("auditor"\); name 1 more registered/);
+    assert.deepEqual(more, []);
+    // nobody starts, so no run is paid for
+    const binding = bindingOf(run.flow, { reviewers: ["auditor"] });
+    const plan = recordPlan(
+      run.s,
+      { item: run.id, by: "human" },
+      binding,
+      planFits(binding, run.s),
+      NOW,
+    );
+    assert.equal(plan.ok, false);
+    // one that is not registered or that works on the item is not counted
+    const author = { drive: "implementer", investigation: "investigator" }[name] ?? "builder";
+    for (const second of ["nobody", author])
+      assert.match(reviewIssue(run, ["auditor", second])[0]!, /names 1 that can/, second);
+    assert.deepEqual(reviewIssue(run, ["auditor", "code-auditor"]), [], name);
+    // one kind of review needs one reviewer
+    const plain = planFor(run);
+    const requirements = plain.requirements.filter(
+      (r) => r.practice.kind !== "review" || r.practice.evidence === "security-review",
+    );
+    assert.deepEqual(planFits(binding, run.s)({ ...plain, requirements }), [], name);
+  }
+});
+
+test("N44b: with a stage for reviews one reviewer is enough", () => {
+  for (const name of ["kanban", "scrum", "waterfall"])
+    assert.deepEqual(reviewIssue(release(name), ["auditor"]), [], name);
+  // a second gate, on the stage of the author, asks for both kinds there
+  const run = release("kanban");
+  const gates = [
+    { id: GATE, stage: "review" },
+    { id: "early", stage: "dev" },
+  ];
+  const fits = (reviewers: string[]) =>
+    planFits(bindingOf(run.flow, { reviewers, gates }), run.s)(planFor(run)).map((r) => r.message);
+  assert.match(fits(["auditor"])[0]!, /^gate "early" is on the stage of the author/);
+  assert.deepEqual(fits(["auditor", "code-auditor"]), []);
 });
 
 test("N44: a plan without a review does not ask who reviews", () => {

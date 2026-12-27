@@ -88,6 +88,14 @@ What a worker writes in a handoff is not evidence for a `check` or a `review`. T
 
 Every plan has a review, because the floor has one. So `recordPlan` refuses a plan at `/binding/reviewers` when no reviewer is registered, or when each of them works on the item. As long as nobody has the item, every role that can deliver counts as working on it: name a reviewer that cannot, or assign the item first. That another role exists, such as the Scrum Master, is no answer.
 
+**In `drive`, `investigation` and `experimentation` each kind of review needs its own reviewer.** The gate is on the stage of the author there, so reviewers are sent into the author's run. Such a run frees its worker for the one kind of review it was sent for, and for the others they count as a helper of the author. A plan with a `code-review` and the `security-review` of the floor needs two roles:
+
+```ts
+reviewers: ["code-reviewer", "security-reviewer"], // both registered, neither works on the items
+```
+
+Dispatch each with its own kind, `kinds: ["code-review"]` and `kinds: ["security-review"]`, and as different actors. With only one of the two in the binding, `recordPlan` refuses the plan before anything starts and says how many are missing. In Kanban, Scrum and Waterfall the review comes after the author's run, and one reviewer may bring both.
+
 ## With the integrated runtime
 
 [The runtime](integrated.md) records dispatches and reports itself. Give it the plain methodology and a guard:

@@ -37,7 +37,7 @@ This spec binds units D1-1 to D1-5. Experimental and opt-in. A job without profi
 | D13 | A lower risk level comes only from an independent assessment. The operator can raise the level, never lower it | #35 and C5 D41 | `atMost` |
 | D14 | No key for a model exists, and a text or name with a known model name is refused | Ruling 9 | Ignoring it |
 | D15 | A plan that lacks or loosens a row of the plan it replaces needs an operator with a reason (N42) | Whoever may edit an item can give it another class. Without this the author of a feature whose review had failed made it `performance`, recorded the plan and passed with no review | Asking only for rows whose look failed: a worker would change the class before the look |
-| D16 | The binding names the roles that review (`reviewers`), and a plan with a review needs one of them that is registered and does not work on the item (N44) | Without an independent reviewer no review can pass, and each run is paid for nothing. The floor has a review, so this holds for every plan | "Another role is registered": Scrum and Kanban have such roles, and none of them reviews |
+| D16 | The binding names the roles that review (`reviewers`), and a plan with a review needs one of them that is registered and does not work on the item (N44). Where a gate is on the stage of the author it needs as many of them as the plan has kinds of review (N44b) | Without an independent reviewer no review can pass, and each run is paid for nothing. The floor has a review, so this holds for every plan | "Another role is registered": Scrum and Kanban have such roles, and none of them reviews |
 
 ## 1. Types (`src/common/profiles/types.ts`)
 
@@ -280,7 +280,7 @@ export function withProfiles<C, N extends string>(methodology: Methodology<C, N>
 
 The binding is checked, copied and frozen once; anything missing, empty, twice or unknown is `invalid-input`. A stage has at most one guarded gate.
 
-**Reviewers** (D16). `planFits` refuses a plan that has a review at any level, at `/binding/reviewers`, when no reviewer is a registered role, or when every registered one works on the item. The text says what to set. Who works on an item:
+**Reviewers** (D16). `planFits` refuses a plan that has a review at any level, at `/binding/reviewers`, when no reviewer is a registered role, or when every registered one works on the item. Where a gate is on the stage of the author (`drive`, `investigation`, `experimentation`, or a second gate there), it also refuses when fewer registered reviewers that do not work on the item are named than the plan has kinds of review: a review inside the author's run frees its worker for that one kind only (C5 D34b). The highest level asks for every kind, so all of them count. The text says how many are missing and what to set. Who works on an item:
 
 1. Each role that was at work on it in a stage up to the last guarded gate. A run in a guarded stage in which no work starts does not count: that is where a reviewer comes to. A rework does not take a role off the list.
 2. Before the first run, the role the item is assigned to.
@@ -464,6 +464,7 @@ Each names a way to weaken a guardrail. The test is red without its guard.
 | N42 | A plan that lacks or loosens a row of the one before, without an operator: a feature whose `code-review` failed becomes `performance`; a bug whose `regression-test` failed becomes a task | Refused with the names of the rows; with an operator's reason recorded, and event and view have what went | D1-8 |
 | N43 | The operator is a role that was sent into the run of the author, also for a review only, or that delivered the artifact; or the evidence book cannot be read | Refused; a role that made nothing, or a person, is taken | D1-8 |
 | N44 | A binding without `reviewers`; a plan with a review when none of them is registered, or when all work on the item, as the default author in each of the six methodologies | `invalid-input`; refused when the plan is recorded and at every later use, with what to set. A second reviewer, or a registered one, leads out | D1-8 |
+| N44b | The gate is on the stage of the author, and the plan has more kinds of review than the binding names registered reviewers that do not work on the item | Refused when the plan is recorded, before the first start, with both numbers and the kinds. One role more leads out. With a stage for reviews one reviewer is enough | D1-7 |
 | N45 | A plan is recorded for each of many items | The book just written is known and frozen, not read again; from the file it is read, compared with the log, and the same | D1-8 |
 
 ## 11. Positive cases
