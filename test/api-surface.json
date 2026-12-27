@@ -255,6 +255,7 @@
     "daily",
     "drive.changed",
     "evidence.accepted",
+    "evidence.dispatched",
     "evidence.subject",
     "experimentation.cleanup-recorded",
     "experimentation.compared",

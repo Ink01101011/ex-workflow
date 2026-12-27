@@ -192,6 +192,10 @@
       "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "stage": "delivered",
       "hostId": "host-1",
+      "by": {
+        "actor": "agent-7",
+        "role": "dev"
+      },
       "seq": 43,
       "at": "2026-12-18T00:05:00.000Z"
     },
@@ -247,6 +251,10 @@
             "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "stage": "delivered",
             "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
             "seq": 43,
             "at": "2026-12-18T00:05:00.000Z"
           }
@@ -256,6 +264,191 @@
         "config": [],
         "changes": []
       }
+    },
+    "dispatched": {
+      "id": "run-1/d-1/a-1",
+      "attempt": {
+        "runId": "run-1",
+        "dispatchId": "d-1",
+        "itemId": "T-1",
+        "attemptId": "a-1"
+      },
+      "worker": {
+        "actor": "agent-7",
+        "role": "dev"
+      },
+      "kinds": ["test-run"],
+      "seq": 43,
+      "at": "2026-12-18T00:05:00.000Z"
+    },
+    "evidence": {
+      "book": {
+        "version": 1,
+        "items": {
+          "T-1": {
+            "subjects": [
+              {
+                "commit": "0123456789abcdef0123456789abcdef01234567",
+                "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "stage": "delivered",
+                "hostId": "host-1",
+                "by": {
+                  "actor": "agent-7",
+                  "role": "dev"
+                },
+                "seq": 44,
+                "at": "2026-12-18T00:05:00.000Z"
+              }
+            ],
+            "dispatches": [
+              {
+                "id": "run-1/d-1/a-1",
+                "attempt": {
+                  "runId": "run-1",
+                  "dispatchId": "d-1",
+                  "itemId": "T-1",
+                  "attemptId": "a-1"
+                },
+                "worker": {
+                  "actor": "agent-7",
+                  "role": "dev"
+                },
+                "kinds": ["test-run"],
+                "seq": 43,
+                "at": "2026-12-18T00:05:00.000Z"
+              }
+            ],
+            "reports": [
+              {
+                "id": "run-1/d-1/a-1",
+                "attempt": {
+                  "runId": "run-1",
+                  "dispatchId": "d-1",
+                  "itemId": "T-1",
+                  "attemptId": "a-1"
+                },
+                "worker": {
+                  "actor": "agent-7",
+                  "role": "dev"
+                },
+                "hostId": "host-1",
+                "outcome": "succeeded",
+                "commit": "0123456789abcdef0123456789abcdef01234567",
+                "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "profileRevision": "scrum@1",
+                "since": 42,
+                "seq": 50,
+                "at": "2026-12-18T00:10:00.000Z",
+                "scope": ["src/a.ts"],
+                "evidence": [
+                  {
+                    "kind": "test-run",
+                    "ref": "ci/run/1",
+                    "at": "2026-12-18T00:10:00.000Z",
+                    "result": "succeeded",
+                    "hostId": "host-1",
+                    "verifier": {
+                      "actor": "verifier-2",
+                      "role": "qa",
+                      "hostId": "host-1"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "log": [
+        {
+          "type": "item.added",
+          "seq": 1,
+          "payload": {
+            "id": "T-1"
+          }
+        },
+        {
+          "type": "evidence.dispatched",
+          "seq": 43,
+          "payload": {
+            "item": "T-1",
+            "id": "run-1/d-1/a-1",
+            "attempt": {
+              "runId": "run-1",
+              "dispatchId": "d-1",
+              "itemId": "T-1",
+              "attemptId": "a-1"
+            },
+            "worker": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "kinds": ["test-run"],
+            "seq": 43,
+            "at": "2026-12-18T00:05:00.000Z"
+          }
+        },
+        {
+          "type": "evidence.subject",
+          "seq": 44,
+          "payload": {
+            "item": "T-1",
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stage": "delivered",
+            "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "seq": 44,
+            "at": "2026-12-18T00:05:00.000Z"
+          }
+        },
+        {
+          "type": "evidence.accepted",
+          "seq": 50,
+          "payload": {
+            "item": "T-1",
+            "id": "run-1/d-1/a-1",
+            "attempt": {
+              "runId": "run-1",
+              "dispatchId": "d-1",
+              "itemId": "T-1",
+              "attemptId": "a-1"
+            },
+            "worker": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "hostId": "host-1",
+            "outcome": "succeeded",
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "profileRevision": "scrum@1",
+            "since": 42,
+            "seq": 50,
+            "at": "2026-12-18T00:10:00.000Z",
+            "scope": ["src/a.ts"],
+            "evidence": [
+              {
+                "kind": "test-run",
+                "ref": "ci/run/1",
+                "at": "2026-12-18T00:10:00.000Z",
+                "result": "succeeded",
+                "hostId": "host-1",
+                "verifier": {
+                  "actor": "verifier-2",
+                  "role": "qa",
+                  "hostId": "host-1"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   },
   "cases": [
@@ -1988,6 +2181,96 @@
       }
     },
     {
+      "name": "authorization: a bidirectional character in the resource is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#\u202eniam"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a zero-width character in the action is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "action": "git\u200b.push"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a control character in the actor is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\u0007"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a tag character in the actor is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\udb40\udc41"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: names in other scripts and an emoji are accepted",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#ไทย/日本/🚀"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "requested",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
       "name": "authorization: workflowRevision with a trailing newline is refused",
       "check": "authorization",
       "ops": [
@@ -2303,6 +2586,10 @@
             "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "stage": "delivered",
             "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
             "seq": 43,
             "at": "2026-12-18T00:05:00.000Z"
           },
@@ -2311,6 +2598,10 @@
             "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "stage": "delivered",
             "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
             "seq": 44,
             "at": "2026-12-18T00:05:00.000Z"
           }
@@ -2331,6 +2622,10 @@
             "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "stage": "delivered",
             "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
             "seq": 43,
             "at": "2026-12-18T00:05:00.000Z"
           },
@@ -2339,6 +2634,10 @@
             "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "stage": "integrated",
             "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
             "seq": 44,
             "at": "2026-12-18T00:05:00.000Z"
           }
@@ -2416,6 +2715,299 @@
       "expect": {
         "ok": true,
         "totals": ["repo-changed"]
+      }
+    },
+    {
+      "name": "acceptance: no recorded dispatch",
+      "check": "acceptance",
+      "seq": 50,
+      "remove": ["/dispatched"],
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-key"]
+      }
+    },
+    {
+      "name": "acceptance: the recorded dispatch names another worker",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/dispatched/worker/actor": "agent-8"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["wrong-dispatch"]
+      }
+    },
+    {
+      "name": "acceptance: the recorded dispatch is of another attempt",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/dispatched/attempt/attemptId": "a-2"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["wrong-attempt"]
+      }
+    },
+    {
+      "name": "acceptance: decided after the dispatch was recorded",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/dispatched/seq": 41
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "standing: a change under a folder of the scope",
+      "check": "standing",
+      "set": {
+        "/standing/record/scope": ["src"],
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "r2",
+            "paths": ["src/a.ts"]
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["repo-changed"]
+      }
+    },
+    {
+      "name": "standing: a folder with a longer name is outside the scope",
+      "check": "standing",
+      "set": {
+        "/standing/record/scope": ["src"],
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "r2",
+            "paths": ["src2/a.ts"]
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "standing: a file with a longer name is outside the scope",
+      "check": "standing",
+      "set": {
+        "/standing/record/scope": ["src/a.ts"],
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "r2",
+            "paths": ["src/a.ts.md"]
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "fails-kind: a crashed run started for the kind",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": ["test-run"],
+      "set": {
+        "/standing/record/outcome": "crashed"
+      },
+      "expect": {
+        "ok": true,
+        "totals": true
+      }
+    },
+    {
+      "name": "fails-kind: a crashed run started for another kind",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": ["lint"],
+      "set": {
+        "/standing/record/outcome": "crashed"
+      },
+      "expect": {
+        "ok": true,
+        "totals": false
+      }
+    },
+    {
+      "name": "fails-kind: a crashed run started for no kind",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": [],
+      "set": {
+        "/standing/record/outcome": "crashed"
+      },
+      "expect": {
+        "ok": true,
+        "totals": false
+      }
+    },
+    {
+      "name": "fails-kind: a crashed run nobody knows the kinds of",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "set": {
+        "/standing/record/outcome": "crashed"
+      },
+      "expect": {
+        "ok": true,
+        "totals": true
+      }
+    },
+    {
+      "name": "fails-kind: a run that succeeded",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": ["test-run"],
+      "expect": {
+        "ok": true,
+        "totals": false
+      }
+    },
+    {
+      "name": "fails-kind: a failed run that brought evidence of the kind",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": ["test-run"],
+      "set": {
+        "/standing/record/outcome": "failed",
+        "/standing/record/evidence": [
+          {
+            "kind": "test-run",
+            "ref": "ci/run/1",
+            "at": "2026-12-18T00:10:00.000Z",
+            "result": "succeeded",
+            "hostId": "host-1",
+            "verifier": {
+              "actor": "verifier-2",
+              "role": "qa",
+              "hostId": "host-1"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": false
+      }
+    },
+    {
+      "name": "evidence-book: agrees with the log",
+      "check": "evidence-book",
+      "expect": {
+        "ok": true,
+        "totals": ["T-1"]
+      }
+    },
+    {
+      "name": "evidence-book: no book and no event of it",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/log": []
+      },
+      "remove": ["/evidence/book"],
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "evidence-book: no book, but the events of one",
+      "check": "evidence-book",
+      "remove": ["/evidence/book"],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/events/43", "/events/44", "/events/50"]
+      }
+    },
+    {
+      "name": "evidence-book: a report is gone and its event is not",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/reports": []
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/events/50"]
+      }
+    },
+    {
+      "name": "evidence-book: a subject differs from its event",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/subjects/0/stage": "integrated"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/book/items/T-1/subjects/0"]
+      }
+    },
+    {
+      "name": "evidence-book: an event is gone",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/log/1/type": "note"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/book/items/T-1/dispatches/0"]
+      }
+    },
+    {
+      "name": "evidence-book: a report without its dispatch",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/dispatches": []
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/book/items/T-1/reports/0/id"]
+      }
+    },
+    {
+      "name": "evidence-book: the event keys in another order are the same data",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/log/1/payload": {
+          "at": "2026-12-18T00:05:00.000Z",
+          "seq": 43,
+          "kinds": ["test-run"],
+          "worker": {
+            "role": "dev",
+            "actor": "agent-7"
+          },
+          "attempt": {
+            "attemptId": "a-1",
+            "itemId": "T-1",
+            "dispatchId": "d-1",
+            "runId": "run-1"
+          },
+          "id": "run-1/d-1/a-1",
+          "item": "T-1"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["T-1"]
       }
     }
   ]

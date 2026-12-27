@@ -1,6 +1,6 @@
 // ADLC C5 (ex-workflow #61, spec C5 section 4): the authorization book, one record for each request,
 // oldest first. Pure: a function returns a new book or refuses. A stored book is untrusted input.
-import { grantOf } from "./authorization-policy.ts";
+import { grantOf, isHidden, readable } from "./authorization-policy.ts";
 import { accept, refuse, rejection } from "./checked.ts";
 import { checkGrant } from "./grant.ts";
 import type {
@@ -60,6 +60,7 @@ const MAX_OPEN = 16;
 const MAX_NAME = 512;
 const MAX_REASON = 500;
 const MAX_ID = 128;
+const NOT_VISIBLE = "has a control, bidirectional or zero-width character";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
@@ -105,28 +106,34 @@ const ISSUED = ["issued", "consumed"];
 
 /** undefined gives an empty book; anything malformed refuses. */
 export function readBook(value: unknown): Checked<AuthorizationBook> {
-  if (value === undefined) return accept({ version: 1, records: [] });
-  if (!isPlain(value)) return invalid("/book", "the authorization book is not an object");
-  const out = unknownKeys(value, BOOK_KEYS, "/book");
-  if (value.version !== 1)
-    out.push(rejection("invalid-shape", "/book/version", "the book version is not 1"));
-  const records: unknown = value.records;
-  if (!Array.isArray(records)) {
-    out.push(rejection("invalid-shape", "/book/records", "the book has no list of records"));
-    return refuse(out);
-  }
-  const seen: unknown[] = [];
-  for (let i = 0; i < records.length; i++) {
-    const record: unknown = records[i];
-    out.push(...recordProblems(record, `/book/records/${i}`));
-    const id = isPlain(record) ? record.grantId : undefined;
-    if (id !== undefined && seen.includes(id))
-      out.push(
-        rejection("invalid-shape", `/book/records/${i}/grantId`, "two records have this grant id"),
-      );
-    seen.push(id);
-  }
-  return out.length ? refuse(out) : accept(value as unknown as AuthorizationBook);
+  return readable(() => {
+    if (value === undefined) return accept({ version: 1, records: [] });
+    if (!isPlain(value)) return invalid("/book", "the authorization book is not an object");
+    const out = unknownKeys(value, BOOK_KEYS, "/book");
+    if (value.version !== 1)
+      out.push(rejection("invalid-shape", "/book/version", "the book version is not 1"));
+    const records: unknown = value.records;
+    if (!Array.isArray(records)) {
+      out.push(rejection("invalid-shape", "/book/records", "the book has no list of records"));
+      return refuse(out);
+    }
+    const seen: unknown[] = [];
+    for (let i = 0; i < records.length; i++) {
+      const record: unknown = records[i];
+      out.push(...recordProblems(record, `/book/records/${i}`));
+      const id = isPlain(record) ? record.grantId : undefined;
+      if (id !== undefined && seen.includes(id))
+        out.push(
+          rejection(
+            "invalid-shape",
+            `/book/records/${i}/grantId`,
+            "two records have this grant id",
+          ),
+        );
+      seen.push(id);
+    }
+    return out.length ? refuse(out) : accept(value as unknown as AuthorizationBook);
+  });
 }
 
 /** Adds a `requested` record. An item has at most one open record for one action on one resource. */
@@ -134,24 +141,26 @@ export function addRequest(
   book: AuthorizationBook,
   record: AuthorizationRecord,
 ): Checked<AuthorizationBook> {
-  const shape = recordProblems(record, "");
-  if (shape.length) return refuse(shape);
-  if (record.status !== "requested")
-    return invalid("/status", `a new record is "requested", not "${record.status}"`);
-  if (book.records.some((r) => r.grantId === record.grantId))
-    return invalid("/grantId", `grant id "${record.grantId}" is already in the book`);
-  const open = book.records.filter(
-    (r) => OPEN.includes(r.status) && r.attempt.itemId === record.attempt.itemId,
-  );
-  const same = open.find((r) => r.action === record.action && r.resource === record.resource);
-  if (same)
-    return unsupported(
-      "/resource",
-      `grant "${same.grantId}" is still ${same.status} for this action and resource`,
+  return readable(() => {
+    const shape = recordProblems(record, "");
+    if (shape.length) return refuse(shape);
+    if (record.status !== "requested")
+      return invalid("/status", `a new record is "requested", not "${record.status}"`);
+    if (book.records.some((r) => r.grantId === record.grantId))
+      return invalid("/grantId", `grant id "${record.grantId}" is already in the book`);
+    const open = book.records.filter(
+      (r) => OPEN.includes(r.status) && r.attempt.itemId === record.attempt.itemId,
     );
-  if (open.length >= MAX_OPEN)
-    return unsupported("/attempt/itemId", `the item has ${MAX_OPEN} open authorizations already`);
-  return accept({ version: 1, records: [...book.records, record] });
+    const same = open.find((r) => r.action === record.action && r.resource === record.resource);
+    if (same)
+      return unsupported(
+        "/resource",
+        `grant "${same.grantId}" is still ${same.status} for this action and resource`,
+      );
+    if (open.length >= MAX_OPEN)
+      return unsupported("/attempt/itemId", `the item has ${MAX_OPEN} open authorizations already`);
+    return accept({ version: 1, records: [...book.records, record] });
+  });
 }
 
 /** The approval: `requested` becomes `issued`. */
@@ -161,31 +170,35 @@ export function issueRecord(
   by: { issuedBy: string; issuerActor?: string; expiresAt: Timestamp },
   now: Timestamp,
 ): Checked<AuthorizationBook> {
-  const at = indexOf(book, grantId);
-  if (at < 0) return unknownGrant(grantId);
-  const record = book.records[at]!;
-  if (record.status !== "requested")
-    return unsupported("/status", `grant "${grantId}" is ${record.status}, not requested`);
-  const out: Rejection[] = [];
-  const bad = (path: string, why: string) => out.push(rejection("invalid-shape", path, why));
-  if (!isTime(now)) bad("/now", "the current time is not a UTC timestamp");
-  if (!nonEmpty(by.issuedBy)) bad("/issuedBy", "nobody is named as the issuer");
-  if (by.issuerActor !== undefined && !nonEmpty(by.issuerActor))
-    bad("/issuedBy/actor", "the actor of the issuer is empty");
-  if (!isTime(by.expiresAt)) bad("/expiresAt", "expiresAt is not a UTC timestamp");
-  else if (isTime(now) && Date.parse(by.expiresAt) <= Date.parse(now))
-    bad("/expiresAt", "expiresAt is not after the current time");
-  if (out.length) return refuse(out);
-  return accept(
-    put(book, at, {
-      ...record,
-      status: "issued",
-      issuedBy: by.issuedBy,
-      ...(by.issuerActor === undefined ? {} : { issuerActor: by.issuerActor }),
-      issuedAt: now,
-      expiresAt: by.expiresAt,
-    }),
-  );
+  return readable(() => {
+    const at = indexOf(book, grantId);
+    if (at < 0) return unknownGrant(grantId);
+    const record = book.records[at]!;
+    if (record.status !== "requested")
+      return unsupported("/status", `grant "${grantId}" is ${record.status}, not requested`);
+    const out: Rejection[] = [];
+    const bad = (path: string, why: string) => out.push(rejection("invalid-shape", path, why));
+    if (!isTime(now)) bad("/now", "the current time is not a UTC timestamp");
+    if (!nonEmpty(by.issuedBy)) bad("/issuedBy", "nobody is named as the issuer");
+    if (by.issuerActor !== undefined && !nonEmpty(by.issuerActor))
+      bad("/issuedBy/actor", "the actor of the issuer is empty");
+    if (!isVisible(by.issuerActor))
+      bad("/issuedBy/actor", `the actor of the issuer ${NOT_VISIBLE}`);
+    if (!isTime(by.expiresAt)) bad("/expiresAt", "expiresAt is not a UTC timestamp");
+    else if (isTime(now) && Date.parse(by.expiresAt) <= Date.parse(now))
+      bad("/expiresAt", "expiresAt is not after the current time");
+    if (out.length) return refuse(out);
+    return accept(
+      put(book, at, {
+        ...record,
+        status: "issued",
+        issuedBy: by.issuedBy,
+        ...(by.issuerActor === undefined ? {} : { issuerActor: by.issuerActor }),
+        issuedAt: now,
+        expiresAt: by.expiresAt,
+      }),
+    );
+  });
 }
 
 /** checkGrant plus status; consumes `once`, counts `attempt`. */
@@ -195,25 +208,27 @@ export function useRecord(
   request: AuthorizationRequest,
   now: Timestamp,
 ): Checked<AuthorizationBook> {
-  const at = indexOf(book, grantId);
-  if (at < 0) return unknownGrant(grantId);
-  const record = book.records[at]!;
-  const grant = grantOf(record);
-  if (!grant.ok) return grant;
-  // stricter than checkGrant: `now` is stored, and the book must stay readable
-  if (!isTime(now))
-    return refuse([rejection("grant-denied", "/now", "the current time is not a UTC timestamp")]);
-  const used = book.records.filter((r) => r.status === "consumed").map((r) => r.grantId);
-  const checked = checkGrant(grant.value, request, now, used);
-  if (!checked.ok) return checked;
-  return accept(
-    put(book, at, {
-      ...record,
-      status: record.use === "once" ? "consumed" : "issued",
-      uses: record.uses + 1,
-      lastUsedAt: now,
-    }),
-  );
+  return readable(() => {
+    const at = indexOf(book, grantId);
+    if (at < 0) return unknownGrant(grantId);
+    const record = book.records[at]!;
+    const grant = grantOf(record);
+    if (!grant.ok) return grant;
+    // stricter than checkGrant: `now` is stored, and the book must stay readable
+    if (!isTime(now))
+      return refuse([rejection("grant-denied", "/now", "the current time is not a UTC timestamp")]);
+    const used = book.records.filter((r) => r.status === "consumed").map((r) => r.grantId);
+    const checked = checkGrant(grant.value, request, now, used);
+    if (!checked.ok) return checked;
+    return accept(
+      put(book, at, {
+        ...record,
+        status: record.use === "once" ? "consumed" : "issued",
+        uses: record.uses + 1,
+        lastUsedAt: now,
+      }),
+    );
+  });
 }
 
 /**
@@ -227,20 +242,23 @@ export function endRecord(
   why: { by: string; reason: string },
   now: Timestamp,
 ): Checked<{ book: AuthorizationBook; started: boolean }> {
-  const at = indexOf(book, grantId);
-  if (at < 0) return unknownGrant(grantId);
-  const record = book.records[at]!;
-  const late = record.status === "consumed" && to === "revoked";
-  const from = to === "rejected" ? ["requested"] : OPEN;
-  if (!late && !from.includes(record.status))
-    return unsupported("/status", `grant "${grantId}" is ${record.status} and cannot be ${to}`);
-  const end = { by: why.by, at: now, reason: why.reason };
-  const out = endProblems(end, "");
-  if (out.length) return refuse(out);
-  const started = record.uses > 0;
-  if (!late) return accept({ book: put(book, at, { ...record, status: to, ended: end }), started });
-  if (record.revokeAfterUse) return accept({ book, started });
-  return accept({ book: put(book, at, { ...record, revokeAfterUse: end }), started });
+  return readable(() => {
+    const at = indexOf(book, grantId);
+    if (at < 0) return unknownGrant(grantId);
+    const record = book.records[at]!;
+    const late = record.status === "consumed" && to === "revoked";
+    const from = to === "rejected" ? ["requested"] : OPEN;
+    if (!late && !from.includes(record.status))
+      return unsupported("/status", `grant "${grantId}" is ${record.status} and cannot be ${to}`);
+    const end = { by: why.by, at: now, reason: why.reason };
+    const out = endProblems(end, "");
+    if (out.length) return refuse(out);
+    const started = record.uses > 0;
+    if (!late)
+      return accept({ book: put(book, at, { ...record, status: to, ended: end }), started });
+    if (record.revokeAfterUse) return accept({ book, started });
+    return accept({ book: put(book, at, { ...record, revokeAfterUse: end }), started });
+  });
 }
 
 function recordProblems(v: unknown, at: string): Rejection[] {
@@ -260,6 +278,9 @@ function recordProblems(v: unknown, at: string): Rejection[] {
     if (!nonEmpty(name) || name.length > MAX_NAME)
       bad(key, `${key} is not a text of 1 to ${MAX_NAME} characters`);
   }
+  // a name that looks like another one would be approved for that other one
+  for (const key of ["action", "resource", "actor", "issuerActor"])
+    if (!isVisible(v[key])) bad(key, `${key} ${NOT_VISIBLE}`);
   for (const key of ["actor", "profileRevision", "requestedBy", "pendingId"])
     if (!nonEmpty(v[key])) bad(key, `${key} is missing or empty`);
   if (!isCount(v.run) || v.run < 1) bad("run", "run is not a whole number from 1");
@@ -371,6 +392,29 @@ function isPlain(v: unknown): v is Record<string, unknown> {
 }
 function nonEmpty(v: unknown): v is string {
   return typeof v === "string" && v.length > 0;
+}
+/** False for a text with a character a reader does not see; what is no text is checked elsewhere. */
+function isVisible(v: unknown): boolean {
+  if (typeof v !== "string") return true;
+  for (let i = 0; i < v.length; i++) {
+    const c = v.charCodeAt(i);
+    if (isHidden(c) || isInvisible(c)) return false;
+  }
+  return true;
+}
+/** Characters without a width, and the line separators. A path may have them, so `isHidden` does not. */
+function isInvisible(c: number): boolean {
+  return (
+    c === 0xad ||
+    c === 0x180e ||
+    (c >= 0x200b && c <= 0x200d) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    (c >= 0x2060 && c <= 0x2064) ||
+    c === 0xfeff ||
+    // the first half of every tag character (U+E0000 to U+E01EF)
+    c === 0xdb40
+  );
 }
 function matches(v: unknown, form: RegExp): v is string {
   return typeof v === "string" && form.test(v);

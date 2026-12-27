@@ -15,6 +15,7 @@ import type {
   WorkflowState,
 } from "../../core/types.ts";
 import { eventIndex, firstAfter, sinceRework } from "../../core/event-index.ts";
+import { isHidden } from "../adlc/authorization-policy.ts";
 import { workersOf } from "../workers.ts";
 
 export interface ContextSnapshotInput {
@@ -35,19 +36,6 @@ const nonEmpty = (x: unknown): x is string => typeof x === "string" && x.trim() 
 const extra = (o: Record<string, unknown>, keys: string[]) =>
   Object.keys(o).find((k) => !keys.includes(k));
 
-/** True for a C0 or C1 control character or a bidirectional formatting character. */
-function hidden(c: number): boolean {
-  return (
-    c < 0x20 ||
-    (c >= 0x7f && c <= 0x9f) ||
-    c === 0x61c ||
-    c === 0x200e ||
-    c === 0x200f ||
-    (c >= 0x202a && c <= 0x202e) ||
-    (c >= 0x2066 && c <= 0x2069)
-  );
-}
-
 /**
  * Why `path` is not a repository-relative POSIX path as Git lists it, or `undefined` when it is:
  * no leading `/`, `./` or drive letter, `/` separators only, no empty, `.` or `..` segment, at most
@@ -61,7 +49,7 @@ export function repoPathIssue(path: unknown): string | undefined {
       ? "not a string"
       : path.length > 4096
         ? "longer than 4096 characters"
-        : [...path].some((ch) => hidden(ch.codePointAt(0)!))
+        : [...path].some((ch) => isHidden(ch.codePointAt(0)!))
           ? "has a control or bidirectional formatting character"
           : path !== path.trim()
             ? "has leading or trailing whitespace"

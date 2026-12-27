@@ -204,13 +204,13 @@ test("an edit event that does not say what changed counts; one of another item d
   });
   assert.deepEqual(use(add({ id: "T-1" })), GD("/revision"));
   assert.ok(consume(add({ id: "T-2" }), setup, now(granted)).ok);
-  assert.ok(consume(add(null), setup, now(granted)).ok);
+  assert.deepEqual(use(add(null)), GD("/revision"));
 });
 
 test("P4: after the change a new approval works and the old record stays", () => {
   const s = edit(granted, { acceptance: ["B"] });
   const swept = value(supersedeStale(s, setup, "T-1", now(s)));
-  assert.deepEqual(swept.superseded, ["g-1"]);
+  assert.deepEqual(swept.superseded, [{ grantId: "g-1", started: false }]);
   assert.deepEqual(types(swept.state, s), ["authorization.superseded"]);
   const again = approve(request(swept.state, setup, "g-2"), setup, "g-2");
   const current = now(again);
@@ -424,22 +424,39 @@ test("the shape of a request is checked by the book", () => {
   assert.deepEqual(refused(ask(asked, { by: "" })), ["invalid-shape /by"]);
 });
 
+test("N83: a name with a character nobody sees is not asked about", () => {
+  for (const c of ["\u202e", "\u200b", "\u0007"]) {
+    const bad = `git${c}x`;
+    assert.deepEqual(refused(ask(s0, { action: bad })), ["invalid-shape /action"]);
+    assert.deepEqual(refused(ask(s0, { resource: bad })), ["invalid-shape /resource"]);
+    assert.deepEqual(refused(ask(s0, { identity: { ...identity, actor: bad } })), [
+      "invalid-shape /actor",
+    ]);
+    assert.deepEqual(refused(ask(s0, { grantId: bad })), ["invalid-shape /grantId"]);
+    // "agent-7" with a hidden character would not be equal to the worker "agent-7"
+    const alias = answer(asked, { by: "lead", actor: `agent-7${c}` });
+    assert.deepEqual(refused(alias), ["invalid-shape /issuedBy/actor"]);
+  }
+  assert.ok(ask(s0, { resource: "git:o/r#ไทย/日本/é", action: "ส่ง 🚀" }).ok);
+});
+
 test("a second request for one action replaces the first, asked or approved", () => {
   for (const s of [asked, granted]) {
-    const r = value(ask(s));
+    const { state: r, superseded } = value(ask(s));
+    assert.deepEqual(superseded, [{ grantId: "g-1", started: false }]);
     assert.deepEqual(statuses(r), ["g-1 superseded", "g-2 requested"]);
     assert.equal(r.pending.length, 1);
     assert.match(r.pending[0]!.question, /Grant g-2$/);
   }
-  assert.deepEqual(types(value(ask(asked)), asked), [
+  assert.deepEqual(types(value(ask(asked)).state, asked), [
     "pending.dropped",
     "authorization.superseded",
     "pending.raised",
     "authorization.requested",
   ]);
-  const both = value(ask(asked, { resource: "git:o/r#dev" }));
+  const both = value(ask(asked, { resource: "git:o/r#dev" })).state;
   assert.deepEqual(statuses(both), ["g-1 requested", "g-2 requested"]);
-  assert.deepEqual(statuses(value(ask(asked, { action: "x" }))), [
+  assert.deepEqual(statuses(value(ask(asked, { action: "x" })).state), [
     "g-1 requested",
     "g-2 requested",
   ]);
@@ -531,7 +548,7 @@ test("D17: a plain decide() closes the question and issues nothing", () => {
   assert.deepEqual(statuses(s), ["g-1 requested"]);
   assert.deepEqual(use(s), GD("/status"));
   assert.deepEqual(refused(answer(s)), ["unsupported-transition /pendingId"]);
-  assert.deepEqual(statuses(value(ask(s))), ["g-1 superseded", "g-2 requested"]);
+  assert.deepEqual(statuses(value(ask(s)).state), ["g-1 superseded", "g-2 requested"]);
 });
 
 test("a record that points at another question does not answer or close that one", () => {
@@ -612,7 +629,7 @@ test("supersedeStale leaves what is current and changes nothing then", () => {
 
 test("supersedeStale ends what is not current and closes its question", () => {
   const sweep = (s: State, current = now(s)) =>
-    value(supersedeStale(s, setup, "T-1", current)).superseded;
+    value(supersedeStale(s, setup, "T-1", current)).superseded.map((g) => g.grantId);
   const open = edit(asked, { acceptance: ["B"] });
   const r = value(supersedeStale(open, setup, "T-1", now(open)));
   assert.deepEqual(types(r.state, open), ["pending.dropped", "authorization.superseded"]);
@@ -627,6 +644,31 @@ test("supersedeStale ends what is not current and closes its question", () => {
   assert.deepEqual(sweep(granted, now(granted, 12)), []);
   assert.deepEqual(sweep(granted, now(granted, 13)), ["g-1"]);
   assert.deepEqual(sweep(value(revoke(granted)).state, now(granted, 13)), []);
+});
+
+test("N88: a grant that was used and is superseded says so, as a revoke does", () => {
+  const over = { action: "ci.run" };
+  const open = approve(request(s0, setup, "g-1", over), setup);
+  const running = now(open, 5, "running");
+  const input = { purpose: "effect", request: call(running, over) };
+  const used = deepFreeze(value(consume(open, setup, running, input)).state);
+  const told = (s: State) =>
+    s.events
+      .filter((e) => e.type === "authorization.superseded")
+      .map((e) => (e.payload as { started: boolean }).started);
+  for (const [s, started] of [
+    [open, false],
+    [used, true],
+  ] as const) {
+    const changed = edit(s, { title: "B" });
+    const swept = value(supersedeStale(changed, setup, "T-1", now(changed, 6, "running")));
+    assert.deepEqual(swept.superseded, [{ grantId: "g-1", started }]);
+    assert.deepEqual(told(swept.state), [started]);
+    const asks = value(ask(s, over, now(s, 6, "running")));
+    assert.deepEqual(asks.superseded, [{ grantId: "g-1", started }]);
+    assert.deepEqual(told(asks.state), [started]);
+  }
+  assert.deepEqual(value(ask(s0)).superseded, []);
 });
 
 test("supersedeStale without facts of the item ends nothing", () => {
@@ -658,7 +700,7 @@ test("N71: a kanban review that changes the config and back leaves the old appro
   assert.deepEqual(back.config, granted.config);
   assert.deepEqual(use(back), GD("/revision"));
   const swept = value(supersedeStale(back, setup, "T-1", now(back)));
-  assert.deepEqual(swept.superseded, ["g-1"]);
+  assert.deepEqual(swept.superseded, [{ grantId: "g-1", started: false }]);
 });
 
 test("P13: a review that changed nothing keeps the approval", () => {

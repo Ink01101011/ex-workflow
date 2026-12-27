@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   acceptReport,
+  failsKind,
   sameReport,
   standing,
   type AcceptanceContext,
   type StandingFacts,
 } from "./acceptance.ts";
-import type { AcceptedReport, ArtifactSubject } from "./evidence-book.ts";
+import type { AcceptedReport, ArtifactSubject, DispatchRecord } from "./evidence-book.ts";
 import {
   ARTIFACT,
   COMMIT,
@@ -30,7 +31,16 @@ const subject = (over: Partial<ArtifactSubject> = {}): ArtifactSubject => ({
   artifactDigest: ARTIFACT,
   stage: "delivered",
   hostId: "host-1",
+  by: { actor: "agent-7", role: "dev" },
   seq: 44,
+  at: T1,
+  ...over,
+});
+const dispatched = (over: Partial<DispatchRecord> = {}): DispatchRecord => ({
+  id: "run-1/d-1/a-1",
+  attempt: { runId: "run-1", dispatchId: "d-1", itemId: "T-1", attemptId: "a-1" },
+  worker: { actor: "agent-7", role: "dev" },
+  seq: 43,
   at: T1,
   ...over,
 });
@@ -39,6 +49,7 @@ const context = (over: Partial<AcceptanceContext> = {}): AcceptanceContext => ({
   attempt: sampleAttempt(),
   trustedHosts: ["host-1"],
   subject: subject(),
+  dispatched: dispatched(),
   seq: 50,
   ...over,
 });
@@ -188,7 +199,11 @@ test("what checkReport leaves open is refused before it is stored", () => {
     problems(
       acceptReport(
         reportWith((r) => (r.identity.runId = "run/1")),
-        context({ dispatch, attempt }),
+        context({
+          dispatch,
+          attempt,
+          dispatched: dispatched({ attempt: { ...attempt.ref } }),
+        }),
       ),
     ),
     ["invalid-shape /identity/runId"],
@@ -211,9 +226,11 @@ test("what checkReport leaves open is refused before it is stored", () => {
   ]);
 });
 
-test("the dispatch position must be seq:<n> of an event before the acceptance", () => {
+test("the dispatch position must be seq:<n> of an event before the start of the run", () => {
   for (const [revision, ok] of [
-    ["seq:49", true],
+    ["seq:43", true],
+    ["seq:44", false],
+    ["seq:49", false],
     ["seq:0", true],
     ["seq:50", false],
     ["seq:999999", false],
@@ -351,6 +368,73 @@ test("sameReport compares every field the record keeps and trusts no shape", () 
     assert.equal(sameReport(stored, reportWith(change)), false, `change ${i}: ${change}`),
   );
   for (const x of [undefined, null, [], "x", 1]) assert.equal(sameReport(stored, x), false);
+});
+
+test("the position is before the acceptance, whatever the stored dispatch says", () => {
+  const dispatch = sampleDispatch();
+  dispatch.revisions.workflowRevision = "seq:50";
+  assert.deepEqual(
+    problems(
+      acceptReport(sampleReport(), context({ dispatch, dispatched: dispatched({ seq: 60 }) })),
+    ),
+    ["invalid-shape /dispatch/revisions/workflowRevision"],
+  );
+});
+
+test("N89: a report of an attempt without a recorded dispatch is refused", () => {
+  for (const x of [undefined, null, {}, { ...dispatched(), worker: undefined }]) {
+    const ctx = { ...context(), dispatched: x } as unknown as AcceptanceContext;
+    assert.deepEqual(problems(acceptReport(sampleReport(), ctx)), [
+      "unknown-key /identity/attemptId",
+    ]);
+  }
+});
+
+test("N90: a report by another worker than the recorded one, or for another attempt, is refused", () => {
+  const at = (over: Partial<DispatchRecord>) =>
+    problems(acceptReport(sampleReport(), context({ dispatched: dispatched(over) })));
+  assert.deepEqual(at({ worker: { actor: "agent-8", role: "dev" } }), [
+    "wrong-dispatch /identity/actor",
+  ]);
+  assert.deepEqual(at({ worker: { actor: "agent-7", role: "qa" } }), [
+    "wrong-dispatch /identity/role",
+  ]);
+  for (const [key, other] of [
+    ["runId", "run-2"],
+    ["dispatchId", "d-2"],
+    ["itemId", "T-2"],
+    ["attemptId", "a-2"],
+  ] as const)
+    assert.deepEqual(at({ attempt: { ...dispatched().attempt, [key]: other } }), [
+      `wrong-attempt /identity/${key}`,
+    ]);
+});
+
+test("N94: a run that did not succeed fails every kind it was started for and brought nothing of", () => {
+  for (const outcome of ["failed", "inconclusive", "timed-out", "cancelled", "crashed"] as const) {
+    const r = record({ outcome, evidence: [] });
+    assert.equal(failsKind(r, ["test-run"], "test-run"), true, outcome);
+    assert.equal(failsKind(r, ["lint"], "test-run"), false, "started for something else");
+    assert.equal(failsKind(r, [], "test-run"), false, "started for no evidence");
+    assert.equal(failsKind(r, undefined, "test-run"), true, "nobody knows what it was for");
+  }
+  const partial = record({ outcome: "failed" });
+  assert.equal(failsKind(partial, undefined, "test-run"), false, "its evidence speaks for itself");
+  assert.equal(failsKind(partial, undefined, "lint"), true);
+  assert.equal(failsKind(record({ evidence: [] }), ["test-run"], "test-run"), false, "succeeded");
+});
+
+test("N95, P19: a folder in the scope covers the paths under it and no other", () => {
+  const at = (scope: string, path: string) =>
+    standing(
+      record({ scope: [scope] }),
+      facts({ changes: [{ seq: 43, revision: "r", paths: [path] }] }),
+    );
+  for (const path of ["src", "src/a.ts", "src/x/y.ts"])
+    assert.deepEqual(at("src", path), ["repo-changed"], path);
+  for (const path of ["src2/a.ts", "src.ts", "lib/src/a.ts", "Src/a.ts"])
+    assert.deepEqual(at("src", path), [], path);
+  assert.deepEqual(at("src/a.ts", "src"), [], "a file does not cover its folder");
 });
 
 const facts = (over: Partial<StandingFacts> = {}): StandingFacts => ({

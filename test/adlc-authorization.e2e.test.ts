@@ -5,7 +5,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { RELEVANT_ITEM_FIELDS } from "../src/common/adlc/canonical.ts";
 import {
   ARTIFACT,
   COMMIT,
@@ -39,7 +38,7 @@ import {
 } from "../src/interface/authorization.ts";
 import {
   acceptExecution,
-  EVIDENCE_ITEM_FIELDS,
+  recordDispatch,
   recordSubject,
   trustedEvidence,
 } from "../src/interface/evidence-state.ts";
@@ -189,7 +188,7 @@ for (const flow of flows) {
   const ask = (s: State, grantId = "g-1"): State => {
     const workflowRevision = `seq:${s.events.at(-1)!.seq}`;
     const input = { grantId, ...target, identity, workflowRevision, by: "host" };
-    return deepFreeze(value(requestAuthorization(s, setup, input, currentOf(s, 2))));
+    return deepFreeze(value(requestAuthorization(s, setup, input, currentOf(s, 2))).state);
   };
   const answer = (s: State, over: object = {}, grantId = "g-1") =>
     issueAuthorization(
@@ -313,7 +312,7 @@ for (const flow of flows) {
   test(`P4 ${name}: after A became B, a new approval of B works and the record of A stays`, () => {
     const b = edit(approved, { acceptance: ["B"] });
     const swept = value(supersedeStale(b, setup, "T-1", currentOf(b, 5)));
-    assert.deepEqual(swept.superseded, ["g-1"]);
+    assert.deepEqual(swept.superseded, [{ grantId: "g-1", started: false }]);
     const again = granted(deepFreeze(swept.state), "g-2");
     assert.ok(consume(again, currentOf(again, 5), {}, "g-2").ok);
     assert.deepEqual(statuses(again), ["g-1 superseded", "g-2 issued"]);
@@ -327,7 +326,7 @@ for (const flow of flows) {
 
   /** T-1 built by the doer and dispatched to qa at the review stage, which has the guarded gate. */
   const inReview = (): State => {
-    let s: State = start();
+    let s: State = send(start());
     s = finish(s, m, "T-1", doer, { produced: [{ kind: "test-output", ref: "ci/dev" }] });
     const gate = {
       id: "release",
@@ -354,10 +353,18 @@ for (const flow of flows) {
       artifactDigest: ARTIFACT,
       stage: "delivered" as const,
       hostId: "host-1",
+      by: DOER,
     };
     return value(recordSubject(s, input, HOSTS, at(4)));
   };
+  const DOER = { role: doer, actor: "agent-7" };
+  const QA = { role: "qa", actor: "agent-8" };
   let attempts = 0;
+  /** The host's record of a new attempt it is about to start. */
+  const send = (s: State, worker = DOER, attemptId = `x-${++attempts}`) => {
+    const ref = { runId: "run-1", dispatchId: "d-1", itemId: "T-1", attemptId };
+    return value(recordDispatch(s, { attempt: ref, worker }, at(4)));
+  };
   /** The report of a new attempt dispatched now; `change` spoils it. */
   const report = (
     s: State,
@@ -379,10 +386,9 @@ for (const flow of flows) {
     delete e.verifier;
     if (kind === "test-run") e.harnessDigest = HARNESS;
     change(r);
-    return acceptExecution(s, r as never, { dispatch: d, attempt: a, trustedHosts: HOSTS }, at(4));
+    const ctx = { dispatch: d, attempt: a, trustedHosts: HOSTS };
+    return acceptExecution(send(s, who, attemptId), r as never, ctx, at(4));
   };
-  const DOER = { role: doer, actor: "agent-7" };
-  const QA = { role: "qa", actor: "agent-8" };
   const check = (s: State, change?: (r: Loose) => void) =>
     value(report(s, "test-run", DOER, change)).state;
   const review = (s: State, who = QA) => value(report(s, "review", who)).state;
@@ -506,14 +512,6 @@ function finish(s: State, m: Methodology, item: string, by: string, over: object
   return complete(s, m, handoff, accounting, at(4)).state;
 }
 
-test("evidence goes stale by the same item fields as approvals, without the role (spec 3.2)", () => {
-  assert.ok(RELEVANT_ITEM_FIELDS.includes("role"));
-  assert.deepEqual(
-    [...EVIDENCE_ITEM_FIELDS],
-    RELEVANT_ITEM_FIELDS.filter((f) => f !== "role"),
-  );
-});
-
 // ---- the shared cases (spec C5 section 9) --------------------------------
 
 const shared = JSON.parse(
@@ -535,7 +533,15 @@ test("shared cases: a left-out field gives the same text, a relevant one another
 });
 
 test("shared cases: the runner gives each case of the new kinds its stored value", () => {
-  const kinds = ["brief-text", "profile-text", "authorization", "acceptance", "standing"];
+  const kinds = [
+    "brief-text",
+    "profile-text",
+    "authorization",
+    "acceptance",
+    "standing",
+    "fails-kind",
+    "evidence-book",
+  ];
   const own = shared.cases.filter((c) => kinds.includes(c.check));
   assert.deepEqual([...new Set(own.map((c) => c.check))], kinds);
   for (const c of own)

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AttemptRecord } from "../common/adlc/attempt.ts";
+import { failsKind } from "../common/adlc/acceptance.ts";
+import { RELEVANT_ITEM_FIELDS } from "../common/adlc/canonical.ts";
 import {
   ARTIFACT,
   COMMIT,
@@ -25,8 +27,8 @@ import { scrum } from "../methodologies/scrum/index.ts";
 import { validate, workflowStateSchema } from "../schema/index.ts";
 import {
   acceptExecution,
-  EVIDENCE_ITEM_FIELDS,
   EVIDENCE_KEY,
+  recordDispatch,
   recordSubject,
   trustedEvidence,
 } from "./evidence-state.ts";
@@ -93,6 +95,7 @@ const subject = (s: WorkflowState, over: Loose = {}) =>
       artifactDigest: ARTIFACT,
       stage: "delivered",
       hostId: "host-1",
+      by: { actor: "agent-7", role: "dev" },
       ...over,
     },
     HOSTS,
@@ -120,7 +123,18 @@ const run = (since: number, id: Loose = {}, change: (r: Loose) => void = () => {
   change(report as unknown as Loose);
   return { report, ctx: { dispatch, attempt, trustedHosts: HOSTS } };
 };
-const take = (s: WorkflowState, r: Run) => acceptExecution(s, r.report, r.ctx, NOW);
+/** The host's record that it is about to start the attempt of `r`. */
+const send = (s: WorkflowState, r: Run, over: Loose = {}) => {
+  const { runId, dispatchId, itemId, attemptId, actor, role } = r.ctx.dispatch.identity;
+  const attempt = { runId, dispatchId, itemId, attemptId };
+  return recordDispatch(s, { attempt, worker: { actor, role }, ...over }, NOW);
+};
+const accept = (s: WorkflowState, r: Run) => acceptExecution(s, r.report, r.ctx, NOW);
+/** Records the dispatch where that is possible, then offers the report. */
+const take = (s: WorkflowState, r: Run) => {
+  const sent = send(s, r);
+  return accept(sent.ok ? sent.value : s, r);
+};
 const added = (s: WorkflowState, r: Run) => {
   const got = value(take(s, r));
   assert.equal(got.added, true);
@@ -136,15 +150,19 @@ const accepted = (scope?: string[]) => {
 const judged = (s: WorkflowState, item = "T-1", stage = "verify") =>
   value(trustedEvidence(s, getItem(s, item), stage));
 const stale = (s: WorkflowState, item = "T-1") => judged(s, item).items.map((x) => x.stale);
+/** T-1 waits in the gated stage: a run from now on is no run of an author. */
+const verifying = (s: WorkflowState) =>
+  moveItem(s, "T-1", { stage: "verify", status: "todo" }, "dev", NOW);
 const book = (s: WorkflowState) => readExt<Loose>(s, EVIDENCE_KEY)!;
 
 test("an accepted report is stored in the book, on the item and in one event; the state stays valid", () => {
   const s0 = value(subject(base()));
   const r = run(last(s0));
-  const s = added(deepFreeze(s0), deepFreeze(r));
+  const s1 = value(send(deepFreeze(s0), r));
+  const s = added(deepFreeze(s1), deepFreeze(r));
   const [report] = book(s).items["T-1"].reports;
   assert.equal(report.id, "run-1/d-1/a-1");
-  const events = s.events.slice(s0.events.length);
+  const events = s.events.slice(s1.events.length);
   assert.deepEqual(
     events.map((e) => e.type),
     ["evidence.accepted", "item.evidence"],
@@ -152,15 +170,11 @@ test("an accepted report is stored in the book, on the item and in one event; th
   assert.equal(report.seq, events[0]!.seq);
   assert.deepEqual(events[0]!.payload, {
     item: "T-1",
-    report: report.id,
-    outcome: "succeeded",
-    commit: COMMIT,
-    artifactDigest: ARTIFACT,
+    ...report,
   });
   assert.deepEqual(getItem(s, "T-1").evidence, [
     { kind: "test-run", ref: "ci/run/1", by: "dev", at: NOW, data: { accepted: report.id } },
   ]);
-  assert.deepEqual(book(s).items["T-1"].workers, [{ actor: "agent-7", role: "dev" }]);
   assert.deepEqual(validate(workflowStateSchema, s), []);
   assert.deepEqual(stale(s), [[]]);
 });
@@ -199,11 +213,20 @@ test("recordSubject refuses a wrong shape, an unknown item and a host that is no
     [{ commit: "abc" }, "invalid-shape /commit"],
     [{ artifactDigest: "abc" }, "invalid-shape /artifactDigest"],
     [{ stage: "merged" }, "invalid-shape /stage"],
+    ...[
+      undefined,
+      null,
+      "agent-7",
+      { actor: "a" },
+      { actor: "", role: "dev" },
+      { actor: "a", role: "a/b" },
+    ].map((x): [Loose, string] => [{ by: x }, "invalid-shape /by"]),
     [{ hostId: "host-2" }, "forged-attestation /hostId"],
     [{ hostId: "" }, "forged-attestation /hostId"],
   ];
   for (const [over, problem] of cases) assert.deepEqual(problems(subject(s, over)), [problem]);
-  const good = { item: "T-1", commit: COMMIT, artifactDigest: ARTIFACT, hostId: "host-1" };
+  const by = { actor: "agent-7", role: "dev" };
+  const good = { item: "T-1", commit: COMMIT, artifactDigest: ARTIFACT, hostId: "host-1", by };
   const input = { ...good, stage: "delivered" as const };
   const at = (x: unknown, hosts: unknown, now: unknown) =>
     problems(recordSubject(s, x as typeof input, hosts as string[], now as string));
@@ -212,6 +235,7 @@ test("recordSubject refuses a wrong shape, an unknown item and a host that is no
   assert.deepEqual(at(input, [""], NOW), ["invalid-shape /trustedHosts"]);
   assert.deepEqual(at(input, HOSTS, undefined), ["invalid-shape /now"]);
   assert.deepEqual(at(null, HOSTS, NOW), ["invalid-shape /"]);
+  assert.deepEqual(at({ ...input, note: () => 1 }, HOSTS, NOW), ["invalid-shape /"]);
 });
 
 test("N36, D30: the subject comes from the book; one given by the caller is not read", () => {
@@ -256,10 +280,11 @@ test("the steps run in the order of the spec", () => {
   assert.deepEqual(problems(take(s, bad)), ["invalid-shape /scope"]);
 });
 
-test("a dispatch position after the last event is refused", () => {
+test("a dispatch position after the record of the dispatch is refused", () => {
   const s = deepFreeze(value(subject(base())));
   assert.deepEqual(problems(take(s, run(last(s)))), []);
-  assert.deepEqual(problems(take(s, run(last(s) + 1))), [
+  // its own dispatch record is the event after the last one
+  assert.deepEqual(problems(take(s, run(last(s) + 2))), [
     "invalid-shape /dispatch/revisions/workflowRevision",
   ]);
 });
@@ -332,7 +357,7 @@ test("N50, D37: only a succeeded report gives an item entry; each outcome stays 
     const next = added(s, run(last(s), {}, change));
     assert.equal(judged(next).items[0]!.report.outcome, outcome);
     assert.deepEqual(getItem(next, "T-1").evidence, [], outcome);
-    assert.equal(next.events.length, s.events.length + 1);
+    assert.equal(next.events.length, s.events.length + 2);
   }
 });
 
@@ -499,7 +524,10 @@ test("N49: an edit counts when its field is relevant, for this item only", () =>
     "traces",
     "type",
   ]);
-  assert.deepEqual([...EVIDENCE_ITEM_FIELDS], relevant);
+  assert.deepEqual(
+    RELEVANT_ITEM_FIELDS.filter((f) => f !== "role"),
+    relevant,
+  );
   assert.deepEqual(stale(editItem(s, "T-2", { title: "x" }, "human", NOW)), [[]]);
 });
 
@@ -508,7 +536,8 @@ test("a config change makes evidence stale; lessons and other events do not", ()
   const next = changeConfig(s, m, { throughputWindowMs: 5000 }, "human", NOW).state;
   assert.equal(next.events.at(-1)!.type, "config.changed");
   assert.deepEqual(stale(next), [["config-changed"]]);
-  assert.deepEqual(stale(appendEvent(s, "lesson.added", "human", {}, NOW)), [[]]);
+  for (const payload of [{}, null, "x"])
+    assert.deepEqual(stale(appendEvent(s, "lesson.added", "human", payload, NOW)), [[]]);
 });
 
 test("a malformed event that could hide a change refuses the judgement", () => {
@@ -531,7 +560,7 @@ test("a malformed event that could hide a change refuses the judgement", () => {
 
 test("N40, N41, D34: independent means another role and another actor than every author", () => {
   const verdict = (id: Loose, change?: (r: Loose) => void) => {
-    const s = accepted();
+    const s = verifying(accepted());
     const next = added(s, run(last(s), { dispatchId: "d-2", ...id }, change));
     return judged(next).items.at(-1)!.independent;
   };
@@ -551,29 +580,25 @@ test("N40, N41, D34: independent means another role and another actor than every
 });
 
 test("D34: independence is computed for the gated stage, again at each call", () => {
-  let s = accepted();
+  let s = verifying(accepted());
   s = added(s, run(last(s), { dispatchId: "d-2", role: "qa", actor: "agent-9" }));
   assert.equal(judged(s).items[1]!.independent, true);
   // qa works on the item before the gate from now on
-  const worked = moveItem(
-    moveItem(s, "T-1", { status: "todo" }, "human", NOW),
-    "T-1",
-    { status: "in_progress" },
-    "qa",
-    NOW,
-  );
+  const back = moveItem(s, "T-1", { stage: "build", status: "todo" }, "human", NOW);
+  const again = moveItem(back, "T-1", { status: "in_progress" }, "qa", NOW);
+  const id = { dispatchId: "d-3", role: "qa", actor: "agent-9" };
+  const worked = value(send(again, run(last(again), id)));
   assert.equal(judged(worked).items[1]!.independent, false);
   assert.equal(judged(worked).items[0]!.independent, false);
   // at the first stage nobody worked in an earlier one, so the last dispatch is the author
   assert.equal(judged(worked, "T-1", "build").items[1]!.independent, false);
-  assert.equal(judged(worked, "T-1", "build").items[0]!.independent, true);
+  assert.equal(judged(worked, "T-1", "build").items[0]!.independent, false, "it delivered");
 });
 
 test("N55: a malformed book refuses everywhere and is never written", () => {
   const s = accepted();
   const future = structuredClone(book(s));
   future.items["T-1"].reports[0].seq = 999;
-  future.items["T-1"].reports[0].since = 998;
   const aSubject = structuredClone(book(s));
   aSubject.items["T-1"].subjects[0].seq = 999;
   const books = [null, [], "x", { version: 2, items: {} }, { version: 1 }, future, aSubject];
@@ -584,20 +609,164 @@ test("N55: a malformed book refuses everywhere and is never written", () => {
       take(bad, run(1)),
       trustedEvidence(bad, getItem(bad, "T-1"), "verify"),
     ])
-      assert.match(problems(got)[0]!, /^invalid-shape \/book/, JSON.stringify(x));
+      assert.ok(
+        problems(got).some((p) => p.startsWith("invalid-shape /book")),
+        JSON.stringify(x),
+      );
   }
 });
 
 test("a state without a book has no evidence and no subject; an unknown item neither", () => {
   const s = base();
-  assert.deepEqual(judged(s), { items: [] });
+  assert.deepEqual(judged(s), { items: [], failed: [] });
   const ghost = { ...getItem(s, "T-1"), id: "__proto__" };
-  assert.deepEqual(value(trustedEvidence(accepted(), ghost, "verify")), { items: [] });
+  assert.deepEqual(value(trustedEvidence(accepted(), ghost, "verify")), {
+    items: [],
+    failed: [],
+  });
   assert.deepEqual(problems(take(s, run(1, { itemId: "__proto__" }))), [
     "unknown-key /dispatch/identity/itemId",
   ]);
   const own = value(subject(addItem(s, { id: "own", title: "x" }, "human", T0), { item: "own" }));
   assert.deepEqual(Object.keys(book(own).items), ["own"]);
+});
+
+// ---- the dispatch record -------------------------------------------------
+
+const d1 = { runId: "run-1", dispatchId: "d-1", itemId: "T-1", attemptId: "a-1" };
+const dev = { actor: "agent-7", role: "dev" };
+
+test("recordDispatch: one record and one event; the same again changes nothing", () => {
+  const s0 = deepFreeze(base());
+  const kinds = ["test-run", "lint", "test-run"];
+  const s = deepFreeze(value(recordDispatch(s0, { attempt: d1, worker: dev, kinds }, NOW)));
+  const { seq, type, payload } = s.events.at(-1)!;
+  const stored = { id: "run-1/d-1/a-1", attempt: d1, worker: dev, kinds: ["test-run", "lint"] };
+  assert.equal(s.events.length, s0.events.length + 1);
+  assert.equal(type, "evidence.dispatched");
+  assert.deepEqual(book(s).items["T-1"].dispatches, [{ ...stored, seq, at: NOW }]);
+  assert.deepEqual(payload, { item: "T-1", ...stored, seq, at: NOW });
+  assert.deepEqual(validate(workflowStateSchema, s), []);
+  assert.equal(value(recordDispatch(s, { attempt: d1, worker: dev, kinds }, T0)), s);
+  // a run that is to bring no evidence says so; that is not "unknown"
+  const none = value(recordDispatch(s0, { attempt: d1, worker: dev, kinds: [] }, NOW));
+  assert.deepEqual(book(none).items["T-1"].dispatches[0].kinds, []);
+});
+
+test("N99: another dispatch record for a recorded attempt is refused", () => {
+  const input = { attempt: d1, worker: dev, kinds: ["test-run"] };
+  const s = deepFreeze(value(recordDispatch(base(), input, NOW)));
+  for (const over of [
+    { worker: { ...dev, actor: "agent-8" } },
+    { worker: { ...dev, role: "qa" } },
+    { kinds: ["lint"] },
+    { kinds: undefined },
+    { attempt: { ...d1, itemId: "T-2" } },
+  ])
+    assert.deepEqual(problems(recordDispatch(s, { ...input, ...over } as typeof input, NOW)), [
+      "unsupported-transition /attempt/attemptId",
+    ]);
+});
+
+test("recordDispatch refuses a wrong shape, an unknown and a closed item", () => {
+  const s = deepFreeze(base());
+  const at = (over: unknown, state: WorkflowState = s, now: unknown = NOW) =>
+    problems(recordDispatch(state, over as Parameters<typeof recordDispatch>[1], now as string));
+  const good = { attempt: d1, worker: dev };
+  const cases: [Loose | null, string][] = [
+    [null, "invalid-shape /attempt"],
+    [{ ...good, attempt: null }, "invalid-shape /attempt"],
+    ...["runId", "dispatchId", "attemptId"].map((k): [Loose, string] => [
+      { ...good, attempt: { ...d1, [k]: "a/b" } },
+      "invalid-shape /attempt",
+    ]),
+    [{ ...good, attempt: { ...d1, itemId: "T-9" } }, "unknown-key /attempt/itemId"],
+    [{ ...good, attempt: { ...d1, itemId: "__proto__" } }, "unknown-key /attempt/itemId"],
+    [{ ...good, worker: undefined }, "invalid-shape /worker"],
+    [{ ...good, worker: { actor: "", role: "dev" } }, "invalid-shape /worker"],
+    [{ ...good, worker: { actor: "a", role: "" } }, "invalid-shape /worker"],
+    [{ ...good, kinds: "test-run" }, "invalid-shape /kinds"],
+    [{ ...good, kinds: [""] }, "invalid-shape /kinds"],
+    [{ ...good, kinds: ["risk-assessment"] }, "invalid-shape /kinds"],
+    [{ ...good, kinds: [() => 1] }, "invalid-shape /"],
+  ];
+  for (const [input, problem] of cases) assert.deepEqual(at(input), [problem], problem);
+  assert.deepEqual(at(good, s, "now"), ["invalid-shape /now"]);
+  const closed = moveItem(s, "T-1", { stage: "done", status: "done" }, "dev", T0);
+  assert.deepEqual(at(good, closed), ["unsupported-transition /item/status"]);
+  assert.deepEqual(at(good, writeExt(s, EVIDENCE_KEY, null)), ["invalid-shape /book"]);
+});
+
+test("N89, N90: a report without its dispatch record, or of another worker, is not accepted", () => {
+  const s = deepFreeze(value(subject(base())));
+  const r = run(last(s));
+  assert.deepEqual(problems(accept(s, r)), ["unknown-key /identity/attemptId"]);
+  const other = value(send(s, r, { worker: { ...dev, actor: "agent-8" } }));
+  assert.deepEqual(problems(accept(other, r)), ["wrong-dispatch /identity/actor"]);
+  const forT2 = value(send(s, r, { attempt: { ...d1, itemId: "T-2" } }));
+  assert.deepEqual(problems(accept(forT2, r)), ["unknown-key /identity/attemptId"]);
+});
+
+test("N94, P18: a run that ended badly without evidence is named with what it was started for", () => {
+  const crash = (r: Loose) => {
+    r.state = "crashed";
+    delete r.result;
+    r.evidence = [];
+  };
+  const s = accepted();
+  assert.deepEqual(judged(s).failed, []);
+  const again = run(last(s), { dispatchId: "d-2" }, crash);
+  const open = value(send(s, again, { kinds: ["test-run"] }));
+  assert.deepEqual(judged(open).failed, [], "dispatched and not reported is no failure");
+  const got = judged(value(accept(open, again)).state);
+  assert.equal(got.items.length, 1);
+  const [run2] = got.failed;
+  assert.deepEqual(
+    [run2!.report.id, run2!.report.outcome, run2!.report.since, run2!.kinds, run2!.stale],
+    ["run-1/d-2/a-1", "crashed", last(s), ["test-run"], []],
+  );
+  assert.equal(failsKind(run2!.report, run2!.kinds, "test-run"), true);
+  // without kinds the answer says that nobody knows
+  const [unknown] = judged(added(s, again)).failed;
+  assert.equal(Object.hasOwn(unknown!, "kinds"), false);
+  assert.equal(failsKind(unknown!.report, unknown!.kinds, "test-run"), true);
+  // a failure goes stale as a success does
+  const edited = editItem(added(s, again), "T-1", { title: "x" }, "human", NOW);
+  assert.deepEqual(judged(edited).failed[0]!.stale, ["edited"]);
+});
+
+test("N95: a repository change under a folder of the scope counts", () => {
+  const change = (path: string) =>
+    stale(
+      recordRepoChange(accepted(["src"]), m, { revision: "r2", paths: [path], by: "ci", now: NOW })
+        .state,
+    );
+  assert.deepEqual(change("src/a.ts"), [["repo-changed"]]);
+  assert.deepEqual(change("src2/a.ts"), [[]]);
+});
+
+test("N96, N97: a book that disagrees with the log refuses everywhere", () => {
+  const s = accepted();
+  const edits: ((t: Loose) => void)[] = [
+    (t) => t.reports.pop(),
+    (t) => (t.subjects[0].stage = "integrated"),
+    (t) => (t.dispatches[0].kinds = []),
+    (t) => (t.reports[0].evidence[0].harnessDigest = OTHER_ARTIFACT),
+  ];
+  for (const change of edits) {
+    const b = structuredClone(book(s));
+    change(b.items["T-1"]);
+    const bad = deepFreeze(writeExt(s, EVIDENCE_KEY, b));
+    for (const got of [
+      subject(bad, { commit: OTHER }),
+      send(bad, run(1, { attemptId: "a-2" })),
+      accept(bad, run(1)),
+      trustedEvidence(bad, getItem(bad, "T-1"), "verify"),
+    ])
+      assert.match(problems(got)[0]!, /^invalid-shape \/(book\/items\/T-1|events)\//, `${change}`);
+  }
+  const gone = writeExt(s, EVIDENCE_KEY, undefined);
+  assert.match(problems(subject(gone))[0]!, /^invalid-shape \/events\//);
 });
 
 test("changing an answer does not change the state", () => {
