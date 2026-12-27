@@ -1,12 +1,14 @@
 // Runs one case of test/fixtures/adlc/launch-cases.json: `planLaunch` and the rules of the grants of a
-// run, step by step on a kanban board. Apart from adlc-case-runner.ts because crabpot refuses a module
-// that this one needs (see scripts/adlc-parity/run.mjs). Pure: no node: or test import.
+// run, step by step on a kanban board. It calls the decisions, not the
+// calls of the host around them: those need timers, which crabpot refuses. Pure: no node: or test import.
 import type { AuthorizationRequest } from "../../src/common/adlc/types.ts";
+import { clearBlocker, raiseBlocker } from "../../src/core/items/blockers.ts";
+import { moveItem } from "../../src/core/items/move.ts";
 import { editItem } from "../../src/core/items/record.ts";
 import { authorizationsOf } from "../../src/interface/authorization-current.ts";
 import { decideAnswer } from "../../src/integration/answer.ts";
-import { requestCancel, revokeGrant } from "../../src/integration/cancel.ts";
-import { decideEffect, requestEffect } from "../../src/integration/effect.ts";
+import { decideRevoke, requestCancel } from "../../src/integration/cancel-rules.ts";
+import { decideEffect, decideRequest } from "../../src/integration/effect-rules.ts";
 import { planLaunch } from "../../src/integration/launch.ts";
 import type { CapabilityFacts } from "../../src/integration/ports.ts";
 import { readRecord, type Attempt, type Refusal } from "../../src/integration/record.ts";
@@ -14,7 +16,6 @@ import { caseBoard, caseDigest, caseView, instant, SRM } from "./adlc-flow-view.
 import {
   caseFacts,
   caseOptions,
-  casePorts,
   PUSH,
   type CaseHost,
   type LaunchSetup,
@@ -30,6 +31,12 @@ export type LaunchStep = {
   | { op: "plan"; places?: number; capacity?: number; now?: string }
   | { op: "answer"; decision: "approve" | "reject"; by?: string; note?: string }
   | { op: "edit"; acceptance: string[] }
+  /** T-1 gets a blocker; "stays": it keeps its status, as when an older runtime dispatched it so */
+  | { op: "block"; stays?: boolean }
+  /** a person moves T-1 back to its queue */
+  | { op: "move" }
+  /** the blocker of T-1 is cleared */
+  | { op: "clear" }
   | { op: "ask" }
   | { op: "effect"; key: string; fence?: number }
   /** of the first grant of this action */
@@ -122,11 +129,30 @@ async function act(host: CaseHost, setup: LaunchSetup, step: LaunchStep, n: numb
     keep(host, editItem(host.state, "T-1", patch, SRM, now));
     return said("edited");
   }
+  if (step.op === "block") {
+    const before = host.state.items["T-1"]!;
+    let state = raiseBlocker(host.state, "T-1", "keep it stopped", "human", SRM, now);
+    const { blockers } = state.items["T-1"]!;
+    if (step.stays)
+      state = { ...host.state, items: { ...host.state.items, "T-1": { ...before, blockers } } };
+    keep(host, state);
+    return said("blocked");
+  }
+  if (step.op === "move") {
+    keep(host, moveItem(host.state, "T-1", { status: "todo" }, "human", now));
+    return said("moved");
+  }
+  if (step.op === "clear") {
+    keep(host, clearBlocker(host.state, "T-1", "T-1-b1", "human", now));
+    return said("cleared");
+  }
   const attempt = attemptOf(host);
   const attemptId = attempt?.ref.attemptId ?? "none";
   if (step.op === "ask") {
     const ask = { attemptId, ...PUSH, by: "host" };
-    const answer = await requestEffect(casePorts(host), options, ask);
+    const input = { options, now, sha256: caseDigest, facts: host.facts };
+    const { state, answer } = decideRequest(host.state, ask, input);
+    keep(host, state);
     return answer.ok ? said(`asked ${answer.value.lane}`) : refusedBy(answer.refusals);
   }
   if (step.op === "effect") {
@@ -160,8 +186,13 @@ async function act(host: CaseHost, setup: LaunchSetup, step: LaunchStep, n: numb
   if (step.op !== "revoke") throw new Error("unknown launch op in case");
   const grantId = step.grantId ?? grantOf(host, step.action);
   const ask = { by: step.by ?? "human", reason: step.reason ?? "stop" };
-  const answer = await revokeGrant(casePorts(host), options, grantId, ask);
-  return answer.ok ? said({ started: answer.value.started }) : refusedBy(answer.refusals);
+  const { state, answer } = decideRevoke(host.state, grantId, ask, now);
+  keep(host, state);
+  if (!answer.ok) return refusedBy(answer.refusals);
+  const { started, attempt: stopping } = answer.value;
+  // what the shell (`revokeGrant`) tells the host after the write
+  if (started && stopping?.cancel && stopping.lease) host.cancels.push(stopping.cancel.reason);
+  return said({ started });
 }
 
 /** All steps run; `ok` and `codes` are those of the last one. */
@@ -169,7 +200,6 @@ export async function runCase(c: LaunchCase) {
   const host: CaseHost = {
     state: caseBoard(c.setup.items ?? ["T-1"]),
     writes: 0,
-    seconds: 0,
     facts: caseFacts(),
     cancels: [],
   };
@@ -178,7 +208,6 @@ export async function runCase(c: LaunchCase) {
   let last: Refusal[] = [];
   for (let n = 0; n < c.steps.length; n++) {
     const step = c.steps[n]!;
-    host.seconds = step.at;
     if (step.facts) host.facts = caseFacts(step.facts);
     if (step.advisory !== undefined) setup = { ...setup, advisory: step.advisory };
     const writes = host.writes;

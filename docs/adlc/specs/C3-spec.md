@@ -274,6 +274,15 @@ export interface IntegratedRecord {
 }
 ```
 
+**Decision and shell.** What is written is decided by a pure function `(state, ...) => Decision`; the shell around it loads, saves and talks to the host. The decisions below are in files of their own, apart from the shells that need a timer: `bounded.ts` holds the ports with a time limit, and no file of the left column imports it, directly or through another. So these decisions also compile to Python, and `scripts/adlc-parity` runs the shared cases on both. `verify.ts` still holds its decision beside its shell, and has no shared case.
+
+| Decision                            | Shell                                            |
+| ----------------------------------- | ------------------------------------------------ |
+| `limits.ts` (numbers, `freePlaces`) | `bounded.ts` (`boundPorts`, `waited`)            |
+| `grants.ts`, `effect-rules.ts`      | `effect.ts` (`requestEffect`, `authorizeEffect`) |
+| `cancel-rules.ts`                   | `cancel.ts` (`cancelAttempt`, `revokeGrant`)     |
+| `launch.ts` (`planLaunch`)          | `dispatch.ts` (`dispatchReady`)                  |
+
 **Growth.** One record and at most one ledger line per attempt, both kept for audit. `why` is cut at 300 characters, `refused.digests` holds 8 entries, and the lease goes when the attempt ends. An attempt is at most 2 kB with one effect. A heartbeat replaces, it does not add. So the state grows with executions, as `events` does.
 
 **Malformed record** (wrong `v`, unknown key, a `running` attempt without a lease, an open attempt without a ledger line, a lease or seal token above `fence` or given twice, an attempt that was launched without `tableId`, a state, outcome and ledger line that contradict each other, an item that the state does not have): `invalid-record`, and the runtime writes nothing.
@@ -877,12 +886,18 @@ export function endUnstarted<N extends string>(
   end: { outcome: "never-started" | "denied" | "cancelled"; why: string; ask: boolean },
   now: Timestamp,
 ): Decision<Attempt, N>;
-// effect.ts
+// effect-rules.ts
 export function decideEffect<N extends string>(
   state: WorkflowState<N>,
   request: EffectRequest,
   input: EffectInput<N>,
 ): Decision<EffectPermit, N>;
+export function decideRequest<N extends string>(
+  state: WorkflowState<N>,
+  given: unknown,
+  input: EffectInput<N>,
+): Decision<AskedEffect, N>;
+// effect.ts
 export function requestEffect<N extends string>(
   ports: HostPorts<N>,
   options: IntegratedOptions<N>,
@@ -1111,13 +1126,20 @@ export function freePlaces(
   capacity: number,
   maxParallel: number,
 ): number;
-// cancel.ts
+// cancel-rules.ts
 export function requestCancel<N extends string>(
   state: WorkflowState<N>,
   attemptId: ContractId,
   ask: { by: string; reason: string },
   now: Timestamp,
 ): Decision<Attempt, N>;
+export function decideRevoke<N extends string>(
+  state: WorkflowState<N>,
+  grantId: ContractId,
+  ask: { by: string; reason: string },
+  now: Timestamp,
+): Decision<{ started: boolean; attempt?: Attempt }, N>;
+// cancel.ts
 export function cancelAttempt<N extends string>(
   ports: HostPorts<N>,
   options: IntegratedOptions<N>,
@@ -1238,7 +1260,7 @@ Marked `@experimental` in its header, in the guide and in the changelog. On `fea
 
 - **Values**: `runIntegrated`, `recoverIntegrated`, `cancelAttempt`, `requestEffect`, `authorizeEffect`, `revokeGrant`, `answerPending`, `verifyAgain`, `recordArtifact`, `fileStore`, `nodeClock`, `nodeIds`, `nodeDigest`, `CONTRACT_VERSION`.
 - **Types**: all of `ports.ts`; `IntegratedOptions`, `MethodologyAt`, `RunResult`, `EffectRequest`, `EffectPermit`, `PersonAnswer`, `Refusal`, `RefusalCode`, `Answer`, `Hold`, `Attempt`, `AttemptOutcome`, `IntegratedRecord`; and the contract types a host must build or read: `DispatchEnvelope`, `ExecutionReport`, `ExecutionEvidence`, `Usage`, `Provenance`, `AttemptRef`, `AttemptIdentity`, `AuthorizationRequest`, `AuthorizationPolicy`, `ActionRule`, `TrustedEvidenceOptions`, `BudgetReservation`, `Digest`, `CommitId`, `Timestamp`, `ContractId`.
-- Not exported: the fake host, and every decision function.
+- Not exported: the fake host, and every decision function (`launch.ts`, `effect-rules.ts`, `cancel-rules.ts` and the others of section 2).
 - The methodology can come from another copy of the package (ESM beside CJS). `error-code.ts` knows an error of the engine by `name` and `code`; `src/integration/` never asks for its class.
 - The functions of C5 are not exported: a host reaches them through the calls above, which add the lock, the present texts and the workers.
 - `methodologyAt` takes a built-in methodology as it is: `() => kanban()`. That it is the methodology of the state is up to the operator.

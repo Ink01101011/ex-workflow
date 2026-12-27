@@ -588,7 +588,7 @@
     {
       "name": "launch: a rejection denies and blocks the item",
       "check": "plan-launch",
-      "why": "A rejected start ends its attempt as denied and blocks the item in the same write (section 7, Answer).",
+      "why": "A rejected start ends its attempt as denied and blocks the item in the same write (section 7, Answer); the next plan names the blocker that holds it (section 6, X68).",
       "setup": {
         "start": "once"
       },
@@ -630,7 +630,7 @@
                 "launched": [],
                 "asked": [],
                 "denied": [],
-                "refused": []
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
               },
               "wrote": 0
             }
@@ -992,6 +992,383 @@
             "booked": [],
             "questions": 0,
             "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a waiting item with an open blocker is held, and the next one has its place",
+      "check": "plan-launch",
+      "why": "A person moved the item on with its blocker open. It gets no attempt, question or reservation and is named in each plan; T-2 is asked for instead. Cleared, it is asked for by the normal rules (section 6, X68).",
+      "setup": {
+        "items": ["T-1", "T-2"],
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "block",
+          "at": 1
+        },
+        {
+          "op": "move",
+          "at": 2
+        },
+        {
+          "op": "plan",
+          "at": 3
+        },
+        {
+          "op": "plan",
+          "at": 4,
+          "places": 0
+        },
+        {
+          "op": "clear",
+          "at": 5
+        },
+        {
+          "op": "plan",
+          "at": 6
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "blocked",
+              "wrote": 1
+            },
+            {
+              "answer": "moved",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-2"],
+                "denied": [],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 0
+            },
+            {
+              "answer": "cleared",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-2",
+                "state": "issued",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              },
+              {
+                "item": "T-1",
+                "state": "issued",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              },
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "requested",
+                "uses": 0,
+                "ended": null
+              },
+              {
+                "status": "requested",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress", "T-2 in_progress"],
+            "booked": [],
+            "questions": 2,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a blocker while queued ends the attempt as left, and nothing is charged",
+      "check": "plan-launch",
+      "why": "The blocker takes the item out of its run: the attempt is left and its reservation released. The item is held until the blocker is cleared, then a new attempt asks (section 6, X68).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "block",
+          "at": 2
+        },
+        {
+          "op": "plan",
+          "at": 3
+        },
+        {
+          "op": "clear",
+          "at": 4
+        },
+        {
+          "op": "plan",
+          "at": 5
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "blocked",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "cleared",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "cancelled",
+                "outcome": "left",
+                "why": "lost its item: another hand ended the run",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              },
+              {
+                "item": "T-1",
+                "state": "issued",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "released",
+                "charged": 0
+              },
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 0,
+                "ended": "no longer current: /item/status, /attempt/state"
+              },
+              {
+                "status": "requested",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 1,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a queued attempt that was dispatched with the blocker open is denied",
+      "check": "plan-launch",
+      "why": "A state of an older runtime: the item is in its run, its blocker is open and its grant is approved. The attempt is denied, not launched and not charged, its grant is closed, and the item is held after it (section 6, X68).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "block",
+          "at": 3,
+          "stays": true
+        },
+        {
+          "op": "plan",
+          "at": 4
+        },
+        {
+          "op": "plan",
+          "at": 5
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "blocked",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [["unsupported-transition /blockers/T-1-b1"]],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "cancelled",
+                "outcome": "denied",
+                "why": "was not allowed to start: \"T-1\" is blocked: keep it stopped; clear it with clearBlocker (exwf unblock T-1 --blocker T-1-b1)",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "released",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "revoked",
+                "uses": 0,
+                "ended": "attempt attempt-0-3 never started"
+              }
+            ],
+            "items": ["T-1 todo"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["unsupported-transition"]]
           },
           "cancels": []
         }

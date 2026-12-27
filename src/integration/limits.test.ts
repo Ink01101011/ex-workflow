@@ -1,9 +1,10 @@
 // Backpressure (case X40), and how long the runtime waits for its host (C3-spec section 7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { boundPorts, INTERRUPTED } from "./bounded.ts";
 import { fakeHost, memoryStore } from "./fake-host.ts";
 import { at, attemptFixture, recordFixture } from "./fixtures.ts";
-import { boundPorts, freePlaces, INTERRUPTED } from "./limits.ts";
+import { freePlaces } from "./limits.ts";
 import type { HostPorts } from "./ports.ts";
 
 test("X40: free places are what the host takes and the operator allows, less the open attempts", () => {

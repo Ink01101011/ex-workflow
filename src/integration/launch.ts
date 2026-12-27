@@ -23,7 +23,7 @@ import { issueRecordedAttempt, launchAttempt, noteRefused } from "./attempts.ts"
 import { blockerProblems, openBlockers } from "./blocked.ts";
 import { settleLeft } from "./charge.ts";
 import { currentOf, envelopeOf, setupOf, workersOfItem } from "./current.ts";
-import { askGrant, closeStale } from "./effect.ts";
+import { askGrant, closeStale } from "./grants.ts";
 import { trustStart } from "./ingest.ts";
 import { ATTEMPT_MS } from "./limits.ts";
 import type { IntegratedOptions } from "./options.ts";
