@@ -144,6 +144,8 @@
         "attemptId": "a-1"
       },
       "workflowRevision": "seq:42",
+      "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "profileRevision": "scrum@1",
       "issuedBy": "pending:P3",
       "issuedAt": "2026-12-18T00:00:00.000Z",
       "expiresAt": "2026-12-18T01:00:00.000Z",
@@ -159,7 +161,294 @@
         "itemId": "T-1",
         "attemptId": "a-1"
       },
-      "workflowRevision": "seq:42"
+      "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "profileRevision": "scrum@1"
+    },
+    "record": {
+      "grantId": "g-1",
+      "status": "requested",
+      "resource": "git:acme/alpha-service#feat-x",
+      "action": "git.push",
+      "actor": "agent-7",
+      "role": "dev",
+      "attempt": {
+        "runId": "run-1",
+        "dispatchId": "d-1",
+        "itemId": "T-1",
+        "attemptId": "a-1"
+      },
+      "run": 1,
+      "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "profileRevision": "scrum@1",
+      "workflowRevision": "seq:42",
+      "use": "once",
+      "uses": 0,
+      "requestedBy": "host",
+      "requestedAt": "2026-12-18T00:00:00.000Z",
+      "pendingId": "P3"
+    },
+    "subject": {
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "stage": "delivered",
+      "hostId": "host-1",
+      "by": {
+        "actor": "agent-7",
+        "role": "dev"
+      },
+      "seq": 43,
+      "at": "2026-12-18T00:05:00.000Z"
+    },
+    "profile": {
+      "methodology": "kanban",
+      "config": {
+        "maxExpedite": 1,
+        "wip": {
+          "dev": 3
+        }
+      },
+      "agreements": ["review every change"],
+      "stages": [
+        {
+          "id": "dev",
+          "name": "Development",
+          "wipLimit": 3,
+          "entryPolicy": [],
+          "exitPolicy": [],
+          "review": false
+        }
+      ]
+    },
+    "standing": {
+      "record": {
+        "id": "run-1/d-1/a-1",
+        "attempt": {
+          "runId": "run-1",
+          "dispatchId": "d-1",
+          "itemId": "T-1",
+          "attemptId": "a-1"
+        },
+        "worker": {
+          "actor": "agent-7",
+          "role": "dev"
+        },
+        "hostId": "host-1",
+        "outcome": "succeeded",
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profileRevision": "scrum@1",
+        "since": 42,
+        "seq": 50,
+        "at": "2026-12-18T00:10:00.000Z",
+        "scope": ["src/a.ts"],
+        "evidence": []
+      },
+      "facts": {
+        "subjects": [
+          {
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stage": "delivered",
+            "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "seq": 43,
+            "at": "2026-12-18T00:05:00.000Z"
+          }
+        ],
+        "reworked": [],
+        "edited": [],
+        "config": [],
+        "changes": []
+      }
+    },
+    "dispatched": {
+      "id": "run-1/d-1/a-1",
+      "attempt": {
+        "runId": "run-1",
+        "dispatchId": "d-1",
+        "itemId": "T-1",
+        "attemptId": "a-1"
+      },
+      "worker": {
+        "actor": "agent-7",
+        "role": "dev"
+      },
+      "kinds": ["test-run"],
+      "seq": 43,
+      "at": "2026-12-18T00:05:00.000Z"
+    },
+    "evidence": {
+      "book": {
+        "version": 1,
+        "items": {
+          "T-1": {
+            "subjects": [
+              {
+                "commit": "0123456789abcdef0123456789abcdef01234567",
+                "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "stage": "delivered",
+                "hostId": "host-1",
+                "by": {
+                  "actor": "agent-7",
+                  "role": "dev"
+                },
+                "seq": 44,
+                "at": "2026-12-18T00:05:00.000Z"
+              }
+            ],
+            "dispatches": [
+              {
+                "id": "run-1/d-1/a-1",
+                "attempt": {
+                  "runId": "run-1",
+                  "dispatchId": "d-1",
+                  "itemId": "T-1",
+                  "attemptId": "a-1"
+                },
+                "worker": {
+                  "actor": "agent-7",
+                  "role": "dev"
+                },
+                "kinds": ["test-run"],
+                "seq": 43,
+                "at": "2026-12-18T00:05:00.000Z"
+              }
+            ],
+            "reports": [
+              {
+                "id": "run-1/d-1/a-1",
+                "attempt": {
+                  "runId": "run-1",
+                  "dispatchId": "d-1",
+                  "itemId": "T-1",
+                  "attemptId": "a-1"
+                },
+                "worker": {
+                  "actor": "agent-7",
+                  "role": "dev"
+                },
+                "hostId": "host-1",
+                "outcome": "succeeded",
+                "commit": "0123456789abcdef0123456789abcdef01234567",
+                "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "profileRevision": "scrum@1",
+                "since": 42,
+                "seq": 50,
+                "at": "2026-12-18T00:10:00.000Z",
+                "scope": ["src/a.ts"],
+                "evidence": [
+                  {
+                    "kind": "test-run",
+                    "ref": "ci/run/1",
+                    "at": "2026-12-18T00:10:00.000Z",
+                    "result": "succeeded",
+                    "hostId": "host-1",
+                    "verifier": {
+                      "actor": "verifier-2",
+                      "role": "qa",
+                      "hostId": "host-1"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "log": [
+        {
+          "type": "item.added",
+          "seq": 1,
+          "payload": {
+            "id": "T-1"
+          }
+        },
+        {
+          "type": "evidence.dispatched",
+          "seq": 43,
+          "payload": {
+            "item": "T-1",
+            "id": "run-1/d-1/a-1",
+            "attempt": {
+              "runId": "run-1",
+              "dispatchId": "d-1",
+              "itemId": "T-1",
+              "attemptId": "a-1"
+            },
+            "worker": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "kinds": ["test-run"],
+            "seq": 43,
+            "at": "2026-12-18T00:05:00.000Z"
+          }
+        },
+        {
+          "type": "evidence.subject",
+          "seq": 44,
+          "payload": {
+            "item": "T-1",
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stage": "delivered",
+            "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "seq": 44,
+            "at": "2026-12-18T00:05:00.000Z"
+          }
+        },
+        {
+          "type": "evidence.accepted",
+          "seq": 50,
+          "payload": {
+            "item": "T-1",
+            "id": "run-1/d-1/a-1",
+            "attempt": {
+              "runId": "run-1",
+              "dispatchId": "d-1",
+              "itemId": "T-1",
+              "attemptId": "a-1"
+            },
+            "worker": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "hostId": "host-1",
+            "outcome": "succeeded",
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "profileRevision": "scrum@1",
+            "since": 42,
+            "seq": 50,
+            "at": "2026-12-18T00:10:00.000Z",
+            "scope": ["src/a.ts"],
+            "evidence": [
+              {
+                "kind": "test-run",
+                "ref": "ci/run/1",
+                "at": "2026-12-18T00:10:00.000Z",
+                "result": "succeeded",
+                "hostId": "host-1",
+                "verifier": {
+                  "actor": "verifier-2",
+                  "role": "qa",
+                  "hostId": "host-1"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   },
   "cases": [
@@ -576,7 +865,7 @@
       }
     },
     {
-      "name": "grant expired",
+      "name": "N8: grant expired",
       "check": "grant",
       "now": "2026-12-18T01:00:00.000Z",
       "consumed": [],
@@ -586,7 +875,7 @@
       }
     },
     {
-      "name": "grant replayed",
+      "name": "N10: grant replayed",
       "check": "grant",
       "now": "2026-12-18T00:30:00.000Z",
       "consumed": ["g-1"],
@@ -596,12 +885,183 @@
       }
     },
     {
-      "name": "grant for another attempt",
+      "name": "N11: grant for another attempt",
       "check": "grant",
       "now": "2026-12-18T00:30:00.000Z",
       "consumed": [],
       "set": {
         "/request/attempt/attemptId": "a-2"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "N1: grant without brief digest and profile revision is denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "remove": ["/grant/inputDigest", "/grant/profileRevision"],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant and request both without brief digest and profile revision are denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "remove": [
+        "/grant/inputDigest",
+        "/grant/profileRevision",
+        "/request/inputDigest",
+        "/request/profileRevision"
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "N2: grant for another resource",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/resource": "git:acme/beta-web#main"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "N3: grant for another action",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/action": "git.force-push"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "N4: grant for another actor",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/actor": "agent-8"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "N5: grant for another brief digest",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/inputDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "N6: grant for another profile revision",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/profileRevision": "scrum@2"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "N7: grant whose workflowRevision is not seq:<n> is denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/workflowRevision": "42"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant whose workflowRevision ends in a newline is denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/workflowRevision": "seq:42\n"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "grant whose workflowRevision has a non-ASCII digit is denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/workflowRevision": "seq:٤"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "an extra workflowRevision in the request is not compared",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/request/workflowRevision": "seq:99"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "N12: equal malformed digests are denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/inputDigest": "sha256:short",
+        "/request/inputDigest": "sha256:short"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "equal digests with a trailing newline are denied",
+      "check": "grant",
+      "now": "2026-12-18T00:30:00.000Z",
+      "consumed": [],
+      "set": {
+        "/grant/inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+        "/request/inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
       },
       "expect": {
         "ok": false,
@@ -855,7 +1315,7 @@
       }
     },
     {
-      "name": "grant not yet valid is denied",
+      "name": "N9: grant not yet valid is denied",
       "check": "grant",
       "now": "2026-12-17T23:59:59.000Z",
       "consumed": [],
@@ -1179,6 +1639,1522 @@
       "expect": {
         "ok": false,
         "codes": ["grant-denied"]
+      }
+    },
+    {
+      "name": "brief: non-ASCII text, fractions and a key outside the BMP",
+      "check": "brief-text",
+      "facts": {
+        "note": "ตรวจ — é",
+        "ratio": 0.1,
+        "big": 1e21,
+        "small": 1e-7,
+        "｡": 1,
+        "𝄞": 2
+      },
+      "expect": {
+        "ok": true,
+        "totals": "{\"acceptance\":[\"parses the sample\"],\"adlc\":\"brief\",\"do_not\":[],\"facts\":{\"big\":1e+21,\"note\":\"ตรวจ — é\",\"ratio\":0.1,\"small\":1e-7,\"𝄞\":2,\"｡\":1},\"item\":{\"acceptance\":[\"parses the sample\"],\"dependsOn\":[],\"id\":\"T-1\",\"stage\":\"build\",\"title\":\"Add the parser\",\"type\":\"task\"},\"role\":{\"canApprove\":[],\"capabilities\":[\"deliver\"],\"do_not\":[],\"id\":\"dev\",\"inputs\":[],\"outputs\":[]},\"upstream\":[],\"v\":1}"
+      }
+    },
+    {
+      "name": "brief: left-out fields give the same text",
+      "check": "brief-text",
+      "facts": {
+        "note": "ตรวจ — é",
+        "ratio": 0.1,
+        "big": 1e21,
+        "small": 1e-7,
+        "｡": 1,
+        "𝄞": 2
+      },
+      "set": {
+        "/dispatch/brief/item/status": "todo",
+        "/dispatch/brief/item/priority": 9,
+        "/dispatch/brief/invariants": ["budget 1 left"],
+        "/dispatch/brief/budgetRemaining": {
+          "tokens": 1
+        },
+        "/dispatch/brief/modelTier": "large"
+      },
+      "expect": {
+        "ok": true,
+        "totals": "{\"acceptance\":[\"parses the sample\"],\"adlc\":\"brief\",\"do_not\":[],\"facts\":{\"big\":1e+21,\"note\":\"ตรวจ — é\",\"ratio\":0.1,\"small\":1e-7,\"𝄞\":2,\"｡\":1},\"item\":{\"acceptance\":[\"parses the sample\"],\"dependsOn\":[],\"id\":\"T-1\",\"stage\":\"build\",\"title\":\"Add the parser\",\"type\":\"task\"},\"role\":{\"canApprove\":[],\"capabilities\":[\"deliver\"],\"do_not\":[],\"id\":\"dev\",\"inputs\":[],\"outputs\":[]},\"upstream\":[],\"v\":1}"
+      }
+    },
+    {
+      "name": "brief: a relevant field gives another text",
+      "check": "brief-text",
+      "facts": {
+        "note": "ตรวจ — é",
+        "ratio": 0.1,
+        "big": 1e21,
+        "small": 1e-7,
+        "｡": 1,
+        "𝄞": 2
+      },
+      "set": {
+        "/dispatch/brief/item/acceptance": ["parses B"]
+      },
+      "expect": {
+        "ok": true,
+        "totals": "{\"acceptance\":[\"parses the sample\"],\"adlc\":\"brief\",\"do_not\":[],\"facts\":{\"big\":1e+21,\"note\":\"ตรวจ — é\",\"ratio\":0.1,\"small\":1e-7,\"𝄞\":2,\"｡\":1},\"item\":{\"acceptance\":[\"parses B\"],\"dependsOn\":[],\"id\":\"T-1\",\"stage\":\"build\",\"title\":\"Add the parser\",\"type\":\"task\"},\"role\":{\"canApprove\":[],\"capabilities\":[\"deliver\"],\"do_not\":[],\"id\":\"dev\",\"inputs\":[],\"outputs\":[]},\"upstream\":[],\"v\":1}"
+      }
+    },
+    {
+      "name": "brief: lists without an order are sorted by code unit",
+      "check": "brief-text",
+      "facts": {
+        "note": "ตรวจ — é",
+        "ratio": 0.1,
+        "big": 1e21,
+        "small": 1e-7,
+        "｡": 1,
+        "𝄞": 2
+      },
+      "set": {
+        "/dispatch/brief/item/dependsOn": ["｡", "𝄞", "b", "B"]
+      },
+      "expect": {
+        "ok": true,
+        "totals": "{\"acceptance\":[\"parses the sample\"],\"adlc\":\"brief\",\"do_not\":[],\"facts\":{\"big\":1e+21,\"note\":\"ตรวจ — é\",\"ratio\":0.1,\"small\":1e-7,\"𝄞\":2,\"｡\":1},\"item\":{\"acceptance\":[\"parses the sample\"],\"dependsOn\":[\"B\",\"b\",\"𝄞\",\"｡\"],\"id\":\"T-1\",\"stage\":\"build\",\"title\":\"Add the parser\",\"type\":\"task\"},\"role\":{\"canApprove\":[],\"capabilities\":[\"deliver\"],\"do_not\":[],\"id\":\"dev\",\"inputs\":[],\"outputs\":[]},\"upstream\":[],\"v\":1}"
+      }
+    },
+    {
+      "name": "brief: an item without an acceptance list is refused",
+      "check": "brief-text",
+      "facts": {
+        "note": "ตรวจ — é",
+        "ratio": 0.1,
+        "big": 1e21,
+        "small": 1e-7,
+        "｡": 1,
+        "𝄞": 2
+      },
+      "set": {
+        "/dispatch/brief/item/acceptance": null
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "brief: facts that are not an object are refused",
+      "check": "brief-text",
+      "facts": [],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "profile: the rules of a board",
+      "check": "profile-text",
+      "expect": {
+        "ok": true,
+        "totals": "{\"adlc\":\"profile\",\"agreements\":[\"review every change\"],\"config\":{\"maxExpedite\":1,\"wip\":{\"dev\":3}},\"methodology\":\"kanban\",\"stages\":[{\"entryPolicy\":[],\"exitPolicy\":[],\"id\":\"dev\",\"review\":false}],\"v\":1}"
+      }
+    },
+    {
+      "name": "profile: a wipLimit and a name give the same text",
+      "check": "profile-text",
+      "set": {
+        "/profile/stages/0/wipLimit": 9,
+        "/profile/stages/0/name": "Dev"
+      },
+      "expect": {
+        "ok": true,
+        "totals": "{\"adlc\":\"profile\",\"agreements\":[\"review every change\"],\"config\":{\"maxExpedite\":1,\"wip\":{\"dev\":3}},\"methodology\":\"kanban\",\"stages\":[{\"entryPolicy\":[],\"exitPolicy\":[],\"id\":\"dev\",\"review\":false}],\"v\":1}"
+      }
+    },
+    {
+      "name": "profile: another config gives another text",
+      "check": "profile-text",
+      "set": {
+        "/profile/config/wip/dev": 4
+      },
+      "expect": {
+        "ok": true,
+        "totals": "{\"adlc\":\"profile\",\"agreements\":[\"review every change\"],\"config\":{\"maxExpedite\":1,\"wip\":{\"dev\":4}},\"methodology\":\"kanban\",\"stages\":[{\"entryPolicy\":[],\"exitPolicy\":[],\"id\":\"dev\",\"review\":false}],\"v\":1}"
+      }
+    },
+    {
+      "name": "profile: non-ASCII agreements and keys outside the BMP",
+      "check": "profile-text",
+      "set": {
+        "/profile/agreements": ["ห้ามข้าม review"],
+        "/profile/config": {
+          "｡": 0.5,
+          "𝄞": -2.5
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": "{\"adlc\":\"profile\",\"agreements\":[\"ห้ามข้าม review\"],\"config\":{\"𝄞\":-2.5,\"｡\":0.5},\"methodology\":\"kanban\",\"stages\":[{\"entryPolicy\":[],\"exitPolicy\":[],\"id\":\"dev\",\"review\":false}],\"v\":1}"
+      }
+    },
+    {
+      "name": "profile: a stage without an id is refused",
+      "check": "profile-text",
+      "set": {
+        "/profile/stages/0/id": ""
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "authorization: request, issue, use",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request"
+        },
+        {
+          "op": "issue",
+          "grantId": "g-1",
+          "by": {
+            "issuedBy": "human",
+            "expiresAt": "2026-12-18T00:30:00.000Z"
+          },
+          "now": "2026-12-18T00:01:00.000Z"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "consumed",
+            "uses": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: a once grant is used once",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request"
+        },
+        {
+          "op": "issue",
+          "grantId": "g-1",
+          "by": {
+            "issuedBy": "human",
+            "expiresAt": "2026-12-18T00:30:00.000Z"
+          },
+          "now": "2026-12-18T00:01:00.000Z"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "consumed",
+            "uses": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: an attempt grant is counted",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "use": "attempt"
+          }
+        },
+        {
+          "op": "issue",
+          "grantId": "g-1",
+          "by": {
+            "issuedBy": "human",
+            "expiresAt": "2026-12-18T00:30:00.000Z"
+          },
+          "now": "2026-12-18T00:01:00.000Z"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "issued",
+            "uses": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: revoked before the use",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request"
+        },
+        {
+          "op": "issue",
+          "grantId": "g-1",
+          "by": {
+            "issuedBy": "human",
+            "expiresAt": "2026-12-18T00:30:00.000Z"
+          },
+          "now": "2026-12-18T00:01:00.000Z"
+        },
+        {
+          "op": "end",
+          "grantId": "g-1",
+          "to": "revoked",
+          "why": {
+            "by": "human",
+            "reason": "stop"
+          },
+          "now": "2026-12-18T00:03:00.000Z"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "revoked",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: revoked after the use keeps the record consumed",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request"
+        },
+        {
+          "op": "issue",
+          "grantId": "g-1",
+          "by": {
+            "issuedBy": "human",
+            "expiresAt": "2026-12-18T00:30:00.000Z"
+          },
+          "now": "2026-12-18T00:01:00.000Z"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z"
+        },
+        {
+          "op": "end",
+          "grantId": "g-1",
+          "to": "revoked",
+          "why": {
+            "by": "human",
+            "reason": "stop"
+          },
+          "now": "2026-12-18T00:03:00.000Z"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "consumed",
+            "uses": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: not issued yet",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "requested",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: expired at the use",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request"
+        },
+        {
+          "op": "issue",
+          "grantId": "g-1",
+          "by": {
+            "issuedBy": "human",
+            "expiresAt": "2026-12-18T00:30:00.000Z"
+          },
+          "now": "2026-12-18T00:01:00.000Z"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:30:00.000Z"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "issued",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: another resource at the use",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request"
+        },
+        {
+          "op": "issue",
+          "grantId": "g-1",
+          "by": {
+            "issuedBy": "human",
+            "expiresAt": "2026-12-18T00:30:00.000Z"
+          },
+          "now": "2026-12-18T00:01:00.000Z"
+        },
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z",
+          "set": {
+            "resource": "git:acme/beta-web#main"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "issued",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: unknown grant id",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "use",
+          "grantId": "g-1",
+          "now": "2026-12-18T00:02:00.000Z"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-key"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: the same grant id twice",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request"
+        },
+        {
+          "op": "request"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "requested",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: a superseded record is not revoked",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request"
+        },
+        {
+          "op": "end",
+          "grantId": "g-1",
+          "to": "superseded",
+          "why": {
+            "by": "human",
+            "reason": "stop"
+          },
+          "now": "2026-12-18T00:03:00.000Z"
+        },
+        {
+          "op": "end",
+          "grantId": "g-1",
+          "to": "revoked",
+          "why": {
+            "by": "human",
+            "reason": "stop"
+          },
+          "now": "2026-12-18T00:03:00.000Z"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-transition"],
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "superseded",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: a bidirectional character in the resource is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#\u202eniam"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a zero-width character in the action is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "action": "git\u200b.push"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a control character in the actor is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\u0007"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a tag character in the actor is refused (N83)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\udb40\udc41"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: names in other scripts and an emoji are accepted",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#ไทย/日本/🚀"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "requested",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "authorization: workflowRevision with a trailing newline is refused",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "workflowRevision": "seq:1\n"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: workflowRevision with a non-ASCII digit is refused",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "workflowRevision": "seq:٤"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: digest with a trailing newline is refused",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: grant id with a trailing newline is refused",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "grantId": "g-1\n"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: time with a trailing newline is refused",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "requestedAt": "2026-12-18T00:00:00.000Z\n"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: time with a non-ASCII digit is refused",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "requestedAt": "202٦-12-18T00:00:00.000Z"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a Hangul filler in the actor is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\u3164"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a no-break space in the resource is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#ma\u00a0in"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a variation selector in the action is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "action": "git\ufe0f.push"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a musical format character outside the BMP is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "actor": "agent-7\ud834\udd73"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: a space at the end of the resource is refused (N118)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "git:o/r#main "
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": []
+      }
+    },
+    {
+      "name": "authorization: spaces inside a name are accepted (P30)",
+      "check": "authorization",
+      "ops": [
+        {
+          "op": "request",
+          "set": {
+            "resource": "the main board"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": [
+          {
+            "grantId": "g-1",
+            "status": "requested",
+            "uses": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "acceptance: a completed report is kept",
+      "check": "acceptance",
+      "seq": 50,
+      "scope": ["src/a.ts"],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "outcome": "succeeded",
+          "evidence": [
+            {
+              "kind": "test-run",
+              "ref": "ci/run/1",
+              "at": "2026-12-18T00:10:00.000Z",
+              "result": "succeeded",
+              "hostId": "host-1",
+              "verifier": {
+                "actor": "verifier-2",
+                "role": "qa",
+                "hostId": "host-1"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "acceptance: a failed report keeps its outcome",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/report/result": "failed",
+        "/report/evidence/0/result": "failed"
+      },
+      "expect": {
+        "ok": true,
+        "totals": {
+          "outcome": "failed",
+          "evidence": [
+            {
+              "kind": "test-run",
+              "ref": "ci/run/1",
+              "at": "2026-12-18T00:10:00.000Z",
+              "result": "failed",
+              "hostId": "host-1",
+              "verifier": {
+                "actor": "verifier-2",
+                "role": "qa",
+                "hostId": "host-1"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "acceptance: evidence of another commit",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/subject/commit": "ffffffffffffffffffffffffffffffffffffffff"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["stale-evidence"]
+      }
+    },
+    {
+      "name": "acceptance: evidence of another artifact",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/subject/artifactDigest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["wrong-artifact"]
+      }
+    },
+    {
+      "name": "acceptance: an untrusted host",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/context/trustedHosts": ["host-2"]
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["forged-attestation"]
+      }
+    },
+    {
+      "name": "acceptance: a reserved kind of evidence",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/report/evidence/0/kind": "policy:x"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "acceptance: an empty scope",
+      "check": "acceptance",
+      "seq": 50,
+      "scope": [],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "acceptance: a dispatch revision with a trailing newline",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/dispatch/revisions/workflowRevision": "seq:1\n"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "acceptance: a dispatch revision with a non-ASCII digit",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/dispatch/revisions/workflowRevision": "seq:٤"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "acceptance: an input digest with a trailing newline",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/dispatch/revisions/inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+        "/report/inputDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "acceptance: a harness digest with a trailing newline",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/report/evidence/0/harnessDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "standing: current",
+      "check": "standing",
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "standing: reworked",
+      "check": "standing",
+      "set": {
+        "/standing/facts/reworked": [43]
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["reworked"]
+      }
+    },
+    {
+      "name": "standing: a rework before the dispatch does not count",
+      "check": "standing",
+      "set": {
+        "/standing/facts/reworked": [42]
+      },
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "standing: edited and config changed",
+      "check": "standing",
+      "set": {
+        "/standing/facts/edited": [43],
+        "/standing/facts/config": [44]
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["edited", "config-changed"]
+      }
+    },
+    {
+      "name": "standing: another subject, then the first again",
+      "check": "standing",
+      "set": {
+        "/standing/facts/subjects": [
+          {
+            "commit": "ffffffffffffffffffffffffffffffffffffffff",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stage": "delivered",
+            "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "seq": 43,
+            "at": "2026-12-18T00:05:00.000Z"
+          },
+          {
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stage": "delivered",
+            "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "seq": 44,
+            "at": "2026-12-18T00:05:00.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["other-subject"]
+      }
+    },
+    {
+      "name": "standing: integrated",
+      "check": "standing",
+      "set": {
+        "/standing/facts/subjects": [
+          {
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stage": "delivered",
+            "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "seq": 43,
+            "at": "2026-12-18T00:05:00.000Z"
+          },
+          {
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "artifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stage": "integrated",
+            "hostId": "host-1",
+            "by": {
+              "actor": "agent-7",
+              "role": "dev"
+            },
+            "seq": 44,
+            "at": "2026-12-18T00:05:00.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["integrated"]
+      }
+    },
+    {
+      "name": "standing: a change inside the scope",
+      "check": "standing",
+      "set": {
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "r2",
+            "paths": ["src/a.ts"]
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["repo-changed"]
+      }
+    },
+    {
+      "name": "standing: a change outside the scope",
+      "check": "standing",
+      "set": {
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "r2",
+            "paths": ["src/b.ts"]
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "standing: a change that is the report's own commit",
+      "check": "standing",
+      "set": {
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "0123456789abcdef0123456789abcdef01234567",
+            "paths": ["src/a.ts"]
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "standing: without a scope every change counts",
+      "check": "standing",
+      "set": {
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "r2",
+            "paths": ["src/b.ts"]
+          }
+        ]
+      },
+      "remove": ["/standing/record/scope"],
+      "expect": {
+        "ok": true,
+        "totals": ["repo-changed"]
+      }
+    },
+    {
+      "name": "acceptance: no recorded dispatch",
+      "check": "acceptance",
+      "seq": 50,
+      "remove": ["/dispatched"],
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-key"]
+      }
+    },
+    {
+      "name": "acceptance: the recorded dispatch names another worker",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/dispatched/worker/actor": "agent-8"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["wrong-dispatch"]
+      }
+    },
+    {
+      "name": "acceptance: the recorded dispatch is of another attempt",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/dispatched/attempt/attemptId": "a-2"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["wrong-attempt"]
+      }
+    },
+    {
+      "name": "acceptance: decided after the dispatch was recorded",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/dispatched/seq": 41
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "acceptance: a verifier with a zero-width joiner in the name (N118)",
+      "check": "acceptance",
+      "seq": 50,
+      "set": {
+        "/report/evidence/0/verifier/actor": "verifier-2\u034f"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"]
+      }
+    },
+    {
+      "name": "standing: a change under a folder of the scope",
+      "check": "standing",
+      "set": {
+        "/standing/record/scope": ["src"],
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "r2",
+            "paths": ["src/a.ts"]
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["repo-changed"]
+      }
+    },
+    {
+      "name": "standing: a folder with a longer name is outside the scope",
+      "check": "standing",
+      "set": {
+        "/standing/record/scope": ["src"],
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "r2",
+            "paths": ["src2/a.ts"]
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "standing: a file with a longer name is outside the scope",
+      "check": "standing",
+      "set": {
+        "/standing/record/scope": ["src/a.ts"],
+        "/standing/facts/changes": [
+          {
+            "seq": 43,
+            "revision": "r2",
+            "paths": ["src/a.ts.md"]
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "fails-kind: a crashed run started for the kind",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": ["test-run"],
+      "set": {
+        "/standing/record/outcome": "crashed"
+      },
+      "expect": {
+        "ok": true,
+        "totals": true
+      }
+    },
+    {
+      "name": "fails-kind: a crashed run started for another kind",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": ["lint"],
+      "set": {
+        "/standing/record/outcome": "crashed"
+      },
+      "expect": {
+        "ok": true,
+        "totals": false
+      }
+    },
+    {
+      "name": "fails-kind: a crashed run started for no kind",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": [],
+      "set": {
+        "/standing/record/outcome": "crashed"
+      },
+      "expect": {
+        "ok": true,
+        "totals": false
+      }
+    },
+    {
+      "name": "fails-kind: a crashed run nobody knows the kinds of",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "set": {
+        "/standing/record/outcome": "crashed"
+      },
+      "expect": {
+        "ok": true,
+        "totals": true
+      }
+    },
+    {
+      "name": "fails-kind: a run that succeeded",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": ["test-run"],
+      "expect": {
+        "ok": true,
+        "totals": false
+      }
+    },
+    {
+      "name": "fails-kind: a failed run that brought evidence of the kind",
+      "check": "fails-kind",
+      "kind": "test-run",
+      "kinds": ["test-run"],
+      "set": {
+        "/standing/record/outcome": "failed",
+        "/standing/record/evidence": [
+          {
+            "kind": "test-run",
+            "ref": "ci/run/1",
+            "at": "2026-12-18T00:10:00.000Z",
+            "result": "succeeded",
+            "hostId": "host-1",
+            "verifier": {
+              "actor": "verifier-2",
+              "role": "qa",
+              "hostId": "host-1"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "totals": false
+      }
+    },
+    {
+      "name": "evidence-book: agrees with the log",
+      "check": "evidence-book",
+      "expect": {
+        "ok": true,
+        "totals": ["T-1"]
+      }
+    },
+    {
+      "name": "evidence-book: no book and no event of it",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/log": []
+      },
+      "remove": ["/evidence/book"],
+      "expect": {
+        "ok": true,
+        "totals": []
+      }
+    },
+    {
+      "name": "evidence-book: no book, but the events of one",
+      "check": "evidence-book",
+      "remove": ["/evidence/book"],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/events/43", "/events/44", "/events/50"]
+      }
+    },
+    {
+      "name": "evidence-book: a report is gone and its event is not",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/reports": []
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/events/50"]
+      }
+    },
+    {
+      "name": "evidence-book: a subject differs from its event",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/subjects/0/stage": "integrated"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/book/items/T-1/subjects/0"]
+      }
+    },
+    {
+      "name": "evidence-book: an event is gone",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/log/1/type": "note"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/book/items/T-1/dispatches/0"]
+      }
+    },
+    {
+      "name": "evidence-book: a report without its dispatch",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/dispatches": []
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/book/items/T-1/reports/0/id"]
+      }
+    },
+    {
+      "name": "evidence-book: the event keys in another order are the same data",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/log/1/payload": {
+          "at": "2026-12-18T00:05:00.000Z",
+          "seq": 43,
+          "kinds": ["test-run"],
+          "worker": {
+            "role": "dev",
+            "actor": "agent-7"
+          },
+          "attempt": {
+            "attemptId": "a-1",
+            "itemId": "T-1",
+            "dispatchId": "d-1",
+            "runId": "run-1"
+          },
+          "id": "run-1/d-1/a-1",
+          "item": "T-1"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": ["T-1"]
+      }
+    },
+    {
+      "name": "evidence-book: a blank filler in the actor of a dispatch (N118)",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/dispatches/0/worker/actor": "agent-7\u3164",
+        "/evidence/book/items/T-1/reports/0/worker/actor": "agent-7\u3164"
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": [
+          "/book/items/T-1/dispatches/0/worker/actor",
+          "/book/items/T-1/reports/0/worker/actor"
+        ]
+      }
+    },
+    {
+      "name": "evidence-book: a trailing space in the actor of a subject (N118)",
+      "check": "evidence-book",
+      "set": {
+        "/evidence/book/items/T-1/subjects/0/by/actor": "agent-7 "
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["/book/items/T-1/subjects/0/by/actor"]
       }
     }
   ]
