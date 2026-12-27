@@ -3,6 +3,7 @@
 import { canonicalJson } from "../common/adlc/canonical.ts";
 import { plainCopy } from "../common/adlc/evidence-book.ts";
 import type { AttemptRef, ContractId, Digest, Timestamp } from "../common/adlc/types.ts";
+import { fail } from "../core/errors.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { readExt, writeExt } from "../interface/ext.ts";
 import { untrustedPasses } from "../interface/untrusted-passes.ts";
@@ -85,9 +86,14 @@ function guardOf<N extends string>(
   return text.ok ? sha256(text.value) : undefined;
 }
 
+const lastSeq = (state: WorkflowState<string>) => state.events.at(-1)?.seq ?? 0;
+/** A position that is still to come would hide every pass until then. */
+const isAhead = (state: WorkflowState<string>, { trustSince = 0 }: { trustSince?: number }) =>
+  !(trustSince <= lastSeq(state));
+
 /**
  * The event position from which `untrustedPasses` has to look: the operator's `trustSince`, or the
- * end of the last commit after which there was none.
+ * end of the last commit after which there was none. Throws for a `trustSince` after the last event.
  */
 export function trustStart<N extends string>(
   state: WorkflowState<N>,
@@ -95,9 +101,15 @@ export function trustStart<N extends string>(
   sha256: DigestPort["sha256"],
 ): number {
   const own = options.trustSince ?? 0;
+  const last = lastSeq(state);
+  if (isAhead(state, options))
+    fail(
+      "config-invalid",
+      `trustSince ${own} is after the last event (seq:${last})`,
+      "set it to the last position that a person has looked at",
+    );
   const stored = readExt<{ upTo?: unknown; guard?: unknown } | null>(state, TRUST_KEY);
   const upTo = stored?.upTo;
-  const last = state.events.at(-1)?.seq ?? 0;
   if (typeof upTo !== "number" || !Number.isSafeInteger(upTo) || upTo < 0 || upTo > last)
     return own;
   return stored?.guard === guardOf(options, sha256) ? Math.max(own, upTo) : own;
@@ -110,11 +122,11 @@ function moveTrust<N extends string>(
   sha256: DigestPort["sha256"],
 ): WorkflowState<N> {
   const { evidence, trustedHosts } = options;
-  if (evidence === "none") return state;
+  if (evidence === "none" || isAhead(state, options)) return state;
   const since = trustStart(state, options, sha256);
   if (untrustedPasses(state, { ...evidence, trustedHosts }, since).length) return state;
   const guard = guardOf(options, sha256);
-  const upTo = state.events.at(-1)?.seq ?? 0;
+  const upTo = lastSeq(state);
   return guard === undefined ? state : writeExt(state, TRUST_KEY, { upTo, guard });
 }
 

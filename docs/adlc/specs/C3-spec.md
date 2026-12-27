@@ -404,7 +404,7 @@ export type MethodologyAt<N extends string = string> = (now: Timestamp) => Metho
 
 **`planLaunch`**, in this order, all in one state:
 
-1. `untrustedPasses` since `trustStart` (`ingest.ts`: `trustSince`, or the end of the last commit that was clean) is not empty: `untrusted-pass`, nothing is planned. A person looks, and the operator moves `trustSince` on.
+1. `untrustedPasses` since `trustStart` (`ingest.ts`: `trustSince`, or the end of the last commit that was clean) is not empty: `untrusted-pass`, nothing is planned. A person looks, and the operator moves `trustSince` on. A `trustSince` after the last event is a broken configuration (`config-invalid`): nothing is planned.
 2. Settle the answers of persons (section 3), then the attempts whose item left.
 3. For each item with an open grant: `supersedeStale` with its present texts. A record in `superseded` with `started: true` (also from `requestAuthorization` in step 6) is treated as a revoke after use: cancel the attempt and reconcile (section 7, W7).
 4. For each queued attempt, oldest first: build `Current` from the **stored** attempt and the present texts, call `consumeAuthorization` with `purpose: "start"`. Accepted: launch it. Refused while the request is still open: leave it. So is an approval whose `issuedAt` is later than now. Closed by a plain `decide()` that approved: a new request with a new grant id. Refused otherwise: `denied`, as in section 3.

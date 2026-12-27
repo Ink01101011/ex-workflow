@@ -19,6 +19,7 @@ import { scrum } from "../methodologies/scrum/index.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { recordSeal, settleLeft } from "./charge.ts";
 import { endRun } from "./end-run.ts";
+import { errorCode } from "./error-code.ts";
 import { memoryStore, type MemoryStore, type When } from "./fake-host.ts";
 import {
   at,
@@ -643,7 +644,8 @@ test("a clean answer about untrusted passes moves the start of the next question
   const last = s.events.at(-1)!.seq;
   assert.equal(trustStart(s, b.options, sha256), last);
   // the operator can be further, and another guard starts again
-  assert.equal(trustStart(s, { ...b.options, trustSince: last + 5 }, sha256), last + 5);
+  const longer = { ...s, events: [...s.events, { ...s.events.at(-1)!, seq: last + 5 }] };
+  assert.equal(trustStart(longer, { ...b.options, trustSince: last + 5 }, sha256), last + 5);
   assert.equal(trustStart(s, { ...b.options, trustSince: 2 }, sha256), last);
   const more = { ...b.options, trustedHosts: ["host-1", "host-2"] };
   assert.equal(trustStart(s, more, sha256), 0);
@@ -653,6 +655,22 @@ test("a clean answer about untrusted passes moves the start of the next question
   const plain = bench();
   const t = done(plain, plain.state, receiptOf(plain.state)).state;
   assert.equal((t.ext as Record<string, unknown>)["integrated-trust"], undefined);
+});
+
+test("a trustSince after the last event is a broken configuration, and no receipt gets lost by it", () => {
+  const b = guarded();
+  const last = b.state.events.at(-1)!.seq;
+  const since = (trustSince: number) => ({ ...b.options, trustSince });
+  assert.equal(trustStart(b.state, since(last), sha256), last);
+  for (const wrong of [last + 1, 1_000_000, Number.NaN])
+    assert.throws(
+      () => trustStart(b.state, since(wrong), sha256),
+      (e) => errorCode(e) === "config-invalid" && /after the last event/.test((e as Error).message),
+    );
+  const r = done(b, b.state, receiptOf(b.state), 20, { options: since(1_000_000) });
+  assert.equal(r.kind, "committed");
+  // the commit does not take the wrong position for a clean one
+  assert.equal(trustStart(r.state, b.options, sha256), 0);
 });
 
 test("a stored position that cannot be true is not used", () => {
