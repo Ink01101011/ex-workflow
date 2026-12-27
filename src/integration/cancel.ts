@@ -5,6 +5,7 @@ import type { WorkflowState } from "../core/types.ts";
 import { authorizationsOf } from "../interface/authorization-current.ts";
 import { revokeAuthorization } from "../interface/authorization.ts";
 import { personProblems } from "./answer.ts";
+import { RAN_OUT } from "./effect.ts";
 import { boundPorts } from "./limits.ts";
 import { askCancel } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
@@ -18,6 +19,7 @@ import {
   type Attempt,
   type Decision,
 } from "./record.ts";
+import { quote } from "./questions.ts";
 import { endUnstarted } from "./unstarted.ts";
 import { updateState } from "./update.ts";
 
@@ -139,16 +141,24 @@ function decideRevoke<N extends string>(
   };
   if (grant.status === "revoked" || grant.revokeAfterUse)
     return { answer: done(state, grant.uses > 0) };
-  const revoked = revokeAuthorization(state, { grantId, by, reason }, now);
-  if (!revoked.ok) return { answer: { ok: false, refusals: revoked.rejections } };
-  const { state: closed, started } = revoked.value;
-  if (!started || attemptIn(closed)?.state !== "running")
-    return { state: closed, answer: done(closed, started) };
-  const why = `grant ${grantId} was used and is revoked`;
-  const stopping = requestCancel(closed, attemptId, { by, reason: why }, now);
-  if (!stopping.answer.ok) return { answer: stopping.answer };
-  const s = stopping.state ?? closed;
-  return { state: s, answer: done(s, started) };
+  let closed = state;
+  let why = `grant ${grantId} was used and is revoked`;
+  // its time is over, but its use was good until now: only its run is left to stop
+  const ranOut = grant.uses > 0 && grant.ended?.reason === RAN_OUT;
+  if (ranOut) why += `: ${quote(reason)}`;
+  else {
+    const revoked = revokeAuthorization(state, { grantId, by, reason }, now);
+    if (!revoked.ok) return { answer: { ok: false, refusals: revoked.rejections } };
+    closed = revoked.value.state;
+    if (!revoked.value.started) return { state: closed, answer: done(closed, false) };
+  }
+  let s = closed;
+  if (attemptIn(closed)?.state === "running") {
+    const stopping = requestCancel(closed, attemptId, { by, reason: why }, now);
+    if (!stopping.answer.ok) return { answer: stopping.answer };
+    s = stopping.state ?? closed;
+  }
+  return { ...(s === state ? {} : { state: s }), answer: done(s, true) };
 }
 
 /**

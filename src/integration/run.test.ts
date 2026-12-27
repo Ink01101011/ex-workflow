@@ -16,6 +16,7 @@ import { scrum } from "../methodologies/scrum/index.ts";
 import { heldTokens } from "./admission.ts";
 import { answerPending } from "./answer.ts";
 import { cancelAttempt, revokeGrant } from "./cancel.ts";
+import { authorizeEffect, requestEffect } from "./effect.ts";
 import { driveFacts } from "./facts.ts";
 import { fakeHost, memoryStore, type FakeHost, type FakeHostOptions } from "./fake-host.ts";
 import { at, D, optionsFixture } from "./fixtures.ts";
@@ -400,6 +401,130 @@ test("P1, X45: scrum: rework, a grant, a gate whose evidence is stale, verified 
   assert.equal(attempts(s).filter((a) => a.outcome === "verified").length, 1);
   assert.equal(s.events.filter((e) => e.type === "gate.passed").length, 1);
   assert.equal(s.iterations[0]!.spent.turns, attempts(s).length);
+  invariants(b, s);
+});
+
+/** Ports whose methods need their `this`, as those of a host that is written with classes. */
+class ClassPorts implements HostPorts {
+  store: HostPorts["store"];
+  clock: HostPorts["clock"];
+  ids: HostPorts["ids"];
+  digest: HostPorts["digest"];
+  runner: HostPorts["runner"];
+  receipts: HostPorts["receipts"];
+  #of: HostPorts;
+  constructor(of: HostPorts) {
+    this.#of = of;
+    this.store = new (class {
+      #p = of.store;
+      load() {
+        return this.#p.load();
+      }
+      save(...a: Parameters<HostPorts["store"]["save"]>) {
+        return this.#p.save(...a);
+      }
+    })();
+    this.clock = new (class {
+      #p = of.clock;
+      now() {
+        return this.#p.now();
+      }
+      wait(...a: Parameters<ClockPort["wait"]>) {
+        return this.#p.wait(...a);
+      }
+    })();
+    this.ids = new (class {
+      #p = of.ids;
+      next(...a: Parameters<HostPorts["ids"]["next"]>) {
+        return this.#p.next(...a);
+      }
+    })();
+    this.digest = new (class {
+      #p = of.digest;
+      sha256(text: string) {
+        return this.#p.sha256(text);
+      }
+    })();
+    this.runner = new (class {
+      #p = of.runner;
+      capacity() {
+        return this.#p.capacity();
+      }
+      start(...a: Parameters<HostPorts["runner"]["start"]>) {
+        return this.#p.start(...a);
+      }
+      status(...a: Parameters<HostPorts["runner"]["status"]>) {
+        return this.#p.status(...a);
+      }
+      cancel(...a: Parameters<HostPorts["runner"]["cancel"]>) {
+        return this.#p.cancel(...a);
+      }
+    })();
+    this.receipts = new (class {
+      #p = of.receipts;
+      pending(...a: Parameters<HostPorts["receipts"]["pending"]>) {
+        return this.#p.pending(...a);
+      }
+      read(...a: Parameters<HostPorts["receipts"]["read"]>) {
+        return this.#p.read(...a);
+      }
+      acknowledge(...a: Parameters<HostPorts["receipts"]["acknowledge"]>) {
+        return this.#p.acknowledge(...a);
+      }
+    })();
+  }
+  facts() {
+    return this.#of.facts();
+  }
+}
+
+test("ports written as classes: a job with grants, an effect, a cancel, a gate and a verification", async () => {
+  const { state, options } = sprint();
+  const rule = { issuer: "human" as const, use: "once" as const, maxTtlMs: 3_600_000 };
+  const policy = { actions: { "run.start": rule, "git.push": rule } };
+  const plain = bench(state, {
+    options: { ...options, ...grantFor("developer"), policy },
+    acts: { "T-1": ["hang", { ...EVIDENCE, after: 60 }, EVIDENCE] },
+  });
+  const b: Bench = { ...plain, store: plain.store, ports: new ClassPorts(plain.ports) };
+  const running = async () => attempts(await load(b)).find((a) => a.state === "running")!;
+  let permit: unknown;
+  const effectOf = async () => {
+    const { ref, lease, actor, inputDigest, profileRevision } = await running();
+    const what = { action: "git.push", resource: "git:o/r#main" };
+    const ask = { ...what, attemptId: ref.attemptId, by: "host" };
+    const { grantId } = value(await requestEffect(b.ports, b.options, ask));
+    await approves(b, (await load(b)).pending.at(-1)!);
+    const request = { ...what, actor, attempt: ref, inputDigest, profileRevision };
+    const use = { grantId, request, effectKey: "push-1", fence: lease!.token };
+    permit = await authorizeEffect(b.ports, b.options, use);
+  };
+  const stopIt = async () => {
+    const { ref } = await running();
+    value(await cancelAttempt(b.ports, b.options, ref.attemptId, byHand));
+    const [order] = b.h.starts;
+    b.h.finish(ref.attemptId, receiptOf(order!, b.clock.now(), stopped as object));
+  };
+  let verified = false;
+  let starts = 0;
+  const person: Person = async (x, question) => {
+    if (question.gate && !verified) {
+      verified = true;
+      return value(await verifyAgain(x.ports, x.options, { item: "T-1", role: "qa", by: "human" }));
+    }
+    await approves(x, question);
+    if (/Grant/.test(question.question)) {
+      const step = [stopIt, effectOf][starts++];
+      if (step) b.clock.later(5000, step);
+    }
+  };
+  const { result } = await work(b, person);
+  const s = await load(b);
+  assert.deepEqual([result.status, stagesOf(s)], ["done", ["T-1 done done"]]);
+  assert.equal((permit as Answer<unknown>).ok, true, JSON.stringify(permit));
+  const ends = attempts(s).map((a) => a.outcome);
+  for (const end of ["cancelled", "accepted", "verified"] as const)
+    assert.ok(ends.includes(end), end);
   invariants(b, s);
 });
 
@@ -1514,6 +1639,80 @@ test("X62: an attempt grant that runs out while its run works does not stop it",
   assert.equal(cancels(b), 0);
 });
 
+test("X62: after a used grant ran out, an edit does not stop its run; nor does one of a single use before", async () => {
+  for (const [use, seconds] of [
+    ["attempt", 1200],
+    ["once", 300],
+    ["once", 1200],
+  ] as const) {
+    const rule = { issuer: "human" as const, use, maxTtlMs: 3_600_000 };
+    const b = bench(board(), {
+      options: {
+        ...grantFor("worker"),
+        pollMs: 30_000,
+        policy: { actions: { "run.start": rule } },
+      },
+      acts: { "T-1": [{ after: 1800 }] },
+    });
+    await approves(b, (await run(b)).pending[0]!);
+    const edit = { acceptance: ["B"] };
+    b.clock.later(seconds * 1000, () =>
+      change(b, (s) => editItem(s, "T-1", edit, SRM, b.clock.now())),
+    );
+    await run(b);
+    const [first] = attempts(await load(b));
+    assert.deepEqual([first!.outcome, first!.cancel], ["accepted", undefined], `${use} ${seconds}`);
+  }
+});
+
+/** The bench with a clock that is ahead by `ahead()` ms. */
+const withClock = (b: Bench, ahead: () => number): HostPorts => ({
+  ...b.ports,
+  clock: { ...b.clock, now: () => new Date(Date.parse(b.clock.now()) + ahead()).toISOString() },
+});
+
+test("the cancel of a person whose clock is ahead gets the time of the runner: its wait ends", async () => {
+  const b = bench(board(), { options: { pollMs: 60_000 }, acts: { "T-1": ["hang"] } });
+  const { attemptMs: _a, ...options } = b.options;
+  b.clock.later(5000, async () => {
+    const { attemptId } = (await only(b)).ref;
+    value(
+      await cancelAttempt(
+        withClock(b, () => 30 * DAY),
+        options,
+        attemptId,
+        byHand,
+      ),
+    );
+  });
+  const r = await run(b);
+  const { cancel, ref } = await only(b);
+  assert.deepEqual(codes(r), [`unsupported-host /attempts/${ref.attemptId}/cancel`]);
+  assert.equal(cancel!.by, byHand.by);
+  assert.ok(Date.parse(cancel!.at) - T0 < 120_000, cancel!.at);
+  assert.ok(b.clock.seconds < 1200, `${b.clock.seconds} s`);
+});
+
+test("a runner whose own clock was ahead for a while brings the deadline of its run back, once", async () => {
+  const b = bench(board(), {
+    options: { pollMs: 60_000, attemptMs: 600_000 },
+    acts: { "T-1": ["hang"] },
+  });
+  let ahead = 30 * DAY;
+  b.clock.later(30_000, () => (ahead = 0));
+  const seen = new Set<string>();
+  const save: HostPorts["store"]["save"] = (state, revision) => {
+    for (const a of attempts(state)) seen.add(a.deadlineAt!);
+    return b.store.save(state, revision);
+  };
+  const r = await run(b, undefined, { ...withClock(b, () => ahead), store: { ...b.store, save } });
+  const { cancel, deadlineAt, ref } = await only(b);
+  assert.deepEqual(codes(r), [`unsupported-host /attempts/${ref.attemptId}/cancel`]);
+  assert.equal(cancel!.by, "system");
+  assert.ok(Date.parse(deadlineAt!) - T0 < 720_000, deadlineAt);
+  assert.equal([...seen].filter(Boolean).length, 2);
+});
+
 test("X61: a state restored from an older copy: its run is unknown, and the loop ends", async () => {
   const b = bench(board(), { acts: { "T-1": ["hang"] } });
   const visit = () => {
@@ -1619,6 +1818,48 @@ test("the deadline is that of the attempt which the write replaces, not of the o
     assert.ok(changed >= 1);
     assert.equal((await only(b)).cancel !== undefined, cancelled, JSON.stringify(change));
     assert.equal(cancels(b) > 0, cancelled);
+  }
+});
+
+test("times are brought back in the attempt which the write replaces, and only by its holder", async () => {
+  const taken = { holder: "h-2", token: 9, until: at(7200), ms: 7_200_000 };
+  for (const [change, late] of [
+    [{ lease: taken }, true],
+    [{}, false],
+    // another write has put it right already: nothing is left to do
+    [{ deadlineAt: at(600) }, false],
+  ] as const) {
+    const b = bench(board(), { options: { attemptMs: 600_000 }, acts: { "T-1": ["hang"] } });
+    let ahead = DAY;
+    b.clock.later(3000, () => (ahead = 0));
+    let changed = 0;
+    let writes = 0;
+    const store: StateStorePort = {
+      load: () => b.store.load(),
+      async save(state, expected) {
+        const [a] = attempts(state);
+        const isBack = a?.deadlineAt !== undefined && Date.parse(a.deadlineAt) < T0 + DAY;
+        if (isBack && changed++ === 0) {
+          const now = await b.store.load();
+          const record = recordIn(now.state);
+          const [mine] = Object.values(record.attempts) as [Attempt];
+          const attempt = { ...mine, ...change };
+          const next = { ...record, fence: 9, attempts: { [mine.ref.attemptId]: attempt } };
+          await b.store.save(writeRecord(now.state, next), now.revision);
+          writes = b.store.writes;
+        }
+        return b.store.save(state, expected);
+      },
+    };
+    const stop = new AbortController();
+    b.clock.later(10_000, () => stop.abort());
+    await run(b, stop.signal, { ...withClock(b, () => ahead), store });
+    assert.ok(changed >= 1);
+    const { deadlineAt } = await only(b);
+    assert.equal(Date.parse(deadlineAt!) >= T0 + DAY, late, JSON.stringify(change));
+    // at the end a holder gives its lease up; one that lost it has nothing to write
+    const own = { lease: 0, deadlineAt: 1 }[Object.keys(change)[0]!] ?? 2;
+    assert.equal(b.store.writes - writes, own, JSON.stringify(change));
   }
 });
 

@@ -11,6 +11,7 @@ import { planLaunch } from "./launch.ts";
 import {
   giveUpLeases,
   nextSeal,
+  onThisClock,
   renewLeases,
   takeOver,
   type LeaseTimes,
@@ -219,7 +220,23 @@ async function supervise<N extends string>(
   const { attemptId } = attempt.ref;
   const { token } = attempt.lease!;
   const { cancel } = attempt;
+  const { attemptMs = ATTEMPT_MS } = options;
+  const hold = { attemptId, holder, token };
+  const back = (a: Attempt) => onThisClock(a, clock.now(), attemptMs);
   return guarded(runner, problems, `/attempts/${attemptId}`, async () => {
+    // a clock that was ahead wrote them: the one of a person, or this one before it was put right
+    if (back(attempt) !== attempt)
+      await updateState<undefined, N>(store, (s) => {
+        const nothing = { answer: { ok: true as const, value: undefined } };
+        const record = recordOf(s);
+        // others may have written since: what counts is the attempt that this write replaces
+        const now = record?.attempts[attemptId];
+        if (!record || now?.lease?.token !== token) return nothing;
+        const next = back(now);
+        if (next === now) return nothing;
+        const attempts = { ...record.attempts, [attemptId]: next };
+        return { ...nothing, state: writeRecord(s, { ...record, attempts }) };
+      });
     const isLate = (a: Attempt) => Date.parse(clock.now()) >= Date.parse(a.deadlineAt!);
     if (!cancel && isLate(attempt)) {
       // the next round tells the host
@@ -237,7 +254,7 @@ async function supervise<N extends string>(
       const { answer } = await askCancel(ports, attempt, token, cancel.reason);
       if (answer.kind !== "unreachable") told.set(attemptId, Date.parse(clock.now()) + RETRY_MS);
     }
-    const seen = await observeAttempt(ports, options, { attemptId, holder, token });
+    const seen = await observeAttempt(ports, options, hold);
     const alive = seen.ok && seen.value === "running" && cancel;
     if (!alive || Date.parse(clock.now()) - Date.parse(alive.at) < unreachableMs) return seen;
     // nobody declares it dead by the clock: it stays as it is, and the next loop asks again

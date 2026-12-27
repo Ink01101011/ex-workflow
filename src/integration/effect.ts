@@ -67,7 +67,8 @@ interface Clocked {
 const MAX_KEY = 512;
 const LEASE_MS = 120_000;
 /** The reason that `supersedeStale` writes for a grant with which nothing is wrong but its time. */
-const RAN_OUT = "no longer current: /expiresAt";
+/** Why a grant was closed that nobody took back and that still fitted. */
+export const RAN_OUT = "no longer current: /expiresAt";
 
 const from = (rejections: Rejection[]) => ({ ok: false as const, refusals: rejections });
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -365,7 +366,7 @@ export function requestEffect<N extends string>(
   ask: { attemptId: ContractId; action: string; resource: string; by: string },
 ): Promise<Answer<AskedEffect>> {
   const { store, clock, digest } = ports;
-  const { sha256 } = digest;
+  const sha256 = (text: string) => digest.sha256(text);
   return withFacts(ports, options, (facts) =>
     updateState(store, (state) =>
       decideRequest(state, ask, { options, now: clock.now(), sha256, facts }),
@@ -383,7 +384,7 @@ export function authorizeEffect<N extends string>(
   request: EffectRequest,
 ): Promise<Answer<EffectPermit>> {
   const { store, clock, digest } = ports;
-  const { sha256 } = digest;
+  const sha256 = (text: string) => digest.sha256(text);
   return withFacts(ports, options, (facts) =>
     updateState(store, (state) =>
       decideEffect(state, request, { options, now: clock.now(), sha256, facts }),

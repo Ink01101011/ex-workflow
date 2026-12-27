@@ -120,12 +120,11 @@ interface End {
   receipt?: string;
   result?: AttemptResult;
 }
-/** The run ends without an accepted completion: one line, one charge, the attempt ended. */
-function lose(state: State, m: Method, end: End = {}, id = "a-1", minute = 2): State {
-  const { outcome = "unknown", ...rest } = end;
+/** The run of T-1 ends without an accepted completion: one line, one charge. */
+function stops(state: State, m: Method, minute: number): State {
   const role = state.items["T-1"]!.role!;
   const now = at(minute);
-  const { state: s } = complete(
+  return complete(
     state,
     m,
     {
@@ -149,7 +148,13 @@ function lose(state: State, m: Method, end: End = {}, id = "a-1", minute = 2): S
       estimate: true,
     },
     now,
-  );
+  ).state;
+}
+/** The same for an attempt of the runtime, which ends with it. */
+function lose(state: State, m: Method, end: End = {}, id = "a-1", minute = 2): State {
+  const { outcome = "unknown", ...rest } = end;
+  const now = at(minute);
+  const s = stops(state, m, minute);
   const { holder, token } = attemptOf(state, id).lease!;
   const record = value(
     endAttempt(recordOf(s), id, {
@@ -279,7 +284,12 @@ for (const name of Object.keys(boards)) {
         assert.equal(answer, undefined);
         assert.deepEqual(
           again.pending.map((p) => [p.id, p.question]),
-          [[second, state.pending[0]!.question]],
+          [
+            [
+              second,
+              `${state.pending[0]!.question} The answer of "${by}" did not count: "${by}" is not a person.`,
+            ],
+          ],
         );
         assert.equal(statusOf(again), "awaiting_human");
         assert.deepEqual(spent(again), spent(state));
@@ -300,6 +310,7 @@ test("X34: a sprint cancel drops the question; it is asked again and nothing sta
   assert.equal(again.pending.length, 1);
   assert.notEqual(again.pending[0]!.id, pending);
   assert.equal(attemptOf(again).pending, again.pending[0]!.id);
+  assert.equal(again.pending[0]!.question, state.pending[0]!.question, "nobody has answered");
   assert.equal(settleAnswers(again, at(6)), again);
 });
 
@@ -334,6 +345,60 @@ test("an item that is blocked or at work by another hand is no candidate, and is
     const s = moveItem(state, "T-1", { status }, "human", at(4));
     assert.equal(settleAnswers(s, at(5)), s, status);
   }
+});
+
+test("another hand is at work on the item: no word stops that run, and a lost question waits for its end", () => {
+  for (const name of Object.keys(boards)) {
+    const { m, state, pending } = asked(name);
+    const todo = moveItem(state, "T-1", { status: "todo" }, "human", at(4));
+    const busy = next(todo, m, { now: at(5), max: 1 }).state;
+    assert.equal(statusOf(busy), "in_progress", name);
+    for (const decision of ["approve", "reject"] as const) {
+      const decided = decide(busy, pending, decision, "human", "no", at(6), m);
+      const settled = settleAnswers(decided, at(7));
+      assert.deepEqual(attemptOf(settled).answer, { decision, by: "human", at: at(6) });
+      assert.deepEqual(settled.items, busy.items, `${name} ${decision}`);
+      assert.deepEqual(settled.pending, []);
+      const after = stops(settled, m, 8);
+      assert.equal(settleAnswers(after, at(9)), after, "the word was for the run before");
+    }
+    const role = attemptOf(state).role;
+    const wrong = decide(busy, pending, "approve", role, "", at(6), m);
+    assert.equal(settleAnswers(wrong, at(7)), wrong, `${name}: asked later`);
+    const again = settleAnswers(stops(wrong, m, 8), at(9));
+    assert.equal(statusOf(again), "awaiting_human", name);
+    assert.deepEqual(
+      again.pending.map((p) => [p.id, p.item]),
+      [[attemptOf(again).pending, "T-1"]],
+    );
+    assert.match(again.pending[0]!.question, /did not count/);
+  }
+});
+
+test("a word that does not count is named in the next question, with the reason", () => {
+  const { m, state, pending } = asked();
+  const first = state.pending[0]!.question;
+  const askedAfter = (by: string, s = state, id = pending) =>
+    settleAnswers(decide(s, id, "approve", by, "", at(4), m), at(5));
+  const { actor } = attemptOf(state);
+  const why: Array<[string, string]> = [
+    ["alice ", '"alice" did not count: the name has a space at its start or its end'],
+    [actor, `"${actor}" did not count: "${actor}" worked on "T-1"`],
+    ["a\nb", '"a b" did not count: the name has a character that a reader does not see'],
+    [" ", '"" did not count: nobody is named'],
+  ];
+  for (const [by, sentence] of why)
+    assert.equal(
+      askedAfter(by).pending[0]!.question,
+      `${first} The answer of ${sentence}.`,
+      JSON.stringify(by),
+    );
+  // only the last word is named, however often it is asked
+  const twice = askedAfter("system", askedAfter("alice "), "p2");
+  assert.equal(
+    twice.pending[0]!.question,
+    `${first} The answer of "system" did not count: "system" is not a person.`,
+  );
 });
 
 test("the question of a closed item, or of an older attempt, stays; a word is stored and moves nothing", () => {
@@ -414,6 +479,10 @@ test("a decision event that says neither approve nor reject is no answer", () =>
     );
     const again = settleAnswers({ ...decided, events }, at(5));
     assert.equal(statusOf(again), "awaiting_human");
+    assert.match(
+      again.pending[0]!.question,
+      /The answer of "(human|)" did not count: (it is neither approve nor reject|nobody is named)\.$/,
+    );
   }
 });
 

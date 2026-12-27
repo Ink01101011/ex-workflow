@@ -66,16 +66,20 @@ function seenSince(lease: Lease, seen: SeenLease | undefined, now: Timestamp): T
   return same && Date.parse(seen.since) <= Date.parse(now) ? seen.since : now;
 }
 
-/** What a clock ahead wrote never comes on this one: a run that hangs would not be stopped. */
-function onThisClock(attempt: Attempt, now: Timestamp, attemptMs: number): Attempt {
+/**
+ * What a clock ahead wrote never comes on this one: a run that hangs would not be stopped. So the
+ * deadline is at most `attemptMs` from now, and the cancel was asked by now. The attempt is the given one
+ * when nothing in it is later. For its holder only.
+ */
+export function onThisClock(attempt: Attempt, now: Timestamp, attemptMs: number): Attempt {
   const { deadlineAt, cancel } = attempt;
   const latest = attemptMs > 0 ? instantAfter(now, attemptMs) : undefined;
   const isLater = (a: Timestamp, b: Timestamp) => Date.parse(a) > Date.parse(b);
-  return {
-    ...attempt,
+  const later = {
     ...(deadlineAt && latest && isLater(deadlineAt, latest) ? { deadlineAt: latest } : {}),
     ...(cancel && isLater(cancel.at, now) ? { cancel: { ...cancel, at: now } } : {}),
   };
+  return Object.keys(later).length ? { ...attempt, ...later } : attempt;
 }
 
 /**
