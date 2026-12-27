@@ -22,6 +22,7 @@ import {
   withHeldTokens,
 } from "./admission.ts";
 import { personProblems } from "./answer.ts";
+import { blockerProblems } from "./blocked.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { currentOf, envelopeOf, setupOf } from "./current.ts";
 import { trustStart } from "./ingest.ts";
@@ -162,6 +163,7 @@ function decideVerify<N extends string>(
     ...personProblems(state, { by: ask.by }, item.id),
     ...hostProblems(facts, options),
     ...placeProblems(state, item),
+    ...blockerProblems(item),
     ...untrusted(state, input),
   ];
   if (early.length) return refusal(early);
