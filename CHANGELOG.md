@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+**Added, experimental**
+
+- `ex-workflow/integrated` (`@experimental`): a runtime that drives your own host through ports. It plans, starts each run once, reads the receipt, books the result and the cost, and asks a person when nobody knows how a run ended. `runIntegrated`, `recoverIntegrated`, `answerPending`, `cancelAttempt`, `requestEffect`, `authorizeEffect`, `revokeGrant`, `verifyAgain`, `recordArtifact`, and Node ports for the store, clock, ids and digest. Names and shapes may change in any release. It has only run against a fake host, which shows its decisions and not that a host enforces them. See [the guide](docs/guide/integrated.md) (#62).
+
+Compatibility: opt-in. The other entries keep their names and sizes, a state written by any earlier release loads unchanged, and there is no new dependency.
+
 ## 1.5.1 (2026-12-26)
 
 A security and reliability release. Update if you run `exwf`, or the file adapter, in a repository that somebody else prepared. The design is in the spec, sections 35 to 37.

@@ -61,7 +61,7 @@ if (result.status === "waiting") {
 |---|---|
 | `runIntegrated` | the loop: recover, plan, start, read receipts, until it cannot go on |
 | `recoverIntegrated` | only the recovery step, for one holder id |
-| `answerPending` | the word of a person on an open question. A gate takes it only from `human`; approving a grant needs `expiresAt` |
+| `answerPending` | the word of a person on an open question. A gate takes it only from `human`; approving a grant needs `expiresAt`. If the answer to this call was lost, call it again: a refusal that says `was answered`, with the same decision and name, means that the word was saved |
 | `cancelAttempt` | asks the host to stop one attempt |
 | `requestEffect`, `authorizeEffect` | a run asks for a privileged action, and the host asks for a permit just before it does it |
 | `revokeGrant` | takes a grant back; says whether something had already started |
@@ -79,12 +79,15 @@ if (result.status === "waiting") {
 - A cancel of an attempt that you do not know seals its key, durably: a later start is refused.
 - Keep the table of keys, fences and seals over restarts and crashes. It has one `tableId`; a new or restored table gets a new one. Refuse an order with another `tableId`, and a fence lower than one you have seen.
 - Keep "I do not know" (`unknown`), "this table never saw the key" (`absent`) and "cannot be reached" (throw) apart. An entry that you lost is `unknown`.
+- Answer each call within a third of the lease, 40 s by default. `start` answers when the order is stored, not when the run has ended.
+- A cancel for the same attempt may come again, also after you have answered it.
 - A run stops when it is cancelled or passes its deadline. Its workspace is confined, and a reviewer cannot see the author's.
 
 **`receipts`** (`pending`, `read`, `acknowledge`)
 
 - One receipt for each attempt, durable before the run counts as finished, and kept until it is acknowledged.
 - You, not the agent, inspect the final commit and artifact digest, also after a crash.
+- `observedAt` comes from the clock that you pass as `clock`. If the clock of the runner is ahead of it, a good run is refused as `stale-evidence`, and a person is asked.
 - Usage comes from your own meter. When you have none, report `unknown` with a reason, never 0.
 - Evidence names the attempt, commit, artifact, harness and verifier as you saw them. The agent cannot write these fields.
 
@@ -97,6 +100,7 @@ State what your adapter really does, computed by the adapter and not set by the 
 - Call `authorizeEffect` immediately before every privileged effect, with facts that you saw yourself. No permit, no effect. Never repeat an effect that has started, and report what became of it in the receipt.
 - List every path to an effect that you cannot intercept. If there is one, `grants` is not `enforced`.
 - Keep broad credentials out of the agent's context, environment, trace and logs.
+- Show a person the questions of `RunResult.pending`, not those of `state.pending`: only the first ones say when a grant is `advisory`, that is, when your host does not enforce the answer.
 - Pass the name `human` only for a person that you have authenticated. The runtime cannot check it.
 
 ## Limits
@@ -112,5 +116,6 @@ State what your adapter really does, computed by the adapter and not set by the 
 - In `drive`, an open question without an item stops every new unit until it is answered. A question about a grant does not.
 - A queued attempt holds its place and its reservation while a person thinks.
 - A gate that was passed without trusted evidence is found afterwards. A plain `decide()` cannot be prevented.
-- `exwf next` on the same state starts items that this runtime does not supervise. It leaves them alone.
+- `exwf next` on the same state starts items that this runtime does not supervise. It leaves them alone. A "no" to the start of an item that somebody has started by hand meanwhile is refused, and has to be given again.
+- The tests of this repository run a part of the crash and race orders each time. `ADLC_SWEEP=full pnpm test` runs all of them and takes minutes.
 - The runtime is for Node. There is no Python version of it.
