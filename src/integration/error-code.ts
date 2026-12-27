@@ -9,3 +9,7 @@ export function errorCode(error: unknown): ErrorCode | undefined {
   const { code } = error as { code?: unknown };
   return typeof code === "string" ? (code as ErrorCode) : undefined;
 }
+
+/** The rule that an error of the engine names. */
+export const errorRule = (error: unknown): unknown =>
+  errorCode(error) === undefined ? undefined : (error as { rule?: unknown }).rule;

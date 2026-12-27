@@ -66,6 +66,21 @@ export function setupOf<N extends string>(
   };
 }
 
+/** What the gate of #61 names in its refusals, also inside a guard that has a rule of its own. */
+const TRUSTED = "trusted-evidence";
+
+/** The rules that only the guard has: by their names a refusal is known as one of a guarded gate. */
+export function guardRules<N extends string>(
+  options: IntegratedOptions<N>,
+  now: Timestamp,
+): string[] | undefined {
+  const guard = guardOf(options);
+  if (!guard) return undefined;
+  const plain = options.methodologyAt(now);
+  const added = guard.wrap(plain).rules.filter((r) => !plain.rules.includes(r));
+  return [TRUSTED, ...added.map((r) => r.id)];
+}
+
 /** `Current` of the stored attempt: the texts of this state, hashed now. */
 export function currentOf<N extends string>(
   state: WorkflowState<N>,

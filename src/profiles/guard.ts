@@ -9,7 +9,7 @@ import { profilePasses } from "../interface/profile-passes.ts";
 import { tightenPolicy } from "../interface/profile-policy.ts";
 import { closedSettings, evidenceSettings } from "../interface/profile-settings.ts";
 import { withProfiles } from "../interface/profiles.ts";
-import { itemOf } from "../interface/untrusted-passes.ts";
+import { always, itemOf } from "../interface/untrusted-passes.ts";
 
 /** The guard of a job whose items have plans: `evidence: { guard: profileGuard(binding) }`. */
 export function profileGuard<N extends string = string>(binding: ProfileBinding): EvidenceGuard<N> {
@@ -22,6 +22,16 @@ export function profileGuard<N extends string = string>(binding: ProfileBinding)
     trustedHosts: b.trustedHosts,
     wrap: (methodology) => withProfiles(methodology, b),
     passes: (state, since) => profilePasses(state, b, since),
+    startProblems(state, itemId) {
+      const item = itemOf(state, itemId);
+      // as at the entry of the start stage: a question has no plan
+      if (!item || always(state, item, "question")) return [];
+      const { problems = [] } = standingOf(state, item, b);
+      return problems.map(
+        ({ path, message }) =>
+          `the plan of "${item.id}" does not hold: ${path} ${message}; record a new plan (recordPlan), or give the guard the binding that has it`,
+      );
+    },
     // the settings by which the gate itself judges the item now
     reviewKinds(state, itemId) {
       const item = itemOf(state, itemId);

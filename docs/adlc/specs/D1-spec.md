@@ -377,12 +377,14 @@ export interface EvidenceGuard<N extends string = string> {
   passes(state: WorkflowState<N>, since: number): { item: string; gate: string; seq: number }[];
   /** Kinds that count as a review for this item. */
   reviewKinds(state: WorkflowState<N>, itemId: string): string[];
+  /** Why no run may start for this item now: its plan does not hold. Not the start policy. */
+  startProblems(state: WorkflowState<N>, itemId: string): string[];
   policy(base: AuthorizationPolicy): AuthorizationPolicy;
 }
 evidence: Omit<TrustedEvidenceOptions, "trustedHosts"> | "none" | { guard: EvidenceGuard<N> };
 ```
 
-`profileGuard(binding)` makes one. With it `setupOf` uses `wrap` and `policy`; `planLaunch`, `verify.ts` and `ingest.ts` ask `passes`; `guardOf` hashes `text`; the actor rule uses `reviewKinds`. The runtime refuses when `trustedHosts` of guard and options differ, and when the state has a plan book and `evidence` is no guard. Its bundle grows by these branches only, and its budget row is set again at measured size by the join unit.
+`profileGuard(binding)` makes one. With it `setupOf` uses `wrap` and `policy`; `planLaunch`, `verify.ts` and `ingest.ts` ask `passes`; `guardOf` hashes `text`; the actor rule uses `reviewKinds`, once for each kind the run is to bring; every start, and every start that waited, asks `startProblems`. The runtime refuses when `trustedHosts` of guard and options differ, and when the state has a plan book and `evidence` is no guard. Its bundle grows by these branches only, and its budget row is set again at measured size by the join unit.
 
 `attempt.profileRevision` is stored at the dispatch already, from `currentTexts`; with the plan in the text, each attempt has its frozen plan with no further field.
 
@@ -466,6 +468,10 @@ Each names a way to weaken a guardrail. The test is red without its guard.
 | N44 | A binding without `reviewers`; a plan with a review when none of them is registered, or when all work on the item, as the default author in each of the six methodologies | `invalid-input`; refused when the plan is recorded and at every later use, with what to set. A second reviewer, or a registered one, leads out | D1-8 |
 | N44b | The gate is on the stage of the author, and the plan has more kinds of review than the binding names registered reviewers that do not work on the item | Refused when the plan is recorded, before the first start, with both numbers and the kinds. One role more leads out. With a stage for reviews one reviewer is enough | D1-7 |
 | N45 | A plan is recorded for each of many items | The book just written is known and frozen, not read again; from the file it is read, compared with the log, and the same | D1-8 |
+| N46 | Runtime: a stage asks for a plan (`profile-plan`), and the options give no guard; also when a worker wrote that the policy is met | Refused, nothing starts. The guard and a plan lead out | D1-9 |
+| N47 | Runtime: the plan of an item stops holding while it works, waits for a grant or stands at its gate: an edit of its type, or a guard with another binding | Asked at each start and again when a start that waited goes out: refused with what to do, no reservation, no order. A new plan or the right binding leads out. An item that needs no plan is not asked | D1-9 |
+| N48 | Runtime: a person approves five times while the gate of the profile refuses, as nobody reviewed | No start, no line, no reservation, the same state. `verifyAgain` with an independent reviewer, then one approval, leads out (C3 D18) | D1-9 |
+| N49 | Runtime: death at each write while a plan gets old, a start with a grant is denied, a new plan is recorded and the item goes on | One run and one line for each stage, no reservation left | D1-9 |
 
 ## 11. Positive cases
 

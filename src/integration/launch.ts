@@ -23,7 +23,7 @@ import { blockerProblems, openBlockers } from "./blocked.ts";
 import { settleLeft } from "./charge.ts";
 import { currentOf, envelopeOf, setupOf, workersOfItem } from "./current.ts";
 import { askGrant, closeStale } from "./grants.ts";
-import { guardProblems, passProblems } from "./guard.ts";
+import { guardProblems, passProblems, startProblems } from "./guard.ts";
 import { trustStart } from "./ingest.ts";
 import { ATTEMPT_MS } from "./limits.ts";
 import type { IntegratedOptions } from "./options.ts";
@@ -236,7 +236,10 @@ function advance<N extends string>(
   const attempt = record.attempts[attemptId]!;
   const { ref, actor, inputDigest, profileRevision } = attempt;
   // `next()` of an older release, or of another hand, may have started its item
-  const blocked = blockerProblems(state.items[ref.itemId]!);
+  const blocked = [
+    ...blockerProblems(state.items[ref.itemId]!),
+    ...startProblems(state, input.options, ref.itemId),
+  ];
   if (blocked.length) return deny(state, context, attempt, blocked);
   const book = authorizationsOf(state, ref.itemId);
   const grant = book.ok ? book.value.find((r) => r.grantId === attempt.startGrant) : undefined;
@@ -295,6 +298,8 @@ function dispatch<N extends string>(
   const { input, setup, lane } = context;
   const { options, now, newId, sha256 } = input;
   const item = state.items[brief.item.id]!;
+  const unplanned = startProblems(state, options, item.id);
+  if (unplanned.length) return no(unplanned);
   const need = options.startGrant(brief);
   if (need && !lane)
     return no(

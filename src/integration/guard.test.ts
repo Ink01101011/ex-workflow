@@ -9,7 +9,7 @@ import { PROFILES_KEY } from "../interface/profile-plan.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import { hostProblems } from "./admission.ts";
 import { decideAnswer } from "./answer.ts";
-import { setupOf } from "./current.ts";
+import { guardRules, setupOf } from "./current.ts";
 import { decideEffect, decideRequest } from "./effect-rules.ts";
 import { fakeHost } from "./fake-host.ts";
 import { at, attemptFixture, D, optionsFixture, recordFixture } from "./fixtures.ts";
@@ -33,6 +33,7 @@ const mine: EvidenceGuard = {
   trustedHosts: ["host-1"],
   wrap: (m) => ({ ...m, rules: [...m.rules, { id: "mine", severity: "error", check: () => [] }] }),
   passes: (_state, since) => [{ item: "T-1", gate: "release", seq: since + 1 }],
+  startProblems: () => [],
   reviewKinds: () => ["mine"],
   policy: (base) => ({ actions: { ...base.actions, push: RULE } }),
 };
@@ -55,6 +56,11 @@ test("the operator's settings, a guard or none: each is asked in the same way", 
   assert.deepEqual(kinds({ ...settings, reviews }), ["review", "code-review"]);
   const policy = { actions: {} };
   assert.equal(guardOf(optionsFixture({ evidence: settings }))!.policy(policy), policy);
+});
+
+test("the rules of a guard are known by name, beside the one of #61", () => {
+  assert.equal(guardRules(optionsFixture(), at(1)), undefined);
+  assert.deepEqual(guardRules(withGuard(), at(1)), ["trusted-evidence", "mine"]);
 });
 
 test("the setup has the methodology and the policy of the guard", () => {
@@ -145,4 +151,33 @@ test("N39: every decision of the runtime that depends on the options refuses, an
     assert.deepEqual(codes(d.answer), ["engine-refused /options/evidence"], name);
     assert.equal(d.state, undefined, name);
   }
+});
+
+test("X69: a stage that asks for a plan of a profile, and no guard: refused before the first start", async () => {
+  const facts = await fakeHost().facts();
+  const custom = (id: string) => [{ kind: "custom" as const, id, description: id }];
+  const stages = empty.stages.map((x) => ({ ...x, entryPolicy: custom("profile-plan") }));
+  // no plan is recorded yet: the book is not there
+  const s: State = { ...empty, stages };
+  const plan = (options: IntegratedOptions) =>
+    planLaunch(s, {
+      options,
+      facts,
+      holder: "h-1",
+      places: 1,
+      capacity: 1,
+      now: at(1),
+      newId: () => "i",
+      sha256,
+    });
+  for (const evidence of ["none" as const, settings]) {
+    const refused = plan(optionsFixture({ evidence }));
+    assert.deepEqual(codes(refused.answer), ["engine-refused /options/evidence"]);
+    assert.equal(refused.state, undefined);
+  }
+  const quiet = { ...mine, passes: () => [] };
+  assert.ok(plan(withGuard({ evidence: { guard: quiet } })).answer.ok);
+  // a policy of somebody else is not ours
+  const other = { ...empty.stages[0]!, entryPolicy: custom("theirs") };
+  assert.deepEqual(guardProblems({ ...s, stages: [other] }, optionsFixture()), []);
 });
