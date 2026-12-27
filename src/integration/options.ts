@@ -17,10 +17,14 @@ export interface IntegratedOptions<N extends string = string> {
   policy: AuthorizationPolicy;
   /** facts of the methodology outside the brief (C5 D10) */
   facts: AuthorizationSetup<N>["facts"];
+  /** whether an event may have changed `facts`; give it when they can return to an old value (C5 D11) */
+  factsChanged?: AuthorizationSetup<N>["factsChanged"];
   /** the action a run needs a grant for before it starts; undefined when it needs none */
   startGrant(brief: Brief): { action: string; resource: string } | undefined;
   actorFor(item: WorkItem, role: Role): string;
   modelFor(item: WorkItem, role: Role): string;
+  /** the evidence kinds a run is started to bring; missing or undefined means every kind (C5 D35a) */
+  kindsFor?(item: WorkItem, role: Role): string[] | undefined;
   /** default 1 */
   maxParallel?: number;
   advisory?: boolean;

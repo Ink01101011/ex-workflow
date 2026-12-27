@@ -51,7 +51,7 @@ function required<N extends string>(methodology: string, given: Facts<N>): Facts
 
 /** The setup of every call of C5. The methodology is wrapped here, so nobody can forget it (D17). */
 export function setupOf<N extends string>(
-  options: IntegratedOptions<N> & Pick<AuthorizationSetup<N>, "factsChanged">,
+  options: IntegratedOptions<N>,
   now: Timestamp,
 ): AuthorizationSetup<N> {
   const plain: Methodology<unknown, N> = options.methodologyAt(now);
