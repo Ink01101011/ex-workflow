@@ -19,6 +19,7 @@ import type {
   AuthorizationGrant,
   AuthorizationRequest,
   Checked,
+  Rejection,
   Timestamp,
   WorkflowRevision,
 } from "../common/adlc/types.ts";
@@ -37,21 +38,18 @@ import {
   attemptProblems,
   attemptShape,
   changeProblems,
+  itemProblems,
+  timeProblems,
+} from "./authorization-checks.ts";
+import {
   currentProblems,
-  decisionProblems,
-  denied,
   digestProblems,
   find,
-  firstOf,
-  isObject,
-  itemProblems,
-  malformed,
   ruleOf,
   ruleProblems,
-  timeProblems,
-  unsupported,
-} from "./authorization-checks.ts";
+} from "./authorization-entry.ts";
 import { copyOf, textProblems } from "./authorization-input.ts";
+import { denied, firstOf, isObject, malformed, unsupported } from "./authorization-problems.ts";
 import { readExt, writeExt } from "./ext.ts";
 
 type WorkerActor = Pick<AttemptIdentity, "actor" | "role">;
@@ -63,6 +61,7 @@ export interface SupersededGrant {
 }
 
 const PENDING: readonly AttemptState[] = ["issued", "running"];
+const MAX_NOTE = 500;
 
 /**
  * Writes a `requested` record and asks for the decision. An open record for the same item, action and
@@ -381,6 +380,15 @@ export function supersedeStale<N extends string>(
 }
 
 // ---- records and their entries -----------------------------------------
+
+function decisionProblems(decision: unknown, note: unknown): Rejection[] {
+  const out: Rejection[] = [];
+  if (decision !== "approve" && decision !== "reject")
+    out.push(malformed("/decision", 'the decision is neither "approve" nor "reject"'));
+  if (typeof note !== "string" || note.length > MAX_NOTE)
+    out.push(malformed("/note", `the note is not a text of at most ${MAX_NOTE} characters`));
+  return out;
+}
 
 const isOpen = (r: AuthorizationRecord) => r.status === "requested" || r.status === "issued";
 
