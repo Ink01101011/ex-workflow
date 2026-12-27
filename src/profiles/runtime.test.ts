@@ -334,7 +334,7 @@ test("N39: the key of the plan book in the runtime is the one of the profiles", 
   assert.ok(source.includes(`const PLAN_BOOK = ${JSON.stringify(PROFILES_KEY)};`));
 });
 
-test("X69: the policy of the start stage in the runtime is the one of the profiles", () => {
+test("N46, X69: the policy of the start stage in the runtime is the one of the profiles", () => {
   const stages = unplanned(jobOf("kanban", [LOW])).stages.flatMap((s) => s.entryPolicy);
   const source = readFileSync(new URL("../integration/guard.ts", import.meta.url), "utf8");
   const [policy] = stages.filter((p) => p.kind === "custom");
@@ -343,7 +343,7 @@ test("X69: the policy of the start stage in the runtime is the one of the profil
 });
 
 for (const name of ["kanban", "scrum"])
-  test(`X69: ${name}: no plan and no guard, and a worker wrote that the policy is met: nothing starts`, async () => {
+  test(`N46, X69: ${name}: no plan and no guard, and a worker wrote that the policy is met: nothing starts`, async () => {
     const job = jobOf(name, [LOW]);
     const claim = { kind: "policy:profile-plan", ref: "me", by: "assessor" };
     const b = bench(job, { state: addEvidence(unplanned(job), "T-1", claim, NOW) });
@@ -375,8 +375,9 @@ const retyped = (s: State) =>
   editItem(s, "T-1", { type: "task", tags: ["class:feature"] }, "human", NOW);
 const released = (s: State) =>
   editItem(s, "T-1", { type: "task", tags: RELEASE.tags! }, "human", NOW);
+const WORD = { by: "human", reason: "it is another kind of work" };
 const replanned = (job: Job) => (s: State) =>
-  must(recordPlan(s, { item: "T-1", by: "human" }, job.binding, NOW)).state;
+  must(recordPlan(s, { item: "T-1", by: "human", operator: WORD }, job.binding, NOW)).state;
 const without = (binding: ProfileBinding, id: string): ProfileBinding => ({
   ...binding,
   profiles: binding.profiles.filter((p) => p.id !== id),
@@ -384,7 +385,7 @@ const without = (binding: ProfileBinding, id: string): ProfileBinding => ({
 });
 
 for (const name of ["kanban", "scrum"])
-  test(`X70: ${name}: a plan that does not hold any more stops the next run of the item, until there is a new one`, async () => {
+  test(`N47, X70: ${name}: a plan that does not hold any more stops the next run of the item, until there is a new one`, async () => {
     const job = jobOf(name, [LOW]);
     const b = bench(job);
     // the item is edited while its first run works
@@ -409,7 +410,7 @@ for (const name of ["kanban", "scrum"])
     assert.equal(b.host.starts.length, 2);
   });
 
-test("X70: a binding without the profile of the plan starts no later run; the right one goes on", async () => {
+test("N47, X70: a binding without the profile of the plan starts no later run; the right one goes on", async () => {
   const job = jobOf("kanban", [LOW]);
   const b = bench(job);
   const id = ((await load(b)).ext![PROFILES_KEY] as any).items["T-1"][0].plan.profiles[0];
@@ -564,7 +565,7 @@ test("a ceremony of the wrapped methodology between two runs keeps the plan aske
 });
 
 for (const name of ["kanban", "scrum"])
-  test(`X70: ${name}: a runner that dies at any write while the plan gets old and a new one comes: nothing starts twice`, async () => {
+  test(`N49: ${name}: a runner that dies at any write while the plan gets old and a new one comes: nothing starts twice`, async () => {
     const need = { action: "run.start", resource: "repo:o/r" };
     /** Until the job is done: a person answers, and the item changes while its first start waits. */
     const drive = async (b: Bench, ports: HostPorts, job: Job) => {
@@ -633,7 +634,7 @@ for (const name of ["kanban", "scrum"])
   });
 
 for (const name of ["kanban", "scrum"])
-  test(`X71: ${name}: five approvals of a high item that nobody reviewed start nothing; a new look opens the gate`, async () => {
+  test(`N48, X71: ${name}: five approvals of a high item that nobody reviewed start nothing; a new look opens the gate`, async () => {
     const b = bench(jobOf(name, [HIGH]), {
       kinds: (order) =>
         order.envelope.identity.role === "auditor" ? [...CHECKS, ...REVIEWS] : CHECKS,

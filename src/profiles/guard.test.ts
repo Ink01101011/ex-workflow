@@ -64,7 +64,7 @@ test("the kinds of a review are those of the plan; without a plan that holds, th
   assert.deepEqual(reviewKinds(new Run(kanban).s, "__proto__"), ["security-review"]);
 });
 
-test("X70: a start asks for the plan of the item as it is now, and of nothing else", () => {
+test("N47, X70: a start asks for the plan of the item as it is now, and of nothing else", () => {
   const { startProblems } = profileGuard(binding);
   const said = (run: Run) => startProblems(run.s, "T-1");
   const planned = new Run(kanban, { item: RELEASE }).plan();
