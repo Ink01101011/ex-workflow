@@ -1,10 +1,9 @@
-// The host of a launch-side case: a store in memory, a clock that the step sets and facts that the
-// step may change. Pure, and compiled to Python like the case runner.
+// The setup of a launch-side case: the options of the operator, and the host with facts that a step may
+// change. Pure, and compiled to Python like the case runner.
 import type { Methodology, WorkflowState } from "../../src/core/types.ts";
 import type { IntegratedOptions } from "../../src/integration/options.ts";
-import type { CapabilityFacts, HostPorts } from "../../src/integration/ports.ts";
+import type { CapabilityFacts } from "../../src/integration/ports.ts";
 import { kanban } from "../../src/methodologies/kanban/index.ts";
-import { caseDigest, instant } from "./adlc-flow-view.ts";
 
 export interface LaunchSetup {
   items?: string[];
@@ -62,42 +61,7 @@ export function caseOptions({ start, effect, advisory, actor }: LaunchSetup): In
 export interface CaseHost {
   state: WorkflowState<string>;
   writes: number;
-  seconds: number;
   facts: CapabilityFacts;
-  /** the reasons of the cancels that the host was asked for */
+  /** the reasons of the cancels that the host is to be told of */
   cancels: string[];
-}
-
-export function casePorts(host: CaseHost): HostPorts {
-  const ports = {
-    store: {
-      load: async () => ({ state: host.state, revision: String(host.writes) }),
-      save: async (state: WorkflowState<string>, expected: string) => {
-        if (expected !== String(host.writes)) return { kind: "conflict" as const };
-        host.state = state;
-        host.writes++;
-        return { kind: "saved" as const, revision: String(host.writes) };
-      },
-    },
-    // never over: each call of this host answers at once
-    clock: { now: () => instant(host.seconds), wait: () => new Promise<void>(() => {}) },
-    ids: { next: (kind: string) => `${kind}-x` },
-    digest: { sha256: caseDigest },
-    runner: {
-      capacity: async () => 8,
-      start: async () => ({ kind: "started" as const }),
-      status: async () => ({ kind: "running" as const }),
-      cancel: async (_ref: unknown, _fence: number, reason: string) => {
-        host.cancels.push(reason);
-        return { kind: "stopping" as const };
-      },
-    },
-    receipts: {
-      pending: async () => [],
-      read: async () => ({ kind: "none" as const }),
-      acknowledge: async () => {},
-    },
-    facts: async () => host.facts,
-  };
-  return ports as unknown as HostPorts;
 }

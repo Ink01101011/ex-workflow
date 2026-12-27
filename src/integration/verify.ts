@@ -28,7 +28,8 @@ import { currentOf, envelopeOf, setupOf } from "./current.ts";
 import { trustStart } from "./ingest.ts";
 import { watchCallbacks, type PlanInput } from "./launch.ts";
 import { giveUpLeases } from "./lease.ts";
-import { ATTEMPT_MS, boundPorts } from "./limits.ts";
+import { boundPorts } from "./bounded.ts";
+import { ATTEMPT_MS } from "./limits.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts, HostPorts, StartOrder } from "./ports.ts";
 import {

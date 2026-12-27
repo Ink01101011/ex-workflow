@@ -6,7 +6,8 @@ import type { PlanReason, Skipped } from "../core/planner.ts";
 import type { PendingHuman, WorkflowState } from "../core/types.ts";
 import { authorizationsOf } from "../interface/authorization-current.ts";
 import { isAboutBlocker } from "./blocked.ts";
-import { requestCancel } from "./cancel.ts";
+import { boundPorts, INTERRUPTED, waited, type BoundPorts } from "./bounded.ts";
+import { requestCancel } from "./cancel-rules.ts";
 import { settleLeft } from "./charge.ts";
 import { dispatchReady } from "./dispatch.ts";
 import { nextSeal } from "./fence.ts";
@@ -18,7 +19,7 @@ import {
   type LeaseTimes,
   type SeenLeases,
 } from "./lease.ts";
-import { ATTEMPT_MS, boundPorts, INTERRUPTED, waited, type BoundPorts } from "./limits.ts";
+import { ATTEMPT_MS } from "./limits.ts";
 import { askCancel, isLetGo, observeAttempt, readAndIngest } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts } from "./ports.ts";

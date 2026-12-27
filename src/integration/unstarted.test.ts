@@ -15,7 +15,7 @@ import { kanban } from "../methodologies/kanban/index.ts";
 import { scrum } from "../methodologies/scrum/index.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { setupOf } from "./current.ts";
-import { askGrant } from "./effect.ts";
+import { askGrant } from "./grants.ts";
 import {
   at,
   attemptFixture,

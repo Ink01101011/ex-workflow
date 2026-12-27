@@ -2,10 +2,11 @@
 // anything else. It takes over what nobody supervises, commits the receipts that wait, and finds out
 // what became of the rest. It never starts a run.
 import type { AttemptRef, ContractId } from "../common/adlc/types.ts";
+import { boundPorts } from "./bounded.ts";
 import { recordSeal } from "./charge.ts";
 import { nextSeal } from "./fence.ts";
 import { takeOver } from "./lease.ts";
-import { ATTEMPT_MS, boundPorts } from "./limits.ts";
+import { ATTEMPT_MS } from "./limits.ts";
 import { askCancel, isLetGo, observeAttempt, readAndIngest, shareWaits } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts } from "./ports.ts";
