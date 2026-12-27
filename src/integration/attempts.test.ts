@@ -304,7 +304,7 @@ test("a run whose item left ends without a hold; no other launched one does", ()
 });
 
 test("X17: the old holder ends nothing after a takeover", () => {
-  const record = takeOver(run(), "h-2", at(9999), times).record;
+  const record = takeOver(run(), "h-2", at(9999), times, { attemptMs: 3_600_000 }).record;
   for (const end of [accepted, crash, { ...crash, outcome: "never-started", usage: "none" }])
     assert.deepEqual(refusals(endAttempt(record, "a", end as EndInput)), ["stale-lease /hold"]);
   const now = { ...hold, holder: "h-2", token: 2 };

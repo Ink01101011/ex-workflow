@@ -21,6 +21,7 @@ import { fakeHost, memoryStore, type FakeHost, type FakeHostOptions } from "./fa
 import { at, D, optionsFixture } from "./fixtures.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { ClockPort, HostPorts, Receipt, StartOrder, StateStorePort } from "./ports.ts";
+import { recoverIntegrated } from "./recover.ts";
 import { readRecord, writeRecord, type Answer, type Attempt } from "./record.ts";
 import { runIntegrated, type RunResult } from "./run.ts";
 import { updateState } from "./update.ts";
@@ -1007,6 +1008,91 @@ test("the interrupt of a runner that has such an attempt ends too", async () => 
   assert.ok(b.clock.seconds < 30, String(b.clock.seconds));
 });
 
+const DAY = 86_400_000;
+/** A runner whose clock is a day ahead. It does what it can without waiting, and is never heard of again. */
+async function diesAhead(b: Bench): Promise<void> {
+  const now = () => new Date(Date.parse(b.clock.now()) + DAY).toISOString();
+  const clock = { now, wait: () => new Promise<void>(() => {}) };
+  void runIntegrated({ ...b.ports, clock }, b.options);
+  b.clock.later(1000, () => {});
+  await b.clock.until(b.clock.wait(1000));
+}
+
+test("the lease of a dead runner with a clock ahead is taken after its length, told once, and its run is stopped", async () => {
+  const b = bench(board(), { options: { attemptMs: 600_000 }, acts: { "T-1": ["hang"] } });
+  await diesAhead(b);
+  const { ref, lease, deadlineAt } = await only(b);
+  let early: Attempt | undefined;
+  b.clock.later(149_000, async () => (early = await only(b)));
+  const from = Date.parse(b.clock.now());
+  b.clock.later(800_000, () => {
+    const [order] = b.h.starts;
+    b.h.finish(ref.attemptId, receiptOf(order!, b.clock.now(), stopped as object));
+  });
+  const r = await run(b);
+  assert.deepEqual(early!.lease, lease);
+  assert.deepEqual(codes(r), [`unsupported-host /attempts/${ref.attemptId}/lease`]);
+  const end = await only(b);
+  assert.deepEqual([r.status, end.outcome], ["waiting", "cancelled"]);
+  const late = (Date.parse(end.deadlineAt!) - from) / 1000;
+  assert.ok(end.deadlineAt! < deadlineAt! && late >= 750 && late < 760, `after ${late} s`);
+  assert.equal(b.h.starts.length, 1);
+});
+
+test("a lease of a clock ahead does not make the loop ask for a seal again", async () => {
+  const b = bench(board(["T-1", "T-2"]), {
+    options: { maxParallel: 2 },
+    acts: { "T-1": ["hang"], "T-2": [{ after: 1000 }] },
+  });
+  b.h.script("T-1", "lose");
+  await diesAhead(b);
+  const [lost] = attempts(await load(b));
+  assert.deepEqual(outcomes(await load(b)), ["unknown", "running"]);
+  const asked = () =>
+    b.h.calls.filter((c) => c.method === "cancel" && c.attemptId === lost!.ref.attemptId).length;
+  const before = asked();
+  await run(b);
+  assert.equal(asked() - before, 1);
+});
+
+test("a receipt of an attempt that this state never started is told once, and stays with the host", async () => {
+  const b = bench(board(), { options: grantFor("worker") });
+  await run(b);
+  const old = await load(b);
+  await b.clock.until(approves(b, old.pending[0]!));
+  await run(b);
+  const [first] = b.h.starts;
+  const receipt = receiptOf(first!, b.clock.now(), {});
+  const { attemptId, runId, dispatchId, itemId } = first!.envelope.identity;
+  const ref = { attemptId, runId, dispatchId, itemId };
+  const taken: string[] = [];
+  const receipts: HostPorts["receipts"] = {
+    pending: async () => [ref],
+    read: async () => ({ kind: "receipt", receipt }),
+    acknowledge: async (of) => void taken.push(of.attemptId),
+  };
+  await b.store.save(old, (await b.store.load()).revision);
+  const same = [`unsupported-transition /attempts/${attemptId}/receipt`];
+  const ports = { ...b.ports, receipts };
+  const looks = async (state: string, status: string) => {
+    const before = await load(b);
+    const r = await run(b, undefined, ports);
+    assert.deepEqual([r.status, codes(r)], [status, same]);
+    const again = await b.clock.until(recoverIntegrated(ports, b.options, "h-9"));
+    const told = again.ok ? [] : again.refusals.map((x) => `${x.code} ${x.path}`);
+    assert.deepEqual(told, same);
+    const after = await load(b);
+    assert.deepEqual([outcomes(after), after.accounting], [[state], []]);
+    assert.deepEqual(after, before);
+  };
+  // the grant is still asked for; then a person refuses it
+  await looks("issued", "waiting");
+  const no = { ...human, pendingId: old.pending[0]!.id, decision: "reject" as const };
+  value(await b.clock.until(answerPending(ports, b.options, no)));
+  await looks("denied", "idle");
+  assert.deepEqual(taken, []);
+});
+
 test("a report that no attempt can use, and a receipt of an unknown one, are told once", async () => {
   const b = bench(board(), {
     options: { receiptGraceMs: 20_000 },
@@ -1424,6 +1510,7 @@ test("X61: a state restored from an older copy: its run is unknown, and the loop
   const r = await run(b);
   assert.deepEqual([r.status, (await only(b)).outcome], ["waiting", "unknown"]);
   assert.match(r.pending[0]!.question, /older copy/);
+  assert.deepEqual(codes(r), [`unsupported-host /attempts/${(await only(b)).ref.attemptId}`]);
   assert.equal(b.h.starts.length, 1);
 });
 

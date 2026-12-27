@@ -89,7 +89,7 @@ export function takeOver(
   holder: ContractId,
   now: Timestamp,
   times: LeaseTimes,
-  own: { attemptMs?: number; seen?: SeenLeases } = {},
+  own: { attemptMs: number; seen?: SeenLeases },
 ): { record: IntegratedRecord; holds: Hold[]; problems: Refusal[]; seen: SeenLeases } {
   const holds: Hold[] = [];
   const problems: Refusal[] = [];
@@ -123,7 +123,7 @@ export function takeOver(
     }
     // a runner whose clock is ahead may also have given its lease up
     const isLate = !over || Date.parse(attempt.startedAt!) > clock + times.skewMs;
-    const mine = isLate ? onThisClock(attempt, now, own.attemptMs ?? 0) : attempt;
+    const mine = isLate ? onThisClock(attempt, now, own.attemptMs) : attempt;
     const { record: raised, fence } = nextFence(next);
     next = put(raised, { ...mine, lease: { holder, token: fence, until, ms: times.leaseMs } });
     holds.push({ attemptId, holder, token: fence });

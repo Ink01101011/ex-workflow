@@ -155,12 +155,13 @@ export function decideIngest<N extends string>(
 
   const settled = settleLeft(state, now);
   const attempt = attemptAt(settled, ref)!;
-  if (attempt.outcome && !attempt.startedAt) {
+  if (!attempt.startedAt) {
     // an older state was restored: nobody here may say what that run did, so the receipt stays
-    const why = `which never started by this state: its work may have been planned again beside that run`;
+    const why = attempt.outcome
+      ? "which never started by this state: its work may have been planned again beside that run"
+      : "which has not started by this state: an older copy of the state may have been restored";
     const message = `a receipt waits for "${attemptId}", ${why}`;
-    const path = `/attempts/${attemptId}/receipt`;
-    return { answer: refused("unsupported-transition", path, message) };
+    return { answer: refused("unsupported-transition", "/receipt", message) };
   }
   if (attempt.outcome) {
     const usage = readLateUsage(settled, receipt, attempt, use);
@@ -185,10 +186,8 @@ export function decideIngest<N extends string>(
   }
 
   if (!hold || hold.attemptId !== attemptId || !checkLease(read.value!, hold).ok) {
-    const { lease } = attempt;
-    const who = lease
-      ? `"${lease.holder}" supervises "${attemptId}" until ${lease.until}`
-      : `nobody supervises "${attemptId}"`;
+    const { holder, until } = attempt.lease!;
+    const who = `"${holder}" supervises "${attemptId}" until ${until}`;
     return { answer: refused("stale-lease", "/hold", `a receipt waits, and ${who}`) };
   }
   const { state: judged, reading } = readReport(settled, receipt, attempt, use);

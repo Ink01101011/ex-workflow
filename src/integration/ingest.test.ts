@@ -556,16 +556,18 @@ test("a receipt of an attempt that never started is a problem: it books nothing 
     assert.deepEqual(answer.ok ? [] : answer.refusals, [
       {
         code: "unsupported-transition",
-        path: "/attempts/a/receipt",
+        path: "/receipt",
         message:
           'a receipt waits for "a", which never started by this state: its work may have been planned again beside that run',
       },
     ]);
   }
   // while it is queued nobody holds it, so nobody can end it
-  const queued = ingest(b, b.state, receiptOf(b.state));
-  assert.equal(queued.state, undefined);
-  assert.equal(queued.answer.ok, false);
+  const { state: next, answer } = ingest(b, b.state, receiptOf(b.state));
+  assert.equal(next, undefined);
+  const [queued] = answer.ok ? [] : answer.refusals;
+  assert.deepEqual([queued?.code, queued?.path], ["unsupported-transition", "/receipt"]);
+  assert.match(queued!.message, /"a", which has not started by this state/);
 });
 
 test("X59: a receipt of an attempt the state does not know writes nothing", () => {
@@ -596,7 +598,9 @@ test("X59: a receipt of an attempt the state does not know writes nothing", () =
 test("after a takeover only the new holder ends the run, once", () => {
   const b = bench();
   const times = { leaseMs: 120_000, skewMs: 30_000 };
-  const { record, holds } = takeOver(value(readRecord(b.state))!, "h-2", at(500), times);
+  const { record, holds } = takeOver(value(readRecord(b.state))!, "h-2", at(500), times, {
+    attemptMs: 3_600_000,
+  });
   assert.equal(holds.length, 1);
   const s = writeRecord(b.state, record);
   const [mine] = holds;

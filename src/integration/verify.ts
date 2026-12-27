@@ -27,6 +27,7 @@ import { currentOf, envelopeOf, setupOf } from "./current.ts";
 import { trustStart } from "./ingest.ts";
 import { watchCallbacks, type PlanInput } from "./launch.ts";
 import { giveUpLeases } from "./lease.ts";
+import { ATTEMPT_MS, boundPorts } from "./limits.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts, HostPorts, StartOrder } from "./ports.ts";
 import {
@@ -44,7 +45,6 @@ import { updateState } from "./update.ts";
 
 type Ask = { item: string; role: string; by: string };
 
-const ATTEMPT_MS = 3_600_000;
 const LEASE_MS = 120_000;
 const SKEW_MS = 30_000;
 
@@ -263,10 +263,12 @@ function decideVerify<N extends string>(
  * the run loop takes it over; also when the save of the launch threw after it wrote, and no start went out.
  */
 export async function verifyAgain<N extends string>(
-  ports: HostPorts<N>,
+  given: HostPorts<N>,
   options: IntegratedOptions<N>,
   ask: Ask,
 ): Promise<Answer<Attempt>> {
+  // a host that hangs is one that cannot be reached
+  const { ports } = boundPorts(given, (options.leaseMs ?? LEASE_MS) / 3);
   const { store, clock, ids, digest, runner } = ports;
   let facts: CapabilityFacts;
   try {

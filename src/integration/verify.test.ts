@@ -153,7 +153,7 @@ async function collect({ h, store, ports }: Bench, given: IntegratedOptions = op
   const holds = value(
     await updateState(store, (s) => {
       const times = { leaseMs: 120_000, skewMs: 30_000 };
-      const taken = takeOver(recordIn(s), "h-loop", h.clock.now(), times);
+      const taken = takeOver(recordIn(s), "h-loop", h.clock.now(), times, { attemptMs: 3_600_000 });
       return { state: writeRecord(s, taken.record), answer: { ok: true, value: taken.holds } };
     }),
   );
@@ -783,6 +783,31 @@ test("a start whose answer is lost is not sent again, and the lease is still giv
     const a = value(await verifyAgain(b.ports, options, ask));
     assert.equal(a.lease!.until, GIVEN_UP);
     assert.equal(b.h.calls.filter((c) => c.method === "start").length, 2);
+  }
+});
+
+test("a host call that hangs is given up", async () => {
+  const never = () => new Promise<never>(() => {});
+  for (const [method, expected] of [
+    ["facts", ["unsupported-host /facts"]],
+    ["capacity", ["over-budget /places"]],
+    ["start", ["ok"]],
+  ] as const) {
+    const b = await atGate();
+    const ports = {
+      ...b.ports,
+      ...(method === "facts" ? { facts: never } : {}),
+      runner: { ...b.h.runner, ...(method === "facts" ? {} : { [method]: never }) },
+    };
+    let answer: Answer<Attempt> | undefined;
+    void verifyAgain(ports, options, ask).then((a) => (answer = a));
+    for (let i = 0; i < 10 && !answer; i++) {
+      for (let k = 0; k < 5; k++) await new Promise((r) => setImmediate(r));
+      if (!answer) b.h.clock.advance(20_000);
+    }
+    assert.ok(answer, `${method} hangs`);
+    assert.deepEqual(codes(answer), expected, method);
+    if (answer.ok) assert.equal(answer.value.lease!.until, GIVEN_UP);
   }
 });
 

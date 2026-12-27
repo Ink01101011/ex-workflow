@@ -4,7 +4,7 @@
 import type { AttemptRef, ContractId } from "../common/adlc/types.ts";
 import { recordSeal } from "./charge.ts";
 import { nextSeal, takeOver } from "./lease.ts";
-import { boundPorts } from "./limits.ts";
+import { ATTEMPT_MS, boundPorts } from "./limits.ts";
 import { askCancel, isLetGo, observeAttempt, readAndIngest, shareWaits } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts } from "./ports.ts";
@@ -29,17 +29,22 @@ const holdsOf = (record: IntegratedRecord, holder: ContractId): Hold[] =>
     lease?.holder === holder ? [{ attemptId: ref.attemptId, holder, token: lease.token }] : [],
   );
 
-/** Takes over what nobody supervises; undefined when the state has no record. */
+/**
+ * Takes over what nobody supervises; no record when the state has none. Nothing is remembered from call
+ * to call, so a lease of a clock ahead stays: the problems name it.
+ */
 async function takeOverAll<N extends string>(
   { store, clock }: HostPorts<N>,
-  { leaseMs = LEASE_MS, skewMs = SKEW_MS }: IntegratedOptions<N>,
+  { leaseMs = LEASE_MS, skewMs = SKEW_MS, attemptMs = ATTEMPT_MS }: IntegratedOptions<N>,
   holder: ContractId,
-): Promise<Answer<IntegratedRecord | undefined>> {
-  return updateState(store, (state) => {
+): Promise<Answer<{ record?: IntegratedRecord; problems: Refusal[] }>> {
+  return updateState<{ record?: IntegratedRecord; problems: Refusal[] }, N>(store, (state) => {
     const read = readRecord(state);
-    if (!read.ok || !read.value) return { answer: read };
-    const { record } = takeOver(read.value, holder, clock.now(), { leaseMs, skewMs });
-    const answer = { ok: true as const, value: record };
+    if (!read.ok) return { answer: read };
+    if (!read.value) return { answer: { ok: true, value: { problems: [] } } };
+    const times = { leaseMs, skewMs };
+    const { record, problems } = takeOver(read.value, holder, clock.now(), times, { attemptMs });
+    const answer = { ok: true as const, value: { record, problems } };
     return record === read.value ? { answer } : { state: writeRecord(state, record), answer };
   });
 }
@@ -91,9 +96,8 @@ export async function recoverIntegrated<N extends string>(
   shareWaits(given.runner, ports.runner);
   const taken = await takeOverAll(ports, options, holder);
   if (!taken.ok) return taken;
-  if (!taken.value) return { ok: true, value: [] };
-  const record = taken.value;
-  const problems: Refusal[] = [];
+  const { record, problems } = taken.value;
+  if (!record) return { ok: true, value: [] };
   const attempt = async (id: string, work: () => Promise<Answer<unknown>>): Promise<void> => {
     let answer: Answer<unknown>;
     try {

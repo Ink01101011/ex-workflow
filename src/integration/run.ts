@@ -8,8 +8,22 @@ import { authorizationsOf } from "../interface/authorization-current.ts";
 import { requestCancel } from "./cancel.ts";
 import { settleLeft } from "./charge.ts";
 import { planLaunch } from "./launch.ts";
-import { giveUpLeases, nextSeal, renewLeases, takeOver, type LeaseTimes } from "./lease.ts";
-import { boundPorts, freePlaces, INTERRUPTED, waited, type BoundPorts } from "./limits.ts";
+import {
+  giveUpLeases,
+  nextSeal,
+  renewLeases,
+  takeOver,
+  type LeaseTimes,
+  type SeenLeases,
+} from "./lease.ts";
+import {
+  ATTEMPT_MS,
+  boundPorts,
+  freePlaces,
+  INTERRUPTED,
+  waited,
+  type BoundPorts,
+} from "./limits.ts";
 import { askCancel, isLetGo, observeAttempt, readAndIngest } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts, HostPorts } from "./ports.ts";
@@ -64,6 +78,8 @@ interface Runner<N extends string> extends BoundPorts<N> {
   options: IntegratedOptions<N>;
   holder: ContractId;
   times: LeaseTimes;
+  /** leases of a clock ahead, as this process has seen them */
+  seen: SeenLeases;
   /** ended attempts that this process has asked the host to seal, and when it may ask again */
   sealed: Map<ContractId, number>;
   /** requested cancels that the host has answered, and when to ask again */
@@ -121,10 +137,15 @@ async function guarded<N extends string>(
 /** Takes over what nobody supervises, and commits every receipt that waits. */
 async function gather<N extends string>(runner: Runner<N>, problems: Problems): Promise<void> {
   const { ports, options, holder, times, lasting } = runner;
+  const { attemptMs = ATTEMPT_MS } = options;
+  const own = { attemptMs, seen: runner.seen };
   const taken = await updateState<IntegratedRecord | undefined, N>(ports.store, (state) => {
     const read = readRecord(state);
     if (!read.ok || !read.value) return { answer: read };
-    const { record } = takeOver(read.value, holder, ports.clock.now(), times);
+    const over = takeOver(read.value, holder, ports.clock.now(), times, own);
+    const { record } = over;
+    runner.seen = over.seen;
+    note(lasting, over.problems);
     const next = record === read.value ? {} : { state: writeRecord(state, record) };
     return { ...next, answer: { ok: true, value: record } };
   });
@@ -180,7 +201,9 @@ async function recover<N extends string>(runner: Runner<N>, problems: Problems):
   const answer = await recoverIntegrated(ports, options, holder);
   if (!answer.ok) note(problems, answer.refusals);
   const now = ports.clock.now();
-  const deaf = !answer.ok && answer.refusals.some((r) => r.code === "unsupported-host");
+  // a lease of a clock ahead says nothing about the host
+  const isDeaf = (r: Refusal) => r.code === "unsupported-host" && !r.path.endsWith("/lease");
+  const deaf = !answer.ok && answer.refusals.some(isDeaf);
   const again = deaf ? Date.parse(now) + RETRY_MS : Infinity;
   for (const id of unsealed(sealed, await loaded(runner), now)) sealed.set(id, again);
 }
@@ -449,6 +472,7 @@ export async function runIntegrated<N extends string>(
     options,
     holder,
     times,
+    seen: {},
     sealed: new Map(),
     told: new Map(),
     unreachableMs: options.unreachableMs! >= 0 ? options.unreachableMs! : UNREACHABLE_MS,
