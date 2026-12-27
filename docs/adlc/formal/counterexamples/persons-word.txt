@@ -1,0 +1,280 @@
+$ node scripts/check-formal.mjs --broken persons-word
+
+SPECIFICATION Spec
+SYMMETRY Symmetry
+CHECK_DEADLOCK FALSE
+CONSTANTS
+  Items = {i1, i2}
+  Runners = {r1, r2}
+  Actors = {x, y}
+  MaxAttempts = 2
+  MaxTrouble = 1
+  Off = {"persons-word"}
+  None = None
+INVARIANTS
+  TypeOK
+  EvidenceBehindSuccess
+  NothingAgainstARule
+  OneStart
+  OneEffect
+  NoEffectWithoutUse
+  StartOnlyAfterLaunch
+  OneCharge
+  NoRetryWithoutAPerson
+  AcknowledgedIsCommitted
+PROPERTIES
+  EndIsFinal
+
+Error: Invariant NoRetryWithoutAPerson is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ bad = {}
+/\ att = << [ item |-> None,
+     spec |-> 0,
+     subject |-> 0,
+     role |-> None,
+     actor |-> None,
+     state |-> "none",
+     outcome |-> "none",
+     token |-> 0,
+     start |-> "none",
+     effect |-> "none",
+     cancel |-> FALSE,
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 0 ],
+   [ item |-> None,
+     spec |-> 0,
+     subject |-> 0,
+     role |-> None,
+     actor |-> None,
+     state |-> "none",
+     outcome |-> "none",
+     token |-> 0,
+     start |-> "none",
+     effect |-> "none",
+     cancel |-> FALSE,
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 0 ] >>
+/\ trouble = 0
+/\ host = << [ receipt |-> [end |-> "none", trusted |-> FALSE, known |-> FALSE],
+     run |-> "absent",
+     sent |-> FALSE,
+     begun |-> 0,
+     effects |-> 0,
+     acked |-> FALSE ],
+   [ receipt |-> [end |-> "none", trusted |-> FALSE, known |-> FALSE],
+     run |-> "absent",
+     sent |-> FALSE,
+     begun |-> 0,
+     effects |-> 0,
+     acked |-> FALSE ] >>
+/\ item = ( i1 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "todo",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] @@
+  i2 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "todo",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] )
+/\ hold = (r1 :> <<0, 0>> @@ r2 :> <<0, 0>>)
+/\ order = <<None, None>>
+
+State 2: <Dispatch(r1,i1,1,x) line 109, col 3 to line 119, col 37 of module Lifecycle>
+/\ att = << [ item |-> i1,
+     spec |-> 1,
+     subject |-> 0,
+     role |-> "worker",
+     actor |-> x,
+     state |-> "issued",
+     outcome |-> "none",
+     token |-> 0,
+     start |-> "requested",
+     effect |-> "none",
+     cancel |-> FALSE,
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 0 ],
+   [ item |-> None,
+     spec |-> 0,
+     subject |-> 0,
+     role |-> None,
+     actor |-> None,
+     state |-> "none",
+     outcome |-> "none",
+     token |-> 0,
+     start |-> "none",
+     effect |-> "none",
+     cancel |-> FALSE,
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 0 ] >>
+/\ item = ( i1 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "in_progress",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] @@
+  i2 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "todo",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] )
+
+State 3: <Cancel(1) line 307, col 3 to line 314, col 50 of module Lifecycle>
+/\ att = << [ item |-> i1,
+     spec |-> 1,
+     subject |-> 0,
+     role |-> "worker",
+     actor |-> x,
+     state |-> "ended",
+     outcome |-> "cancelled",
+     token |-> 0,
+     start |-> "superseded",
+     effect |-> "none",
+     cancel |-> TRUE,
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 0 ],
+   [ item |-> None,
+     spec |-> 0,
+     subject |-> 0,
+     role |-> None,
+     actor |-> None,
+     state |-> "none",
+     outcome |-> "none",
+     token |-> 0,
+     start |-> "none",
+     effect |-> "none",
+     cancel |-> FALSE,
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 0 ] >>
+/\ item = ( i1 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "awaiting_human",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 1 ] @@
+  i2 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "todo",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] )
+
+State 4: <AnswerOfNobody(i1) line 235, col 3 to line 238, col 55 of module Lifecycle>
+/\ item = ( i1 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "todo",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] @@
+  i2 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "todo",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] )
+
+State 5: <Dispatch(r1,i1,2,x) line 109, col 3 to line 119, col 37 of module Lifecycle>
+/\ bad = {}
+/\ att = << [ item |-> i1,
+     spec |-> 1,
+     subject |-> 0,
+     role |-> "worker",
+     actor |-> x,
+     state |-> "ended",
+     outcome |-> "cancelled",
+     token |-> 0,
+     start |-> "superseded",
+     effect |-> "none",
+     cancel |-> TRUE,
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 0 ],
+   [ item |-> i1,
+     spec |-> 1,
+     subject |-> 0,
+     role |-> "worker",
+     actor |-> x,
+     state |-> "issued",
+     outcome |-> "none",
+     token |-> 0,
+     start |-> "requested",
+     effect |-> "none",
+     cancel |-> FALSE,
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 0 ] >>
+/\ trouble = 0
+/\ host = << [ receipt |-> [end |-> "none", trusted |-> FALSE, known |-> FALSE],
+     run |-> "absent",
+     sent |-> FALSE,
+     begun |-> 0,
+     effects |-> 0,
+     acked |-> FALSE ],
+   [ receipt |-> [end |-> "none", trusted |-> FALSE, known |-> FALSE],
+     run |-> "absent",
+     sent |-> FALSE,
+     begun |-> 0,
+     effects |-> 0,
+     acked |-> FALSE ] >>
+/\ item = ( i1 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "in_progress",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] @@
+  i2 :>
+      [ spec |-> 1,
+        subject |-> 0,
+        stage |-> "work",
+        status |-> "todo",
+        author |-> None,
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] )
+/\ hold = (r1 :> <<0, 0>> @@ r2 :> <<0, 0>>)
+/\ order = <<None, None>>

@@ -10,16 +10,19 @@ code itself; the link to the code is the mapping below, and a person has to judg
 
 ## Files
 
-| File            | What it is                                                                  |
-| --------------- | --------------------------------------------------------------------------- |
-| `Lifecycle.tla` | the model, its safety invariants and one liveness property                  |
-| `Lifecycle.cfg` | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                         |
-| `Retry.cfg`     | 1 item, 3 attempts, no effects: a review that is done again, two retries    |
-| `Ends.cfg`      | the liveness property, with 1 item and 1 actor                              |
-| `mapping.json`  | each action, variable, state, refusal code and rule, and what it stands for |
-| `drift.mjs`     | compares `mapping.json` with the code, the tests and the model              |
-| `tool.json`     | the pinned tool: source, version, sha256                                    |
-| `results/`      | the recorded result of each configuration                                   |
+| File               | What it is                                                                  |
+| ------------------ | --------------------------------------------------------------------------- |
+| `Lifecycle.tla`    | the model, its safety invariants and one liveness property                  |
+| `Lifecycle.cfg`    | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                         |
+| `Retry.cfg`        | 1 item, 3 attempts, no effects: a review that is done again, two retries    |
+| `Ends.cfg`         | the liveness property, with 1 item and 1 actor                              |
+| `mapping.json`     | each action, variable, state, refusal code and rule, and what it stands for |
+| `drift.mjs`        | compares `mapping.json` with the code, the tests and the model              |
+| `tool.json`        | the pinned tool: source, version, sha256                                    |
+| `results/`         | the recorded result of each configuration                                   |
+| `Broken.tla`       | the same model, with what leads TLC to a longer counterexample              |
+| `broken.mjs`       | the broken models: the rule that is off, what breaks, what the code does    |
+| `counterexamples/` | what TLC found for each broken model, with the command                      |
 
 "Trouble" is a crash, a lost run, a host out of reach for too long, a takeover from a live runner, a
 changed spec or a new subject. The bound counts all of them together.
@@ -99,6 +102,34 @@ bounds of `Lifecycle.cfg`: no rule is there for nothing.
 | `ask-after-unknown`, `persons-word`    | `NoRetryWithoutAPerson`   |
 | `seal`, `late-replaces`                | `OneCharge`               |
 | `trusted`, `current`, `independent`    | `EvidenceBehindSuccess`   |
+
+### Broken models and the code
+
+Each of the 15 broken models is `Lifecycle.cfg` with one rule off. TLC has to find a violation of the
+expected property in each, else the command ends with exit 1:
+
+```sh
+node scripts/check-formal.mjs --broken all            # or the name of one
+node scripts/check-formal.mjs --broken all --record   # after a change of a model: writes the files again
+```
+
+It takes about half a minute. One worker is always used, so the counterexample is the same in every run.
+
+`test/adlc-formal-traces.test.ts` (normal suite, no Java) plays each counterexample from
+`test/fixtures/adlc/formal/` on the real code with the fake host. After each step the state of the code is
+the one of the model. Then comes the step that only the broken model takes: there the test compares what
+the code refuses, with its code, and what is stored. With the guard of the rule taken out of the code, each
+of the 15 is red.
+
+- One trace is one order of steps, the shortest that TLC finds. The test says that the code stops there; it
+  says nothing about other orders.
+- The bookkeeping of the model itself (`NothingAgainstARule`) is close to the rules `fence`, `start-grant` and
+  `effect-grant`. For these three the played trace is what counts. The two grants are violated by
+  `RevokedStaysRevoked` of `Broken.tla`, which does not read that bookkeeping.
+- `lead` in `broken.mjs` leaves steps out, so that TLC shows another order than the shortest one: an edit
+  before the review is read, another commit at the gate. It adds no step.
+- A model step can be less than one call here. In the fake host an order arrives and starts in one act, and
+  a runner that acknowledges without a commit is played as one that reads a receipt it does not hold.
 
 With `Lifecycle.cfg` every action is taken but `AnswerOfNobody`, which exists only without
 the rule `persons-word`.

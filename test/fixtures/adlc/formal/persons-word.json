@@ -1,0 +1,121 @@
+{
+  "name": "persons-word",
+  "off": "persons-word",
+  "breaks": "NoRetryWithoutAPerson",
+  "models": {
+    "Lifecycle.tla": "8f8ee42b385fc803670dd5c9b98351f43512691cee0417174ce49197ff1f0332",
+    "Broken.tla": "7491d62185c4a1b077e2c912a342df4945dde1de682601f3339aef0ae7aec796",
+    "Lifecycle.cfg": "e7eb11d14b0add1ed165c06f1f02efaf40c8f0ced07d97d8db9ddaa8ac68c1e0"
+  },
+  "product": {
+    "at": 3,
+    "spec": "C3 I3, X35: a role is no person who may answer",
+    "says": ["actor-conflict /by"],
+    "leaves": {}
+  },
+  "steps": [
+    {
+      "action": "Dispatch",
+      "with": { "r": "r1", "i": "i1", "a": 1, "who": "x" },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "issued",
+            "outcome": "none",
+            "start": "requested",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Cancel",
+      "with": { "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "awaiting_human", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "cancelled",
+            "start": "superseded",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "AnswerOfNobody",
+      "with": { "i": "i1" },
+      "after": {
+        "items": {
+          "i1": { "status": "todo", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "cancelled",
+            "start": "superseded",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Dispatch",
+      "with": { "r": "r1", "i": "i1", "a": 2, "who": "x" },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "cancelled",
+            "start": "superseded",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          },
+          {
+            "state": "issued",
+            "outcome": "none",
+            "start": "requested",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    }
+  ]
+}
