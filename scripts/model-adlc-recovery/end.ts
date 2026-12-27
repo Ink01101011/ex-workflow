@@ -9,6 +9,7 @@ export interface Rules {
   variant: Variant;
   now: number;
   newId: (kind: string) => string;
+  count: (what: string) => void;
 }
 export interface Hold {
   attempt: string;
@@ -43,7 +44,7 @@ export function askPerson(s: State, a: Attempt, r: Rules): void {
 function close(s: State, a: Attempt, outcome: Outcome): void {
   a.state = "ended";
   a.outcome = outcome;
-  delete a.lease;
+  a.lease = undefined;
   for (const g of s.grants)
     if (g.attempt === a.id && (g.state === "asked" || g.state === "approved")) {
       g.state = "closed";
@@ -95,7 +96,7 @@ export function chargeAfter(s: State, id: string, usage: number | undefined, r: 
 /** The host sealed it after its end: it never ran, so the guessed line goes down to 0. */
 export function recordSeal(s: State, id: string, token: number, r: Rules): boolean {
   const a = attemptOf(s, id);
-  if (!a || a.sealed || a.sealToken !== token) return false;
+  if (a?.state !== "ended" || a.sealed || a.sealToken !== token) return false;
   a.sealed = true;
   const line = s.lines.find((l) => l.attempt === id);
   if (!line || r.variant === "sealed-stays-charged") return true;

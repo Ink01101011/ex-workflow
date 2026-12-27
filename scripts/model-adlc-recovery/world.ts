@@ -3,6 +3,7 @@ import type { Rules } from "./end.ts";
 import { Observer } from "./observer.ts";
 import type { Tag } from "./observer.ts";
 import type { Entry, Mail } from "./host.ts";
+import type { Plan } from "./orders.ts";
 import type { Random } from "./random.ts";
 import { cloneState } from "./state.ts";
 import type { Job, State } from "./state.ts";
@@ -62,18 +63,27 @@ export class World {
   readonly table = new Map<string, Entry>();
   readonly runs = new Map<string, Proc>();
   mail: Mail[] = [];
+  /** runs that end only when they are told to */
+  readonly hanging = new Set<string>();
+  /** attempts that a problem of the run loop names */
+  readonly told = new Set<string>();
   readonly seals: boolean;
   /** how many runs the host takes at once */
   readonly capacity: number;
   readonly counts: Map<string, number>;
   readonly trace: string[] | undefined;
   readonly random: Random;
+  /** for the orders of orders.ts */
+  readonly more: Random;
+  readonly plan: Plan;
   readonly job: Job;
   readonly variant: Variant;
   readonly #rates = new Map<Fault, number>();
   #ids = 0;
   constructor(setup: {
     random: Random;
+    more: Random;
+    plan: Plan;
     job: Job;
     variant: Variant;
     counts: Map<string, number>;
@@ -81,6 +91,8 @@ export class World {
   }) {
     const { random, job } = setup;
     this.random = random;
+    this.more = setup.more;
+    this.plan = setup.plan;
     this.job = job;
     this.variant = setup.variant;
     this.counts = setup.counts;
@@ -125,13 +137,25 @@ export class World {
     return this.stored.grants.some((g) => g.key === key && g.state === "approved");
   }
   rules(now: number): Rules {
-    return { job: this.job, variant: this.variant, now, newId: this.newId };
+    return {
+      job: this.job,
+      variant: this.variant,
+      now,
+      newId: this.newId,
+      count: (what) => this.count(what),
+    };
   }
   put(next: State, tag: Tag): void {
     const prev = this.stored;
     this.stored = next;
     this.revision++;
     this.observer.wrote(prev, next, tag);
+  }
+  restore(copy: State): void {
+    this.observer.restored(this.stored, copy);
+    this.stored = cloneState(copy);
+    this.revision++;
+    this.say(() => `the copy is put back${describe(copy)}`);
   }
 }
 

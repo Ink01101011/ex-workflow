@@ -3,6 +3,7 @@
 import { forget, pendingReceipts, startArrives, wipe } from "./host.ts";
 import type { Mail } from "./host.ts";
 import { exwfActs, personCall } from "./people.ts";
+import { Others, planOf } from "./orders.ts";
 import { Random } from "./random.ts";
 import { Runner } from "./runner.ts";
 import { attemptOf } from "./state.ts";
@@ -14,6 +15,10 @@ import type { Proc } from "./world.ts";
 export const STEPS = 200;
 /** rounds with faults off until it counts as stuck */
 const ROUNDS = 400;
+/** Parts the two generators of a seed. With this number the seeds named in the test still catch. */
+const MORE = 776;
+/** a clock that is wrong by more than a whole schedule, in seconds */
+const AHEAD = 1_000_000;
 /** seconds; mostly within a lease, sometimes past every limit */
 const JUMPS = [5, 5, 5, 40, 40, 40, 40, 160, 160, 160, 160, 950];
 
@@ -29,7 +34,7 @@ interface Seat {
   away: number;
 }
 
-function jobOf(random: Random): Job {
+function jobOf(random: Random, more: Random): Job {
   const items = [0, 1, 2].map(() => ({
     tokens: 10 + random.below(30),
     gate: random.chance(0.45),
@@ -37,7 +42,8 @@ function jobOf(random: Random): Job {
     effects: random.pick([0, 1, 1, 2]),
     early: random.chance(0.5),
   }));
-  return { items, budget: random.pick([70, 110, 200, 400]), maxParallel: random.pick([1, 2, 3]) };
+  const [budget, maxParallel] = [random.pick([70, 110, 200, 400]), random.pick([1, 2, 3])];
+  return { items, budget, maxParallel, reuse: more.chance(0.3) };
 }
 
 class Schedule {
@@ -46,11 +52,19 @@ class Schedule {
   readonly #skews: number[];
   readonly #seats: Seat[] = [0, 1].map(() => ({ runner: undefined, proc: undefined, away: 0 }));
   readonly #exwf: number;
+  readonly #others: Others;
+  /** the seat whose clock is still far ahead */
+  #ahead: number;
   #person: Proc | undefined;
   constructor(seed: number, variant: Variant, counts: Map<string, number>, trace?: string[]) {
     this.#random = new Random(seed);
-    const job = jobOf(this.#random);
-    this.w = new World({ random: this.#random, job, variant, counts, ...(trace ? { trace } : {}) });
+    const random = this.#random;
+    const more = new Random(seed ^ MORE);
+    const job = jobOf(random, more);
+    const plan = planOf(more);
+    this.#ahead = plan.ahead;
+    this.w = new World({ random, more, plan, job, variant, counts, ...(trace ? { trace } : {}) });
+    this.#others = new Others(this.w);
     this.#skews = [0, 1].map(() => this.#random.pick([0, 0, 20, -20, 100, -100]));
     this.#exwf = this.#random.pick([0, 0.1, 0.3]);
     this.w.say(() => `job ${JSON.stringify(job)}, seals: ${this.w.seals}, skews: ${this.#skews}`);
@@ -60,7 +74,7 @@ class Schedule {
     const { w } = this;
     const seat = this.#seats[i]!;
     if (!seat.proc) {
-      seat.runner = new Runner(w, `runner ${i + 1}`, this.#skews[i]!);
+      seat.runner = new Runner(w, `runner ${i + 1}`, i === this.#ahead ? AHEAD : this.#skews[i]!);
       seat.proc = seat.runner.loop();
       w.say(() => `runner ${i + 1} starts as ${seat.runner!.holder}`);
     }
@@ -76,6 +90,16 @@ class Schedule {
       w.say(() => `runner ${i + 1} stalls`);
       seat.away = 5 + this.#random.below(25);
     } else if (w.hits("runner interrupted")) seat.proc = seat.runner!.letGo();
+    if (i === this.#ahead && this.#wroteAhead() && w.more.chance(0.15)) {
+      w.count("order: clock far ahead wrote a lease");
+      w.say(() => `runner ${i + 1} dies, and its clock is put right`);
+      this.#ahead = -1;
+      seat.proc = undefined;
+    }
+  }
+  #wroteAhead(): boolean {
+    const { stored, time } = this.w;
+    return stored.attempts.some((a) => a.lease && a.lease.until > time + AHEAD / 2);
   }
 
   /** Where on the disk and at the host the dead runner left its attempts (section 3). */
@@ -145,6 +169,7 @@ class Schedule {
       w.backAt = w.time + this.#random.pick([60, 400, 2000]);
       w.say(() => `host unreachable until ${w.backAt}`);
     }
+    this.#others.step();
     w.observer.receipts((id) => w.table.get(id)?.receipt !== undefined);
   }
 
@@ -155,6 +180,8 @@ class Schedule {
     w.backAt = 0;
     w.say(() => "faults off");
     this.#person = undefined;
+    if (this.#ahead >= 0) this.#seats[this.#ahead]!.proc = undefined;
+    this.#ahead = -1;
     for (const seat of this.#seats) seat.away = 0;
     for (let round = 0; round < ROUNDS; round++) {
       for (const mail of w.mail.slice()) this.#deliver(mail);
@@ -169,16 +196,41 @@ class Schedule {
     return false;
   }
 
+  /** I13: a problem of the run loop names this run, which only its host can end. */
+  #isTold(id: string): boolean {
+    const { hanging, told, stored, table } = this.w;
+    if (!hanging.has(id)) return false;
+    const a = attemptOf(stored, id);
+    // one more cancel ends any other run
+    if (a?.state === "running") return told.has(id) && table.get(id)?.deaf === Infinity;
+    // named as "it may still run"; one that a restored state does not know is in section 17
+    return this.w.observer.seen.get(id)?.lost || a?.outcome === "unknown" || a?.outcome === "left";
+  }
+  /** It has its place and its tokens, so no problem says why it waits. */
+  #couldStart(item: number): boolean {
+    const { stored: s, job } = this.w;
+    const open = s.attempts.filter((a) => a.state !== "ended");
+    const held = open.reduce((n, a) => n + job.items[a.item]!.tokens, 0);
+    const used = s.iterations.at(-1)!.spent + held + job.items[item]!.tokens;
+    return open.length < job.maxParallel && used <= job.budget;
+  }
+
   /** What has neither ended nor waits for a person. */
   #open(): string | undefined {
     const { stored: s, runs } = this.w;
     const waits = (id: string) => s.pendings.some((p) => p.id === id);
-    if (runs.size > 0) return "a run goes on";
+    let full = 0;
+    for (const id of runs.keys()) {
+      if (!this.#isTold(id)) return `the run of ${id} goes on`;
+      full++;
+    }
+    const room = this.w.capacity - full;
     for (const a of s.attempts) {
-      if (a.state === "running") return `${a.id} is still running in the state`;
+      if (a.state === "running" && !runs.has(a.id)) return `${a.id} is still running in the state`;
       if (a.state === "issued") {
         const grant = s.grants.find((g) => g.id === a.startGrant);
-        if (!grant || !waits(grant.pending)) return `${a.id} is queued and nobody is asked`;
+        if (room > 0 && (!grant || !waits(grant.pending)))
+          return `${a.id} is queued and nobody is asked`;
       }
       if (a.pending !== "" && !a.settled && !waits(a.pending)) return `${a.id}: question lost`;
     }
@@ -188,6 +240,8 @@ class Schedule {
         return `item ${i} in progress, its run is over`;
       if (item.status === "awaiting_human" && !s.pendings.some((p) => p.item === i))
         return `item ${i} waits for nobody`;
+      if (item.status === "todo" && room > 0 && this.#couldStart(i))
+        return `item ${i} could start and does not`;
     }
     for (const id of pendingReceipts(this.w))
       if (attemptOf(s, id)?.state === "running") return `receipt of ${id} not read`;
