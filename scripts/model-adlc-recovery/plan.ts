@@ -2,7 +2,7 @@
 // end.ts. Each function says whether there is something to write.
 import { askPerson, endUnstarted, heldAttempt, settleLeft } from "./end.ts";
 import type { Hold, Rules } from "./end.ts";
-import { attemptOf } from "./state.ts";
+import { attemptOf, byHand } from "./state.ts";
 import type { Attempt, Grant, State } from "./state.ts";
 
 export const TIMES = {
@@ -41,8 +41,17 @@ function settleAnswers(s: State, r: Rules): boolean {
       changed = true;
       continue;
     }
-    changed = true;
     const answer = s.decided[a.pending];
+    // the run of another hand is not ours to stop; what holds the item waits until it has ended
+    const busy = byHand(item) && last && r.variant !== "stops-other-hand";
+    const word = answer?.by === "human" ? answer.decision : "none";
+    if (busy && word !== "approve") {
+      if (word === "none" || r.variant !== "reject-forgotten") continue;
+      a.settled = true;
+      changed = true;
+      continue;
+    }
+    changed = true;
     if (item.status === "done" || !last) {
       a.settled = true;
       continue;
@@ -64,7 +73,7 @@ function closeStale(s: State, r: Rules): boolean {
       continue;
     const stale = g.spec !== s.items[g.item]!.spec;
     if (!stale && r.now < g.expires) continue;
-    g.state = "closed";
+    g.state = stale ? "closed" : "expired";
     changed = true;
     if (!stale) r.count("order: used grant ran out");
     if (stale || r.variant === "expiry-cancels") requestCancel(s, g.attempt, r);
@@ -221,6 +230,14 @@ export function decideEffect(
   return "permit";
 }
 
+/** What a clock ahead wrote never comes on this one. True when a time was moved. */
+export function onThisClock(a: Attempt, r: Rules): boolean {
+  const { deadline, cancelAt } = a;
+  if (r.variant !== "deadline-from-ahead") a.deadline = Math.min(deadline, r.now + TIMES.attempt);
+  if (r.variant !== "cancel-from-ahead") a.cancelAt = Math.min(cancelAt, r.now);
+  return a.deadline !== deadline || a.cancelAt !== cancelAt;
+}
+
 /** `still`: this process has seen the lease unchanged for so long. A live holder renews it earlier. */
 export function takeOver(
   s: State,
@@ -241,10 +258,7 @@ export function takeOver(
     }
     s.fence++;
     a.lease = { holder, token: s.fence, until: r.now + TIMES.lease, length: TIMES.lease };
-    if (r.variant !== "deadline-from-ahead") {
-      a.deadline = Math.min(a.deadline, r.now + TIMES.attempt);
-      a.cancelAt = Math.min(a.cancelAt, r.now);
-    }
+    onThisClock(a, r);
     holds.push({ attempt: a.id, holder, token: s.fence });
   }
   return holds;

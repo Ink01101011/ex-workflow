@@ -2,7 +2,7 @@
 // the words of persons. It sees each write to the store and each act of the host. Where the record
 // of the runtime and this count differ, an invariant of section 9 is broken.
 import type { Receipt } from "./end.ts";
-import { attemptOf } from "./state.ts";
+import { attemptOf, byHand } from "./state.ts";
 import type { Attempt, Grant, Job, State } from "./state.ts";
 import type { Broken } from "./variants.ts";
 
@@ -82,7 +82,7 @@ export class Observer {
       const held = next.ledger[a.id] === "held";
       this.#must(held === (a.state !== "ended"), "I9", () => `${a.id} ${a.state}, held: ${held}`);
     }
-    this.#items(prev, next);
+    this.#items(prev, next, tag);
     this.#lines(prev, next);
     if (dispatched) this.#budget(next);
     for (const g of next.grants) this.#used(prev, g, tag);
@@ -116,6 +116,14 @@ export class Observer {
     this.#must(ok, "I14", () => `${a.id} is told to stop, and nobody asked for that`);
   }
 
+  /** I16: a person who takes back what a run has used stops that run. */
+  revokeRefused(s: State, id: string): void {
+    const g = s.grants.find((x) => x.id === id)!;
+    const a = attemptOf(s, g.attempt)!;
+    const ok = !this.#grants.get(id)?.approved || g.state === "revoked" || a.cancel;
+    this.#must(ok, "I16", () => `the revoke of ${id} is refused, ${a.id} goes on with it`);
+  }
+
   /** The state is an older copy: what was counted since then is counted from the copy on. */
   restored(prev: State, s: State): void {
     this.#token = s.fence;
@@ -139,7 +147,7 @@ export class Observer {
       o.said = answer?.by === "human" && answer.decision === "approve";
     }
     for (const g of s.grants) {
-      const approved = g.state === "approved" || g.state === "used";
+      const approved = ["approved", "used", "expired"].includes(g.state);
       this.#grants.set(g.id, { approved, revoked: g.state === "revoked", spec: g.spec });
     }
   }
@@ -211,10 +219,15 @@ export class Observer {
     }
   }
 
-  #items(prev: State, next: State): void {
+  #items(prev: State, next: State, tag: Tag): void {
     for (const [i, item] of next.items.entries()) {
       const from = prev.items[i]!.current;
-      if (from === "" || item.current === from) continue;
+      if (byHand(prev.items[i]!)) {
+        const kept = byHand(item) || tag.actor === "exwf";
+        this.#must(kept, "I15", () => `the run of another hand on item ${i} is stopped`);
+        continue;
+      }
+      if (!this.seen.has(from) || item.current === from) continue;
       const outs = ++this.seen.get(from)!.outs;
       this.#must(outs === 1, "I1", () => `item ${i} left the run of ${from} ${outs} times`);
     }

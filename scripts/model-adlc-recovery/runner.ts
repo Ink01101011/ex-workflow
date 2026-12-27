@@ -17,7 +17,7 @@ import {
   readReceipt,
 } from "./host.ts";
 import type { Mail } from "./host.ts";
-import { moveLeases, planLaunch, requestCancel, takeOver, TIMES } from "./plan.ts";
+import { moveLeases, onThisClock, planLaunch, requestCancel, takeOver, TIMES } from "./plan.ts";
 import type { Order } from "./plan.ts";
 import { attemptOf } from "./state.ts";
 import type { State } from "./state.ts";
@@ -40,7 +40,8 @@ export function* sendStart(w: World, order: Order): Proc<Mail["answer"] | "unrea
 export class Runner implements Caller {
   readonly actor = "runner";
   readonly name: string;
-  readonly skew: number;
+  /** can change while it lives */
+  skew: number;
   readonly holder: string;
   doing = "";
   readonly #w: World;
@@ -174,14 +175,26 @@ export class Runner implements Caller {
   /** True once the same bad answer has lasted for `limit`. */
   #lasted(what: string, limit: number): boolean {
     const since = this.#since.get(what);
-    if (since === undefined) this.#since.set(what, this.#now);
+    // a clock that went back starts the wait again
+    if (since === undefined || since > this.#now) this.#since.set(what, this.#now);
     return since !== undefined && this.#now - since >= limit;
+  }
+
+  /** The holder puts right what a clock ahead wrote, also its own: no takeover has to come. */
+  *#rightTimes(hold: Hold): Proc {
+    const a = attemptOf(this.#w.stored, hold.attempt);
+    if (!a || !onThisClock({ ...a }, this.#w.rules(this.#now))) return;
+    yield* this.#update("times", (s, r) => {
+      const held = heldAttempt(s, hold, r);
+      return { value: 0, write: held !== undefined && onThisClock(held, r), holds: [hold] };
+    });
   }
 
   /** `observeAttempt` with the rules of `recoverStep`. */
   *#observe(hold: Hold): Proc {
     const w = this.#w;
     const id = hold.attempt;
+    if (w.variant !== "own-deadline-kept") yield* this.#rightTimes(hold);
     const a = attemptOf(w.stored, id);
     if (a?.state !== "running") {
       this.#answered.delete(id);
@@ -196,7 +209,9 @@ export class Runner implements Caller {
       this.#early = w.tableId;
       yield;
     }
-    const due = this.#now >= (this.#sent.get(id) ?? -Infinity);
+    const next = this.#sent.get(id) ?? -Infinity;
+    const wrong = next !== Infinity && next > this.#now + TIMES.retry;
+    const due = this.#now >= next || (wrong && w.variant !== "retry-from-ahead");
     const asks = attemptOf(w.stored, id)?.cancel === true && due;
     let answer: string = asks ? hostCancel(w, id, hold.token) : hostStatus(w, id, hold.token);
     if (asks && answer !== "unreachable")
@@ -223,6 +238,7 @@ export class Runner implements Caller {
     }
     if (answer === "running" && a.cancel && this.#now - a.cancelAt >= TIMES.unreachable)
       w.told.add(id);
+    else w.told.delete(id);
     if (answer === "never-started") yield* this.#endUnstarted(hold);
     else if (answer === "finished") yield* this.#ingest(id, hold);
     else if (answer === "unknown") yield* this.#endUnknown(hold);

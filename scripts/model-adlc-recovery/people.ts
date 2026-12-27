@@ -1,6 +1,7 @@
 // The person, who works through the calls of the runtime, and `exwf`, which knows nothing of it and
 // changes the state under the state lock: one atomic step.
 import { hostCancel, hostFacts } from "./host.ts";
+import { AHEAD } from "./orders.ts";
 import { planVerify, requestCancel, TIMES } from "./plan.ts";
 import { sendStart } from "./runner.ts";
 import { attemptOf, cloneState, decidePlain } from "./state.ts";
@@ -22,8 +23,8 @@ function answer(s: State, p: Pending, decision: "approve" | "reject", now: numbe
   return true;
 }
 
-function* cancelAttempt(w: World, id: string): Proc {
-  const who = { actor: "person", doing: "cancel" } as const;
+function* cancelAttempt(w: World, id: string, skew = 0): Proc {
+  const who = { actor: "person", doing: "cancel", skew } as const;
   yield* update(w, who, (s, r) => ({ value: 0, write: requestCancel(s, id, r) }));
   yield* tellHost(w, id);
 }
@@ -37,9 +38,12 @@ function* revokeGrant(w: World, id: string): Proc {
   const started = yield* update(w, { actor: "person", doing: "revoke" }, (s, r) => {
     const g = s.grants.find((x) => x.id === id);
     const a = attemptOf(s, g?.attempt ?? "");
-    if (!g || !a || a.state === "ended" || (g.state !== "approved" && g.state !== "used"))
+    if (!g || !a || a.state === "ended") return { value: "" };
+    const used = g.state === "used" || (g.state === "expired" && r.variant !== "revoke-refused");
+    if (!used && g.state !== "approved") {
+      w.observer.revokeRefused(s, id);
       return { value: "" };
-    const used = g.state === "used";
+    }
     g.state = "revoked";
     if (used) requestCancel(s, a.id, r);
     return { value: used ? a.id : "", write: true };
@@ -72,6 +76,18 @@ function* verifyAgain(w: World, item: number): Proc {
 export function personCall(w: World): Proc | undefined {
   const { random, stored } = w;
   const calls: (() => Proc)[] = [];
+  const running = stored.attempts.filter((a) => a.state === "running" && !a.cancel);
+  if (w.plan.personAhead && running.length > 0 && w.late.chance(0.1)) {
+    w.count("order: person with a clock ahead cancels");
+    return cancelAttempt(w, w.late.pick(running).id, AHEAD);
+  }
+  const over = stored.grants.find(
+    (g) => g.state === "expired" && running.some((a) => a.id === g.attempt),
+  );
+  if (over && w.plan.revokes && w.late.chance(0.3)) {
+    w.count("order: grant revoked after it ran out");
+    return revokeGrant(w, over.id);
+  }
   for (const p of stored.pendings) {
     const item = stored.items[p.item]!;
     const stale = p.kind === "gate" && item.evidence !== item.spec;
