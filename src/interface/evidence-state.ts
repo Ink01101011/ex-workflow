@@ -367,13 +367,13 @@ function factsOf(
 /**
  * All evidence of the item, oldest first, judged for a gate on `stage`, and beside it the runs that
  * did not succeed: such a run may have brought no evidence at all. A run sent only for `reviewKind`
- * does not make its worker an author; without it everyone sent into an author's run is one.
+ * (one kind or a list) does not make its worker an author; without it everyone sent into an author's run is one.
  */
 export function trustedEvidence(
   state: WorkflowState<string>,
   item: WorkItem,
   stage: string,
-  reviewKind?: string,
+  reviewKind?: string | readonly string[],
 ): Checked<{ subject?: ArtifactSubject; items: TrustedItem[]; failed: FailedRun[] }> {
   const book = bookOf(state);
   if (!book.ok) return book;

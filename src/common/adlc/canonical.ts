@@ -14,6 +14,8 @@ export interface ProfileInput {
     gate?: unknown;
     review?: boolean;
   }[];
+  /** The plan of the item (#63). Without one the text is as it was before plans. */
+  practices?: unknown;
 }
 
 /** ItemPatch keys whose edit is relevant: section 3.2. Frozen. */
@@ -127,7 +129,7 @@ export function briefText(
 export function profileText(input: ProfileInput): Checked<string> {
   return readable(() => {
     if (!isPlain(input)) return invalid("", "the profile input is not an object");
-    const { methodology, config, agreements, stages } = input as unknown as ProfileInput;
+    const { methodology, config, agreements, stages, practices } = input as unknown as ProfileInput;
     const problems: Rejection[] = [];
     const deny = (path: string, why: string) =>
       problems.push(rejection("invalid-shape", path, why));
@@ -143,7 +145,11 @@ export function profileText(input: ProfileInput): Checked<string> {
         else deny(`/stages/${i}`, "a stage is not an object with an id");
       }
     if (problems.length) return refuse<string>(problems);
-    return write({ adlc: "profile", v: 1, methodology, config, agreements, stages: listed }, "", 1);
+    return write(
+      { adlc: "profile", v: 1, methodology, config, agreements, stages: listed, practices },
+      "",
+      1,
+    );
   });
 }
 
