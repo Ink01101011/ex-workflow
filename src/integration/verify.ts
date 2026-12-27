@@ -142,6 +142,7 @@ function independenceProblems<N extends string>(
   item: WorkItem,
   worker: { actor: string; role: string },
   options: IntegratedOptions<N>,
+  kinds: string[] | undefined,
 ): Refusal[] {
   const unseen = actorProblem(state, record, item.id, worker);
   if (unseen.length) return unseen;
@@ -152,7 +153,10 @@ function independenceProblems<N extends string>(
   const entry = Object.hasOwn(items, item.id) ? items[item.id]! : none;
   // the list of the gate, or the two would disagree about who is an author
   const reviews = guardOf(options)?.reviewKinds(state, item.id);
-  if (independentIn(state, item, entry, reviews)(worker)) return [];
+  // the gate asks for each kind by itself: who was sent for one review may still have made what another judges
+  const brings = reviews?.filter((k) => !Array.isArray(kinds) || kinds.includes(k)) ?? [];
+  const asked = brings.length ? brings : [reviews];
+  if (asked.every((kind) => independentIn(state, item, entry, kind)(worker))) return [];
   const message = `"${worker.actor}" (${worker.role}) is not independent of the work on "${item.id}"`;
   return refused("actor-conflict", "/actor", message).refusals;
 }
@@ -218,7 +222,8 @@ function decideVerify<N extends string>(
   const seen: WorkflowState<N> = { ...state, items };
   const actor = options.actorFor(item, role);
   const worker = { actor, role: role.id };
-  const dependent = independenceProblems(state, record, item, worker, options);
+  const kinds = options.kindsFor?.(item, role);
+  const dependent = independenceProblems(state, record, item, worker, options, kinds);
   if (dependent.length) return refusal(dependent);
   const ref = {
     runId: record.runId,
@@ -271,7 +276,6 @@ function decideVerify<N extends string>(
   const launch = { attemptId, holder, tableId, now, times, attemptMs };
   const launched = launchAttempt(issued.value, launch);
   if (!launched.ok) return { answer: launched };
-  const kinds = options.kindsFor?.(item, role);
   const sent = recordDispatch(
     writeRecord(state, launched.value),
     { attempt: ref, worker, ...(kinds ? { kinds } : {}) },

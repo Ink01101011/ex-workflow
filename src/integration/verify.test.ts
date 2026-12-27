@@ -593,9 +593,11 @@ test("who was sent for nothing but the review while the author worked is no auth
   const unguarded = optionsWith({ evidence: "none" });
   const further = await load(await atGate(unguarded, undefined, sent(["review", "code-review"])));
   refuses(plan(further), "actor-conflict /actor");
+  // for each of the two reviews the other one is a part of the work, also when both are the gate's
   const reviews = [{ kind: "code-review", from: "low" as const }];
-  assert.ok(
-    plan(further, { options: optionsWith({ evidence: { ...evidence, reviews } }) }).answer.ok,
+  refuses(
+    plan(further, { options: optionsWith({ evidence: { ...evidence, reviews } }) }),
+    "actor-conflict /actor",
   );
   const settings = { ...evidence, trustedHosts: ["host-1"] };
   const guard = (kinds: string[]) => ({
@@ -611,8 +613,36 @@ test("who was sent for nothing but the review while the author worked is no auth
   });
   const under = (kinds: string[]) =>
     plan(further, { options: optionsWith({ evidence: guard(kinds) }) });
-  assert.ok(under(["review", "code-review"]).answer.ok);
+  refuses(under(["review", "code-review"]), "actor-conflict /actor");
   refuses(under(["review"]), "actor-conflict /actor");
+});
+
+test("X80: a run is asked about once for each review it is to bring, as the gate asks", async () => {
+  const attempt = { runId: "r", dispatchId: "d", itemId: "T-1", attemptId: "x" };
+  const worker = { actor: "agent-9", role: "qa" };
+  // sent into the run of the author, for the one review
+  const sent = (s: State) => {
+    const r = recordDispatch(s, { attempt, worker, kinds: ["code-review"] }, at(3));
+    assert.ok(r.ok);
+    return r.value;
+  };
+  const s = await load(await atGate(optionsWith({ evidence: "none" }), undefined, sent));
+  const both = { ...evidence, reviews: [{ kind: "code-review", from: "low" as const }] };
+  const settings = { ...both, review: { kind: "security-review", from: "low" as const } };
+  const ask = (kindsFor?: () => string[] | undefined) => {
+    const { kindsFor: _k, ...open } = optionsWith({ evidence: settings });
+    return plan(s, { options: { ...open, ...(kindsFor ? { kindsFor } : {}) } });
+  };
+  for (const kinds of [["security-review"], ["code-review", "security-review"], undefined])
+    refuses(
+      ask(() => kinds),
+      "actor-conflict /actor",
+    );
+  refuses(ask(), "actor-conflict /actor");
+  // what leads out: the review it was sent for, by itself
+  assert.ok(ask(() => ["code-review"]).answer.ok);
+  // no review at all: who made nothing but a review is no author
+  assert.ok(ask(() => ["test-run"]).answer.ok);
 });
 
 test("X70: nothing is verified for an item whose plan does not hold", async () => {
