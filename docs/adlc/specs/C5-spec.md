@@ -119,7 +119,7 @@ A missing item, role, acceptance list or stage list is `invalid-shape`, never an
 | New attempt of the same dispatch | Yes: attempt id | No for reports already accepted; the new attempt brings its own |
 | Rework, partial, release, cancel, drop, blocked | Yes: the item's run number or status differs | Rework: yes. The others: no |
 | A person rejects the gate (`gate.failed`) | Yes: run number | Yes. `decide()` writes no `item.rework` here, so `freshEvidence` alone would still count it |
-| New subject (another commit or artifact) | No by itself: `resource` must name the exact object when the action is about one | Yes |
+| New subject (another commit or artifact) | No by itself: `resource` must name the exact object when the action is about one | Yes, and it stays so when the first one is delivered again |
 | Integration or merge (subject stage `integrated`) | As above | Yes, also when the bytes are the same |
 | `repo.changed`, path cited by the context snapshot | Yes, by digest (`context.stale`) | See the next two rows |
 | `repo.changed`, path inside the report's `scope`, or the report has no `scope` | No | Yes |
@@ -228,7 +228,7 @@ Outcomes: `succeeded`, `failed`, `inconclusive` (completed), `timed-out`, `cance
 
 `acceptExecution` steps: book readable → item exists and is open → subject exists → same report already stored: equal projection returns the state unchanged with `added: false`, another projection is `unsupported-transition` at `/identity/attemptId` → `checkReport` with the subject as `expected` → kinds allowed (D36) → `workflowRevision` is `seq:<n>` and not after the last event → a report `issued` or `running` is refused (`unsupported-transition`; heartbeats are C3's) → write the record, the worker, the item entries and one event `evidence.accepted`.
 
-Stale reasons (`StaleReason`), all listed: `reworked` (`item.rework` or `gate.failed` of the item after `since`), `other-subject`, `integrated` (the subject became `integrated` after `since`), `edited`, `config-changed`, `repo-changed`. `freshEvidence` keeps ordering the item's entries; the book adds to it and never makes a stale entry fresh.
+Stale reasons (`StaleReason`), all listed: `reworked` (`item.rework` or `gate.failed` of the item after `since`), `other-subject` (the current subject, or any subject recorded after `since`, has another commit or artifact), `integrated` (any subject recorded after `since` has the stage `integrated`, also when a later one is `delivered`), `edited`, `config-changed`, `repo-changed`. `freshEvidence` keeps ordering the item's entries; the book adds to it and never makes a stale entry fresh. Staleness is sticky, as for approvals (D11): A → B → A does not make the evidence of A current again. The only subject after `since` being the attempt's own delivery is the normal case and stays current.
 
 Growth: one record for each terminal attempt, one subject for each distinct delivery or integration.
 
@@ -334,6 +334,8 @@ Base for approvals: item T-1 in progress, brief A, attempt a-1 `issued`, grant g
 | N66 | `moveItem` past the guarded stage | As N65 | D44 | C5-4 |
 | N67 | Two processes: revoke against consume, and change against consume | Exactly one order of section 5 | CAS | C3-9 |
 | N68 | Privileged action without a grant, by another tool path, on a real host | No side effect | interception | C1, C3-H |
+| N69 | Subject A validated, then B delivered, then A delivered again | `other-subject` | subject history | C5-3 |
+| N70 | A validated, then integrated, then B delivered, then A delivered again | `integrated` (and `other-subject`) | subject history | C5-3 |
 
 Positive controls:
 
@@ -494,7 +496,7 @@ export interface AcceptanceContext { dispatch: DispatchEnvelope; attempt: Attemp
   trustedHosts: readonly string[]; subject: ArtifactSubject; scope?: readonly string[]; seq: number }
 export type StaleReason = "reworked" | "other-subject" | "integrated" | "edited" | "config-changed" | "repo-changed";
 /** Positions of the events of one item that matter, already filtered by the state file. */
-export interface StandingFacts { subject: ArtifactSubject; reworked: number[]; edited: number[]; config: number[];
+export interface StandingFacts { subjects: ArtifactSubject[]; reworked: number[]; edited: number[]; config: number[];
   changes: { seq: number; revision: string; paths: string[] }[] }
 export interface EvidenceBook { version: 1; items: Record<string, { subjects: ArtifactSubject[];
   reports: AcceptedReport[]; workers: WorkerActor[] }> }
