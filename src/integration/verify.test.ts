@@ -9,6 +9,7 @@ import { addItem, editItem } from "../core/items/record.ts";
 import { init } from "../core/methodology.ts";
 import type { Methodology, Role, WorkflowState } from "../core/types.ts";
 import { EVIDENCE_KEY, recordDispatch } from "../interface/evidence-state.ts";
+import { withTrustedEvidence } from "../interface/trusted-evidence.ts";
 import { openJob } from "../methodologies/drive/fixtures.ts";
 import { scrum } from "../methodologies/scrum/index.ts";
 import { heldTokens } from "./admission.ts";
@@ -20,7 +21,7 @@ import { at, D, optionsFixture } from "./fixtures.ts";
 import { ingestReceipt } from "./ingest.ts";
 import type { PlanInput } from "./launch.ts";
 import { takeOver } from "./lease.ts";
-import type { IntegratedOptions } from "./options.ts";
+import type { EvidenceGuard, IntegratedOptions } from "./options.ts";
 import type { HostPorts, Receipt, StartOrder } from "./ports.ts";
 import { readRecord, writeRecord, type Answer, type Attempt, type Hold } from "./record.ts";
 import { updateState } from "./update.ts";
@@ -588,6 +589,29 @@ test("who was sent for nothing but the review while the author worked is no auth
   };
   const s = await load(await atGate(options, undefined, sent(["review"])));
   assert.ok(plan(s).answer.ok);
+  // every kind the gate takes for a review counts here too, also of a guard that is given
+  const unguarded = optionsWith({ evidence: "none" });
+  const further = await load(await atGate(unguarded, undefined, sent(["review", "code-review"])));
+  refuses(plan(further), "actor-conflict /actor");
+  const reviews = [{ kind: "code-review", from: "low" as const }];
+  assert.ok(
+    plan(further, { options: optionsWith({ evidence: { ...evidence, reviews } }) }).answer.ok,
+  );
+  const settings = { ...evidence, trustedHosts: ["host-1"] };
+  const guard = (kinds: string[]) => ({
+    guard: {
+      text: "mine",
+      trustedHosts: ["host-1"],
+      wrap: (m) => withTrustedEvidence(m, settings),
+      passes: () => [],
+      reviewKinds: (_state, item) => (item === "T-1" ? kinds : []),
+      policy: (base) => base,
+    } satisfies EvidenceGuard,
+  });
+  const under = (kinds: string[]) =>
+    plan(further, { options: optionsWith({ evidence: guard(kinds) }) });
+  assert.ok(under(["review", "code-review"]).answer.ok);
+  refuses(under(["review"]), "actor-conflict /actor");
 });
 
 test("an actor of a lost verification may come back under the same role only", async () => {

@@ -18,8 +18,8 @@ import {
   type Current,
 } from "../interface/authorization-current.ts";
 import { sameData } from "../interface/config-events.ts";
-import { withTrustedEvidence } from "../interface/trusted-evidence.ts";
 import { driveFacts, experimentationFacts } from "./facts.ts";
+import { guardOf } from "./guard.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { DigestPort } from "./ports.ts";
 import { attemptsOf } from "./attempts.ts";
@@ -55,14 +55,12 @@ export function setupOf<N extends string>(
   now: Timestamp,
 ): AuthorizationSetup<N> {
   const plain: Methodology<unknown, N> = options.methodologyAt(now);
-  const { evidence, factsChanged } = options;
-  const methodology =
-    evidence === "none"
-      ? plain
-      : withTrustedEvidence(plain, { ...evidence, trustedHosts: options.trustedHosts });
+  const { factsChanged } = options;
+  const guard = guardOf(options);
+  const methodology = guard ? guard.wrap(plain) : plain;
   return {
     methodology,
-    policy: options.policy,
+    policy: guard ? guard.policy(options.policy) : options.policy,
     facts: required(methodology.name, options.facts),
     ...(factsChanged ? { factsChanged } : {}),
   };

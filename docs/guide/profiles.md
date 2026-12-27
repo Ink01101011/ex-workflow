@@ -1,0 +1,97 @@
+[Guide](README.md)
+
+# Practice profiles (experimental)
+
+> **`@experimental`.** `ex-workflow/profiles` is in no release yet. Its names and shapes may change at any time, and it has only run against a fake host. That shows that its decisions hold. It does not show that any host enforces them.
+
+A methodology says how work flows. A profile says what a piece of work has to show before it counts as done: a regression test for a bug, a rollback check for a release, a review at medium risk. The same profiles work in all six methodologies, so one task has the same mandatory checks in Scrum and in Kanban, and only its way through the stages differs.
+
+```ts
+import { kanban } from "ex-workflow/kanban";
+import { recordPlan, withProfiles, type Profile, type ProfileBinding } from "ex-workflow/profiles";
+
+const bugFix: Profile = {
+  id: "bug-fix",
+  version: 1,
+  title: "Fix a reported fault",
+  applies: { classes: ["bug-fix"] },
+  practices: [
+    { kind: "acceptance" },
+    { kind: "check", evidence: "regression-test" },
+    { kind: "review", evidence: "code-review", from: "medium" },
+  ],
+};
+
+const binding: ProfileBinding = {
+  profiles: [bugFix],
+  active: ["bug-fix@1"],
+  start: ["dev"], // the stages in which work starts
+  gates: [{ id: "release", stage: "review" }],
+  harness: { "regression-test": [`sha256:${"0".repeat(64)}`] }, // the digest of your harness
+  trustedHosts: ["my-host"],
+};
+
+const methodology = withProfiles(kanban(), binding);
+// after init() and the ceremony that plans the item, and before it starts:
+// const planned = recordPlan(state, { item: "T-1", by: "human" }, binding, now);
+```
+
+Ready profiles for seven classes of work are in [`docs/adlc/profiles`](../adlc/profiles).
+
+## From an item to its plan
+
+1. The class comes from the item: `type: "bug"` is `bug-fix`, `type: "story"` is `feature`, and a tag such as `class:release` names any class. An item with no class, or with two, needs an operator who says one.
+2. `recordPlan` joins the active profiles of that class with a floor that nobody can drop, and stores the result. The stricter row wins. A plan that your binding could never satisfy is refused here and not at the gate.
+3. The plan is frozen. A new version of a profile applies to new plans only; keep the old version in `profiles` as long as an item still uses it.
+
+`withProfiles` then asks for the plan three times: before the item starts, when it is completed at a guarded gate, and when a person approves there. An item without a plan does not start. `planView(plan, "high")` lists what is asked at a level.
+
+## Risk, and the floor
+
+The level comes from `risk-assessment` evidence. Only a role that made nothing of the item can lower it, and only after the artifact is known. Without such an assessment the item counts as critical.
+
+At high risk and above, no profile, operator or methodology can take these away: an independent `security-review`, and the approval of a person.
+
+## Evidence
+
+What a worker writes in a handoff is not evidence for a `check` or a `review`. The host fills the evidence book:
+
+| When | Call |
+|---|---|
+| Before each run starts | `recordDispatch`: who runs it |
+| When the artifact is known | `recordSubject`: commit and digest |
+| When the run has ended | `acceptExecution`: the report, checked against both |
+
+**Record the dispatch of the author too.** Without it the engine cannot tell who made the work, so no review counts as independent, and the gate says "not independent" although the reviewer is another agent.
+
+**Somebody else has to review.** In Scrum and Kanban the default roles have one worker for both stages, and that worker is the author. Let another registered role review, and have the host name it as the `verifier` of the evidence.
+
+## With the integrated runtime
+
+[The runtime](integrated.md) records dispatches and reports itself. Give it the plain methodology and a guard:
+
+```ts
+import { profileGuard } from "ex-workflow/profiles";
+
+const options: IntegratedOptions = {
+  methodologyAt: () => kanban(), // not wrapped: the runtime does that
+  trustedHosts: ["my-host"], // the same hosts as in the binding
+  evidence: { guard: profileGuard(binding) },
+  // the rest as before
+};
+```
+
+- If the items have plans and `evidence` is no guard, or if the two lists of hosts differ, the runtime refuses with `engine-refused`. It starts nothing and takes no receipt and no answer until the options are right. A receipt stays with the host.
+- After a change of the binding the runtime looks at every old pass of a guarded gate again. A pass that the new binding does not confirm stops new starts with `untrusted-pass`. A person looks at it and sets `trustSince`.
+- The `action` rows of your profiles make `policy` stricter for the whole job. A host that does not enforce grants is then refused, unless you set `advisory`.
+
+## What to know before you use it
+
+- **Call the ceremonies of the wrapped methodology**, also when the runtime does the rest: `withProfiles(kanban(), binding).ceremonies`. The service delivery review of plain Kanban writes the policies of a column anew, and the question for the plan is lost. The next start is then refused.
+- **An approval by a capability** (`{ kind: "approval", by: { capability: "approve-gate" } }`) is given by the role that completes the item in the review stage. If that role lacks the capability, its completion fails; it does not wait for another role. A gate on the stage of the author cannot have such a row.
+- **A new workflow is needed.** Nothing adds a gate to the stages of a state that exists.
+- **Without the runtime there are no grants.** `tightenPolicy` gives you the stricter policy, and your own code has to ask for it.
+- **The unwrapped methodology is not guarded.** `profilePasses(state, binding)` lists every pass that went around the plan.
+- **Waterfall** keeps its phase gates; they are not the gates of a binding. **Experimentation** starts a candidate with `next()` and not with the ceremony `start`.
+
+The whole design is in [D1-spec](../adlc/specs/D1-spec.md).

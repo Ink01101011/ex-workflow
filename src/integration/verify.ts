@@ -13,7 +13,6 @@ import type { Iteration, Methodology, WorkItem, WorkflowState } from "../core/ty
 import { independentIn } from "../interface/evidence-independence.ts";
 import { EVIDENCE_KEY, recordDispatch } from "../interface/evidence-state.ts";
 import { readExt } from "../interface/ext.ts";
-import { untrustedPasses } from "../interface/untrusted-passes.ts";
 import {
   actorProblem,
   heldTokens,
@@ -25,6 +24,7 @@ import { personProblems } from "./answer.ts";
 import { blockerProblems } from "./blocked.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { currentOf, envelopeOf, setupOf } from "./current.ts";
+import { guardOf, guardProblems, passProblems } from "./guard.ts";
 import { trustStart } from "./ingest.ts";
 import { watchCallbacks, type PlanInput } from "./launch.ts";
 import { giveUpLeases } from "./lease.ts";
@@ -103,7 +103,7 @@ function independenceProblems<N extends string>(
   record: IntegratedRecord,
   item: WorkItem,
   worker: { actor: string; role: string },
-  { evidence }: IntegratedOptions<N>,
+  options: IntegratedOptions<N>,
 ): Refusal[] {
   const unseen = actorProblem(state, record, item.id, worker);
   if (unseen.length) return unseen;
@@ -112,22 +112,11 @@ function independenceProblems<N extends string>(
   const { items } = book.value;
   const none: ItemEvidence = { subjects: [], dispatches: [], reports: [] };
   const entry = Object.hasOwn(items, item.id) ? items[item.id]! : none;
-  const review = evidence === "none" ? undefined : evidence.review.kind;
-  if (independentIn(state, item, entry, review)(worker)) return [];
+  // the list of the gate, or the two would disagree about who is an author
+  const reviews = guardOf(options)?.reviewKinds(state, item.id);
+  if (independentIn(state, item, entry, reviews)(worker)) return [];
   const message = `"${worker.actor}" (${worker.role}) is not independent of the work on "${item.id}"`;
   return refused("actor-conflict", "/actor", message).refusals;
-}
-
-/** The passes of a guarded gate that nobody has looked at: as in `planLaunch`, nothing starts then. */
-function untrusted<N extends string>(state: WorkflowState<N>, input: PlanInput<N>): Refusal[] {
-  const { evidence, trustedHosts } = input.options;
-  if (evidence === "none") return [];
-  const from = trustStart(state, input.options, input.sha256);
-  return untrustedPasses(state, { ...evidence, trustedHosts }, from).map(({ item, gate, seq }) => ({
-    code: "untrusted-pass",
-    path: `/events/${seq}`,
-    message: `item "${item}" passed gate "${gate}" at seq:${seq} without trusted evidence`,
-  }));
 }
 
 /** A launched verify attempt with its order. The item stays where it is, with the role it has. */
@@ -162,10 +151,11 @@ function decideVerify<N extends string>(
   if (!role) return { answer: refused("unknown-key", "/role", "there is no such role") };
   const early = [
     ...personProblems(state, { by: ask.by }, item.id),
+    ...guardProblems(state, options),
     ...hostProblems(facts, options),
     ...placeProblems(state, item),
     ...blockerProblems(item),
-    ...untrusted(state, input),
+    ...passProblems(state, options, trustStart(state, options, sha256)),
   ];
   if (early.length) return refusal(early);
   if (!(Math.min(input.places, input.capacity) >= 1))

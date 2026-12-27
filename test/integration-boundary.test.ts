@@ -1,16 +1,27 @@
 // ADLC C3 (ex-workflow #62), X42: the integrated runtime stands on host ports. No file of src/ imports
 // bantamkit, src/integration/ imports no Python and no compiler, and nothing outside it imports it, so
 // no existing entry grows and the fake host is exported by no entry. Fails closed: an import that
-// cannot be read is a finding.
+// cannot be read is a finding. ADLC D1 (#63), N41: the profiles are another entry beside it. Neither
+// the runtime nor an existing entry may reach them, on any way.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
 const INTEGRATION = path.join(SRC, "integration");
+const PROFILES = path.join(SRC, "profiles");
+/** The code of the profiles: the entry, the data and rules, and the wrapper. */
+const isProfiles = (file: string) =>
+  inside(file, PROFILES) ||
+  inside(file, path.join(SRC, "common", "profiles")) ||
+  /[/\\]interface[/\\]profile[^/\\]*$/.test(file);
+/** The one way to them: the digest of a dispatch has the plan of its item in it (D1-spec section 5). */
+const isPlanText = (file: string, target: string) =>
+  file === path.join(SRC, "interface", "authorization-current.ts") &&
+  target === path.join(SRC, "interface", "profile-plan.ts");
 const SOURCE = /\.[cm]?[tj]sx?$/;
 const PYTHON_OR_COMPILER = /crabpot|python|pyodide|\.py$|^typescript($|\/)/i;
 
@@ -56,7 +67,11 @@ function findings(file: string, text: string): string[] {
     else if (inside(file, INTEGRATION) && PYTHON_OR_COMPILER.test(spec)) out.push(at);
     else if (spec.startsWith(".")) {
       const target = path.resolve(path.dirname(file), spec);
-      if (!inside(file, INTEGRATION) && inside(target, INTEGRATION)) out.push(at);
+      // the guard of the profiles has the type that the runtime asks for; its test runs with both
+      const guard = inside(file, PROFILES) && (isTest || /[/\\]options\.ts$/.test(target));
+      if (!inside(file, INTEGRATION) && inside(target, INTEGRATION) && !guard) out.push(at);
+      if (!isTest && !isProfiles(file) && isProfiles(target) && !isPlanText(file, target))
+        out.push(at);
       // the fake host is test support: only tests may use it
       if (!isTest && /[/\\]fake-host(\.[cm]?[tj]s)?$/.test(target)) out.push(at);
     }
@@ -107,4 +122,70 @@ test("nothing outside src/integration imports it, and only tests import the fake
   assert.ok(at("integration/index.ts", 'export * from "./fake-host.ts";') > 0);
   assert.equal(at("integration/probe.test.ts", 'import "./fake-host.ts";'), 0);
   assert.equal(at("integration/index.ts", 'export * from "./node-ports.ts";'), 0);
+});
+
+// ---- N41: the profiles
+
+const here = path.join(SRC, "..");
+/** The files of every entry of the package but the one of the profiles, as the build has them. */
+const entries = [
+  ...readFileSync(path.join(here, "tsup.config.ts"), "utf8").matchAll(/"(src\/[^"]+\.ts)"/g),
+]
+  .map((m) => path.join(here, m[1]!))
+  .filter((f) => !inside(f, PROFILES));
+
+/** Every file of src/ that `file` loads, by itself or through another one, but for the plan text. */
+function reached(file: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(file)) return seen;
+  seen.add(file);
+  for (const spec of specifiers(file, readFileSync(file, "utf8")))
+    if (spec?.startsWith(".")) {
+      const target = path.resolve(path.dirname(file), spec);
+      assert.ok(existsSync(target), `${file} imports ${spec}, which is no file`);
+      if (!isPlanText(file, target)) reached(target, seen);
+    }
+  return seen;
+}
+
+test("N41: no existing entry, and nothing in src/integration, reaches the profiles", () => {
+  const { exports } = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8")) as {
+    exports: object;
+  };
+  // the build has an entry for each export, and the program of the command line
+  assert.ok(entries.length >= Object.keys(exports).length - 1, `${entries.length} entries`);
+  assert.ok(entries.includes(path.join(INTEGRATION, "index.ts")));
+  const files = [...entries, ...walk(INTEGRATION).filter((f) => !f.endsWith(".test.ts"))];
+  for (const file of files)
+    assert.deepEqual(
+      [...reached(file)].filter(isProfiles).map((f) => path.relative(SRC, f)),
+      [],
+      path.relative(SRC, file),
+    );
+  // the walk does find them where they are
+  assert.ok([...reached(path.join(PROFILES, "index.ts"))].filter(isProfiles).length > 10);
+});
+
+test("N41: an import of the profiles from an entry or from the runtime is found", () => {
+  for (const [file, spec] of [
+    ["index.ts", "./profiles/index.ts"],
+    ["policies/index.ts", "../interface/profiles.ts"],
+    ["registry.ts", "./common/profiles/read.ts"],
+    ["cli/probe.ts", "../profiles/guard.ts"],
+    ["integration/guard.ts", "../profiles/guard.ts"],
+    ["integration/guard.ts", "../interface/profile-plan.ts"],
+    ["integration/probe.ts", "../common/profiles/types.ts"],
+  ] as const)
+    for (const source of [`import "${spec}";`, `import type { T } from "${spec}";`])
+      assert.equal(at(file, source), 1, `${file} ${source}`);
+  assert.equal(at("profiles/index.ts", 'export * from "../common/profiles/read.ts";'), 0);
+});
+
+test("N41: the profiles take the type of the guard from the runtime, and nothing else", () => {
+  assert.equal(at("profiles/guard.ts", 'import type { T } from "../integration/options.ts";'), 0);
+  assert.equal(
+    at("profiles/guard.ts", 'import { runIntegrated } from "../integration/run.ts";'),
+    1,
+  );
+  assert.equal(at("profiles/probe.test.ts", 'import "../integration/run.ts";'), 0);
+  assert.equal(at("profiles/guard.ts", 'import "../integration/fake-host.ts";'), 2);
 });

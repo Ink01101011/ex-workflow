@@ -11,6 +11,7 @@ import { authorizationsOf } from "../interface/authorization-current.ts";
 import { issueAuthorization } from "../interface/authorization.ts";
 import { currentOf, setupOf, workersOfItem } from "./current.ts";
 import { errorCode } from "./error-code.ts";
+import { guardProblems } from "./guard.ts";
 import type { IntegratedOptions, UseInput } from "./options.ts";
 import type { HostPorts } from "./ports.ts";
 import { personProblems, settleAnswers } from "./questions.ts";
@@ -165,6 +166,8 @@ export function decideAnswer<N extends string>(
 ): Answered<N> {
   if (instantAfter(input.now, 0) === undefined)
     return { answer: refused("invalid-shape", "/now", "the clock gave no UTC instant") };
+  const wrong = guardProblems(state, input.options);
+  if (wrong.length) return { answer: { ok: false, refusals: wrong } };
   const read = readAnswer(answer);
   if (!read.ok) return { answer: read };
   const { pendingId } = read.value;
