@@ -1,6 +1,6 @@
 // How an attempt ends (sections 3, 5 and 6 of the spec). Pure: each function changes the copy of the
 // state it is given.
-import { attemptOf, completeRun } from "./state.ts";
+import { attemptOf, byHand, completeRun } from "./state.ts";
 import type { Attempt, Job, Outcome, State } from "./state.ts";
 import type { Variant } from "./variants.ts";
 
@@ -37,6 +37,8 @@ export function heldAttempt(s: State, hold: Hold, r: Rules): Attempt | undefined
 export function askPerson(s: State, a: Attempt, r: Rules): void {
   a.pending = r.newId("q");
   a.settled = false;
+  // it is asked when the run of the other hand has ended: `settleAnswers` finds no question then
+  if (byHand(s.items[a.item]!) && r.variant !== "left-stops-hand") return;
   s.pendings.push({ id: a.pending, kind: "question", item: a.item, about: a.id });
   s.items[a.item]!.status = "awaiting_human";
 }

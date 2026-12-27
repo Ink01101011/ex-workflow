@@ -75,6 +75,8 @@ export class World {
   readonly random: Random;
   /** for the orders of orders.ts */
   readonly more: Random;
+  /** for those of the third review */
+  readonly late: Random;
   readonly plan: Plan;
   readonly job: Job;
   readonly variant: Variant;
@@ -83,6 +85,7 @@ export class World {
   constructor(setup: {
     random: Random;
     more: Random;
+    late: Random;
     plan: Plan;
     job: Job;
     variant: Variant;
@@ -92,6 +95,7 @@ export class World {
     const { random, job } = setup;
     this.random = random;
     this.more = setup.more;
+    this.late = setup.late;
     this.plan = setup.plan;
     this.job = job;
     this.variant = setup.variant;
