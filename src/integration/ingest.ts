@@ -5,7 +5,7 @@ import { plainCopy } from "../common/adlc/evidence-book.ts";
 import type { AttemptRef, ContractId, Digest, Timestamp } from "../common/adlc/types.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { readExt, writeExt } from "../interface/ext.ts";
-import { untrustedPasses } from "../interface/trusted-evidence.ts";
+import { untrustedPasses } from "../interface/untrusted-passes.ts";
 import { noteRefused } from "./attempts.ts";
 import { chargeLate, settleLeft } from "./charge.ts";
 import { setupOf } from "./current.ts";

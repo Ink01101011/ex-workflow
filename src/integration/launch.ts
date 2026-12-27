@@ -9,7 +9,7 @@ import type { Brief, Methodology, WorkflowState } from "../core/types.ts";
 import { authorizationsOf, type AuthorizationSetup } from "../interface/authorization-current.ts";
 import { consumeAuthorization } from "../interface/authorization.ts";
 import { recordDispatch } from "../interface/evidence-state.ts";
-import { untrustedPasses } from "../interface/trusted-evidence.ts";
+import { untrustedPasses } from "../interface/untrusted-passes.ts";
 import {
   actorProblem,
   heldTokens,
