@@ -604,6 +604,7 @@ test("who was sent for nothing but the review while the author worked is no auth
       trustedHosts: ["host-1"],
       wrap: (m) => withTrustedEvidence(m, settings),
       passes: () => [],
+      startProblems: () => [],
       reviewKinds: (_state, item) => (item === "T-1" ? kinds : []),
       policy: (base) => base,
     } satisfies EvidenceGuard,
@@ -612,6 +613,25 @@ test("who was sent for nothing but the review while the author worked is no auth
     plan(further, { options: optionsWith({ evidence: guard(kinds) }) });
   assert.ok(under(["review", "code-review"]).answer.ok);
   refuses(under(["review"]), "actor-conflict /actor");
+});
+
+test("X70: nothing is verified for an item whose plan does not hold", async () => {
+  const s = await load(await atGate());
+  const settings = { ...evidence, trustedHosts: ["host-1"] };
+  const said = (why: string[]) => {
+    const guard = {
+      text: "mine",
+      trustedHosts: ["host-1"],
+      wrap: (m) => withTrustedEvidence(m, settings),
+      passes: () => [],
+      startProblems: (_state, item) => (item === "T-1" ? why : []),
+      reviewKinds: () => ["review"],
+      policy: (base) => base,
+    } satisfies EvidenceGuard;
+    return plan(s, { options: optionsWith({ evidence: { guard } }) });
+  };
+  refuses(said(["no plan"]), "engine-refused /plan");
+  assert.ok(said([]).answer.ok);
 });
 
 test("an actor of a lost verification may come back under the same role only", async () => {

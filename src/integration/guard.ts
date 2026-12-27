@@ -37,6 +37,7 @@ export function guardOf<N extends string>({
     trustedHosts,
     wrap: (methodology) => withTrustedEvidence(methodology, settings),
     passes: (state, since) => untrustedPasses(state, settings, since),
+    startProblems: () => [],
     reviewKinds: () => [own.review, ...(own.reviews ?? [])].map((r) => r.kind),
     policy: (base) => base,
   };
@@ -91,4 +92,14 @@ export function passProblems<N extends string>(
     path: `/events/${seq}`,
     message: `item "${item}" passed gate "${gate}" at seq:${seq} without trusted evidence`,
   }));
+}
+
+/** Why the guard lets no run of the item start now; a later run is asked about like the first. */
+export function startProblems<N extends string>(
+  state: WorkflowState<N>,
+  options: Given<N>,
+  itemId: string,
+): Refusal[] {
+  const problems = guardOf(options)?.startProblems(state, itemId) ?? [];
+  return problems.map((message) => ({ code: "engine-refused", path: "/plan", message }));
 }

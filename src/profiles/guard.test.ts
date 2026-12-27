@@ -6,6 +6,7 @@ import { setupOf } from "../integration/current.ts";
 import { hostProblems } from "../integration/admission.ts";
 import { fakeHost } from "../integration/fake-host.ts";
 import { optionsFixture } from "../integration/fixtures.ts";
+import { addItem, editItem } from "../core/items/record.ts";
 import type { ProfileBinding } from "../interface/profile-binding.ts";
 import { profilePasses } from "../interface/profile-passes.ts";
 import {
@@ -61,6 +62,27 @@ test("the kinds of a review are those of the plan; without a plan that holds, th
   assert.deepEqual(kinds(new Run(kanban, { item: FEATURE })), ["security-review"]);
   assert.deepEqual(reviewKinds(new Run(kanban).s, "T-9"), ["security-review"]);
   assert.deepEqual(reviewKinds(new Run(kanban).s, "__proto__"), ["security-review"]);
+});
+
+test("X70: a start asks for the plan of the item as it is now, and of nothing else", () => {
+  const { startProblems } = profileGuard(binding);
+  const said = (run: Run) => startProblems(run.s, "T-1");
+  const planned = new Run(kanban, { item: RELEASE }).plan();
+  // no assessment and no grounding: the start policy asks for them, once
+  assert.deepEqual(said(planned), []);
+  const [none, ...more] = said(new Run(kanban, { item: BUG }));
+  assert.match(none!, /^the plan of "T-1" does not hold: .* has no plan; record a new plan/);
+  assert.deepEqual(more, []);
+  const { "package-check": _p, ...harness } = loose.harness;
+  const [misfit] = profileGuard({ ...loose, harness }).startProblems(planned.s, "T-1");
+  assert.match(misfit!, /the binding that has it$/);
+  // a question has no plan; what was made one later has lost its own
+  const run = new Run(kanban, { item: BUG });
+  const question = { id: "Q-1", type: "question" as const, title: "Which one?" };
+  run.s = addItem(run.s, question, "human");
+  assert.deepEqual(startProblems(run.s, "Q-1"), []);
+  run.s = editItem(run.s, "T-1", { type: "question" }, "human");
+  assert.equal(said(run).length, 1);
 });
 
 test("the policy is the stricter one, and a host without grants is refused for it", async () => {

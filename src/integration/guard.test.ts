@@ -33,6 +33,7 @@ const mine: EvidenceGuard = {
   trustedHosts: ["host-1"],
   wrap: (m) => ({ ...m, rules: [...m.rules, { id: "mine", severity: "error", check: () => [] }] }),
   passes: (_state, since) => [{ item: "T-1", gate: "release", seq: since + 1 }],
+  startProblems: () => [],
   reviewKinds: () => ["mine"],
   policy: (base) => ({ actions: { ...base.actions, push: RULE } }),
 };

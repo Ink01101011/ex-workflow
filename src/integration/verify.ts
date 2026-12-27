@@ -24,7 +24,7 @@ import { personProblems } from "./answer.ts";
 import { blockerProblems } from "./blocked.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { currentOf, envelopeOf, setupOf } from "./current.ts";
-import { guardOf, guardProblems, passProblems } from "./guard.ts";
+import { guardOf, guardProblems, passProblems, startProblems } from "./guard.ts";
 import { trustStart } from "./ingest.ts";
 import { watchCallbacks, type PlanInput } from "./launch.ts";
 import { giveUpLeases } from "./lease.ts";
@@ -155,6 +155,7 @@ function decideVerify<N extends string>(
     ...hostProblems(facts, options),
     ...placeProblems(state, item),
     ...blockerProblems(item),
+    ...startProblems(state, options, item.id),
     ...passProblems(state, options, trustStart(state, options, sha256)),
   ];
   if (early.length) return refusal(early);
