@@ -7,6 +7,7 @@ import { readPlanBook } from "../common/profiles/book.ts";
 import { readOperator } from "../common/profiles/operator.ts";
 import { resolvePlan } from "../common/profiles/resolve.ts";
 import { quoted } from "../common/profiles/text.ts";
+import { weakened } from "../common/profiles/weaker.ts";
 import type {
   OperatorWord,
   PlanBook,
@@ -17,13 +18,13 @@ import type {
 } from "../common/profiles/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
 import { riskEscalation, type RiskLevel } from "../common/risk/escalation.ts";
-import { workersOf } from "../common/workers.ts";
 import { isReserved } from "../core/errors.ts";
-import { hasCapability, roleOf } from "../core/roles/lookup.ts";
+import { roleOf } from "../core/roles/lookup.ts";
 import { appendEvent } from "../core/state.ts";
 import type { Event, WorkItem, WorkflowState } from "../core/types.ts";
 import { sameData } from "./config-events.ts";
 import { readExt, writeExt } from "./ext.ts";
+import { operatorProblems } from "./profile-operator.ts";
 
 export const PROFILES_KEY = "adlc-profiles";
 
@@ -67,8 +68,12 @@ function bookOf(state: WorkflowState<string>): Checked<PlanBook> {
   const read = readPlanBook(stored, events);
   if (!read.ok) return read;
   const book = deepFreeze(read.value);
-  if (key) readings.set(key, { events, n: events.length, last: events.at(-1), book });
+  if (key) keep(key, events, book);
   return accept(book);
+}
+
+function keep(key: object, events: readonly Event[], book: PlanBook): void {
+  readings.set(key, { events, n: events.length, last: events.at(-1), book });
 }
 
 /** The present plan of an item; `undefined` when none was recorded. */
@@ -126,8 +131,8 @@ function record<N extends string>(
     const word = readOperator(said);
     if (!word.ok) return word;
     operator = word.value;
-    const why = operatorIssue(state, item, operator.by);
-    if (why !== undefined) return no("grant-denied", "/operator/by", why);
+    const problems = operatorProblems(state, item, operator.by);
+    if (problems.length) return refuse(problems);
   }
   if (typeof now !== "string" || !INSTANT.test(now) || Number.isNaN(Date.parse(now)))
     return no("invalid-shape", "/now", "not a UTC instant");
@@ -139,17 +144,29 @@ function record<N extends string>(
   const misfits = fits(plan);
   if (misfits.length) return refuse(misfits);
   const own = Object.hasOwn(items, itemId) ? items[itemId]! : [];
-  if (sameData(own.at(-1)?.plan ?? null, plan)) return accept({ state, plan });
+  const before = own.at(-1)?.plan;
+  if (sameData(before ?? null, plan)) return accept({ state, plan });
+  // else whoever may edit the item could drop a review that failed (D15)
+  const gone = before ? weakened(before, plan) : [];
+  if (gone.length && !operator)
+    return no(
+      "grant-denied",
+      "/operator",
+      `the plan of "${itemId}" would let go of ${gone.map((r) => quoted(r.key)).join(", ")}: an operator who made nothing of the item must give a reason, or the item goes back to what it was`,
+    );
 
   const entry: PlanRecord = {
     plan,
     by,
     found: found(state, item),
+    ...(gone.length ? { gone } : {}),
     seq: (state.events.at(-1)?.seq ?? 0) + 1,
     at: now,
   };
   const logged = appendEvent(state, "profile.resolved", by, { item: itemId, ...entry }, now);
-  const next: PlanBook = { version: 1, items: { ...items, [itemId]: [...own, entry] } };
+  // a good book with one good record more: read again for each item, many items cost their square
+  const next: PlanBook = deepFreeze({ version: 1, items: { ...items, [itemId]: [...own, entry] } });
+  keep(next, logged.events, next);
   return accept({ state: writeExt(logged, PROFILES_KEY, next), plan });
 }
 
@@ -184,19 +201,6 @@ export function planProblems(
   } catch {
     return [rejection("invalid-shape", "/plan", "the plan cannot be derived again")];
   }
-}
-
-/** The word `human` is a person's only as far as the host says so; a role must be able to approve. */
-function operatorIssue(
-  state: WorkflowState<string>,
-  item: WorkItem,
-  by: string,
-): string | undefined {
-  if (by === "human") return undefined;
-  const role = roleOf(state, by);
-  if (!role || !hasCapability(role, "approve-gate"))
-    return `${quoted(by)} is no person and no role that may approve a gate`;
-  return workersOf(state, item).includes(by) ? `role "${by}" works on "${item.id}"` : undefined;
 }
 
 /** The profiles of these refs. */

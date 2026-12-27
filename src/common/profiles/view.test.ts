@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { sampleProfile } from "./fixtures.ts";
 import { resolvePlan } from "./resolve.ts";
 import { quoted } from "./text.ts";
-import type { ResolvedPlan } from "./types.ts";
+import type { Practice, ResolvedPlan } from "./types.ts";
 import { activeAt, planView } from "./view.ts";
+import { weakened } from "./weaker.ts";
 
 const planOf = (over: Partial<Parameters<typeof resolvePlan>[0]> = {}): ResolvedPlan => {
   const r = resolvePlan({ item: { id: "T-1", type: "bug" }, offered: [sampleProfile()], ...over });
@@ -64,6 +65,29 @@ test("the view names every source, and says what nothing checks", () => {
   );
   assert.ok(!plain.some((line) => line.startsWith("operator")));
   assert.match(planView(planOf(), "x" as "low")[0]!, /unknown, taken as the highest/);
+});
+
+test("N42: the view says what the operator let go, at every level, and what is asked instead", () => {
+  const rows = sampleProfile().practices;
+  const strict = planOf();
+  const loose = planOf({
+    offered: [
+      sampleProfile({
+        practices: rows.flatMap((p): Practice[] => {
+          if (p.kind === "review") return [];
+          return p.kind === "action" ? [{ ...p, maxTtlMs: 90_000 }] : [p];
+        }),
+      }),
+    ],
+    operator: { by: "kk", reason: "r" },
+  });
+  const lines = planView(loose, "low", weakened(strict, loose));
+  assert.deepEqual(lines.slice(2, 5), [
+    'operator "kk", reason "r"',
+    'loosened: action "git.push" approved by a person, use once, for 60000 ms at most, from risk level low; asked by sample@1; now action "git.push" approved by a person, use once, for 90000 ms at most, from risk level low',
+    'let go: review "code-review" by a verifier who is no author, from risk level medium; asked by sample@1',
+  ]);
+  assert.deepEqual(planView(loose, "low", []), planView(loose, "low"));
 });
 
 test("no text of a profile or a stored plan makes a line of its own or leaves its quotes", () => {

@@ -5,9 +5,22 @@ import { drive } from "../methodologies/drive/index.ts";
 import { methodologyFactory } from "../registry.ts";
 import type { ProfileRef } from "../common/profiles/types.ts";
 import { WorkflowError } from "../core/errors.ts";
+import { editItem } from "../core/items/record.ts";
+import { next } from "../core/brief.ts";
+import type { Role } from "../core/types.ts";
 import { planFits, profileBinding } from "./profile-binding.ts";
-import { bindingOf, GATE, HARNESS, must, RELEASE, Run, site } from "./profiles.fixtures.ts";
+import {
+  AUDITOR,
+  bindingOf,
+  GATE,
+  HARNESS,
+  must,
+  RELEASE,
+  Run,
+  site,
+} from "./profiles.fixtures.ts";
 import { recordPlan } from "./profile-plan.ts";
+import { resolvePlan } from "../common/profiles/resolve.ts";
 import { sampleProfile } from "../common/profiles/fixtures.ts";
 
 const { example, flowOf } = site(methodologyFactory, drive, readFileSync);
@@ -48,7 +61,7 @@ const refused: Array<[string, (b: Loose) => unknown, RegExp]> = [
   ["a list", () => [], /must be an object/],
   ["a function in it", (b) => ({ ...b, start: [() => 1] }), /plain data/],
   ["an unknown key", (b) => ({ ...b, highRisk: {} }), /unknown key "highRisk"/],
-  ...["profiles", "active", "start", "gates", "trustedHosts"].flatMap(
+  ...["profiles", "active", "start", "gates", "reviewers", "trustedHosts"].flatMap(
     (key): Array<[string, (b: Loose) => unknown, RegExp]> => [
       [`no ${key}`, ({ [key]: _gone, ...rest }) => rest, new RegExp(`${key} must be a non-empty`)],
       [`empty ${key}`, (b) => ({ ...b, [key]: [] }), new RegExp(`${key} must be a non-empty`)],
@@ -73,6 +86,7 @@ const refused: Array<[string, (b: Loose) => unknown, RegExp]> = [
     /profiles\[0\] is no valid profile/,
   ],
   ["a host with a hidden character", (b) => ({ ...b, trustedHosts: ["a\u200bb"] }), /trustedHosts/],
+  ["a reviewer that is no id", (b) => ({ ...b, reviewers: ["a b"] }), /reviewers\[0\]/],
   ["a start that is no id", (b) => ({ ...b, start: ["a b"] }), /start\[0\]/],
   ["a gate that is no object", (b) => ({ ...b, gates: [GATE] }), /gates\[0\] must be an object/],
   ["a gate without a stage", (b) => ({ ...b, gates: [{ id: GATE }] }), /gates\[0\].stage/],
@@ -159,4 +173,105 @@ test("N34: a check without a harness in the binding is refused when the plan is 
     ),
   );
   assert.ok(must(reads("kanban", {})));
+});
+
+const planFor = (run: Run) => must(resolvePlan({ item: run.item, offered: run.flow.examples }));
+/** What the plan of a release is refused for because of the reviewers; empty when it fits. */
+const reviewIssue = (run: Run, reviewers: string[]): string[] => {
+  const binding = bindingOf(run.flow, { reviewers });
+  const plan = planFor(run);
+  return planFits(binding, run.s)(plan).map((r) => `${r.path} ${r.message}`);
+};
+const release = (name: string) => new Run(flowOf(name), { item: RELEASE });
+const WORKS =
+  /^\/binding\/reviewers every reviewer of the binding works on "[^"]+" \(.*name in reviewers a reg/;
+
+test("N44: a plan with a review is refused when no reviewer is a registered role", () => {
+  for (const reviewers of [["nobody"], ["nobody", "nobody-else"], ["human"]]) {
+    const [why, ...more] = reviewIssue(release("kanban"), reviewers);
+    assert.match(why!, /^\/binding\/reviewers no reviewer of the binding is a registered role \("/);
+    assert.match(why!, /register the role, or name a registered one in reviewers$/);
+    assert.deepEqual(more, [], "once, not for each review");
+  }
+  // the ways out: a registered one is named, or the role is registered
+  assert.deepEqual(reviewIssue(release("kanban"), ["nobody", "auditor"]), []);
+  const run = release("kanban");
+  const nobody: Role = { ...run.s.roles.auditor!, id: "nobody" };
+  run.s = { ...run.s, roles: { ...run.s.roles, nobody } };
+  assert.deepEqual(reviewIssue(run, ["nobody"]), []);
+});
+
+test("N44: a plan is refused when every reviewer works on the item; the default roles in all six", () => {
+  const authors = {
+    kanban: "worker",
+    scrum: "developer",
+    waterfall: "developer",
+    drive: "implementer",
+    investigation: "investigator",
+    experimentation: "builder",
+  };
+  for (const [name, author] of Object.entries(authors)) {
+    const [why] = reviewIssue(release(name), [author]);
+    assert.match(why ?? "", WORKS, name);
+    // another role is registered in each of them, and that alone is no answer
+    assert.deepEqual(reviewIssue(release(name), [author, "auditor"]), [], name);
+  }
+});
+
+test("N44: who works on it is the role it has, then every role that was at work on it", () => {
+  const run = release("kanban");
+  const second: Role = { ...run.s.roles.worker!, id: "second" };
+  run.s = { ...run.s, roles: { ...run.s.roles, second } };
+  // both can deliver, and nobody has the item yet
+  assert.match(reviewIssue(run, ["second"])[0]!, WORKS);
+  run.s = editItem(run.s, run.id, { role: "worker" }, "human", NOW);
+  assert.deepEqual(reviewIssue(run, ["second"]), []);
+  run.s = editItem(run.s, run.id, { role: "second" }, "human", NOW);
+  assert.match(reviewIssue(run, ["second"])[0]!, WORKS);
+  assert.deepEqual(reviewIssue(run, ["worker"]), []);
+});
+
+test("N44: a reviewer that comes to the gate and sends the work back is still a reviewer", () => {
+  const run = release("kanban").plan().toGate();
+  assert.equal(run.item.role, "worker");
+  // the second run of the review stage is the auditor's
+  run.finish({ verdict: "partial" });
+  run.s = editItem(run.s, run.id, { role: "auditor" }, "human", NOW);
+  run.s = next(run.s, run.m, { now: NOW }).state;
+  assert.equal(run.item.role, "auditor");
+  assert.deepEqual(reviewIssue(run, [AUDITOR.role]), []);
+  assert.match(reviewIssue(run, ["worker"])[0]!, WORKS);
+  run.finish({ verdict: "rework" });
+  assert.notEqual(run.item.stage, "review");
+  assert.deepEqual(reviewIssue(run, [AUDITOR.role]), []);
+  assert.match(reviewIssue(run, ["worker"])[0]!, WORKS);
+});
+
+test("N44: work behind the last gate, as the validation of a candidate, makes no author", () => {
+  const run = release("experimentation").plan().next();
+  const at = (stage: string, status: "review" | "in_progress") => ({ stage, status });
+  const { item } = run;
+  const step = { from: at("building", "review"), to: at("validation", "in_progress"), at: NOW };
+  const transitions = [...item.transitions, { ...step, by: "auditor" }];
+  run.s = { ...run.s, items: { [run.id]: { ...item, transitions } } };
+  assert.ok(run.s.stages.some((s: { id: string }) => s.id === "validation"));
+  assert.deepEqual(reviewIssue(run, ["auditor"]), []);
+  assert.match(reviewIssue(run, ["builder"])[0]!, WORKS);
+});
+
+test("N44: where the gate is on the stage of the author, a run there is work", () => {
+  const run = release("drive").plan().next();
+  const { item } = run;
+  assert.equal(item.role, "implementer");
+  // the unit goes to somebody else; who began it is an author all the same
+  run.s = { ...run.s, items: { [run.id]: { ...item, role: "reviewer" } } };
+  assert.match(reviewIssue(run, ["implementer"])[0]!, WORKS);
+});
+
+test("N44: a plan without a review does not ask who reviews", () => {
+  const run = release("kanban");
+  const plan = planFor(run);
+  const requirements = plan.requirements.filter((r) => r.practice.kind !== "review");
+  const binding = bindingOf(run.flow, { reviewers: ["nobody"] });
+  assert.deepEqual(planFits(binding, run.s)({ ...plan, requirements }), []);
 });

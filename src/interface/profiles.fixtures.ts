@@ -235,6 +235,7 @@ export const bindingOf = (flow: Flow, over: Partial<ProfileBinding> = {}): Profi
     harness: Object.fromEntries(
       ["test-run", "regression-test", "package-check", "rollback-check"].map((k) => [k, [HARNESS]]),
     ),
+    reviewers: [AUDITOR.role],
     trustedHosts: HOSTS,
     ...over,
   });
@@ -381,6 +382,7 @@ export class Run {
     delete e.verifier;
     if (kind in this.binding.harness) e.harnessDigest = HARNESS;
     change(e);
+    if (e.result !== "succeeded") r.result = "failed";
     this.sent(who, attemptId, who.role === this.worker.role ? undefined : [kind]);
     const ctx = { dispatch: d, attempt: a, trustedHosts: HOSTS };
     return this.set(must(acceptExecution(this.s, r as never, ctx as never, NOW)).state);

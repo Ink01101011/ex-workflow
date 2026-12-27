@@ -98,6 +98,8 @@ export interface PlanRecord {
   by: string;
   /** What was known then; for the reader, never compared. */
   found: { level: RiskLevel; assessment: string | null };
+  /** The rows of the plan before that this one lacks or loosens, as they were; the operator let them go. */
+  gone?: Requirement[];
   seq: number;
   at: Timestamp;
 }

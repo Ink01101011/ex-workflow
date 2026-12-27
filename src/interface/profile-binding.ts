@@ -8,6 +8,8 @@ import { readProfile } from "../common/profiles/read.ts";
 import { MAX_NAME, quoted, textIssue } from "../common/profiles/text.ts";
 import type { Profile, ProfileRef, ResolvedPlan } from "../common/profiles/types.ts";
 import { assertId, failInput } from "../core/errors.ts";
+import { atWork } from "../core/items/running.ts";
+import { rolesWith } from "../core/roles/lookup.ts";
 import type { WorkflowState } from "../core/types.ts";
 
 export interface ProfileBinding {
@@ -21,11 +23,13 @@ export interface ProfileBinding {
   gates: { id: string; stage: string; integrated?: boolean }[];
   /** Evidence kind of a `check` -> digests of the harnesses that may produce it. */
   harness: Record<string, Digest[]>;
+  /** Roles that review and do not work on the items they review. */
+  reviewers: string[];
   trustedHosts: string[];
 }
 
 type Obj = Record<string, unknown>;
-const KEYS = ["profiles", "active", "start", "gates", "harness", "trustedHosts"];
+const KEYS = ["profiles", "active", "start", "gates", "harness", "reviewers", "trustedHosts"];
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
 const refOf = (p: Profile): ProfileRef => `${p.id}@${p.version}`;
@@ -126,10 +130,48 @@ export function profileBinding(input: unknown): ProfileBinding {
     start: list(o.start, "start", id, same),
     gates,
     harness: Object.fromEntries(harness),
+    reviewers: list(o.reviewers, "reviewers", id, same),
     trustedHosts: list(o.trustedHosts, "trustedHosts", text, same),
   });
   checked.add(binding);
   return binding;
+}
+
+/**
+ * The roles that work on the item: each that was at work on it in a stage up to the last gate, but
+ * not those who only came to a guarded stage in which no work starts. Before the first run it is the
+ * role the item is assigned to, and without one every role that can deliver.
+ */
+function makers(
+  { gates, start }: ProfileBinding,
+  state: WorkflowState<string>,
+  itemId: string,
+): string[] {
+  const stages = state.stages.map((s) => s.id);
+  const last = Math.max(...gates.map((g) => stages.indexOf(g.stage)));
+  const makes = (stage: string) =>
+    start.includes(stage) ||
+    (stages.indexOf(stage) <= last && !gates.some((g) => g.stage === stage));
+  const item = state.items[itemId]!;
+  const runs = item.transitions.filter((t) => atWork(t.to) && makes(t.to.stage));
+  if (runs.length) return runs.map((t) => t.by);
+  return item.role === undefined ? rolesWith(state, "deliver").map((r) => r.id) : [item.role];
+}
+
+/** Why no reviewer of the binding could review the item; each run would be paid for nothing. */
+function reviewerIssue(
+  binding: ProfileBinding,
+  state: WorkflowState<string>,
+  itemId: string,
+): string | undefined {
+  const { reviewers } = binding;
+  const names = (list: readonly string[]) => list.map((r) => `"${r}"`).join(", ");
+  const known = reviewers.filter((r) => Object.hasOwn(state.roles, r));
+  if (!known.length)
+    return `no reviewer of the binding is a registered role (${names(reviewers)}): register the role, or name a registered one in reviewers`;
+  const made = makers(binding, state, itemId);
+  if (known.some((r) => !made.includes(r))) return undefined;
+  return `every reviewer of the binding works on "${itemId}" (${names(known)}): name in reviewers a registered role that does not work on it`;
 }
 
 /** What in a plan this site cannot ask for: such a plan could never pass a gate. */
@@ -138,8 +180,11 @@ export function planFits(
   state: WorkflowState<string>,
 ): (plan: ResolvedPlan) => Rejection[] {
   const own = binding.gates.find((g) => !state.stages.find((s) => s.id === g.stage)?.review);
-  return ({ requirements }) =>
-    requirements.flatMap(({ practice }, i) => {
+  return ({ item, requirements }) => {
+    const issue = requirements.some((r) => r.practice.kind === "review")
+      ? reviewerIssue(binding, state, item)
+      : undefined;
+    const rows = requirements.flatMap(({ practice }, i) => {
       const no = (why: string) => [rejection("invalid-shape", `/requirements/${i}`, why)];
       if (practice.kind === "check" && !Object.hasOwn(binding.harness, practice.evidence))
         return no(`the binding has no harness for the check ${quoted(practice.evidence)}`);
@@ -148,4 +193,8 @@ export function planFits(
         return no(`gate "${own.id}" is on the stage of the author, so no role can approve there`);
       return [];
     });
+    return issue === undefined
+      ? rows
+      : [...rows, rejection("invalid-shape", "/binding/reviewers", issue)];
+  };
 }
