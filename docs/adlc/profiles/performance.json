@@ -1,0 +1,15 @@
+{
+  "id": "performance",
+  "version": 1,
+  "title": "Change a measured number",
+  "applies": { "classes": ["performance"] },
+  "practices": [
+    { "kind": "acceptance" },
+    { "kind": "grounding" },
+    { "kind": "check", "evidence": "test-run" },
+    { "kind": "check", "evidence": "benchmark" },
+    { "kind": "review", "evidence": "code-review", "from": "medium" },
+    { "kind": "choice", "topic": "behaviour", "value": "keep" },
+    { "kind": "constraint", "text": "Compare with the frozen base on the same harness." }
+  ]
+}
