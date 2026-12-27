@@ -19,7 +19,8 @@ import { appendEvent } from "../core/state.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { ADLC_DEFINITIONS } from "../schema/generated.ts";
 import { validate } from "../schema/validate.ts";
-import { checkLease, nextFence, type LeaseTimes } from "./lease.ts";
+import { checkLease, nextFence } from "./fence.ts";
+import type { LeaseTimes } from "./lease.ts";
 import {
   attemptProblems,
   instantAfter,

@@ -681,10 +681,17 @@ export function noteRefused<N extends string>(
   now: Timestamp,
 ): WorkflowState<N>;
 export function attemptsOf(record: IntegratedRecord, itemId: string): Attempt[]; // oldest first
-// lease.ts
+// fence.ts
+export function nextFence(record: IntegratedRecord): { record: IntegratedRecord; fence: number };
 export function checkLease(record: IntegratedRecord, hold: Hold): Answer<Attempt>;
 export function takeOver(
   record: IntegratedRecord,
+/** a new fence for an ended attempt, stored as its `sealToken` */
+export function nextSeal(
+  record: IntegratedRecord,
+  attemptId: ContractId,
+): Answer<{ record: IntegratedRecord; fence: number }>;
+// lease.ts
   holder: ContractId,
   now: Timestamp,
   times: LeaseTimes,
@@ -702,12 +709,6 @@ export function renewLeases(
 export function giveUpLeases(record: IntegratedRecord, holder: ContractId): IntegratedRecord;
 /** the attempt with no deadline later than `now + attemptMs` and no cancel later than `now`; for its holder */
 export function onThisClock(attempt: Attempt, now: Timestamp, attemptMs: number): Attempt;
-/** a new fence for an ended attempt, stored as its `sealToken` */
-export function nextSeal(
-  record: IntegratedRecord,
-  attemptId: ContractId,
-): Answer<{ record: IntegratedRecord; fence: number }>;
-export function nextFence(record: IntegratedRecord): { record: IntegratedRecord; fence: number };
 // questions.ts
 export function askPerson<N extends string>(
   state: WorkflowState<N>,

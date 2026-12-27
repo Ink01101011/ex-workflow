@@ -14,7 +14,7 @@ import { readExt } from "../interface/ext.ts";
 import type { DriveRun } from "../methodologies/drive/usage-runs.ts";
 import { endAttempt } from "./attempts.ts";
 import { errorCode } from "./error-code.ts";
-import { nextSeal } from "./lease.ts";
+import { nextSeal } from "./fence.ts";
 import { askPerson } from "./questions.ts";
 import {
   instantAfter,

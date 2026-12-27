@@ -1,10 +1,9 @@
 // ADLC C3 (ex-workflow #62, docs/adlc/specs/C3-spec.md section 4): who may supervise an attempt. A
 // lease is that right, not a sign of life: nothing here starts, stops or ends a run (D6).
 import type { ContractId, Timestamp } from "../common/adlc/types.ts";
+import { nextFence } from "./fence.ts";
 import {
   instantAfter,
-  refused,
-  type Answer,
   type Attempt,
   type Hold,
   type IntegratedRecord,
@@ -31,29 +30,10 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** The end of a lease that was given up: over on every clock, whatever the skew. */
 const GIVEN_UP = "1970-01-01T00:00:00.000Z";
 
-const attemptOf = (record: IntegratedRecord, id: ContractId): Attempt | undefined =>
-  Object.hasOwn(record.attempts, id) ? record.attempts[id] : undefined;
 const put = (record: IntegratedRecord, attempt: Attempt): IntegratedRecord => ({
   ...record,
   attempts: { ...record.attempts, [attempt.ref.attemptId]: attempt },
 });
-
-/** The attempt, when the caller still holds its lease. The clock is not asked: only a takeover ends a lease. */
-export function checkLease(record: IntegratedRecord, hold: Hold): Answer<Attempt> {
-  const attempt = attemptOf(record, hold?.attemptId);
-  if (!attempt)
-    return refused("unknown-attempt", "/attemptId", "the record does not know this attempt");
-  const { lease } = attempt;
-  if (!lease || lease.holder !== hold.holder || lease.token !== hold.token)
-    return refused("stale-lease", "/hold", `the hold on "${hold.attemptId}" is over`);
-  return { ok: true, value: attempt };
-}
-
-/** The next fencing token. No token is ever given twice. */
-export function nextFence(record: IntegratedRecord): { record: IntegratedRecord; fence: number } {
-  const fence = record.fence + 1;
-  return { record: { ...record, fence }, fence };
-}
 
 /** The length of the lease. Without a stored one it began with the run, or later, so it is not longer. */
 const lengthOf = ({ lease, startedAt }: Attempt): number =>
@@ -156,32 +136,6 @@ export function renewLeases(
 /** Lets go of all leases of the holder: the next runner takes them over at once (D14). */
 export function giveUpLeases(record: IntegratedRecord, holder: ContractId): IntegratedRecord {
   return withEnd(record, heldBy(record, holder), { until: GIVEN_UP });
-}
-
-/**
- * A new fence for an ended attempt, stored as its `sealToken`. Only for one that nobody saw end: it
- * was launched, no receipt of it was ever read, and it is not sealed yet.
- */
-export function nextSeal(
-  record: IntegratedRecord,
-  attemptId: ContractId,
-): Answer<{ record: IntegratedRecord; fence: number }> {
-  const attempt = attemptOf(record, attemptId);
-  if (!attempt)
-    return refused("unknown-attempt", "/attemptId", "the record does not know this attempt");
-  const { outcome, startedAt, sealed, receipt, late } = attempt;
-  const unseen = (outcome === "unknown" || outcome === "left") && startedAt !== undefined;
-  if (!unseen || sealed || receipt !== undefined || late !== undefined)
-    return refused(
-      "unsupported-transition",
-      "/attemptId",
-      `there is nothing to seal in attempt "${attemptId}"`,
-    );
-  const { record: raised, fence } = nextFence(record);
-  return {
-    ok: true,
-    value: { record: put(raised, { ...attempt, sealToken: fence }), fence },
-  };
 }
 
 /** Undefined, and then no lease moves, when the clock or the times are malformed. */
