@@ -119,6 +119,13 @@ type Bad = "unreachable" | "none";
  */
 const firstSeen = new WeakMap<object, Map<string, Partial<Record<Bad, Timestamp>>>>();
 
+/** Makes the waits of one runner port those of another one: the same host, with other limits. */
+export function shareWaits(from: object, to: object): void {
+  const all = firstSeen.get(from) ?? new Map<string, Partial<Record<Bad, Timestamp>>>();
+  firstSeen.set(from, all);
+  firstSeen.set(to, all);
+}
+
 /** The waits of one supervisor for one attempt, during one call of `observeAttempt`. */
 function waitsOf(runner: object, hold: Hold, ref: AttemptRef) {
   const all = firstSeen.get(runner) ?? new Map<string, Partial<Record<Bad, Timestamp>>>();
@@ -146,6 +153,8 @@ function waitsOf(runner: object, hold: Hold, ref: AttemptRef) {
 const orDefault = (ms: number | undefined, otherwise: number): number =>
   typeof ms === "number" && ms >= 0 ? ms : otherwise;
 
+const OUTDATED =
+  "is out of reach: its host has seen a newer lease, so this state is an older copy, and what it says of other work may be old too";
 const whyUnknown = ({ from, answer }: Seen): string => {
   if (answer.kind === "unreachable") return "was out of reach for too long";
   if (answer.kind === "none") return "ended without a receipt";
@@ -188,14 +197,15 @@ export const isLetGo = (refusals: Refusal[]): boolean =>
   refusals.length > 0 && refusals.every((r) => r.code === "stale-lease" || r.code === "conflict");
 
 /**
- * One look at an attempt that the caller holds. `running`: it runs, or its end is not known yet, and
- * the caller asks again later. `let-go`: another one has it. A refusal leaves it running and held.
+ * One look at an attempt that the caller holds. `running`: its host says that it runs; `waiting`: its
+ * end is not known yet. Both times the caller asks again later. `let-go`: another one has it. A
+ * refusal leaves it running and held.
  */
 export async function observeAttempt<N extends string>(
   ports: HostPorts<N>,
   options: IntegratedOptions<N>,
   hold: Hold,
-): Promise<Answer<"running" | "ended" | "let-go">> {
+): Promise<Answer<"running" | "waiting" | "ended" | "let-go">> {
   const { runner, store, clock } = ports;
   const held = heldBy((await store.load()).state, hold);
   if (!held.ok) return isLetGo(held.refusals) ? { ok: true, value: "let-go" } : held;
@@ -210,10 +220,6 @@ export async function observeAttempt<N extends string>(
     const now = clock.now();
     const since = waits.since(seen.answer.kind, now);
     return recoverStep(attempt, seen, { now, since }, limits, host);
-  };
-  const running = () => {
-    waits.keep();
-    return { ok: true as const, value: "running" as const };
   };
   const over = (answer: Answer<unknown>): Answer<"ended" | "let-go"> => {
     if (!answer.ok && !isLetGo(answer.refusals)) return answer;
@@ -231,6 +237,10 @@ export async function observeAttempt<N extends string>(
     seen = { from: "cancel", answer: second.answer };
     action = step(seen, second.host);
   }
+  // the lease is saved before the host hears of its fence: with a lease that is still ours, the state is
+  // older than what the host has seen. Each write below loads the state again, and lets go otherwise
+  const outdated = action === "let-go";
+  if (outdated) action = "end-unknown";
   if (action === "end-unstarted") {
     const why = "never started: its host has sealed it";
     const end = { outcome: "never-started" as const, why, ask: cancel !== undefined };
@@ -253,10 +263,13 @@ export async function observeAttempt<N extends string>(
     }
   }
   if (action === "end-unknown") {
-    const why = whyUnknown(seen);
+    const why = outdated ? OUTDATED : whyUnknown(seen);
     return over(await updateState(store, (s) => endAsUnknown(s, options, hold, why, clock.now())));
   }
-  if (action !== "let-go") return running();
+  if (action !== "let-go") {
+    waits.keep();
+    return { ok: true, value: action === "supervise" ? "running" : "waiting" };
+  }
   waits.drop();
   return { ok: true, value: "let-go" };
 }

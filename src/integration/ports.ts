@@ -22,6 +22,7 @@ export interface StateStorePort<N extends string = string> {
 }
 export interface ClockPort {
   now(): Timestamp;
+  /** resolves when the time is over, and at once when the signal is aborted */
   wait(ms: number, signal?: AbortSignal): Promise<void>;
 }
 export interface IdPort {
