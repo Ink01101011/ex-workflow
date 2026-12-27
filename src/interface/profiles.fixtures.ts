@@ -53,13 +53,16 @@ const role = (id: string, capabilities: Role["capabilities"], canApprove: string
   outputs: [],
   do_not: [],
 });
-/** `lead` may approve the gate; `assessor` and `auditor` never work on the item. */
+/** `lead` may approve the gate; the assessor and the two reviewers never work on the item. */
 const EXTRA = [
   role("lead", ["approve-gate"], [GATE]),
   role("assessor", ["verify"]),
   role("auditor", ["escalate"]),
+  role("code-auditor", ["escalate"]),
 ];
 export const AUDITOR: Worker = { role: "auditor", actor: "agent-audit" };
+/** Brings `code-review`: on the stage of the author each kind has a reviewer of its own (C5 D34b). */
+export const CODE_AUDITOR: Worker = { role: "code-auditor", actor: "agent-code" };
 
 export interface Flow {
   name: string;
@@ -235,7 +238,7 @@ export const bindingOf = (flow: Flow, over: Partial<ProfileBinding> = {}): Profi
     harness: Object.fromEntries(
       ["test-run", "regression-test", "package-check", "rollback-check"].map((k) => [k, [HARNESS]]),
     ),
-    reviewers: [AUDITOR.role],
+    reviewers: [AUDITOR.role, CODE_AUDITOR.role],
     trustedHosts: HOSTS,
     ...over,
   });
@@ -391,7 +394,8 @@ export class Run {
   proof(level: string, checks: string[], reviews: string[] = [], factors: string[] = []): this {
     this.subject().assess(level, factors);
     for (const kind of checks) this.evidence(kind);
-    for (const kind of reviews) this.evidence(kind, AUDITOR);
+    for (const kind of reviews)
+      this.evidence(kind, kind === "code-review" ? CODE_AUDITOR : AUDITOR);
     return this;
   }
   events(type: string): Loose[] {
