@@ -131,6 +131,7 @@ A missing item, role, acceptance list or stage list is `invalid-shape`, never an
 | `repo.changed`, path inside the report's `scope` (a folder in it covers every path under it), or the report has no `scope` | No | Yes |
 | `repo.changed`, path outside the `scope`, or its revision is the report's own commit | No | No |
 | Harness digest no longer pinned for the kind | No | Yes |
+| A risk assessment, after a new subject (delivered or integrated), or after a change that makes evidence without a `scope` stale (relevant edit, config, rework, `gate.failed`, `repo.changed`) | No | It no longer lowers the level: without a newer one the level is `critical`. A danger or a higher level it names still counts (D41) |
 
 | # | Decision | Reason | Refused |
 |---|---|---|---|
@@ -231,7 +232,7 @@ Key `adlc-evidence`, value `{ version: 1, items: Record<itemId, ItemEvidence> }`
 | D33 | Two questions, two rules. A **check** (deterministic) needs a pinned harness digest and host attestation; it may come from the worker's own attempt. A **review** needs a verifier independent of every author | The result of a pinned harness seen by the host is not the author's word; a review by the author is | Independence for a test run; a review without it |
 | D34 | Independence is computed again at the gate. The reviewer's role is registered in the state, is no role in `authorsOf` for the gated stage, no role of a worker in a run of an author and no role of a deliverer; the reviewer's actor is none of these workers or deliverers, nor anybody who was dispatched for the item under such a role. Deliverers: `by` of the current subject and of every subject since the last rework | Somebody may have become an author since. A role nobody registered has no meaning in this state | A stored flag |
 | D34a | A run of an author stage lasts from the transition into `in_progress` to the next transition of the item. When one of the runs `authorsOf` counts has no dispatch record of its role in that time, nobody is independent | Who is not known cannot be compared | Judging with the known workers |
-| D35 | For each kind the last report that is not stale decides | A later failure must not be hidden by an earlier pass. `drive` counts the last run too | Any pass counts |
+| D35 | For each kind the report that was dispatched last decides: order by `since`, then `seq`; of two with an equal `since` one that did not succeed counts as the later. When that report is stale no older one decides: the gate asks for a new run. A stale report from before the deciding one is ignored | A later failure must not be hidden by an earlier pass, also when the earlier run reports last, or when a change makes the failure stale and not the pass. `drive` counts the last run too | Any pass counts; the last one that is not stale; the order of arrival |
 | D35a | A report that did not succeed is listed in `failed` too, with the `kinds` of its dispatch. For each of these kinds it has no evidence of, it counts as a failure (`failsKind`); without `kinds`, for every kind; with an empty list, for none. An attempt that was dispatched and never reported is not a failure by itself | A re-run that crashes brings no evidence, and the older pass would stay the last word | Looking at evidence only |
 | D36 | Evidence of kind `risk-assessment`, `context-snapshot` or `policy:*` in a report is refused | These kinds are read by other policies as statements of a different source | Accepting every kind |
 | D37 | Only evidence `succeeded` in a report `succeeded` becomes an item entry. Every other terminal outcome is stored in the book only | `checkGate` looks at `kind` only and would read a failed run as a pass | Adding all |
@@ -257,7 +258,7 @@ Growth: one record for each dispatched attempt, one for each terminal attempt, o
 | `rules` | One more rule, `trusted-evidence`, severity `error`. On `item.complete` with verdict `done` or `needs-review`, item not a question, stage gate guarded: every missing check or review is a violation. On `init` and on every such completion: a guarded gate id that no stage has is a violation | `complete()` sends every completion through `applyAction`, which runs all rules before anything changes. It does not depend on the stage policies stored in the state, so a state made before the wrapper, or with own `stages`, is covered |
 | `afterDecide` | On `approve`: the same check. A problem throws `gate-unmet`, so `decide()` returns nothing and the entry stays open. It runs before the inner hook | `decide()` runs no rules, and for `human` it does not call `checkGate` at all. Time passes between question and answer, so the check must be made again |
 | `escalateGate` | For high risk adds `highRisk.requires` (default `["human"]`). `reason` keys start with `trusted-`. Merged with the inner hook as `withRiskGate` does | Only `widenGate` reads it, so it can only add |
-| `afterComplete`, `afterDecide` | After a guarded gate passed: event `gate.trusted { item, gate, reports, subject }`, before the inner hook | Audit: which report and which artifact opened the gate |
+| `afterComplete`, `afterDecide` | After a guarded gate passed: event `gate.trusted { item, gate, reports, subject, settings }`, before the inner hook | Audit: which report and which artifact opened the gate, and under which settings (D44c) |
 
 In `afterDecide` the item has already moved. The gate is guarded when `entry.gate` is guarded **or** the gate of the stage the item left after this entry's `pending.decided` event is guarded, because `raisePending` accepts any gate name. Authors are computed with the item placed back in the stage it left.
 
@@ -265,12 +266,15 @@ In `afterDecide` the item has already moved. The gate is guarded when `entry.gat
 |---|---|---|---|
 | D39 | The check is a rule plus `afterDecide`; `escalateGate` only adds requirements | An evidence kind added by `escalateGate` can be met by the worker's own `produced` | Evidence kinds only |
 | D40 | Not a custom stage policy | Policies are stored in the state at `init`; an older state would have none, and `decide()` does not check them | `customPolicy` |
-| D41 | The risk level comes from `riskEscalation` (missing assessment = `critical`). Any fresh assessment that names an irreversible factor also counts as high | One risk engine; naming a danger can only add | An own risk table |
+| D41 | The risk level comes from `riskEscalation` over the assessments that are current: their `item.evidence` event is later than the current subject and than the last change of table 3.2. None = `critical`. Above that, the highest level and any irreversible factor of any assessment of the item count, however old it is and whoever made it | One risk engine. Only somebody who saw the present artifact can say that it is harmless; naming a danger can only add. `withRiskGate` is released and does not change | An own risk table; `freshEvidence` alone, which knows neither subjects nor edits |
 | D42 | `highRisk.levels` must contain `critical` and every level above its lowest | A gap would make a higher risk easier | Any list |
 | D43 | Options are validated and frozen at wrap time. Empty or missing `gates`, `checks`, a check without a harness digest, or empty `trustedHosts` throws `invalid-input` | Missing configuration must stop, not pass | Defaults |
-| D44 | `decide()` or `complete()` called with the unwrapped methodology is not guarded. `untrustedPasses(state, options, since)` finds every item that left a guarded stage forward without `gate.trusted`; C3 refuses to go on while there is one | The methodology is an argument the caller chooses, and closing this in core would grow every bundle | Claiming it cannot happen |
+| D44 | `decide()` or `complete()` called with the unwrapped methodology is not guarded. `untrustedPasses(state, options, since)` finds every pass of a guarded gate without a `gate.trusted` of the same step and settings: a move past it, an item added behind it, an edit of `stage` or `status`; C3 refuses to go on while there is one | The methodology is an argument the caller chooses, and closing this in core would grow every bundle | Claiming it cannot happen |
+| D44a | A move that brings an item back to a stage it had reached through a trusted pass, or to one before that, is no pass, unless after that pass came `item.rework`, `gate.failed`, a new subject or work (`in_progress`) at or before the guarded stage. The end of the item (`done`) is never such a move | A sprint that closes puts the item into the backlog, and the next plan brings it back; nothing new was made | Listing a clean scrum flow; trusting every later move |
+| D44b | A change request may jump over the gates only when a `change.decided` with `approve` for it follows the move. An item added behind a gate is listed whatever its type, except a question | `approveChange` writes the decision after the move | Believing the type alone |
+| D44c | `gate.trusted` holds the `settings` that decided (`gateSettings`): checks with their harness digests, review kind, hosts, integrated or not, lowest high level, what high risk requires, factors; each list sorted, without doubles. Other settings than those asked for confirm nothing. The list of `gates` is not part of it | A wrapper with weak options must not confirm a pass for strict ones. Guarding one more gate changes nothing for this one | A digest: the engine does not hash |
 
-What the check asks at a guarded gate, in this order: evidence book readable; a current subject; for a gate in `integratedGates`, subject stage `integrated`; for each entry of `checks`, the last non-stale evidence of the kind is `succeeded`, its harness digest is in the list and its host is in `trustedHosts`; at high risk, also the last non-stale evidence of kind `review.kind` is `succeeded` and independent (D34).
+What the check asks at a guarded gate, in this order: evidence book readable; a current subject; for a gate in `integratedGates`, subject stage `integrated`; for each entry of `checks`, the run that decides for the kind (D35) is not stale, brought the evidence and is `succeeded`, its harness digest is in the list and its host is in `trustedHosts`; at high risk (D41), the same for the kind `review.kind`, and the review is independent (D34).
 
 Order with `withRiskGate`: both wrappers append to `requires` and `evidence`, and compare as sets; `reason` keys do not collide. Rules and `afterDecide` exist in one of them only.
 
@@ -381,6 +385,19 @@ Base for approvals: item T-1 in progress, brief A, attempt a-1 `issued`, grant g
 | N97 | A report, a dispatch, a subject or the whole book is gone and the event is still there | `invalid-shape` `/events/<seq>` | D38a | C5-8 |
 | N98 | A review by a role that is not registered in the state | Not independent: gate violation | D34 | C5-8 |
 | N99 | A second, different dispatch record for one attempt | `unsupported-transition` `/attempt/attemptId` | D30a | C5-8 |
+| N100 | A low assessment, then another subject, an integration, a relevant edit, a config change, a `repo.changed` or a rejection; new check | Gate violation: the review is missing | D41 | C5-9 |
+| N101 | Every known event kind after an assessment | The assessment is out of date exactly when evidence without a `scope` is stale; an unreadable book is `critical` | D41 | C5-9 |
+| N102 | A low assessment whose `item.evidence` event is missing or belongs to another entry | Does not lower the level | D41 | C5-9 |
+| N103 | An old assessment names a danger or a higher level, a new one says low | High | D41 | C5-9 |
+| N104 | Two runs with an equal `since`, one failed | The failure decides, in either order of arrival | D35 | C5-9 |
+| N105 | A pass dispatched before a failure is delivered after it | The failure decides | D35 | C5-9 |
+| N106 | The run dispatched last is stale, an older pass is not | Gate violation, until a new run | D35 | C5-9 |
+| N107 | A run after a pass ends badly without evidence | Gate violation for its kinds | D35a | C5-9 |
+| N108 | An item is brought back behind its gate after rework, `gate.failed`, a new subject or new work | `untrustedPasses` names it | D44a | C5-9 |
+| N109 | `addItem` with a stage behind the guarded gate | `untrustedPasses` names it | D44 | C5-9 |
+| N110 | A change request goes to the end without an approved `change.decided` | `untrustedPasses` names it | D44b | C5-9 |
+| N111 | `editItem` that sets `stage` or `status` | `untrustedPasses` names it, gate `?` | D44 | C5-9 |
+| N112 | The gate was passed under other settings than those asked for | `untrustedPasses` names it | D44c | C5-9 |
 
 Positive controls:
 
@@ -405,6 +422,12 @@ Positive controls:
 | P17 | An author or a deliverer from before a rework reviews what another one made after it | Independent | C5-8 |
 | P18 | An attempt was dispatched and never reported | Not in `failed` | C5-8 |
 | P19 | The scope is `src`, `src2/a.ts` changes | Evidence stays current | C5-8 |
+| P20 | Assessed again after the change; an edit or an event that changes nothing for evidence | The assessment counts | C5-9 |
+| P21 | A stale failure from before the deciding pass | Passes | C5-9 |
+| P22 | A trusted pass, the sprint closes, `plan` or `commit` brings the item back | `untrustedPasses` is empty | C5-9 |
+| P23 | The same settings in another order, or with doubles | Equal `gateSettings` | C5-9 |
+| P24 | A question added behind the gate | Not listed | C5-9 |
+| P25 | Kanban and scrum: rework, a second subject, integration, a rejection, an approval; low and high | Done, `untrustedPasses` is empty | C5-9 |
 
 ## 9. Shared fixture
 
@@ -621,8 +644,11 @@ export interface TrustedEvidenceOptions {
 }
 export function withTrustedEvidence<C, N extends string>(methodology: Methodology<C, N>,
   options: TrustedEvidenceOptions): Methodology<C, N>;
+// src/interface/untrusted-passes.ts
 export function untrustedPasses(state: WorkflowState<string>, options: TrustedEvidenceOptions,
   since?: number): { item: string; gate: string; seq: number }[];
+// src/interface/trusted-evidence-options.ts
+export function gateSettings(o: TrustedEvidenceSettings, gate: string): GateSettings;  // D44c
 ```
 
 If the file passes about 250 lines, the option check goes to `src/interface/trusted-evidence-options.ts`. Until C5-3 is merged C5-4 has nothing to run against; the units graph already orders them.
@@ -647,6 +673,8 @@ For C3 (#62):
 10. In `drive` an open authorization question holds back the start of every unit (D16, security review F3). The runtime has to handle it: ask while other units already run, or answer before it plans, and close stale questions with `supersedeStale`. `dist/drive` must not grow for this.
 11. When `facts` can return to an old value, give `factsChanged` too. The engine knows the events of `drive` only; the frozen base and harness of an experimentation, for example, are facts of the host. Without the hook such a change denies while it lasts, and no longer after it was undone.
 
+12. Order after a new subject: check, assess the risk again, then review. An assessment from before it does not count (N100). Call `untrustedPasses` with the options of the wrapper; after a change of the options, with `since` = the position of that change, or the passes from before are listed.
+
 Limits, which no fake host can remove:
 
 - Without interception (C1) a grant is a record, not a barrier. An agent with a broad credential does not need one.
@@ -655,5 +683,5 @@ Limits, which no fake host can remove:
 - Actors are as distinct as the host makes them: one agent with two host-given actor ids looks like two.
 - Whoever can write `.workflow/state.json` can write an approval. The state is not signed. The comparison of the evidence book with the log (D38a) finds a book that disagrees with it, not a state in which both were written to agree.
 - Between acknowledgement and effect there is a window that only the host can make small.
-- Waterfall phase gates and other moves by ceremonies are not guarded by this wrapper; a phase gate id is refused (N61), and moves out of a guarded stage are found by `untrustedPasses`.
+- Waterfall phase gates and other moves by ceremonies are not guarded by this wrapper; a phase gate id is refused (N61), and moves out of a guarded stage are found by `untrustedPasses`. Exception: it reads the stages as they are now, so a move from before the gate to a stage that was removed since is only listed when the item leaves that stage.
 - #61 stays open until the N rows pass on a real enforcing host (C3-H).

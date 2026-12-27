@@ -1,11 +1,14 @@
 // Policy `withTrustedEvidence` (ADLC C5, ex-workflow #61, docs/adlc/specs/C5-spec.md section 7): a
 // guarded gate opens only on accepted, fresh evidence of the evidence book, at high risk also on an
 // independent review. It only adds: what the wrapped methodology refuses stays refused.
-import type { ArtifactSubject } from "../common/adlc/evidence-book.ts";
-import { riskEscalation } from "../common/risk/escalation.ts";
+import { failsKind } from "../common/adlc/acceptance.ts";
+import { RELEVANT_ITEM_FIELDS } from "../common/adlc/canonical.ts";
+import type { AcceptedReport, ArtifactSubject } from "../common/adlc/evidence-book.ts";
+import { isRiskData, riskEscalation, type RiskLevel } from "../common/risk/escalation.ts";
+import { RISK_LEVELS } from "../common/risk/options.ts";
 import { fail } from "../core/errors.ts";
+import { eventIndex } from "../core/event-index.ts";
 import { checkGate } from "../core/gates.ts";
-import { freshEvidence } from "../core/items/evidence.ts";
 import { appendEvent } from "../core/state.ts";
 import type {
   Action,
@@ -18,8 +21,10 @@ import type {
   WorkflowState,
 } from "../core/types.ts";
 import { violation } from "../core/violation.ts";
+import { changesConfig } from "./config-events.ts";
 import { trustedEvidence, type TrustedItem } from "./evidence-state.ts";
 import {
+  gateSettings,
   trustedOptions,
   type TrustedEvidenceOptions,
   type TrustedEvidenceSettings,
@@ -38,6 +43,9 @@ interface Judgement {
 }
 
 const RULE = "trusted-evidence";
+const ASSESSMENT = "risk-assessment";
+/** The edits that count, as for evidence: without `role`, authors are computed again (spec 3.2). */
+const ITEM_FIELDS: readonly unknown[] = RELEVANT_ITEM_FIELDS.filter((f) => f !== "role");
 /** The verdicts that do not ask to pass a gate; every other one is judged. */
 const STAYS: readonly unknown[] = ["rework", "blocked", "escalate", "partial"];
 
@@ -57,17 +65,79 @@ function missingGates(state: State, o: TrustedEvidenceSettings): Violation[] {
     );
 }
 
+/**
+ * Position of the last change after which an assessment of the item may be out of date (spec 3.2).
+ * The caller has read the book, which refuses an event of these kinds that cannot be read.
+ */
+function lastChange(state: State, id: string, subject: ArtifactSubject): number {
+  let last = subject.seq;
+  for (const e of state.events) {
+    const { type, seq, payload } = e;
+    const p = payloadOf(e);
+    if (
+      changesConfig({ type, payload }) ||
+      (type === "item.rework" && p.id === id) ||
+      (type === "gate.failed" && p.item === id) ||
+      (type === "item.edited" &&
+        p.id === id &&
+        (p.changed as unknown[]).some((k) => ITEM_FIELDS.includes(k))) ||
+      (type === "repo.changed" && p.revision !== subject.commit)
+    )
+      last = Math.max(last, seq);
+  }
+  return last;
+}
+
+/** The risk assessments made of the item as it is now: only these may lower the level (D41). */
+function currentAssessments(state: State, item: WorkItem, subject: ArtifactSubject | undefined) {
+  if (!subject) return [];
+  const after = lastChange(state, item.id, subject);
+  const at = eventIndex(state).evidence.get(item.id) ?? [];
+  // entries and events have the same order; an entry without its event has no position
+  const first = item.evidence.length - at.length;
+  return item.evidence.filter((e, i) => {
+    const event = state.events[at[i - first] ?? -1];
+    const { kind, ref } = payloadOf(event);
+    return e.kind === ASSESSMENT && kind === e.kind && ref === e.ref && event!.seq > after;
+  });
+}
+
 /** Why the item counts as high risk at the gate, and the level found (D41). */
-function riskOf(state: State, item: WorkItem, gate: string, o: TrustedEvidenceSettings) {
+function riskOf(
+  state: State,
+  item: WorkItem,
+  gate: string,
+  o: TrustedEvidenceSettings,
+  subject: ArtifactSubject | undefined,
+) {
   const asked = { id: gate, requires: [], evidence: [], onFail: { action: "block" as const } };
-  const level = riskEscalation(state, item, asked, { gates: [gate] })?.reason.level ?? "critical";
-  // whoever names a danger is heard, also an assessor whose level does not count
-  const factor = freshEvidence(state, item)
-    .filter((e) => e.kind === "risk-assessment")
-    .flatMap((e) => (isObj(e.data) && Array.isArray(e.data.factors) ? e.data.factors : []))
+  const evidence = currentAssessments(state, item, subject);
+  // without an assessment that counts this says critical
+  const found = riskEscalation(state, { ...item, evidence }, asked, { gates: [gate] });
+  // whoever names a danger or a higher level is heard, however old and whoever it is
+  const all: unknown[] = item.evidence.filter((e) => e.kind === ASSESSMENT).map((e) => e.data);
+  const named = all.filter(isRiskData).map((d) => d.level);
+  const levels = [found!.reason.level as RiskLevel, ...named];
+  const level = RISK_LEVELS.filter((l) => levels.includes(l)).at(-1)!;
+  const factor = all
+    .flatMap((d) => (isObj(d) && Array.isArray(d.factors) ? d.factors : []))
     .find((f) => o.highRisk.irreversibleFactors.includes(f as string)) as string | undefined;
-  const high = factor !== undefined || (o.highRisk.levels as string[]).includes(level);
+  const high = factor !== undefined || o.highRisk.levels.includes(level);
   return { level, factor: factor ?? null, high };
+}
+
+/** One run that speaks for or against a kind; without `item` it ended badly and brought none of it. */
+interface Voice {
+  report: AcceptedReport;
+  stale: readonly string[];
+  item?: TrustedItem;
+}
+const good = ({ report }: Voice) => report.outcome === "succeeded";
+/** Was `a` dispatched after `b`? Of two from the same position the bad one counts as newer (D35). */
+function newer(a: Voice, b: Voice): boolean {
+  if (a.report.since !== b.report.since) return a.report.since > b.report.since;
+  if (good(a) !== good(b)) return good(b);
+  return a.report.seq >= b.report.seq;
 }
 
 /** What is wrong with the evidence that decides for its kind; undefined when it is good. */
@@ -100,7 +170,7 @@ function judge(
     bad(`the evidence cannot be read: ${why}`, "repair the evidence book or the event it names");
     return { gate, problems, reports: [] };
   }
-  const { subject, items } = read.value;
+  const { subject, items, failed } = read.value;
   if (!subject) {
     bad("no commit and artifact are recorded", "record the subject, then verify it");
     return { gate, problems, reports: [] };
@@ -108,22 +178,33 @@ function judge(
   if (o.integratedGates.includes(gate) && subject.stage !== "integrated")
     bad("the artifact is not integrated", "integrate it, record the subject and verify it again");
 
-  /** The last evidence of the kind that is not stale decides (D35). */
+  /** The run dispatched last decides for a kind; when it is stale no older one does (D35). */
   const deciding = (kind: string): TrustedItem | undefined => {
-    const all = items.filter((x) => x.evidence.kind === kind);
-    const last = all.filter((x) => x.stale.length === 0).at(-1);
-    const old = all.at(-1);
-    const why = last ? flaw(last, o) : old ? `is stale (${old.stale.join(", ")})` : "is missing";
-    if (why === undefined) reports.add(last!.report.id);
-    else bad(`accepted evidence "${kind}" ${why}`, `run "${kind}" on the current artifact`);
-    return why === undefined ? last : undefined;
+    const voices: Voice[] = [
+      ...items
+        .filter((x) => x.evidence.kind === kind)
+        .map((x) => ({ report: x.report, stale: x.stale, item: x })),
+      ...failed.filter((f) => failsKind(f.report, f.kinds, kind)),
+    ];
+    const last = voices.reduce<Voice | undefined>((a, b) => (a && !newer(b, a) ? a : b), undefined);
+    let why: string | undefined;
+    if (!last) why = "is missing";
+    else if (last.stale.length) why = `is stale (${last.stale.join(", ")})`;
+    else if (!last.item) why = `is missing: the last run ended ${last.report.outcome}`;
+    else why = flaw(last.item, o);
+    if (why !== undefined) {
+      bad(`accepted evidence "${kind}" ${why}`, `run "${kind}" on the current artifact`);
+      return undefined;
+    }
+    reports.add(last!.report.id);
+    return last!.item;
   };
   for (const { kind, harness } of o.checks) {
     const x = deciding(kind);
     if (x && !harness.includes(x.evidence.harnessDigest ?? ""))
       bad(`"${kind}" ran on a harness that is not pinned`, "run it with a pinned harness");
   }
-  if (riskOf(state, { ...item, stage }, gate, o).high) {
+  if (riskOf(state, { ...item, stage }, gate, o, subject).high) {
     const x = deciding(o.review.kind);
     if (x && !x.independent)
       bad(
@@ -148,11 +229,14 @@ function recordTrusted<N extends string>(
   state: WorkflowState<N>,
   item: string,
   judged: readonly Judgement[],
+  o: TrustedEvidenceSettings,
   now: string,
 ): WorkflowState<N> {
   let next = state;
-  for (const { gate, reports, subject } of judged)
-    next = appendEvent(next, "gate.trusted", "system", { item, gate, reports, subject }, now);
+  for (const { gate, reports, subject } of judged) {
+    const payload = { item, gate, reports, subject, settings: gateSettings(o, gate) };
+    next = appendEvent(next, "gate.trusted", "system", payload, now);
+  }
   return next;
 }
 
@@ -240,7 +324,7 @@ function judgeApproval(
     const j = judge(state, item, stage, gate, o);
     const placed = { ...item, stage };
     // a question raised by hand carries no escalation, so what high risk asks is asked here too
-    if (by !== "human" && riskOf(state, placed, gate, o).high) {
+    if (by !== "human" && riskOf(state, placed, gate, o, j.subject).high) {
       const asked = { id: gate, requires: o.highRisk.requires, evidence: [] };
       const res = checkGate(state, placed, { ...asked, onFail: { action: "block" } }, by);
       if (res.outcome !== "pass")
@@ -281,7 +365,9 @@ export function withTrustedEvidence<C, N extends string>(
     escalateGate(state, item, gate) {
       const prior = escalateGate?.call(methodology, state, item, gate);
       if (!o.gates.includes(gate.id)) return prior;
-      const { level, factor, high } = riskOf(state, item, gate.id, o);
+      const read = trustedEvidence(state, item, item.stage);
+      const subject = read.ok ? read.value.subject : undefined;
+      const { level, factor, high } = riskOf(state, item, gate.id, o, subject);
       return {
         requires: [...entries(prior?.requires), ...(high ? o.highRisk.requires : [])],
         evidence: entries(prior?.evidence),
@@ -291,7 +377,7 @@ export function withTrustedEvidence<C, N extends string>(
     afterComplete(state, itemId, now) {
       const judged = judgeCompletion(state, itemId, o);
       assertTrusted(judged, itemId);
-      const next = recordTrusted(state, itemId, judged, now);
+      const next = recordTrusted(state, itemId, judged, o, now);
       return afterComplete ? afterComplete.call(methodology, next, itemId, now) : next;
     },
     afterDecide(state, entry, decision, by, note, now) {
@@ -299,7 +385,7 @@ export function withTrustedEvidence<C, N extends string>(
       if (decision === "approve") {
         const { judged, passed } = judgeApproval(state, entry, by, o);
         assertTrusted(judged, entry.item);
-        if (passed) next = recordTrusted(state, entry.item!, judged, now);
+        if (passed) next = recordTrusted(state, entry.item!, judged, o, now);
       }
       return afterDecide
         ? afterDecide.call(methodology, next, entry, decision, by, note, now)
