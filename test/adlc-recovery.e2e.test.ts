@@ -1,10 +1,11 @@
 // ADLC C3 (ex-workflow #62, docs/adlc/specs/C3-spec.md sections 3, 9 and 11): a runner dies before or
-// after each port call and save of a small job, and before or after each call that writes in the larger
-// ones; the next runner ends the job as a run without a death does.
+// after a port call or save, and the next runner ends the job as a run without a death does.
+// Default: `one` dies at every call, the other sweeps at each call that writes (`fileStore`: each save).
+// ADLC_SWEEP=full: every sweep dies at EVERY call and save, the unsealable host on kanban. Minutes of CPU.
 // Then the rows of section 11 that name these cases, through the functions of section 14 and the fake
 // host. NOT proven here: a power loss (no test of the fsync), and anything about a real host; a fake host
 // is no evidence of enforcement.
-import { after, test } from "node:test";
+import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -19,7 +20,6 @@ import { authorizationsOf } from "../src/interface/authorization-current.ts";
 import { answerPending } from "../src/integration/answer.ts";
 import { cancelAttempt } from "../src/integration/cancel.ts";
 import { authorizeEffect, requestEffect } from "../src/integration/effect.ts";
-import { updateState } from "../src/integration/update.ts";
 import { verifyAgain } from "../src/integration/verify.ts";
 import { kanban } from "../src/methodologies/kanban/index.ts";
 import { scrum } from "../src/methodologies/scrum/index.ts";
@@ -28,6 +28,7 @@ import {
   attempts,
   bench,
   byHand,
+  change,
   stop,
   unsure,
   cleanRun,
@@ -48,7 +49,15 @@ import {
   type State,
 } from "./support/adlc-recovery.ts";
 
+const MODE = process.env["ADLC_SWEEP"];
+assert.ok(MODE === undefined || MODE === "full", `ADLC_SWEEP=${MODE}: only "full" is known`);
+const FULL = MODE === "full";
 let points = 0;
+let earlier = 0;
+beforeEach(() => void (earlier = points));
+afterEach((t) => {
+  if (points > earlier) console.log(`adlc-recovery: ${points - earlier} deaths: ${t.name}`);
+});
 const cpu = process.cpuUsage();
 after(() => {
   const { user, system } = process.cpuUsage(cpu);
@@ -59,20 +68,20 @@ after(() => {
 // ---- every kill point
 
 /**
- * The calls that write: the store, or the table of the host. A death at any other call leaves the same
- * behind as the death after the write before it, since the next runner has nothing else to go by. The
- * job `one` is swept at every call all the same.
+ * The calls that write: the store, or the table of the host. A death at any other call leaves the next
+ * runner nothing else to go by than the death after the write before it; ADLC_SWEEP=full shows it.
  */
 const WRITES = ["store.save", "runner.start", "runner.cancel", "receipts.acknowledge"];
 const writes = (c: Call) => WRITES.includes(c.name);
 const everyCall = () => true;
+const chosen = FULL ? everyCall : writes;
 
 /** A death before and after each chosen call of a clean run; each job ends as the clean one did. */
-async function sweep(job: Job, setup: Setup = {}, only: (call: Call) => boolean = writes) {
+async function sweep(job: Job, setup: Setup = {}, only: (call: Call) => boolean = chosen) {
   const clean = await cleanRun(job, setup);
-  const chosen = clean.worked.calls.filter(only);
-  assert.ok(chosen.length > 0);
-  for (const { n, name, when } of chosen) {
+  const calls = clean.worked.calls.filter(only);
+  assert.ok(calls.length > 0);
+  for (const { n, name, when } of calls) {
     const note = `death ${when} call ${n}, ${name}`;
     const b = bench(job, setup);
     const worked = await work(b, (c) => c.n === n);
@@ -93,7 +102,7 @@ test("R7: one item: a death before and after every port call and save", async ()
 });
 
 for (const name of ["kanban", "scrum", "drive"] as const)
-  test(`R7: ${name}: a death before and after each call that writes`, async () => {
+  test(`R7: ${name}: deaths around its calls`, async () => {
     await sweep(JOBS[name]);
   });
 
@@ -104,11 +113,12 @@ test("R7: kanban with runs that are alive at the restart: the next runner superv
 
 test("R7: a host that cannot seal: what is not known waits for a person, and only then runs", async () => {
   const setup = { host: { facts: { seals: false } } };
-  const clean = await cleanRun(JOBS.one, setup);
+  const job = FULL ? JOBS.kanban : JOBS.one;
+  const clean = await cleanRun(job, setup);
   let unknown = 0;
-  for (const { n, name, when } of clean.worked.calls.filter(writes)) {
+  for (const { n, name, when } of clean.worked.calls.filter(chosen)) {
     const note = `death ${when} call ${n}, ${name}`;
-    const b = bench(JOBS.one, setup);
+    const b = bench(job, setup);
     const worked = await work(b, (c) => c.n === n);
     assert.deepEqual([worked.result.status, worked.result.problems], ["done", []], note);
     const s = await settled(b, note);
@@ -117,6 +127,9 @@ test("R7: a host that cannot seal: what is not known waits for a person, and onl
     for (const [i, a] of own.entries()) {
       if (a.outcome !== "unknown") continue;
       unknown++;
+      // a run that the host did start has a receipt: unknown is only for one it never got
+      const ran = b.h.starts.some((o) => o.envelope.identity.attemptId === a.ref.attemptId);
+      assert.ok(!ran, `${note}: the receipt of ${a.ref.attemptId} was not committed`);
       const again = own.slice(i + 1).find((x) => x.ref.itemId === a.ref.itemId);
       assert.ok(again && a.answer?.decision === "approve", `${note}: ran again on its own`);
       assert.ok(a.answer.at <= again.at, `${note}: ran before the word`);
@@ -168,15 +181,16 @@ const newRoot = async () => {
 };
 after(() => Promise.all(roots.map((r) => rm(r, { recursive: true, force: true }))));
 
-test("R7: fileStore: a death before and after each save of a job", async () => {
+test("R7: fileStore: deaths around the saves of a job", async () => {
   const clean = await cleanRun(JOBS.one, { root: await newRoot() });
-  const saves = clean.worked.calls.filter((c) => c.name === "store.save");
+  const saves = clean.worked.calls.filter((c) => FULL || c.name === "store.save");
   assert.ok(saves.length > 2);
-  for (const { n, when } of saves) {
-    const note = `death ${when} the save at call ${n}`;
+  for (const { n, name, when } of saves) {
+    const note = `death ${when} call ${n}, ${name}`;
     const b = bench(JOBS.one, { root: await newRoot() });
     const worked = await work(b, (c) => c.n === n);
     assert.ok(worked.died, note);
+    assert.equal(worked.calls[n]!.name, name, note);
     assert.deepEqual([worked.result.status, worked.result.problems], ["done", []], note);
     assert.deepEqual(summary(b, await settled(b, note)), clean.summary, note);
     points++;
@@ -443,9 +457,6 @@ test("X33: dies after a cancel was asked: the next runner cancels", async () => 
   await waiting(b);
   assert.deepEqual([cancels(b), outcomes(await load(b))], [2, ["cancelled"]]);
 });
-
-const change = (b: Bench, make: (s: State) => State) =>
-  updateState(b.store, (s) => ({ state: make(s), answer: { ok: true, value: undefined } }));
 
 test("X34: a sprint cancel drops the question: asked again, not started", async () => {
   for (const when of ["before", "after"] as const) {

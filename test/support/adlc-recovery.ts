@@ -28,6 +28,7 @@ import type {
 } from "../../src/integration/ports.ts";
 import { readRecord, type Attempt } from "../../src/integration/record.ts";
 import { runIntegrated, type RunResult } from "../../src/integration/run.ts";
+import { updateState } from "../../src/integration/update.ts";
 import { withoutLegacyMirrors } from "../../src/interface/ext.ts";
 import { openJob } from "../../src/methodologies/drive/fixtures.ts";
 import { drive } from "../../src/methodologies/drive/index.ts";
@@ -286,11 +287,13 @@ export function bench(job: Job, setup: Setup = {}, state = job.state()): Bench {
   }
   const memory = setup.root ? undefined : memoryStore(state);
   const inner: StateStorePort = memory ?? fileStore(setup.root!, driveStore(state));
+  // every read of real files holds the clock, or it jumps meanwhile and no two runs are the same
+  const read = () => (memory ? inner.load() : clock.hold(() => inner.load()));
   let loads = 0;
   const store: Bench["store"] = {
     load: async () => {
       assert.ok(++loads < 20_000, "the loop spins");
-      return memory ? inner.load() : clock.hold(() => inner.load());
+      return read();
     },
     async save(next, revision) {
       const write = () => inner.save(next, revision);
@@ -319,7 +322,7 @@ export function bench(job: Job, setup: Setup = {}, state = job.state()): Bench {
   const start: HostPorts["runner"]["start"] = async (order) => {
     // the launch of this attempt is written before its start is sent
     const { attemptId } = order.envelope.identity;
-    const stored = attempts((await inner.load()).state).find((a) => a.ref.attemptId === attemptId);
+    const stored = attempts((await read()).state).find((a) => a.ref.attemptId === attemptId);
     if (stored?.state !== "running" || !stored.lease) wrong.push(`start of ${attemptId} unsaved`);
     const before = h.starts.length;
     try {
@@ -329,7 +332,7 @@ export function bench(job: Job, setup: Setup = {}, state = job.state()): Bench {
     }
   };
   const acknowledge: HostPorts["receipts"]["acknowledge"] = async (ref, digest) => {
-    const a = attempts((await inner.load()).state).find((x) => x.ref.attemptId === ref.attemptId);
+    const a = attempts((await read()).state).find((x) => x.ref.attemptId === ref.attemptId);
     if (a?.receipt !== digest && a?.late !== digest)
       wrong.push(`receipt of ${ref.attemptId} acknowledged before it was committed`);
     return h.receipts.acknowledge(ref, digest);
@@ -538,6 +541,9 @@ export function unsure(b: Bench): void {
   };
   b.ports = { ...b.ports, runner: { ...b.ports.runner, status: answer } };
 }
+export const change = (b: Bench, make: (s: State) => State) =>
+  updateState(b.store, (s) => ({ state: make(s), answer: { ok: true, value: undefined } }));
+
 // ---- the runner of the SIGKILL cases
 
 /** What the parent needs to give a new host the runs that the killed one had. */
