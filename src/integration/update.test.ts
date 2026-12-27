@@ -22,16 +22,15 @@ import {
   readRecord,
   writeRecord,
   type Answer,
-  type Attempt,
   type Decision,
   type IntegratedRecord,
 } from "./record.ts";
+import { attemptFixture, reservationFixture } from "./fixtures.ts";
 import { updateState } from "./update.ts";
 
 type State = WorkflowState<string>;
 const T0 = Date.parse("2026-12-27T09:00:00.000Z");
 const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString();
-const D = `sha256:${"a".repeat(64)}`;
 const times = { leaseMs: 120_000, skewMs: 30_000 };
 const unknown: Usage = {
   kind: "unknown",
@@ -51,21 +50,7 @@ const base = (): State => {
   const s = createState({ methodology: "scrum", config: {}, stages, roles: [], now: at(0) });
   return addItem(s, { id: "T-1", title: "one" }, "po", at(0)) as State;
 };
-const attempt = (id: string): Attempt => ({
-  ref: { runId: "run-1", dispatchId: `d-${id}`, itemId: "T-1", attemptId: id },
-  purpose: "work",
-  role: "dev",
-  actor: "agent-7",
-  model: "model-x",
-  state: "issued",
-  at: at(0),
-  inputDigest: D,
-  profileRevision: D,
-  workflowRevision: "seq:1",
-  run: 1,
-  lane: "enforced",
-});
-
+const attempt = attemptFixture;
 /** A decision on the record: writes what `change` returns, and answers with it. */
 const onRecord =
   (change: (record: IntegratedRecord) => Answer<IntegratedRecord>) =>
@@ -76,13 +61,7 @@ const onRecord =
     return answer.ok ? { state: writeRecord(state, answer.value), answer } : { answer };
   };
 const reserve = (id: string) =>
-  onRecord((r) =>
-    issueRecordedAttempt(r, attempt(id), {
-      key: `run-1/d-${id}/${id}`,
-      tokens: 700,
-      wallclockMs: 1000,
-    }),
-  );
+  onRecord((r) => issueRecordedAttempt(r, attempt(id), reservationFixture(id, 1000)));
 const launch = (holder: string, id = "a", now = at(0)) =>
   onRecord((r) =>
     launchAttempt(r, { attemptId: id, holder, tableId: "t-1", now, times, attemptMs: 3_600_000 }),

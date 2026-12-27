@@ -22,8 +22,8 @@ import {
   type Answer,
   type Attempt,
   type AttemptOutcome,
-  type IntegratedRecord,
 } from "./record.ts";
+import { attemptFixture, recordFixture } from "./fixtures.ts";
 
 const T0 = "2026-12-27T09:00:00.000Z";
 const T1 = "2026-12-27T10:00:00.000Z";
@@ -38,21 +38,7 @@ const base = (): WorkflowState<string> => {
   return addItem(s, { id: "T-1", title: "one" }, "po", T0) as WorkflowState<string>;
 };
 
-const issued = (id: string, over: Partial<Attempt> = {}): Attempt => ({
-  ref: { runId: "run-1", dispatchId: `d-${id}`, itemId: "T-1", attemptId: id },
-  purpose: "work",
-  role: "dev",
-  actor: "agent-7",
-  model: "model-x",
-  state: "issued",
-  at: T0,
-  inputDigest: D,
-  profileRevision: D,
-  workflowRevision: "seq:1",
-  run: 1,
-  lane: "enforced",
-  ...over,
-});
+const issued = attemptFixture;
 const launch = { startedAt: T0, tableId: "table-1", deadlineAt: T1 };
 const running = (id: string, token: number): Attempt =>
   issued(id, { ...launch, state: "running", lease: { holder: "holder-1", token, until: T1 } });
@@ -60,20 +46,7 @@ const ended = (id: string, outcome: AttemptOutcome, over: Partial<Attempt> = {})
   issued(id, { ...launch, state: "crashed", outcome, ...over });
 const completed = { state: "completed", result: "succeeded" } as const;
 
-const lineOf = (a: Attempt) => {
-  const key = `run-1/${a.ref.dispatchId}/${a.ref.attemptId}`;
-  const line = { key, reserved: 700, charged: 0, at: T0 };
-  if (!a.outcome) return { ...line, status: "reserved" as const };
-  if (!a.startedAt || a.sealed) return { ...line, status: "released" as const };
-  return { ...line, status: "reconciled" as const, charged: 700, usage: unknown };
-};
-const recordOf = (attempts: Attempt[], fence = 9): IntegratedRecord => ({
-  v: 1,
-  runId: "run-1",
-  fence,
-  attempts: Object.fromEntries(attempts.map((a) => [a.ref.attemptId, a])),
-  ledger: { lines: Object.fromEntries(attempts.map((a) => [lineOf(a).key, lineOf(a)])) },
-});
+const recordOf = recordFixture;
 /** One attempt in every state the runtime writes, with every optional field in use. */
 const full = () =>
   recordOf([

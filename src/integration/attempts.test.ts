@@ -23,6 +23,7 @@ import {
   type Attempt,
   type IntegratedRecord,
 } from "./record.ts";
+import { attemptFixture, launchFixture, reservationFixture } from "./fixtures.ts";
 
 const T0 = Date.parse("2026-12-27T09:00:00.000Z");
 const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString();
@@ -48,35 +49,10 @@ const empty: IntegratedRecord = {
   attempts: {},
   ledger: { lines: {} },
 };
-const attempt = (id: string, over: Partial<Attempt> = {}, itemId = "T-1"): Attempt => ({
-  ref: { runId: "run-1", dispatchId: `d-${id}`, itemId, attemptId: id },
-  purpose: "work",
-  role: "dev",
-  actor: "agent-7",
-  model: "model-x",
-  state: "issued",
-  at: at(0),
-  inputDigest: D,
-  profileRevision: D,
-  workflowRevision: "seq:1",
-  run: 1,
-  lane: "enforced",
-  ...over,
-});
-const held = (id: string): BudgetReservation => ({
-  key: `run-1/d-${id}/${id}`,
-  tokens: 700,
-  wallclockMs: 3_600_000,
-});
-const launchOf = (id: string, over: Partial<LaunchInput> = {}): LaunchInput => ({
-  attemptId: id,
-  holder: "h-1",
-  tableId: "table-1",
-  now: at(60),
-  times,
-  attemptMs: 3_600_000,
-  ...over,
-});
+const attempt = attemptFixture;
+const held = reservationFixture;
+const launchOf = (id: string, over: Partial<LaunchInput> = {}): LaunchInput =>
+  launchFixture(id, { now: at(60), ...over });
 function value<T>(r: Answer<T>): T {
   if (!r.ok) throw new Error(JSON.stringify(r.refusals));
   return r.value;

@@ -369,20 +369,20 @@ export type MethodologyAt<N extends string = string> = (now: Timestamp) => Metho
 
 1. `untrustedPasses` since `trustSince` is not empty: `untrusted-pass`, nothing is planned. A person looks, and the operator moves `trustSince` on.
 2. Settle the answers of persons (section 3), then the attempts whose item left.
-3. For each item with an open grant: `supersedeStale` with its present texts.
+3. For each item with an open grant: `supersedeStale` with its present texts. A record in `superseded` with `started: true` (also from `requestAuthorization` in step 6) is treated as a revoke after use: cancel the attempt and reconcile (section 7, W7).
 4. For each queued attempt, oldest first: build `Current` from the **stored** attempt and the present texts, call `consumeAuthorization` with `purpose: "start"`. Accepted: launch it. Refused while the request is still open: leave it. Closed by a plain `decide()` that approved: a new request with a new grant id. Refused otherwise: `denied`, as in section 3.
 5. `next()` with the wrapped methodology and `max` = free places left. It stays the only planner.
 6. For each brief: actor and model from the options, C5's two texts, their digests, `workflowRevision` = the last event before step 5, reservation, attempt `issued`. If `startGrant` names an action: `requestAuthorization`. If not: launch it.
-7. Launch: next fence, lease, `running`, `StartOrder`. The brief in the order is `synthesizeBrief` of this state; for a queued attempt step 4 has proven that its text is the approved one.
+7. Launch: next fence, lease, `running`, `recordDispatch`, `StartOrder`. `recordDispatch` is in the launch write: `next()` has moved the item into `in_progress`, and no start was sent. It names the actor and role of the attempt, for a verify attempt too, and leaves `kinds` out: nobody knows them, so a bad end counts against every kind. Without it C5 refuses every report of the attempt. `workflowRevision` is not later than this record. The brief in the order is `synthesizeBrief` of this state; for a queued attempt step 4 has proven that its text is the approved one.
 
-`Current` and `workers` for every call of C5 are made in one place (`current.ts`): `workers` are the actor and role of *all* stored attempts of the item, failed ones too. A digest is always taken from the text of the state that is about to be replaced, in the same decision; after a conflict all of it runs again.
+The setup, `Current`, `workers` and the dispatch envelope for every call of C5 are made in one place (`current.ts`): `workers` are the actor and role of *all* stored attempts of the item, failed ones too. The setup carries the hooks of the operator: `facts`, and `factsChanged` when it is given. For `drive` the facts must hold `driveFacts` (`job`, `unit`) and for `experimentation` `experimentationFacts` (`baseSha`, `harness`), both of `facts.ts`, with the values of the state; more keys are allowed. A caller that gives less or other values is refused. A digest is always taken from the text of the state that is about to be replaced, in the same decision; after a conflict all of it runs again.
 
 **Actor rule.** `actorFor` must not name an actor who worked on the item under another role in an attempt that the evidence book does not hold (lost, unknown, refused): `actor-conflict`, the item is skipped. C5 computes independence from its book, and that attempt is not in it.
 
 **`decideIngest`**, for a receipt:
 
 1. The attempt has this receipt digest: `already`.
-2. Read the report with `readContractDocument`. `receipt.artifact` is there: `recordSubject` with stage `delivered`, or with the stage of the present subject when commit and digest are the same (a check after the merge must not take `integrated` back). Then `acceptExecution` with the envelope rebuilt from the attempt, the stored attempt, `trustedHosts` and `receipt.scope`. It runs `checkReport` against the subject. `receipt.artifact` is missing, or `recordSubject` refuses it: `acceptExecution` is not called, and the result is refused *about the evidence*; an older subject must not vouch for this run.
+2. Read the report with `readContractDocument`. `receipt.artifact` is there: `recordSubject` with `by` the actor and role of the attempt, and stage `delivered`, or with the stage of the present subject when commit and digest are the same (a check after the merge must not take `integrated` back; who delivered it stays). Then `acceptExecution` with the envelope rebuilt from the attempt, the stored attempt, `trustedHosts` and `receipt.scope`. It runs `checkReport` against the subject. `receipt.artifact` is missing, or `recordSubject` refuses it: `acceptExecution` is not called, and the result is refused *about the evidence*; an older subject must not vouch for this run.
 3. Sort the refusals. *About the evidence*: `stale-evidence`, `wrong-artifact`, any code at or below `/evidence`, at `/scope` or `/subject`. The run is over and its result is not accepted. *About the usage*: `forged-attestation` at `/usage/provenance`: usage is unknown. *Any other*, also a document that cannot be read: this is no report of this attempt. Note it (D8), change nothing else, and treat the receipt as not there: after `receiptGraceMs` the attempt is unknown (W6).
 4. The attempt has ended (this is checked before step 2; the report is read only for its usage): book late usage if section 5 allows it, `late`. Else store the digest as `late` and book nothing, `seen`; a report that cannot be read or is foreign too. A second one with another digest is counted in `refused`, also `seen`. After that write the receipt is acknowledged. An attempt that the state does not know: `ignored`, nothing is written, and it is **not** acknowledged (section 17).
 5. End the run:
@@ -599,11 +599,15 @@ export function nextFence(record: IntegratedRecord): { record: IntegratedRecord;
 // questions.ts
 export function askPerson<N extends string>(state: WorkflowState<N>, attemptId: ContractId, now: Timestamp): WorkflowState<N>;
 export function settleAnswers<N extends string>(state: WorkflowState<N>, now: Timestamp): WorkflowState<N>;
+// facts.ts: what a brief leaves out, read from the state; throws when the state cannot give it
+export function driveFacts<N extends string>(state: WorkflowState<N>, item: WorkItem): Record<string, unknown>; // { job, unit }
+export function experimentationFacts<N extends string>(state: WorkflowState<N>): Record<string, unknown>; // { baseSha, harness }
+// fixtures.ts: test support: a valid attempt, reservation, launch, record and options
 // current.ts: the one place that prepares calls of C5
-export function setupOf<N extends string>(options: IntegratedOptions<N>, now: Timestamp): AuthorizationSetup<N>; // wrapped methodology (D17)
+export function setupOf<N extends string>(options: IntegratedOptions<N> & Pick<AuthorizationSetup<N>, "factsChanged">, now: Timestamp): AuthorizationSetup<N>; // wrapped methodology (D17)
 export function currentOf<N extends string>(state: WorkflowState<N>, setup: AuthorizationSetup<N>, attempt: Attempt, now: Timestamp, sha256: DigestPort["sha256"]): Checked<Current>;
 export function workersOfItem(record: IntegratedRecord, itemId: string): WorkerActor[];
-export function envelopeOf<N extends string>(state: WorkflowState<N>, setup: AuthorizationSetup<N>, attempt: Attempt): DispatchEnvelope; // brief of this state
+export function envelopeOf<N extends string>(state: WorkflowState<N>, setup: AuthorizationSetup<N>, attempt: Attempt): DispatchEnvelope; // brief of this state; of a launched attempt only, else it throws
 // update.ts
 export function updateState<T, N extends string>(store: StateStorePort<N>, decide: (state: WorkflowState<N>) => Decision<T, N>): Promise<Answer<T>>;
 
@@ -791,7 +795,7 @@ export function answerPending<N extends string>(ports: HostPorts<N>, options: In
 export function planVerify<N extends string>(state: WorkflowState<N>, ask: { item: string; role: string; by: string }, input: PlanInput<N>): Decision<StartOrder, N>;
 export function verifyAgain<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, ask: { item: string; role: string; by: string }): Promise<Answer<Attempt>>;
 // artifact.ts
-export function recordArtifact<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, input: { item: string; commit: CommitId; artifactDigest: Digest; stage: "delivered" | "integrated"; hostId: string }): Promise<Answer<undefined>>;
+export function recordArtifact<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, input: { item: string; commit: CommitId; artifactDigest: Digest; stage: "delivered" | "integrated"; hostId: string; by: WorkerActor }): Promise<Answer<undefined>>; // `by`: who delivered or integrated it
 // run.ts
 export interface RunResult {
   status: "done" | "waiting" | "idle" | "stopped";
@@ -851,15 +855,17 @@ Marked `@experimental` in its header, in the guide and in the changelog. On `fea
 
 | # | Asked | Here |
 |---|---|---|
-| 1 | Load, texts, digests, `Current` from the stored attempt, consume, save: one step | `current.ts`; `planLaunch` step 4; `decideEffect`; I5 |
+| 1 | Load, texts, digests, `Current` from the stored attempt, consume, save: one step | `currentOf`; `planLaunch` step 4; `decideEffect`; I5 |
 | 2 | Start grant with `running`; effect grant in its own write | D1, D15; section 3, L and E |
 | 3 | `supersedeStale` after a relevant change | `planLaunch` step 3 |
 | 4 | `workers` from all stored attempts | `workersOfItem`; the actor rule in section 6 |
-| 5 | `recordSubject` before `acceptExecution`; `integrated` after a merge | `decideIngest` step 2; `recordArtifact` |
+| 5 | `recordDispatch` for every attempt before the start; `recordSubject`, with `by`, before `acceptExecution`; `integrated` after a merge | `planLaunch` step 7, `planVerify`; `decideIngest` step 2; `recordArtifact` |
 | 6 | Acceptance, `complete()` and charge in one write; refusals as events | section 6; D8 |
 | 7 | Wrapped methodology always; stop on `untrustedPasses` | D17, D10; `planLaunch` step 1; X47 |
 | 8 | Verify again while `awaiting_human` | D16; section 7; X45 |
-| 9 | `started: true`: cancel, reconcile, ask when unknown | `revokeGrant`; W7; X29, X44 |
+| 9 | `started: true`, of a revoke or of a record in `superseded`: cancel, reconcile, ask when unknown | `revokeGrant`; `planLaunch` step 3; W7; X29, X44 |
+| 10 | An open authorization question of `drive` holds back every start | `supersedeStale` closes stale ones; section 17 |
+| 11 | `factsChanged` when `facts` can return to an old value | `setupOf` passes it on. The events of `drive` are known to C5; the base and harness of an experimentation are frozen once |
 
 Rows of C5 proven here: N28 (first half) by X30, N67 by X29, both in C3-9.
 
