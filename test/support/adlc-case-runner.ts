@@ -43,6 +43,8 @@ import type {
 } from "../../src/common/adlc/types.ts";
 import { negotiateContractVersion } from "../../src/common/adlc/version.ts";
 import { readContractDocument, type ContractDocumentName } from "../../src/schema/adlc.ts";
+import { ingestCheck, type IngestStep } from "./adlc-ingest-cases.ts";
+import { recoverCheck, type RecoverInput } from "./adlc-recover-cases.ts";
 
 const LEDGER_TIME = "2026-12-18T00:10:00.000Z";
 
@@ -90,7 +92,14 @@ export interface Case {
     | "acceptance"
     | "standing"
     | "fails-kind"
-    | "evidence-book";
+    | "evidence-book"
+    | "recover-step"
+    | "ingest";
+  /** of the flow checks of C3: why the recorded answer is right */
+  why?: string;
+  input?: RecoverInput;
+  launched?: boolean;
+  steps?: IngestStep[];
   document?: ContractDocumentName;
   set?: Record<string, unknown>;
   remove?: string[];
@@ -284,6 +293,10 @@ function dispatchCheck(c: Case, b: Base): Outcome {
       return failsKindCheck(c, b);
     case "evidence-book":
       return evidenceBookCheck(b);
+    case "recover-step":
+      return recoverCheck(c.input!);
+    case "ingest":
+      return ingestCheck({ launched: c.launched ?? true, steps: c.steps! });
     default:
       throw new Error("unknown check in case " + c.name);
   }
