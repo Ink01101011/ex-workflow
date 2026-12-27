@@ -1,0 +1,50 @@
+{
+  "status": "holds-within-bounds",
+  "model": {
+    "file": "Lifecycle.tla",
+    "sha256": "8f8ee42b385fc803670dd5c9b98351f43512691cee0417174ce49197ff1f0332"
+  },
+  "config": {
+    "file": "Lifecycle.cfg",
+    "sha256": "e7eb11d14b0add1ed165c06f1f02efaf40c8f0ced07d97d8db9ddaa8ac68c1e0"
+  },
+  "bounds": {
+    "Items": "{i1, i2}",
+    "Runners": "{r1, r2}",
+    "Actors": "{x, y}",
+    "MaxAttempts": "2",
+    "MaxTrouble": "1",
+    "Off": "{}"
+  },
+  "constraints": [],
+  "checked": [
+    "TypeOK",
+    "EvidenceBehindSuccess",
+    "NothingAgainstARule",
+    "OneStart",
+    "OneEffect",
+    "NoEffectWithoutUse",
+    "StartOnlyAfterLaunch",
+    "OneCharge",
+    "NoRetryWithoutAPerson",
+    "AcknowledgedIsCommitted",
+    "EndIsFinal"
+  ],
+  "tool": {
+    "name": "TLC (tla2tools.jar)",
+    "release": "v1.8.0",
+    "sha256": "660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8",
+    "version": "2026.12.27.014309",
+    "java": "Eclipse Adoptium 25.0.5"
+  },
+  "limits": {
+    "workers": 4,
+    "heapMb": 4096,
+    "limitS": 600
+  },
+  "states": 20012240,
+  "distinctStates": 6117008,
+  "statesLeft": 0,
+  "depth": 32,
+  "seconds": 66
+}

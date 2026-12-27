@@ -1,0 +1,695 @@
+{
+  "actions": {
+    "Dispatch": {
+      "code": [
+        "src/integration/launch.ts#planLaunch",
+        "src/integration/launch.ts#askStart",
+        "src/integration/attempts.ts#issueRecordedAttempt",
+        "src/interface/authorization.ts#requestAuthorization",
+        "src/interface/evidence-state.ts#recordDispatch"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/attempts.test.ts",
+          "title": "a new attempt is issued and its reservation held"
+        },
+        {
+          "file": "test/adlc-races.e2e.test.ts",
+          "title": "X15: two runners at one job: each run is started once, by one of them"
+        }
+      ],
+      "events": ["authorization.requested", "evidence.dispatched"]
+    },
+    "Launch": {
+      "code": [
+        "src/integration/launch.ts#launch",
+        "src/integration/attempts.ts#launchAttempt",
+        "src/interface/authorization.ts#consumeAuthorization"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/launch.test.ts",
+          "title": "X2: a queued attempt waits for its answer, then is launched once after a fresh consume"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X2: dies while queued, the spec unchanged: launched once, after a fresh consume"
+        }
+      ],
+      "events": ["authorization.consumed", "authorization.used"]
+    },
+    "Deny": {
+      "code": [
+        "src/integration/launch.ts#deny",
+        "src/integration/unstarted.ts#endUnstarted",
+        "src/integration/grants.ts#closeStale",
+        "src/interface/authorization.ts#supersedeStale"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/launch.test.ts",
+          "title": "X27: the spec changed while queued: denied, not charged, and B is asked as a new attempt"
+        },
+        {
+          "file": "src/integration/launch.test.ts",
+          "title": "X28: revoked while queued: denied, not charged, asked again by the next plan"
+        },
+        {
+          "file": "src/integration/launch.test.ts",
+          "title": "X43: a rejection blocks the item with its note and never starts"
+        }
+      ],
+      "events": ["authorization.superseded", "blocker.raised"]
+    },
+    "Send": {
+      "code": ["src/integration/dispatch.ts#dispatchReady"],
+      "tests": [
+        {
+          "file": "src/integration/dispatch.test.ts",
+          "title": "X1: a launch that was not saved is no attempt and no start; the next one is"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X1: dies before the launch is saved: no attempt and no start"
+        }
+      ]
+    },
+    "TakeOver": {
+      "code": [
+        "src/integration/lease.ts#takeOver",
+        "src/integration/fence.ts#nextFence",
+        "src/integration/recover.ts#takeOverAll"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/lease.test.ts",
+          "title": "X17: after a takeover the old hold is stale, and the old holder renews nothing"
+        },
+        {
+          "file": "test/adlc-races.e2e.test.ts",
+          "title": "X17, X18: a clock that is ahead takes a live run over: no second start, the old holder is fenced"
+        }
+      ]
+    },
+    "Seal": {
+      "code": [
+        "src/integration/observe.ts#askCancel",
+        "src/integration/recover-rules.ts#recoverStep"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/observe.test.ts",
+          "title": "X4: an attempt the host does not know is sealed: nothing charged, nobody asked"
+        },
+        {
+          "file": "test/adlc-races.e2e.test.ts",
+          "title": "X6: a start that arrives late is refused by the seal, or it is the one run there is"
+        }
+      ]
+    },
+    "EndUnstarted": {
+      "code": [
+        "src/integration/unstarted.ts#endUnstarted",
+        "src/integration/attempts.ts#endAttempt"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/attempts.test.ts",
+          "title": "a sealed attempt is free, whatever ends it"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X4: dies after the launch, before the start: sealed, nothing charged, planned again"
+        }
+      ],
+      "events": ["item.released"]
+    },
+    "EndUnknown": {
+      "code": [
+        "src/integration/observe.ts#endAsUnknown",
+        "src/integration/end-run.ts#endRun",
+        "src/integration/questions.ts#askPerson"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/observe.test.ts",
+          "title": "X9, X56: lost, forgotten or not known any more: charged once, asked once"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X9: dies during the run and the host says lost or unknown: asked, charged once"
+        }
+      ],
+      "events": ["pending.raised"]
+    },
+    "Commit": {
+      "code": [
+        "src/integration/ingest.ts#decideIngest",
+        "src/integration/report-check.ts#readReport",
+        "src/integration/end-run.ts#endRun",
+        "src/interface/evidence-state.ts#recordSubject",
+        "src/interface/evidence-state.ts#acceptExecution",
+        "src/interface/trusted-evidence.ts#withTrustedEvidence"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/ingest.test.ts",
+          "title": "X16: the same receipt twice is one commit and one `already`, in every methodology"
+        },
+        {
+          "file": "src/integration/ingest.test.ts",
+          "title": "X22: success with stale evidence, or none, is not accepted, but paid and asked about"
+        },
+        {
+          "file": "test/adlc-races.e2e.test.ts",
+          "title": "X16: two runners read one receipt: one commit, one charge"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X11: dies after the receipt: committed once"
+        }
+      ],
+      "events": ["item.completed", "evidence.accepted", "evidence.subject"]
+    },
+    "BookLate": {
+      "code": [
+        "src/integration/charge.ts#chargeLate",
+        "src/integration/report-check.ts#readLateUsage"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/ingest.test.ts",
+          "title": "X25: usage that arrives after an unknown end corrects the line once"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X25: the usage arrives after unknown: the line is corrected once, the item is not moved"
+        }
+      ],
+      "events": ["accounting.corrected"]
+    },
+    "SealLate": {
+      "code": [
+        "src/integration/recover.ts#sealEnded",
+        "src/integration/fence.ts#nextSeal",
+        "src/integration/charge.ts#recordSeal"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/charge.test.ts",
+          "title": "X57: a seal after the end takes the charge back, once; the turn stays"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X57: charged as unknown and then sealed: the line goes to 0 and the budget comes back; not in drive"
+        }
+      ]
+    },
+    "Acknowledge": {
+      "code": [
+        "src/integration/ingest.ts#ingestReceipt",
+        "src/integration/recover.ts#recoverIntegrated"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/recover.test.ts",
+          "title": "X13: a commit whose acknowledgement was lost is acknowledged, and nothing is written"
+        },
+        {
+          "file": "src/integration/ingest.test.ts",
+          "title": "X59: a receipt of an attempt the state does not know writes nothing"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X13: dies after the commit: acknowledged, and the state stays as it is"
+        }
+      ]
+    },
+    "AskEffect": {
+      "code": [
+        "src/integration/effect.ts#requestEffect",
+        "src/integration/effect-rules.ts#decideRequest",
+        "src/integration/grants.ts#askGrant"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/effect.test.ts",
+          "title": "requestEffect asks once: the same again names the open or approved grant"
+        }
+      ],
+      "events": ["authorization.requested"]
+    },
+    "PermitEffect": {
+      "code": [
+        "src/integration/effect.ts#authorizeEffect",
+        "src/integration/effect-rules.ts#decideEffect",
+        "src/interface/authorization.ts#consumeAuthorization"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/effect.test.ts",
+          "title": "one permit: the grant is consumed and the key stored in one write"
+        },
+        {
+          "file": "src/integration/effect.test.ts",
+          "title": "revoke or edit against the effect, in both orders"
+        },
+        {
+          "file": "test/adlc-races-grants.e2e.test.ts",
+          "title": "X30, N28, S6: two processes on one file: two uses of one loaded grant, one permit"
+        }
+      ],
+      "events": ["authorization.consumed", "authorization.used"]
+    },
+    "DoEffect": {
+      "code": [],
+      "tests": [
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X44: an effect was permitted and the receipt does not say what became of it"
+        }
+      ],
+      "host": "the host acts once on one permit, after the permit is stored"
+    },
+    "HostStart": {
+      "code": ["src/integration/ports.ts#RunnerPort.start"],
+      "tests": [
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X8: the answer to the start is lost while the run is alive: supervised, one start"
+        }
+      ],
+      "host": "a start whose key is known, or sealed, starts nothing"
+    },
+    "HostEnd": {
+      "code": ["src/integration/ports.ts#ReceiptPort.read"],
+      "tests": [
+        {
+          "file": "src/integration/end-run.test.ts",
+          "title": "which end is accepted, and which one asks a person"
+        }
+      ],
+      "host": "the receipt is durable before the run is told as finished"
+    },
+    "HostLoses": {
+      "code": ["src/integration/ports.ts#ReceiptAnswer"],
+      "tests": [
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X53: the host lost its table while an attempt runs: unknown, charged, not planned again"
+        }
+      ],
+      "host": "a run that is lost never comes back with a receipt"
+    },
+    "Decide": {
+      "code": [
+        "src/integration/answer.ts#answerPending",
+        "src/integration/answer.ts#answerGrant",
+        "src/interface/authorization.ts#issueAuthorization"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/answer.test.ts",
+          "title": "an approved start grant is issued under the name of the person, and the run starts"
+        },
+        {
+          "file": "src/integration/answer.test.ts",
+          "title": "an effect: approved it is issued; rejected the run goes on and nothing is blocked"
+        }
+      ],
+      "events": ["authorization.issued", "authorization.rejected"]
+    },
+    "Revoke": {
+      "code": [
+        "src/integration/cancel.ts#revokeGrant",
+        "src/integration/cancel-rules.ts#decideRevoke",
+        "src/interface/authorization.ts#revokeAuthorization"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/cancel.test.ts",
+          "title": "revokeGrant: a grant that was not used is closed, and its run goes on"
+        },
+        {
+          "file": "src/integration/cancel.test.ts",
+          "title": "revokeGrant: a used grant: the cancel of its run is in the same write, and the host is told"
+        }
+      ],
+      "events": ["authorization.revoked"]
+    },
+    "Cancel": {
+      "code": [
+        "src/integration/cancel.ts#cancelAttempt",
+        "src/integration/cancel-rules.ts#requestCancel"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/cancel.test.ts",
+          "title": "a queued attempt ends: its grant is closed, its item is in its queue, one question, no charge"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X32: a cancel after real work: charged and asked, also over a death"
+        },
+        {
+          "file": "test/adlc-races.e2e.test.ts",
+          "title": "X31: a cancel meets a run that has finished: its result is accepted"
+        }
+      ]
+    },
+    "AnswerRetry": {
+      "code": [
+        "src/integration/answer.ts#answerEntry",
+        "src/integration/questions.ts#settleAnswers",
+        "src/integration/questions.ts#personProblems"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/questions.test.ts",
+          "title": "a lost run is charged once, and approve plans the item again"
+        },
+        {
+          "file": "src/integration/questions.test.ts",
+          "title": "a rejection with decide() alone blocks the item before the next plan"
+        }
+      ],
+      "events": ["pending.decided", "blocker.raised"]
+    },
+    "AnswerOfNobody": {
+      "code": [
+        "src/integration/questions.ts#personProblems",
+        "src/integration/questions.ts#settleAnswers"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/answer.test.ts",
+          "title": "no role, engine or worker answers, for each kind of question"
+        },
+        {
+          "file": "src/integration/run.test.ts",
+          "title": "X35: a role that answers the question of a lost run does not start it: it is asked again"
+        }
+      ],
+      "only": "a step of a broken model: with the rule persons-word it is never enabled"
+    },
+    "ApproveGate": {
+      "code": [
+        "src/integration/answer.ts#answerPending",
+        "src/interface/evidence-state.ts#trustedEvidence",
+        "src/interface/evidence-independence.ts#independentIn"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/verify.test.ts",
+          "title": "approve is refused, one verification, then it passes once"
+        },
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "X45: the evidence is stale while the gate is open: verified again, each run charged once"
+        },
+        {
+          "file": "test/adlc-authorization.e2e.test.ts",
+          "title": "a review under another role by the worker's actor is not independent"
+        }
+      ],
+      "events": ["gate.trusted", "gate.resolved"]
+    },
+    "EditSpec": {
+      "code": ["src/core/types.ts#ItemPatch", "src/common/adlc/acceptance.ts#EVIDENCE_ITEM_FIELDS"],
+      "tests": [
+        {
+          "file": "test/adlc-races-grants.e2e.test.ts",
+          "title": "against the effect: the state write decides"
+        },
+        {
+          "file": "test/adlc-authorization.e2e.test.ts",
+          "title": "A is approved, the spec is changed to B, the grant of A is refused"
+        }
+      ],
+      "events": ["item.edited"]
+    },
+    "NewSubject": {
+      "code": [
+        "src/interface/evidence-state.ts#recordSubject",
+        "src/integration/artifact.ts#recordArtifact"
+      ],
+      "tests": [
+        {
+          "file": "src/integration/report-check.test.ts",
+          "title": "a check after the merge does not take integrated back; another commit is a new delivery"
+        },
+        {
+          "file": "test/adlc-authorization.e2e.test.ts",
+          "title": "a report on another commit than the recorded one is not accepted"
+        }
+      ],
+      "events": ["evidence.subject"]
+    },
+    "Crash": {
+      "code": ["src/integration/run.ts#runIntegrated"],
+      "tests": [
+        {
+          "file": "test/adlc-recovery.e2e.test.ts",
+          "title": "R7: one item: a death before and after every port call and save"
+        },
+        {
+          "file": "test/adlc-races.e2e.test.ts",
+          "title": "X60: a runner dies after any of its calls, and the one that is in its loop ends the job"
+        }
+      ]
+    }
+  },
+  "variables": {
+    "item.status": {
+      "code": ["src/core/types.ts#WorkItem.status"]
+    },
+    "item.stage": {
+      "code": ["src/core/types.ts#WorkItem.stage"]
+    },
+    "item.spec": {
+      "code": [
+        "src/integration/record.ts#Attempt.inputDigest",
+        "src/core/types.ts#WorkItem.description",
+        "src/core/types.ts#WorkItem.acceptance"
+      ],
+      "note": "the digest of the fields that a grant and evidence depend on"
+    },
+    "item.subject": {
+      "code": [
+        "src/interface/evidence-state.ts#SubjectInput.commit",
+        "src/interface/evidence-state.ts#SubjectInput.artifactDigest"
+      ]
+    },
+    "item.author": {
+      "code": [
+        "src/interface/evidence-state.ts#DispatchInput.worker",
+        "src/integration/record.ts#Attempt.actor"
+      ]
+    },
+    "item.evidence": {
+      "code": [
+        "src/interface/evidence-state.ts#TrustedItem.report",
+        "src/interface/evidence-state.ts#TrustedItem.independent",
+        "src/interface/evidence-state.ts#TrustedItem.stale"
+      ]
+    },
+    "item.asked": {
+      "code": ["src/core/types.ts#PendingHuman.id", "src/integration/record.ts#Attempt.pending"]
+    },
+    "att.item": {
+      "code": ["src/integration/record.ts#Attempt.ref"]
+    },
+    "att.role": {
+      "code": ["src/integration/record.ts#Attempt.role"]
+    },
+    "att.actor": {
+      "code": ["src/integration/record.ts#Attempt.actor"]
+    },
+    "att.spec": {
+      "code": ["src/integration/record.ts#Attempt.inputDigest"]
+    },
+    "att.subject": {
+      "code": ["src/integration/record.ts#Attempt.workflowRevision"],
+      "note": "the place in the log at which the run was sent"
+    },
+    "att.state": {
+      "code": ["src/integration/record.ts#Attempt.state"]
+    },
+    "att.outcome": {
+      "code": ["src/integration/record.ts#Attempt.outcome"]
+    },
+    "att.token": {
+      "code": [
+        "src/integration/record.ts#Lease.token",
+        "src/integration/record.ts#IntegratedRecord.fence"
+      ]
+    },
+    "att.start": {
+      "code": [
+        "src/integration/record.ts#Attempt.startGrant",
+        "src/common/adlc/authorization.ts#AuthorizationRecord.status"
+      ]
+    },
+    "att.effect": {
+      "code": [
+        "src/integration/record.ts#Attempt.effects",
+        "src/common/adlc/authorization.ts#AuthorizationRecord.status"
+      ]
+    },
+    "att.cancel": {
+      "code": ["src/integration/record.ts#Attempt.cancel"]
+    },
+    "att.receipt": {
+      "code": [
+        "src/integration/record.ts#Attempt.receipt",
+        "src/integration/record.ts#Attempt.late"
+      ]
+    },
+    "att.sealed": {
+      "code": ["src/integration/record.ts#Attempt.sealed"]
+    },
+    "att.answer": {
+      "code": ["src/integration/record.ts#Attempt.answer"]
+    },
+    "att.charges": {
+      "code": [
+        "src/integration/record.ts#Attempt.line",
+        "src/integration/record.ts#IntegratedRecord.ledger"
+      ]
+    },
+    "host.run": {
+      "code": ["src/integration/ports.ts#RunStatus", "src/integration/ports.ts#CancelAnswer"]
+    },
+    "host.sent": {
+      "code": ["src/integration/ports.ts#StartOrder.key"]
+    },
+    "host.begun": {
+      "code": [],
+      "note": "counted by the model; the fake host of the tests counts it too"
+    },
+    "host.effects": {
+      "code": [],
+      "note": "counted by the model"
+    },
+    "host.receipt": {
+      "code": [
+        "src/integration/ports.ts#Receipt.report",
+        "src/integration/ports.ts#Receipt.effects"
+      ]
+    },
+    "host.acked": {
+      "code": ["src/integration/ports.ts#ReceiptPort.acknowledge"]
+    },
+    "hold": {
+      "code": ["src/integration/record.ts#Hold"],
+      "note": "in the memory of a runner"
+    },
+    "order": {
+      "code": ["src/integration/ports.ts#StartOrder"],
+      "note": "in the memory of a runner"
+    },
+    "trouble": {
+      "code": [],
+      "note": "a bound of the model"
+    },
+    "bad": {
+      "code": [],
+      "note": "a note of the model for its own invariant"
+    }
+  },
+  "vocabulary": {
+    "ItemStatus": {
+      "at": "src/core/types.ts#ItemStatus",
+      "names": {
+        "todo": "todo",
+        "in_progress": "in_progress",
+        "awaiting_human": "awaiting_human",
+        "blocked": "blocked",
+        "done": "done",
+        "review": "left out: a column of the board; the review is the stage here",
+        "dropped": "left out: a person closes the item by hand"
+      }
+    },
+    "AttemptState": {
+      "at": "src/common/adlc/types.ts#AttemptState",
+      "names": {
+        "issued": "issued",
+        "running": "running",
+        "completed": "ended",
+        "timed-out": "ended",
+        "cancelled": "ended",
+        "crashed": "ended"
+      }
+    },
+    "AttemptOutcome": {
+      "at": "src/integration/record.ts#AttemptOutcome",
+      "names": {
+        "accepted": "accepted",
+        "not-accepted": "not-accepted",
+        "unknown": "unknown",
+        "cancelled": "cancelled",
+        "never-started": "never-started",
+        "denied": "denied",
+        "verified": "left out: no verify attempt in the model",
+        "left": "left out: nobody moves an item by hand in the model"
+      }
+    },
+    "AuthorizationStatus": {
+      "at": "src/common/adlc/authorization.ts#AuthorizationStatus",
+      "names": {
+        "requested": "requested",
+        "issued": "issued",
+        "rejected": "rejected",
+        "consumed": "consumed",
+        "revoked": "revoked",
+        "superseded": "superseded"
+      }
+    }
+  },
+  "refusals": {
+    "at": "src/integration/record.ts#RefusalCode",
+    "codes": {
+      "grant-denied": ["start-grant", "effect-grant"],
+      "effect-replayed": ["effect-once"],
+      "stale-lease": ["fence"],
+      "unsupported-transition": ["end-is-final"],
+      "unknown-attempt": ["ack-after-commit"],
+      "forged-attestation": ["trusted"],
+      "stale-evidence": ["current"],
+      "wrong-artifact": ["current"],
+      "untrusted-pass": ["trusted", "current", "independent"],
+      "actor-conflict": ["independent"]
+    }
+  },
+  "rules": {
+    "start-grant": "C3 I5: a start uses a grant that is current in the state its write replaces",
+    "effect-grant": "C3 I5, C5 section 5: so does an effect",
+    "effect-once": "C3 I5: one effect for one permit and key",
+    "fence": "C3 I7: a write under an old token is refused",
+    "end-is-final": "C3 I12: only a running attempt is ended",
+    "ack-after-commit": "C3 I10: a receipt is acknowledged after it is in the state",
+    "ask-after-unknown": "C3 I3: an unknown end asks a person",
+    "persons-word": "C3 I3: only a person answers that question",
+    "seal": "C3 I3, I8: never started is said only after the host has sealed the key",
+    "late-replaces": "C3 I2, I8: a late receipt corrects the line and adds none",
+    "trusted": "C5 section 3: the evidence comes from a trusted host",
+    "current": "C5 section 3: it is about the present text and artifact",
+    "independent": "C5 section 3: its actor is not the author"
+  },
+  "properties": {
+    "TypeOK": "the variables keep their form",
+    "EvidenceBehindSuccess": "no accepted result without evidence that is trusted, current and independent",
+    "NothingAgainstARule": "no start and no effect without a current grant; no end under an old token",
+    "OneStart": "C3 I3: one start for each attempt",
+    "OneEffect": "one effect for each attempt",
+    "NoEffectWithoutUse": "C3 I5: no effect before its permit is stored",
+    "StartOnlyAfterLaunch": "C3 I4: no start before its launch is stored",
+    "OneCharge": "C3 I2, I8: one charge for a run that began, none for one that never did",
+    "NoRetryWithoutAPerson": "C3 I3: after an unknown or bad end nothing starts without the word of a person",
+    "AcknowledgedIsCommitted": "C3 I10",
+    "EndIsFinal": "C3 I12: a finished attempt never changes its end"
+  },
+  "liveness": {
+    "EveryRunEnds": "a run that was launched does not stay open, if the host and a runner go on"
+  }
+}

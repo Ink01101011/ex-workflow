@@ -1,0 +1,182 @@
+// Compares mapping.json with both sides (#66): the names in src/ and test/, and the names in the model.
+// It reads names, not behaviour. Used by scripts/check-formal.mjs and by test/adlc-formal.test.ts.
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+
+const FORMAL = "docs/adlc/formal";
+const LEFT_OUT = "left out: ";
+
+const readFrom = (root) => (file) => readFileSync(path.join(root, file), "utf8");
+
+/** The top-level declaration `name` of a source file; an import is none. */
+function declarationIn(source, name) {
+  for (const s of source.statements) {
+    if (ts.isVariableStatement(s)) {
+      const found = s.declarationList.declarations.find((d) => d.name.getText(source) === name);
+      if (found) return found;
+    } else if (!ts.isImportDeclaration(s) && s.name?.text === name) return s;
+  }
+  return undefined;
+}
+
+const membersOf = (d) => d.members ?? d.type?.members ?? [];
+
+/** The strings of a union type, through the types of the same file. */
+function namesOfUnion(source, type) {
+  if (ts.isUnionTypeNode(type)) return type.types.flatMap((t) => namesOfUnion(source, t));
+  if (ts.isLiteralTypeNode(type) && ts.isStringLiteral(type.literal)) return [type.literal.text];
+  if (ts.isTypeReferenceNode(type)) {
+    const next = declarationIn(source, type.typeName.getText(source));
+    if (next?.type) return namesOfUnion(source, next.type);
+  }
+  return [`? ${type.getText(source)}`];
+}
+
+/** Both lists hold the same names, or each difference is a problem. */
+function differences(what, mapped, real) {
+  return [
+    ...real.filter((n) => !mapped.includes(n)).map((n) => `${what} "${n}" is not in the mapping`),
+    ...mapped.filter((n) => !real.includes(n)).map((n) => `${what} "${n}" is gone`),
+  ];
+}
+
+const all = (text, re) => [...text.matchAll(re)].map((m) => m[1]);
+
+/** What the model names. */
+function namesOfModel(tla) {
+  const part = (from, to) => tla.split(from)[1]?.split(to)[0] ?? "";
+  const fields = (of, text) => all(text, /(\w+)\s*\|->/g).map((f) => `${of}.${f}`);
+  return {
+    actions: [...new Set(all(part("\nNext ==", "\n\n"), /\b([A-Z]\w+)\(/g))],
+    variables: [
+      ...fields("item", part("item = [i \\in Items |-> [", "]]")),
+      ...fields("att", part("\nNoAttempt ==", "]")),
+      ...fields("host", part("\nNoHost ==", "]")),
+      ...all(part("\nVARIABLES", "\nvars"), /^\s+(\w+)/gm).filter(
+        (v) => !["item", "att", "host"].includes(v),
+      ),
+    ],
+    rules: all(part("\nRules ==", "}"), /"([\w-]+)"/g),
+  };
+}
+
+/** The sections of a TLC configuration, by their first word; comments are left out. */
+function sectionsOf(cfg) {
+  const words = cfg
+    .replace(/\\\*.*$/gm, "")
+    .split(/\s+/)
+    .filter(Boolean);
+  const sections = {};
+  let at = "";
+  for (const word of words) {
+    if (/^[A-Z][A-Z_]+$/.test(word)) at = word;
+    else (sections[at] ??= []).push(word);
+  }
+  return sections;
+}
+
+/** The invariants and properties that a configuration checks. */
+export function propertiesOf(cfg) {
+  const { INVARIANT, INVARIANTS, PROPERTY, PROPERTIES } = sectionsOf(cfg);
+  return [INVARIANT, INVARIANTS, PROPERTY, PROPERTIES].flatMap((names) => names ?? []);
+}
+
+/** The state constraints of a configuration: what lies behind them is not looked at. */
+export function constraintsOf(cfg) {
+  const { CONSTRAINT, CONSTRAINTS } = sectionsOf(cfg);
+  return [CONSTRAINT, CONSTRAINTS].flatMap((names) => names ?? []);
+}
+
+/** Every difference between the mapping, the code, the tests and the model; none is `[]`. */
+export function driftOf(root, read = readFrom(root)) {
+  const mapping = JSON.parse(read(`${FORMAL}/mapping.json`));
+  const { actions, variables, vocabulary, refusals, rules, properties, liveness } = mapping;
+  const problems = [];
+  const parsed = new Map();
+  const texts = new Map();
+  const textOf = (file) => {
+    if (!texts.has(file)) {
+      let text = "";
+      try {
+        text = read(file);
+      } catch {
+        problems.push(`the file ${file} is gone`);
+      }
+      texts.set(file, text);
+    }
+    return texts.get(file);
+  };
+  const sourceOf = (file) => {
+    if (!parsed.has(file))
+      parsed.set(file, ts.createSourceFile(file, textOf(file), ts.ScriptTarget.Latest, true));
+    return parsed.get(file);
+  };
+  const find = (ref) => {
+    const [file, name] = ref.split("#");
+    const [owner, member] = name.split(".");
+    const source = sourceOf(file);
+    const found = declarationIn(source, owner);
+    const ok =
+      found && (!member || membersOf(found).some((m) => m.name?.getText(source) === member));
+    if (!ok) problems.push(`${ref} is gone`);
+    return ok ? { source, found } : undefined;
+  };
+  const unionAt = (ref) => {
+    const at = find(ref);
+    return at?.found.type ? namesOfUnion(at.source, at.found.type) : [];
+  };
+
+  for (const { code } of [...Object.values(actions), ...Object.values(variables)])
+    code.forEach(find);
+  const known = eventsIn(root, textOf);
+  for (const [action, { tests, events = [] }] of Object.entries(actions)) {
+    if (!tests.length) problems.push(`the action "${action}" has no test`);
+    for (const { file, title } of tests)
+      if (!textOf(file).includes(title)) problems.push(`${file} has no test "${title}"`);
+    for (const event of events)
+      if (!known.has(event)) problems.push(`the event "${event}" is gone`);
+  }
+
+  const tla = read(`${FORMAL}/Lifecycle.tla`);
+  for (const [type, { at, names }] of Object.entries(vocabulary)) {
+    problems.push(...differences(type, Object.keys(names), unionAt(at)));
+    for (const [name, inModel] of Object.entries(names))
+      if (!inModel.startsWith(LEFT_OUT) && !tla.includes(`"${inModel}"`))
+        problems.push(`${type} "${name}" stands for "${inModel}", which the model does not have`);
+  }
+  const codes = unionAt(refusals.at).concat(unionAt("src/common/adlc/types.ts#RejectionCode"));
+  for (const [code, stands] of Object.entries(refusals.codes)) {
+    if (!codes.includes(code)) problems.push(`refusal code "${code}" is gone`);
+    for (const rule of stands)
+      if (!Object.hasOwn(rules, rule)) problems.push(`"${code}" stands for no rule "${rule}"`);
+  }
+
+  const model = namesOfModel(tla);
+  problems.push(
+    ...differences("model action", Object.keys(actions), model.actions),
+    ...differences("model variable", Object.keys(variables), model.variables),
+    ...differences("model rule", Object.keys(rules), model.rules),
+  );
+  for (const [config, names] of [
+    ["Lifecycle.cfg", properties],
+    ["Retry.cfg", properties],
+    ["Ends.cfg", liveness],
+  ]) {
+    const cfg = read(`${FORMAL}/${config}`);
+    problems.push(...differences(`${config}: property`, Object.keys(names), propertiesOf(cfg)));
+    if (!/^\s*Off = \{\}$/m.test(cfg)) problems.push(`${config} leaves rules out`);
+  }
+  return [...new Set(problems)];
+}
+
+/** Every string with a dot in the sources, as the kinds of events are written. */
+function eventsIn(root, textOf) {
+  const files = ["core", "common", "interface", "integration"].flatMap((dir) =>
+    readdirSync(path.join(root, "src", dir), { recursive: true })
+      .map(String)
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+      .map((f) => `src/${dir}/${f.split(path.sep).join("/")}`),
+  );
+  return new Set(files.flatMap((f) => all(textOf(f), /"([a-z]+\.[a-z.-]+)"/g)));
+}
