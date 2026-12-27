@@ -24,6 +24,8 @@ export interface Lease {
   holder: string;
   token: number;
   until: number;
+  /** how long it was made for; a record of an older release has none */
+  length?: number;
 }
 export interface Attempt {
   id: string;
@@ -33,11 +35,12 @@ export interface Attempt {
   purpose: "work" | "verify";
   spec: number;
   state: "issued" | "running" | "ended";
-  outcome?: Outcome;
+  outcome: Outcome | undefined;
   launched: boolean;
   deadline: number;
-  lease?: Lease;
+  lease: Lease | undefined;
   cancel: boolean;
+  cancelAt: number;
   /** by effect key; "open" until the receipt says what became of it */
   effects: Record<string, "open" | "done" | "failed" | "unknown">;
   receipt: string;
@@ -85,6 +88,8 @@ export interface State {
 export interface Job {
   budget: number;
   maxParallel: number;
+  /** a start grant is of use `attempt`: it has to stay good while the run uses it */
+  reuse: boolean;
   items: {
     tokens: number;
     gate: boolean;

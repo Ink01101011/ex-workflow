@@ -12,6 +12,7 @@ export const TIMES = {
   grant: 900,
   unreachable: 900,
   grace: 60,
+  retry: 60,
 } as const;
 
 export interface Order {
@@ -30,18 +31,43 @@ export interface Launcher {
 function settleAnswers(s: State, r: Rules): boolean {
   let changed = false;
   for (const a of s.attempts) {
-    if (a.pending === "" || a.settled || s.pendings.some((p) => p.id === a.pending)) continue;
+    if (a.pending === "" || a.settled) continue;
+    const item = s.items[a.item]!;
+    const last = s.attempts.filter((x) => x.item === a.item && x.purpose === "work").at(-1) === a;
+    if (s.pendings.some((p) => p.id === a.pending)) {
+      // a ceremony moved it: that is no word about its run
+      if (item.status !== "todo" || !last || r.variant === "moved-goes-on") continue;
+      item.status = "awaiting_human";
+      changed = true;
+      continue;
+    }
     changed = true;
     const answer = s.decided[a.pending];
-    if (s.items[a.item]!.status === "done") {
+    if (item.status === "done" || !last) {
       a.settled = true;
       continue;
     }
     if (answer?.by === "human") {
       a.settled = true;
-      if (answer.decision === "reject") s.items[a.item]!.status = "blocked";
+      if (answer.decision === "reject") item.status = "blocked";
     } else if (r.variant === "dropped-question" && !answer) a.settled = true;
     else askPerson(s, a, r);
+  }
+  return changed;
+}
+
+/** Section 6, step 3, for used grants: only a text that changed takes one back; its run is stopped. */
+function closeStale(s: State, r: Rules): boolean {
+  let changed = false;
+  for (const g of s.grants) {
+    if (g.key !== "" || g.state !== "used" || attemptOf(s, g.attempt)?.state !== "running")
+      continue;
+    const stale = g.spec !== s.items[g.item]!.spec;
+    if (!stale && r.now < g.expires) continue;
+    g.state = "closed";
+    changed = true;
+    if (!stale) r.count("order: used grant ran out");
+    if (stale || r.variant === "expiry-cancels") requestCancel(s, g.attempt, r);
   }
   return changed;
 }
@@ -69,7 +95,7 @@ function launch(s: State, a: Attempt, by: Launcher, r: Rules): Order {
   a.launched = true;
   a.deadline = r.now + TIMES.attempt;
   a.tableId = by.tableId;
-  a.lease = { holder: by.holder, token: s.fence, until: r.now + TIMES.lease };
+  a.lease = { holder: by.holder, token: s.fence, until: r.now + TIMES.lease, length: TIMES.lease };
   if (r.variant === "consume-at-launch")
     for (const g of s.grants)
       if (g.attempt === a.id && g.key !== "" && isCurrent(s, g, r.now)) g.state = "used";
@@ -87,9 +113,12 @@ function issue(s: State, item: number, purpose: "work" | "verify", r: Rules): At
     purpose,
     spec: s.items[item]!.spec,
     state: "issued",
+    outcome: undefined,
+    lease: undefined,
     launched: false,
     deadline: 0,
     cancel: false,
+    cancelAt: 0,
     effects: {},
     receipt: "",
     late: "",
@@ -114,6 +143,7 @@ export function planLaunch(
   const orders: Order[] = [];
   let changed = settleAnswers(s, r);
   changed = settleLeft(s, r) || changed;
+  if (r.job.reuse) changed = closeStale(s, r) || changed;
   let room = capacity;
   for (const a of s.attempts) {
     if (a.state !== "issued") continue;
@@ -178,19 +208,43 @@ export function decideEffect(
   if (!g) return "refused";
   if (r.variant === "consume-at-launch" && g.state === "used") return "permit-unwritten";
   if (!isCurrent(s, g, r.now)) return "refused";
+  const start = r.job.reuse && s.grants.find((x) => x.id === a.startGrant);
+  // each use of a grant of the attempt checks it again
+  if (
+    start &&
+    !isCurrent(s, { ...start, state: start.state === "used" ? "approved" : "closed" }, r.now)
+  )
+    return "refused";
   if (r.variant === "check-without-write") return "permit-unwritten";
   g.state = "used";
   a.effects = { ...a.effects, [ask.key]: "open" };
   return "permit";
 }
 
-export function takeOver(s: State, holder: string, r: Rules): Hold[] {
+/** `still`: this process has seen the lease unchanged for so long. A live holder renews it earlier. */
+export function takeOver(
+  s: State,
+  holder: string,
+  still: (lease: string, time: number) => boolean,
+  r: Rules,
+): Hold[] {
   const holds: Hold[] = [];
   for (const a of s.attempts) {
     if (a.state !== "running" || a.lease!.holder === holder) continue;
-    if (r.now < a.lease!.until + TIMES.skew) continue;
+    const { until, length, token } = a.lease!;
+    if (r.now < until + TIMES.skew) {
+      // no clock that is right writes an end so far away
+      if (length === undefined || until <= r.now + length + TIMES.skew) continue;
+      if (r.variant === "lease-from-ahead") continue;
+      const seen = still(`${a.id} ${token} ${until}`, length + TIMES.skew);
+      if (!seen && r.variant !== "ahead-at-once") continue;
+    }
     s.fence++;
-    a.lease = { holder, token: s.fence, until: r.now + TIMES.lease };
+    a.lease = { holder, token: s.fence, until: r.now + TIMES.lease, length: TIMES.lease };
+    if (r.variant !== "deadline-from-ahead") {
+      a.deadline = Math.min(a.deadline, r.now + TIMES.attempt);
+      a.cancelAt = Math.min(a.cancelAt, r.now);
+    }
     holds.push({ attempt: a.id, holder, token: s.fence });
   }
   return holds;
@@ -202,7 +256,7 @@ export function moveLeases(s: State, holds: Hold[], until: number, r: Rules): bo
   for (const hold of holds) {
     const a = heldAttempt(s, hold, r);
     if (!a) continue;
-    a.lease = { holder: hold.holder, token: hold.token, until };
+    a.lease = { ...a.lease!, until };
     changed = true;
   }
   return changed;
@@ -212,6 +266,7 @@ export function requestCancel(s: State, id: string, r: Rules): boolean {
   const a = attemptOf(s, id);
   if (!a || a.state === "ended" || a.cancel) return false;
   a.cancel = true;
+  a.cancelAt = r.now;
   if (a.state === "issued") endUnstarted(s, a, { outcome: "cancelled" }, r);
   return true;
 }

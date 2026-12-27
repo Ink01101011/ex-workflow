@@ -13,11 +13,13 @@ export interface Entry {
   /** the host lost what it knew of the attempt, and knows that it did */
   forgotten: boolean;
   stop: boolean;
+  /** so many cancels it still answers and forgets */
+  deaf: number;
   receipt?: Receipt;
   lost: boolean;
 }
 export interface Mail extends Order {
-  answer?: "started" | "exists" | "refused";
+  answer?: "started" | "exists" | "refused" | "fenced";
   /** the sender waits no more */
   givenUp: boolean;
   slow: boolean;
@@ -29,6 +31,7 @@ const blank = (): Entry => ({
   state: "none",
   forgotten: false,
   stop: false,
+  deaf: 0,
   lost: false,
 });
 
@@ -44,12 +47,18 @@ export function startArrives(w: World, mail: Mail): void {
     // an order for a table that is gone: this one cannot know whether the key was used or sealed
     if (mail.tableId !== w.tableId || e.forgotten || e.sealed) return "refused";
     if (mail.token < e.fence || (e.state === "none" && w.hits("busy"))) {
-      e.sealed = e.state === "none";
+      // a key that ran is not sealed: only `status` tells what became of it
+      if (e.state !== "none") return "fenced";
+      e.sealed = true;
       return "refused";
     }
     e.fence = mail.token;
     if (e.state !== "none") return "exists";
     e.state = "running";
+    if (w.plan.hangs && w.more.chance(0.5)) {
+      w.hanging.add(mail.attempt);
+      e.deaf = w.more.pick([0, 1, 2, Infinity]);
+    }
     const { tokens } = w.job.items[w.itemOf(mail.attempt)]!;
     const usage = 1 + w.random.below(Math.ceil(tokens * 1.3));
     w.observer.runBegan(mail.attempt, usage);
@@ -91,6 +100,11 @@ export function hostCancel(w: World, id: string, fence: number): Cancelled {
       if (!w.seals && !e.sealed) return "unknown";
       e.sealed = true;
       return "never-started";
+    }
+    if (e.deaf > 0) {
+      e.deaf--;
+      w.count("order: cancel not heard");
+      return w.more.chance(0.7) ? "stopping" : "unknown";
     }
     e.stop = true;
     return "stopping";
@@ -149,6 +163,7 @@ function finish(
 ): void {
   const e = entryOf(w, id);
   w.runs.delete(id);
+  w.hanging.delete(id);
   if (e.state !== "running") return;
   e.state = "finished";
   if (w.hits("receipt lost")) {
@@ -215,6 +230,10 @@ function* run(w: World, id: string, usage: number): Proc {
       if (!w.hits("effect result lost")) effects[key] = "done";
       else w.window("W7");
     }
+    yield;
+  }
+  while (w.hanging.has(id)) {
+    if (over()) return;
     yield;
   }
   if (!over()) finish(w, id, { status: "completed", usage, effects });
