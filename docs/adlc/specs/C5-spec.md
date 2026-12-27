@@ -1,8 +1,8 @@
 # C5 spec — evidence freshness, independent verification and authorization (ex-workflow #61)
 
-Issue: [ADLC C5 (#61)](https://github.com/Ink01101011/ex-workflow/issues/61), body and the comment of 2026-12-27. Contract: `docs/adlc/specs/B2-spec.md` and design spec sections 31, 32. Branch `feat/adlc`, read at `c3c9ebe`. Neighbours: C1 is [bantamkit #377](https://github.com/Ink01101011/bantamkit/issues/377) (enforcement on the host), C2 is bantamkit #376 (receipts), C3 is [#62](https://github.com/Ink01101011/ex-workflow/issues/62) (integrated runtime), D1 is #63 (profiles).
+Issue: [ADLC C5 (#61)](https://github.com/Ink01101011/ex-workflow/issues/61), body and the comment of 2026-12-27. Contract: `docs/adlc/specs/B2-spec.md` and design spec sections 31, 32. Branch `feat/adlc`, first read at `c3c9ebe`. Neighbours: C1 is [bantamkit #377](https://github.com/Ink01101011/bantamkit/issues/377) (enforcement on the host), C2 is bantamkit #376 (receipts), C3 is [#62](https://github.com/Ink01101011/ex-workflow/issues/62) (integrated runtime), D1 is #63 (profiles).
 
-This spec binds units C5-1 to C5-5. Where it changes B2 (R15: the grant), this spec wins. Everything here is experimental and internal; no existing entry point exports or imports it.
+This spec bound units C5-1 to C5-9 and is kept in line with what they built (unit C5-J): where code and text differed, the code won. The design spec, section 38, is the short record. Where it changes B2 (R15: the grant), this spec wins. Everything here is experimental and internal; no existing entry point exports or imports it.
 
 ## Words
 
@@ -76,6 +76,7 @@ This spec binds units C5-1 to C5-5. Where it changes B2 (R15: the grant), this s
 | D7 | The engine returns text; the host returns its SHA-256 digest over the UTF-8 bytes | The engine never hashes (section 32) | A hash in the core |
 | D8 | The text is a projection with a fixed list of fields, not the `Brief` minus some fields | A new volatile field added to `Brief` later cannot change digests unnoticed | A deny list |
 | D9 | `Brief.invariants` is left out | It is prose with volatile figures: scrum writes the budget left, kanban the cards active now, drive which checks have run. What is stable behind it (config, stages, agreements) is in the profile text | Parsing or filtering prose |
+| D9a | D9 does not hold for experimentation: its invariants carry the frozen base SHA and the harness, which are in no config or stage. They are facts of the caller (D10): `facts` must return them | Without them an approval does not name the base or the harness it was given for | Reading the invariants |
 | D10 | A methodology that keeps relevant facts elsewhere (drive: job and unit in `ext.drive`) gives them as `facts`. The caller must pass a function for it, also when it returns `{}` | The gap is a choice someone made, never an omission | An optional parameter |
 
 `canonicalJson(value)`: object keys sorted by UTF-16 code unit at every level, no white space, strings and numbers as `JSON.stringify` writes them, a key with value `undefined` left out, array order kept. A non-finite number, a function, a symbol, a bigint, `undefined` inside an array, or nesting deeper than 64 is `invalid-shape`. No Unicode normalization.
@@ -108,7 +109,7 @@ A missing item, role, acceptance list or stage list is `invalid-shape`, never an
 | Acceptance criteria, title, description | Yes, by digest and by `item.edited` | Yes, by `item.edited` |
 | `type`, `parent`, `dependsOn`, `traces`, `affects`, `impactAnalysis` | Yes, both ways | Yes, by `item.edited` |
 | `role` of the item, or that role's definition | Yes, by digest, by `item.edited`, and by `role.retired` of that role (a definition can only change after it) | No: the author set is computed again at the gate |
-| The stage of the item | Yes, by digest and by `item.transition` with another stage | No: a gate is asked on the stage it guards |
+| The stage of the item | Yes, by digest, by `item.transition` with another stage, and by an `item.edited` that names `stage` | No: a gate is asked on the stage it guards |
 | Priority, weight, deadline, class of service, tags, iteration, phase | No | No |
 | Budget left, spent, run history, prior handoffs | No | No |
 | A dependency's result or answer (`upstream`), the result of what a bug or change request `affects`, or of the parent of a question | Yes, by digest and by `item.completed` with another result than the one before. An answer is final: it cannot return to an old value | No: a changed file arrives as `repo.changed` or a new subject |
@@ -204,7 +205,7 @@ Known worker actors = the actor of every record of the item, plus `workers`, whi
 | D26 | A `once` grant is consumed even when the effect then fails | Whether a failed push reached the server is often unknown | Giving the grant back |
 | D27 | When current state, texts, digests, time or attempt cannot be established: refuse | The comment of 2026-12-27 asks for it | A last known value |
 
-Order of checks in `consumeAuthorization` (all problems of one step are listed; a later step runs only if the earlier passed): book readable → record exists → status `issued` → item in progress and same run → attempt is the record's and is pending → current texts equal the given texts → the request's `inputDigest` and `profileRevision` equal the current ones → those of the record do too → `checkGrant` of the grant built from the record against the request and `now` → no relevant event (table 3.2) after the record's position → issuer still allowed → write.
+Order of checks in `consumeAuthorization` (a step that names several checks lists all its problems; a later step runs only if the earlier passed): arguments are plain data → book readable → record exists → record is `issued` (`grantOf`) → `purpose` is known → item in progress and same run, then attempt is the record's and is pending → current texts equal the given texts → the request's `inputDigest` and `profileRevision` equal the current ones, then those of the record do too → `useRecord`: `checkGrant` of the grant built from the record against the request and `now`, and the status → the rule of the action is readable → no relevant event (table 3.2) after the record's position → issuer still allowed and the record still keeps to the rule as it is now (`use`, lifetime) → write.
 
 ### What C1 (bantamkit #377) has to do
 
@@ -255,12 +256,12 @@ Growth: one record for each dispatched attempt, one for each terminal attempt, o
 
 | Member | What it does | Why there |
 |---|---|---|
-| `rules` | One more rule, `trusted-evidence`, severity `error`. On `item.complete` with verdict `done` or `needs-review`, item not a question, stage gate guarded: every missing check or review is a violation. On `init` and on every such completion: a guarded gate id that no stage has is a violation | `complete()` sends every completion through `applyAction`, which runs all rules before anything changes. It does not depend on the stage policies stored in the state, so a state made before the wrapper, or with own `stages`, is covered |
-| `afterDecide` | On `approve`: the same check. A problem throws `gate-unmet`, so `decide()` returns nothing and the entry stays open. It runs before the inner hook | `decide()` runs no rules, and for `human` it does not call `checkGate` at all. Time passes between question and answer, so the check must be made again |
+| `rules` | One more rule, `trusted-evidence`, severity `error`. On `item.complete` with any verdict except `rework`, `blocked`, `escalate` and `partial`, stage gate guarded: every missing check or review is a violation. An item that is a question is not judged; one that was made a question by an edit and would pass a guarded gate is refused. On `init` and on every such completion: a guarded gate id that no stage has is a violation | `complete()` sends every completion through `applyAction`, which runs all rules before anything changes. It does not depend on the stage policies stored in the state, so a state made before the wrapper, or with own `stages`, is covered |
+| `afterDecide` | On `approve`: the same check. A role other than `human` must also pass what `highRisk.requires` asks when the risk is high. A problem throws `gate-unmet`, so `decide()` returns nothing and the entry stays open. It runs before the inner hook | `decide()` runs no rules, and for `human` it does not call `checkGate` at all. Time passes between question and answer, so the check must be made again |
 | `escalateGate` | For high risk adds `highRisk.requires` (default `["human"]`). `reason` keys start with `trusted-`. Merged with the inner hook as `withRiskGate` does | Only `widenGate` reads it, so it can only add |
 | `afterComplete`, `afterDecide` | After a guarded gate passed: event `gate.trusted { item, gate, reports, subject, settings }`, before the inner hook | Audit: which report and which artifact opened the gate, and under which settings (D44c) |
 
-In `afterDecide` the item has already moved. The gate is guarded when `entry.gate` is guarded **or** the gate of the stage the item left after this entry's `pending.decided` event is guarded, because `raisePending` accepts any gate name. Authors are computed with the item placed back in the stage it left.
+In `afterDecide` the item has already moved. The gate is guarded when `entry.gate` is guarded, **or** the gate core recorded as passed, **or** the gate of the stage the item left after this entry's `pending.decided` event, because `raisePending` accepts any gate name. Authors are computed with the item placed back in the stage it left.
 
 | # | Decision | Reason | Refused |
 |---|---|---|---|
@@ -274,7 +275,7 @@ In `afterDecide` the item has already moved. The gate is guarded when `entry.gat
 | D44b | A change request may jump over the gates only when a `change.decided` with `approve` for it follows the move. An item added behind a gate is listed whatever its type, except a question | `approveChange` writes the decision after the move | Believing the type alone |
 | D44c | `gate.trusted` holds the `settings` that decided (`gateSettings`): checks with their harness digests, review kind, hosts, integrated or not, lowest high level, what high risk requires, factors; each list sorted, without doubles. Other settings than those asked for confirm nothing. The list of `gates` is not part of it | A wrapper with weak options must not confirm a pass for strict ones. Guarding one more gate changes nothing for this one | A digest: the engine does not hash |
 
-What the check asks at a guarded gate, in this order: evidence book readable; a current subject; for a gate in `integratedGates`, subject stage `integrated`; for each entry of `checks`, the run that decides for the kind (D35) is not stale, brought the evidence and is `succeeded`, its harness digest is in the list and its host is in `trustedHosts`; at high risk (D41), the same for the kind `review.kind`, and the review is independent (D34).
+What the check asks at a guarded gate, in this order: evidence book readable; a current subject; for a gate in `integratedGates`, subject stage `integrated`; for each entry of `checks`, the run that decides for the kind (D35) is not stale, brought the evidence and is `succeeded`, its harness digest is in the list, and the hosts of the report, the evidence and the verifier are all in `trustedHosts`; at high risk (D41), the same for the kind `review.kind`, and the review is independent (D34).
 
 Order with `withRiskGate`: both wrappers append to `requires` and `evidence`, and compare as sets; `reason` keys do not collide. Rules and `afterDecide` exist in one of them only.
 
@@ -284,150 +285,150 @@ A gate approval is never an authorization for an action, and a grant never passe
 
 Base for approvals: item T-1 in progress, brief A, attempt a-1 `issued`, grant g-1 (`git.push`, `once`) issued by `human` unless said otherwise. "consume" = `consumeAuthorization`. GD = `grant-denied`.
 
-| N | Case | Expected | Guard | Unit |
-|---|---|---|---|---|
-| N1 | Grant without `inputDigest` or `profileRevision` | GD `/inputDigest`, `/profileRevision`; as document `invalid-shape` | `checkGrant`, schema | C5-1 |
-| N2 | Other resource (invalid scope) | GD `/resource` | `checkGrant` | C5-1 |
-| N3 | Other action | GD `/action` | `checkGrant` | C5-1 |
-| N4 | Other actor | GD `/actor` | `checkGrant` | C5-1 |
-| N5 | Other brief digest | GD `/inputDigest` | `checkGrant` | C5-1 |
-| N6 | Other profile revision | GD `/profileRevision` | `checkGrant` | C5-1 |
-| N7 | `workflowRevision` is not `seq:<n>` | GD `/workflowRevision` | `checkGrant` | C5-1 |
-| N8 | `now` equal to or after `expiresAt` | GD `/expiresAt` | `checkGrant` | C5-1 |
-| N9 | `now` before `issuedAt` (clock went back) | GD `/issuedAt` | `checkGrant` | C5-1 |
-| N10 | A consumed `once` grant again (repeated approval, replay) | GD `/grantId`; through consume GD `/status` | `checkGrant`; status | C5-1, C5-2 |
-| N11 | Grant of a-1 used by a-2 | GD `/attempt/attemptId` | `checkGrant` | C5-1, C5-2 |
-| N12 | Digest is not `sha256:<64 hex>` on both sides, equal strings | GD `/inputDigest` | form check | C5-1 |
-| N13 | Approve A, edit acceptance to B, consume with the text and digest of B | GD `/inputDigest` | digest in `checkGrant` | C5-2, C5-5 |
-| N14 | As N13, request carries A's old matching digest and revision | GD `/inputDigest` | the request is compared with current before it is compared with the grant (the two old values would match each other) | C5-2, C5-5 |
-| N15 | As N13, caller passes text and digest of A as current | GD `/current/brief` | text computed from the state | C5-2, C5-5 |
-| N16 | Text of B with the digest of A | Not visible to a pure engine for a lying host; the edit event still gives GD `/revision` | event check | C5-2 |
-| N17 | A → B → A, then consume with A | GD `/revision` | event check | C5-2 |
-| N18 | Current text or digest missing or empty | GD `/current/brief` or `/current/profile` | shape | C5-2 |
-| N19 | The worker's role issues (self-approval) | GD `/issuedBy` | `workersOf`, `authorsOf` | C5-2 |
-| N20 | The same actor issues under another role (role alias) | GD `/issuedBy/actor` | actor comparison | C5-2, C5-5 |
-| N21 | A role without the capability, or an unregistered id | GD `/issuedBy` | policy rule | C5-2 |
-| N22 | A role issues an action that is not in the policy | GD `/issuedBy` | D20 | C5-2 |
-| N23 | The issuer works on the item, or loses the capability, after issuing | GD `/issuedBy` at consume | D22 | C5-2 |
-| N24 | Role issuer without `actor`; `workers` missing | GD `/issuedBy/actor`; `invalid-shape` `/workers` | shape | C5-2 |
-| N25 | Revoke while queued, then consume | GD `/status` | status | C5-2 |
-| N26 | Cancel, release, block or drop the item while queued, then consume | GD `/item/status` | item status | C5-2 |
-| N27 | Consume, then revoke | Revoke succeeds with `started: true`; the record stays `consumed` | lifecycle | C5-2 |
-| N28 | Two consumes computed from one loaded state; the second save | Conflict at the save; after a reload GD `/status` | CAS; status | C5-2 for the second half, C3-9 for the first |
-| N29 | Item went back to the queue and runs again; old grant | GD `/item/run` | run number | C5-2 |
-| N30 | Attempt is terminal, or `once` start grant while it is `running` | GD `/attempt/state` | attempt state | C5-2 |
-| N31 | Book is `null`, an array, has an unknown version, status or key, or two equal ids | `invalid-shape` at `/book…`; no write | book check | C5-2 |
-| N32 | Unknown grant id; a revoke of a `superseded` record | `unknown-key`; `unsupported-transition` | lifecycle | C5-2 |
-| N33 | Issue with a lifetime above the rule's maximum, or `expiresAt` not after `now` | `invalid-shape` `/expiresAt` | policy | C5-2 |
-| N34 | Report evidence for another commit than the subject | `stale-evidence` `/evidence/i/commit` | `checkReport` + D30 | C5-3 |
-| N35 | Report evidence for another artifact | `wrong-artifact` | as N34 | C5-3 |
-| N36 | No subject recorded | `invalid-shape` `/subject` | D30 | C5-3 |
-| N37 | Reporting or evidence host not trusted (forged provenance) | `forged-attestation` | `checkReport` | C5-3 |
-| N38 | Host removed from `trustedHosts` after the acceptance | Gate violation | gate check | C5-4 |
-| N39 | Harness digest missing or not the pinned one | Gate violation | gate check | C5-4 |
-| N40 | The worker's attempt reports a review with no `verifier` | Stored, not independent: gate violation | D32, D34 | C5-3, C5-4 |
-| N41 | Verifier has another role but the worker's actor id | As N40 | actor comparison | C5-3, C5-4, C5-5 |
-| N42 | Evidence before the item's rework | `reworked` | event order | C5-3 |
-| N43 | Person rejected the gate; same evidence again | `reworked` | `gate.failed` | C5-3, C5-5 |
-| N44 | Subject becomes `integrated`, no new validation | `integrated` | subject position | C5-3 |
-| N45 | Integrated with the same commit and artifact | `integrated` | as N44 | C5-3 |
-| N46 | `repo.changed` for a path in the scope | `repo-changed` | scope | C5-3 |
-| N47 | Report without a scope, any later `repo.changed` | `repo-changed` | D38 | C5-3 |
-| N48 | Change after the dispatch, before the report arrives | Accepted, and stale at once | D31 | C5-3 |
-| N49 | Acceptance criteria edited after the review | `edited` | event order | C5-3 |
-| N50 | Report `timed-out`, `crashed`, `cancelled`, `failed` or `inconclusive` | Stored with that outcome; no item entry; gate violation | D37 | C5-3, C5-4 |
-| N51 | Pass, later a failure of the same kind, same subject | Gate violation | D35 | C5-4 |
-| N52 | A second, different report for one attempt | `unsupported-transition` | projection | C5-3 |
-| N53 | Report carries evidence `risk-assessment` or `policy:x` | `invalid-shape` `/evidence/i/kind` | D36 | C5-3 |
-| N54 | `scope: []`, or a path that is not repository-relative | `invalid-shape` `/scope` | D38 | C5-3 |
-| N55 | Evidence book malformed or unknown version | `invalid-shape`; at the gate a violation, not a pass | book check | C5-3, C5-4 |
-| N56 | The worker writes `produced: [{ kind: "test-run" }]` and nothing else | Rule violation | D29, rule | C5-4, C5-5 |
-| N57 | An item entry with invented `data.accepted` | Rule violation | D29 | C5-4 |
-| N58 | `human` approves after the evidence became stale | `gate-unmet`; entry stays open | `afterDecide` | C5-4, C5-5 |
-| N59 | `raisePending` with an unguarded gate name on a guarded stage, `human` approves | `gate-unmet` | stage the item left | C5-4 |
-| N60 | State created before the wrapper, or with own `stages` | Guarded all the same | rule | C5-4 |
-| N61 | Guarded gate id that no stage has (also a waterfall phase gate) | Rule violation at `init` and at completion | rule | C5-4 |
-| N62 | High risk or no assessment, no independent review | Rule violation, and `human` added | D41 | C5-4 |
-| N63 | Low assessment that names an irreversible factor | As N62 | D41 | C5-4 |
-| N64 | Options missing, empty or with a gap in the levels | `invalid-input` at wrap | D42, D43 | C5-4 |
-| N65 | `decide()` without the methodology | Passes, and `untrustedPasses` names the item | D44 | C5-4 |
-| N66 | `moveItem` past the guarded stage | As N65 | D44 | C5-4 |
-| N67 | Two processes: revoke against consume, and change against consume | Exactly one order of section 5 | CAS | C3-9 |
-| N68 | Privileged action without a grant, by another tool path, on a real host | No side effect | interception | C1, C3-H |
-| N69 | Subject A validated, then B delivered, then A delivered again | `other-subject` | subject history | C5-3 |
-| N70 | A validated, then integrated, then B delivered, then A delivered again | `integrated` (and `other-subject`) | subject history | C5-3 |
-| N71 | Approval issued, then a kanban review changes the config and another changes it back (A → B → A) | GD `/revision` | event check | C5-6 |
-| N72 | Evidence accepted, then a scrum retrospective changes the Definition of Done | `config-changed` | `changesConfig` | C5-6 |
-| N73 | The item goes to another stage and back in the same run | GD `/revision` | event check: `item.transition` | C5-7 |
-| N74 | An agreement comes and is retired again | GD `/revision` | event check: `agreement.retired` | C5-7 |
-| N75 | A cited path changes, then the same snapshot is recorded again | GD `/revision` | event check: `repo.changed` | C5-7 |
-| N76 | Another snapshot, then the first one again | GD `/revision` | event check: `item.evidence` | C5-7 |
-| N77 | The recorder of the snapshot is retired and registered again | GD `/revision` | event check: `role.retired` | C5-7 |
-| N78 | A dependency, an affected item or the parent of a question completes anew, and then as before | GD `/revision` | event check: `item.completed` | C5-7 |
-| N79 | The job or the unit of `drive` changes and changes back | GD `/revision` | event check: `drive.changed` | C5-7 |
-| N80 | Facts of a host change and change back; the hook says so, answers nothing clear, or throws | GD `/revision` | `factsChanged` | C5-7 |
-| N81 | A role that worked on the item before a rework, or under an older record, issues | GD `/issuedBy` | D21: every dispatch, every record | C5-7 |
-| N82 | `workers` lacks an actor that a record of the item names | `invalid-shape` `/workers` | D21 | C5-7 |
-| N83 | A control, bidirectional or zero-width character in action, resource, actor, grant id or the actor of the issuer | `invalid-shape` at that field | D15 | C5-7 |
-| N84 | Junk in any field of any argument: BigInt, a cyclic object, a symbol, a getter that throws | A refusal, never a throw | shape before use | C5-7 |
-| N85 | A sweep with a current attempt that lacks one of its four ids | GD `/attempt`; nothing is superseded | attempt shape | C5-7 |
-| N86 | A request whose getter gives the current digest first and the old one after | GD `/inputDigest`; read once | arguments are copied | C5-7 |
-| N87 | The grant is for an old digest, the request for the current one, and the resource is wrong too | GD `/inputDigest` only | the record is compared with current itself | C5-7 |
-| N88 | A used `attempt` grant is superseded by a sweep or by a new request | `started: true` in the result and in the event | `started` | C5-7 |
-| N89 | A report of an attempt that has no dispatch record | `unknown-key` `/identity/attemptId` | D30a | C5-8 |
-| N90 | A report by another actor or role than the one the attempt was given to, or a record of another attempt | `wrong-dispatch` `/identity/actor` or `/role`; `wrong-attempt` | D30a | C5-8 |
-| N91 | The author's attempt never reported, crashed, or its report was refused; the same actor reviews under another role | Not independent: gate violation | D30a, D34 | C5-8 |
-| N92 | A run of an author stage has no dispatch record, or the runs cannot be placed in the log; anybody reviews | Not independent | D34a | C5-8 |
-| N93 | Who delivered or integrated the artifact, also inside the guarded stage, reviews it, by actor or by role | Not independent: gate violation | D30b, D34 | C5-8 |
-| N94 | A run after a pass ends `failed`, `inconclusive`, `timed-out`, `crashed` or `cancelled` without evidence | In `failed`, with its `kinds`, or without them when nobody gave them; `failsKind` is true | D35a | C5-8 |
-| N95 | The scope is `src`, `src/a.ts` changes | `repo-changed` | D38 | C5-8 |
-| N96 | A subject, dispatch or report of the book differs from its event, or has none | `invalid-shape` at the record | D38a | C5-8 |
-| N97 | A report, a dispatch, a subject or the whole book is gone and the event is still there | `invalid-shape` `/events/<seq>` | D38a | C5-8 |
-| N98 | A review by a role that is not registered in the state | Not independent: gate violation | D34 | C5-8 |
-| N99 | A second, different dispatch record for one attempt | `unsupported-transition` `/attempt/attemptId` | D30a | C5-8 |
-| N100 | A low assessment, then another subject, an integration, a relevant edit, a config change, a `repo.changed` or a rejection; new check | Gate violation: the review is missing | D41 | C5-9 |
-| N101 | Every known event kind after an assessment | The assessment is out of date exactly when evidence without a `scope` is stale; an unreadable book is `critical` | D41 | C5-9 |
-| N102 | A low assessment whose `item.evidence` event is missing or belongs to another entry | Does not lower the level | D41 | C5-9 |
-| N103 | An old assessment names a danger or a higher level, a new one says low | High | D41 | C5-9 |
-| N104 | Two runs with an equal `since`, one failed | The failure decides, in either order of arrival | D35 | C5-9 |
-| N105 | A pass dispatched before a failure is delivered after it | The failure decides | D35 | C5-9 |
-| N106 | The run dispatched last is stale, an older pass is not | Gate violation, until a new run | D35 | C5-9 |
-| N107 | A run after a pass ends badly without evidence | Gate violation for its kinds | D35a | C5-9 |
-| N108 | An item is brought back behind its gate after rework, `gate.failed`, a new subject or new work | `untrustedPasses` names it | D44a | C5-9 |
-| N109 | `addItem` with a stage behind the guarded gate | `untrustedPasses` names it | D44 | C5-9 |
-| N110 | A change request goes to the end without an approved `change.decided` | `untrustedPasses` names it | D44b | C5-9 |
-| N111 | `editItem` that sets `stage` or `status` | `untrustedPasses` names it, gate `?` | D44 | C5-9 |
-| N112 | The gate was passed under other settings than those asked for | `untrustedPasses` names it | D44c | C5-9 |
+| N | Case | Expected | Guard | Unit | Proof (file and test title) |
+|---|---|---|---|---|---|
+| N1 | Grant without `inputDigest` or `profileRevision` | GD `/inputDigest`, `/profileRevision`; as document `invalid-shape` | `checkGrant`, schema | C5-1 | `test/fixtures/adlc/cases.json` "N1: grant without brief digest and profile revision is denied" |
+| N2 | Other resource (invalid scope) | GD `/resource` | `checkGrant` | C5-1 | `test/fixtures/adlc/cases.json` "N2: grant for another resource" |
+| N3 | Other action | GD `/action` | `checkGrant` | C5-1 | `test/fixtures/adlc/cases.json` "N3: grant for another action" |
+| N4 | Other actor | GD `/actor` | `checkGrant` | C5-1 | `test/fixtures/adlc/cases.json` "N4: grant for another actor" |
+| N5 | Other brief digest | GD `/inputDigest` | `checkGrant` | C5-1 | `test/fixtures/adlc/cases.json` "N5: grant for another brief digest" |
+| N6 | Other profile revision | GD `/profileRevision` | `checkGrant` | C5-1 | `test/fixtures/adlc/cases.json` "N6: grant for another profile revision" |
+| N7 | `workflowRevision` is not `seq:<n>` | GD `/workflowRevision` | `checkGrant` | C5-1 | `test/fixtures/adlc/cases.json` "N7: grant whose workflowRevision is not seq:<n> is denied" |
+| N8 | `now` equal to or after `expiresAt` | GD `/expiresAt` | `checkGrant` | C5-1 | `test/fixtures/adlc/cases.json` "N8: grant expired" |
+| N9 | `now` before `issuedAt` (clock went back) | GD `/issuedAt` | `checkGrant` | C5-1 | `test/fixtures/adlc/cases.json` "N9: grant not yet valid is denied" |
+| N10 | A consumed `once` grant again (repeated approval, replay) | GD `/grantId`; through consume GD `/status` | `checkGrant`; status | C5-1, C5-2 | `src/common/adlc/authorization.test.ts` "N10, N25: only an issued record is used, and a once grant one time"; `src/interface/authorization.test.ts` "N10, N28, N32: used, unknown and reserved grant ids" |
+| N11 | Grant of a-1 used by a-2 | GD `/attempt/attemptId` | `checkGrant` | C5-1, C5-2 | `test/fixtures/adlc/cases.json` "N11: grant for another attempt"; `src/interface/authorization.test.ts` "N11, N30: another attempt, or one in the wrong state" |
+| N12 | Digest is not `sha256:<64 hex>` on both sides, equal strings | GD `/inputDigest` | form check | C5-1 | `test/fixtures/adlc/cases.json` "N12: equal malformed digests are denied" |
+| N13 | Approve A, edit acceptance to B, consume with the text and digest of B | GD `/inputDigest` | digest in `checkGrant` | C5-2, C5-5 | `src/interface/authorization.test.ts` "N13, N14, N15, N16: the brief changed after the approval" |
+| N14 | As N13, request carries A's old matching digest and revision | GD `/inputDigest` | the request is compared with current before it is compared with the grant (the two old values would match each other) | C5-2, C5-5 | `src/interface/authorization.test.ts` "N14: the request is compared with what is current before the grant is" |
+| N15 | As N13, caller passes text and digest of A as current | GD `/current/brief` | text computed from the state | C5-2, C5-5 | `src/interface/authorization-current.test.ts` "N15, N18: only the text of the state, with a digest, is current"; `src/interface/authorization.test.ts` "N13, N14, N15, N16: the brief changed after the approval" |
+| N16 | Text of B with the digest of A | Not visible to a pure engine for a lying host; the edit event still gives GD `/revision` | event check | C5-2 | `src/interface/authorization.test.ts` "N13, N14, N15, N16: the brief changed after the approval" |
+| N17 | A → B → A, then consume with A | GD `/revision` | event check | C5-2 | `src/interface/authorization.test.ts` "N17: A, B and A again leaves the approval of A dead" |
+| N18 | Current text or digest missing or empty | GD `/current/brief` or `/current/profile` | shape | C5-2 | `src/interface/authorization-current.test.ts` "N15, N18: only the text of the state, with a digest, is current" |
+| N19 | The worker's role issues (self-approval) | GD `/issuedBy` | `workersOf`, `authorsOf` | C5-2 | `src/interface/authorization-current.test.ts` "N19, N21, N22: a worker, a role without the right and an unknown id may not issue"; `test/adlc-authorization.e2e.test.ts` "N19 ${name}: the worker's role approves its own action (self-approval)" |
+| N20 | The same actor issues under another role (role alias) | GD `/issuedBy/actor` | actor comparison | C5-2, C5-5 | `src/interface/authorization-current.test.ts` "N20: the actor of the issuer is none of the known workers" |
+| N21 | A role without the capability, or an unregistered id | GD `/issuedBy` | policy rule | C5-2 | `src/interface/authorization-current.test.ts` "N19, N21, N22: a worker, a role without the right and an unknown id may not issue" |
+| N22 | A role issues an action that is not in the policy | GD `/issuedBy` | D20 | C5-2 | `src/interface/authorization-current.test.ts` "N19, N21, N22: a worker, a role without the right and an unknown id may not issue" |
+| N23 | The issuer works on the item, or loses the capability, after issuing | GD `/issuedBy` at consume | D22 | C5-2 | `src/interface/authorization.test.ts` "N23: the right of the issuer is checked again at the use" |
+| N24 | Role issuer without `actor`; `workers` missing | GD `/issuedBy/actor`; `invalid-shape` `/workers` | shape | C5-2 | `src/interface/authorization-current.test.ts` "N24: a role without an actor, and a list of workers that is missing or not whole" |
+| N25 | Revoke while queued, then consume | GD `/status` | status | C5-2 | `src/interface/authorization.test.ts` "N25: revoked while asked or queued" |
+| N26 | Cancel, release, block or drop the item while queued, then consume | GD `/item/status` | item status | C5-2 | `src/interface/authorization.test.ts` "N26: released, blocked or dropped while queued" |
+| N27 | Consume, then revoke | Revoke succeeds with `started: true`; the record stays `consumed` | lifecycle | C5-2 | `src/interface/authorization.test.ts` "N27: a revoke after the use answers started and undoes nothing" |
+| N28 | Two consumes computed from one loaded state; the second save | Conflict at the save; after a reload GD `/status` | CAS; status | C5-2 for the second half, C3-9 for the first | `src/interface/authorization.test.ts` "N10, N28, N32: used, unknown and reserved grant ids" |
+| N29 | Item went back to the queue and runs again; old grant | GD `/item/run` | run number | C5-2 | `src/interface/authorization.test.ts` "N29: the item runs again and the old grant is of the run before" |
+| N30 | Attempt is terminal, or `once` start grant while it is `running` | GD `/attempt/state` | attempt state | C5-2 | `src/interface/authorization.test.ts` "N11, N30: another attempt, or one in the wrong state" |
+| N31 | Book is `null`, an array, has an unknown version, status or key, or two equal ids | `invalid-shape` at `/book…`; no write | book check | C5-2 | `src/common/adlc/authorization.test.ts` "N31: a book of another shape refuses"; `src/common/adlc/authorization.test.ts` "N31: every field of a stored record is checked"; `src/interface/authorization.test.ts` "N31: a malformed book refuses everywhere and nothing is written" |
+| N32 | Unknown grant id; a revoke of a `superseded` record | `unknown-key`; `unsupported-transition` | lifecycle | C5-2 | `src/common/adlc/authorization.test.ts` "N32: an ended record has no way out, and an unknown grant is unknown" |
+| N33 | Issue with a lifetime above the rule's maximum, or `expiresAt` not after `now` | `invalid-shape` `/expiresAt` | policy | C5-2 | `src/common/adlc/authorization.test.ts` "N33: an approval names its issuer and ends after now"; `src/interface/authorization.test.ts` "N33: the lifetime keeps to the rule of the action" |
+| N34 | Report evidence for another commit than the subject | `stale-evidence` `/evidence/i/commit` | `checkReport` + D30 | C5-3 | `src/common/adlc/acceptance.test.ts` "N34, N35: evidence for another commit or artifact than the subject is refused" |
+| N35 | Report evidence for another artifact | `wrong-artifact` | as N34 | C5-3 | `src/common/adlc/acceptance.test.ts` "N34, N35: evidence for another commit or artifact than the subject is refused" |
+| N36 | No subject recorded | `invalid-shape` `/subject` | D30 | C5-3 | `src/common/adlc/acceptance.test.ts` "N36: a missing or malformed subject or position is refused"; `src/interface/evidence-state.test.ts` "N36, D30: the subject comes from the book; one given by the caller is not read" |
+| N37 | Reporting or evidence host not trusted (forged provenance) | `forged-attestation` | `checkReport` | C5-3 | `src/common/adlc/acceptance.test.ts` "N37: a reporting or observing host that is not trusted is refused" |
+| N38 | Host removed from `trustedHosts` after the acceptance | Gate violation | gate check | C5-4 | `src/interface/trusted-evidence.test.ts` "N38: evidence of a host that is no longer trusted does not count" |
+| N39 | Harness digest missing or not the pinned one | Gate violation | gate check | C5-4 | `src/interface/trusted-evidence.test.ts` "N39: a missing or another harness digest does not count" |
+| N40 | The worker's attempt reports a review with no `verifier` | Stored, not independent: gate violation | D32, D34 | C5-3, C5-4 | `src/interface/evidence-state.test.ts` "N40, N41, D34: independent means another role and another actor than every author"; `src/interface/trusted-evidence.test.ts` "N40, N41: at high risk a review by an author, under any role, is refused" |
+| N41 | Verifier has another role but the worker's actor id | As N40 | actor comparison | C5-3, C5-4, C5-5 | `src/interface/evidence-state.test.ts` "N40, N41, D34: independent means another role and another actor than every author"; `src/interface/trusted-evidence.test.ts` "N40, N41: at high risk a review by an author, under any role, is refused" |
+| N42 | Evidence before the item's rework | `reworked` | event order | C5-3 | `src/interface/evidence-state.test.ts` "N42, P5, P7: rework makes the evidence of this item stale and no other; it stays readable" |
+| N43 | Person rejected the gate; same evidence again | `reworked` | `gate.failed` | C5-3, C5-5 | `src/interface/evidence-state.test.ts` "N43: a person's rejection makes evidence stale although no item.rework is written" |
+| N44 | Subject becomes `integrated`, no new validation | `integrated` | subject position | C5-3 | `src/interface/evidence-state.test.ts` "N44, N45: integration needs a new validation, also with the same bytes" |
+| N45 | Integrated with the same commit and artifact | `integrated` | as N44 | C5-3 | `src/interface/evidence-state.test.ts` "N44, N45: integration needs a new validation, also with the same bytes" |
+| N46 | `repo.changed` for a path in the scope | `repo-changed` | scope | C5-3 | `src/common/adlc/acceptance.test.ts` "N46, N47, P6: a repository change counts by scope, position and revision" |
+| N47 | Report without a scope, any later `repo.changed` | `repo-changed` | D38 | C5-3 | `src/common/adlc/acceptance.test.ts` "N46, N47, P6: a repository change counts by scope, position and revision" |
+| N48 | Change after the dispatch, before the report arrives | Accepted, and stale at once | D31 | C5-3 | `src/interface/evidence-state.test.ts` "N48: a change between dispatch and report counts; equal times do not matter" |
+| N49 | Acceptance criteria edited after the review | `edited` | event order | C5-3 | `src/interface/evidence-state.test.ts` "N49: an edit counts when its field is relevant, for this item only" |
+| N50 | Report `timed-out`, `crashed`, `cancelled`, `failed` or `inconclusive` | Stored with that outcome; no item entry; gate violation | D37 | C5-3, C5-4 | `src/common/adlc/acceptance.test.ts` "N50: every terminal outcome is kept as it is; a pending report is not accepted"; `src/interface/trusted-evidence.test.ts` "N50: a run that did not succeed passes nothing, whatever its evidence says" |
+| N51 | Pass, later a failure of the same kind, same subject | Gate violation | D35 | C5-4 | `src/interface/trusted-evidence.test.ts` "N51: a later failure is not hidden by an earlier pass; a later pass repairs it" |
+| N52 | A second, different report for one attempt | `unsupported-transition` | projection | C5-3 | `src/interface/evidence-state.test.ts` "P8, N52: one report is stored once; another one for the attempt is refused" |
+| N53 | Report carries evidence `risk-assessment` or `policy:x` | `invalid-shape` `/evidence/i/kind` | D36 | C5-3 | `src/common/adlc/acceptance.test.ts` "N53: kinds that are statements of another source are refused" |
+| N54 | `scope: []`, or a path that is not repository-relative | `invalid-shape` `/scope` | D38 | C5-3 | `src/common/adlc/acceptance.test.ts` "N54: an empty scope, an empty path or another shape is refused; no scope stays unknown"; `src/interface/evidence-state.test.ts` "N54: a scope path that is not repository-relative is refused" |
+| N55 | Evidence book malformed or unknown version | `invalid-shape`; at the gate a violation, not a pass | book check | C5-3, C5-4 | `src/common/adlc/evidence-book.test.ts` "N55: a malformed, unknown or contradictory book is refused at the place of the fault"; `src/interface/trusted-evidence.test.ts` "N55: a book or an event that cannot be read is a violation, not a pass" |
+| N56 | The worker writes `produced: [{ kind: "test-run" }]` and nothing else | Rule violation | D29, rule | C5-4, C5-5 | `src/interface/trusted-evidence.test.ts` "N56, N57: what the worker writes on the item is never trusted" |
+| N57 | An item entry with invented `data.accepted` | Rule violation | D29 | C5-4 | `src/interface/trusted-evidence.test.ts` "N56, N57: what the worker writes on the item is never trusted" |
+| N58 | `human` approves after the evidence became stale | `gate-unmet`; entry stays open | `afterDecide` | C5-4, C5-5 | `src/interface/trusted-evidence.test.ts` "N58: a person cannot approve on evidence that became stale; the entry stays open" |
+| N59 | `raisePending` with an unguarded gate name on a guarded stage, `human` approves | `gate-unmet` | stage the item left | C5-4 | `src/interface/trusted-evidence.test.ts` "N59: another gate name, or none, does not get an item past the guarded stage" |
+| N60 | State created before the wrapper, or with own `stages` | Guarded all the same | rule | C5-4 | `src/interface/trusted-evidence.test.ts` "N60: stages of its own, or a stage that was renamed in the state, are guarded all the same" |
+| N61 | Guarded gate id that no stage has (also a waterfall phase gate) | Rule violation at `init` and at completion | rule | C5-4 | `src/interface/trusted-evidence.test.ts` "N61: a guarded gate that no stage has is refused at init and at each completion" |
+| N62 | High risk or no assessment, no independent review | Rule violation, and `human` added | D41 | C5-4 | `src/interface/trusted-evidence.test.ts` "N62, N63: high, unknown or irreversible risk needs a review and a person" |
+| N63 | Low assessment that names an irreversible factor | As N62 | D41 | C5-4 | `src/interface/trusted-evidence.test.ts` "N62, N63: high, unknown or irreversible risk needs a review and a person" |
+| N64 | Options missing, empty or with a gap in the levels | `invalid-input` at wrap | D42, D43 | C5-4 | `src/interface/trusted-evidence-options.test.ts` "N64, D43: missing, empty, unknown or malformed options are refused"; `src/interface/trusted-evidence-options.test.ts` "N64, D42: the high levels have no gap and end at critical" |
+| N65 | `decide()` without the methodology | Passes, and `untrustedPasses` names the item | D44 | C5-4 | `src/interface/trusted-evidence.test.ts` "N65: decide() or complete() without the wrapper passes, and untrustedPasses names the item" |
+| N66 | `moveItem` past the guarded stage | As N65 | D44 | C5-4 | `src/interface/trusted-evidence.test.ts` "N66: moveItem out of the guarded stage or over it is found; back and dropped are not" |
+| N67 | Two processes: revoke against consume, and change against consume | Exactly one order of section 5 | CAS | C3-9 | open: C3-9 (two real processes) |
+| N68 | Privileged action without a grant, by another tool path, on a real host | No side effect | interception | C1, C3-H | open: C1 (bantamkit #377) and C3-H (interception on a real host) |
+| N69 | Subject A validated, then B delivered, then A delivered again | `other-subject` | subject history | C5-3 | `src/common/adlc/acceptance.test.ts` "N69, N70: another subject or an integration after the dispatch counts for good"; `src/interface/evidence-state.test.ts` "N69: evidence stays stale when the first commit is delivered again after another one" |
+| N70 | A validated, then integrated, then B delivered, then A delivered again | `integrated` (and `other-subject`) | subject history | C5-3 | `src/common/adlc/acceptance.test.ts` "N69, N70: another subject or an integration after the dispatch counts for good"; `src/interface/evidence-state.test.ts` "N70: an integration is not undone by later deliveries" |
+| N71 | Approval issued, then a kanban review changes the config and another changes it back (A → B → A) | GD `/revision` | event check | C5-6 | `src/interface/authorization.test.ts` "N71: a kanban review that changes the config and back leaves the old approval dead" |
+| N72 | Evidence accepted, then a scrum retrospective changes the Definition of Done | `config-changed` | `changesConfig` | C5-6 | `src/interface/evidence-state.test.ts` "N72: a scrum Definition of Done change makes evidence stale" |
+| N73 | The item goes to another stage and back in the same run | GD `/revision` | event check: `item.transition` | C5-7 | `src/interface/authorization-events.test.ts` "N73: the item goes to another stage and back in the same run" |
+| N74 | An agreement comes and is retired again | GD `/revision` | event check: `agreement.retired` | C5-7 | `src/interface/authorization-events.test.ts` "N74: an agreement comes and is retired again" |
+| N75 | A cited path changes, then the same snapshot is recorded again | GD `/revision` | event check: `repo.changed` | C5-7 | `src/interface/authorization-events.test.ts` "N75: a cited path changes and the same snapshot is recorded again" |
+| N76 | Another snapshot, then the first one again | GD `/revision` | event check: `item.evidence` | C5-7 | `src/interface/authorization-events.test.ts` "N76: another snapshot, then the first one again" |
+| N77 | The recorder of the snapshot is retired and registered again | GD `/revision` | event check: `role.retired` | C5-7 | `src/interface/authorization-events.test.ts` "N77: the recorder of the snapshot is retired and registered again" |
+| N78 | A dependency, an affected item or the parent of a question completes anew, and then as before | GD `/revision` | event check: `item.completed` | C5-7 | `src/interface/authorization-events.test.ts` "N78: an item the brief takes a result from completes anew, and then as before" |
+| N79 | The job or the unit of `drive` changes and changes back | GD `/revision` | event check: `drive.changed` | C5-7 | `src/interface/authorization-events.test.ts` "N79: the job or the unit of drive changes and changes back" |
+| N80 | Facts of a host change and change back; the hook says so, answers nothing clear, or throws | GD `/revision` | `factsChanged` | C5-7 | `src/interface/authorization-events.test.ts` "N80: the host tells which event may have changed its facts; only false says no" |
+| N81 | A role that worked on the item before a rework, or under an older record, issues | GD `/issuedBy` | D21: every dispatch, every record | C5-7 | `src/interface/authorization-current.test.ts` "N81: a role dispatched before a rework may not approve the run after it"; `src/interface/authorization-current.test.ts` "N19, N81: a role counts as a worker by dispatch, by authorship and by a stored attempt" |
+| N82 | `workers` lacks an actor that a record of the item names | `invalid-shape` `/workers` | D21 | C5-7 | `src/interface/authorization-current.test.ts` "N81, N82: the book knows who worked before, also when the list of workers does not" |
+| N83 | A control, bidirectional or zero-width character in action, resource, actor, grant id or the actor of the issuer | `invalid-shape` at that field | D15 | C5-7 | `src/common/adlc/authorization.test.ts` "N83: a hidden character in a name is refused, one of a script or an emoji is not"; `src/interface/authorization.test.ts` "N83: a name with a character nobody sees is not asked about" |
+| N84 | Junk in any field of any argument: BigInt, a cyclic object, a symbol, a getter that throws | A refusal, never a throw | shape before use | C5-7 | `src/interface/authorization-fuzz.test.ts` "N84: a request with junk in any field is a refusal, not a throw"; `src/interface/authorization-fuzz.test.ts` "N84: an approval with junk in any field is a refusal, not a throw"; `src/interface/authorization-fuzz.test.ts` "N84: a use with junk in any field is a refusal, not a throw"; `src/interface/authorization-fuzz.test.ts` "N84: a revoke or a sweep with junk in any field is a refusal, not a throw"; `src/interface/authorization-fuzz.test.ts` "N84: the texts, the policy, the setup and the stored book take junk without a throw"; `src/interface/authorization-fuzz.test.ts` "N84: the pure book functions take junk without a throw" |
+| N85 | A sweep with a current attempt that lacks one of its four ids | GD `/attempt`; nothing is superseded | attempt shape | C5-7 | `src/interface/authorization-fuzz.test.ts` "N85: a sweep for an attempt without all four ids ends nothing" |
+| N86 | A request whose getter gives the current digest first and the old one after | GD `/inputDigest`; read once | arguments are copied | C5-7 | `src/interface/authorization-fuzz.test.ts` "N86: an argument is read once, so it cannot change between two checks" |
+| N87 | The grant is for an old digest, the request for the current one, and the resource is wrong too | GD `/inputDigest` only | the record is compared with current itself | C5-7 | `src/interface/authorization-fuzz.test.ts` "N87: the grant itself is compared with what is current, not only the request" |
+| N88 | A used `attempt` grant is superseded by a sweep or by a new request | `started: true` in the result and in the event | `started` | C5-7 | `src/interface/authorization.test.ts` "N88: a grant that was used and is superseded says so, as a revoke does" |
+| N89 | A report of an attempt that has no dispatch record | `unknown-key` `/identity/attemptId` | D30a | C5-8 | `src/common/adlc/acceptance.test.ts` "N89: a report of an attempt without a recorded dispatch is refused"; `src/interface/evidence-state.test.ts` "N89, N90: a report without its dispatch record, or of another worker, is not accepted" |
+| N90 | A report by another actor or role than the one the attempt was given to, or a record of another attempt | `wrong-dispatch` `/identity/actor` or `/role`; `wrong-attempt` | D30a | C5-8 | `src/common/adlc/acceptance.test.ts` "N90: a report by another worker than the recorded one, or for another attempt, is refused" |
+| N91 | The author's attempt never reported, crashed, or its report was refused; the same actor reviews under another role | Not independent: gate violation | D30a, D34 | C5-8 | `src/interface/evidence-independence.test.ts` "N91: every worker of a run of an author counts, whatever became of the attempt"; `src/interface/trusted-evidence.test.ts` "N91: an author whose attempt was never accepted does not review their own work" |
+| N92 | A run of an author stage has no dispatch record, or the runs cannot be placed in the log; anybody reviews | Not independent | D34a | C5-8 | `src/interface/evidence-independence.test.ts` "N92: a run of an author without a recorded worker makes nobody independent"; `src/interface/evidence-independence.test.ts` "N92: runs that cannot be placed in the log make nobody independent" |
+| N93 | Who delivered or integrated the artifact, also inside the guarded stage, reviews it, by actor or by role | Not independent: gate violation | D30b, D34 | C5-8 | `src/interface/evidence-independence.test.ts` "N93: who delivered or integrated the artifact is not independent, by actor or by role"; `src/interface/trusted-evidence.test.ts` "N93: who changed the artifact inside the guarded stage does not review it" |
+| N94 | A run after a pass ends `failed`, `inconclusive`, `timed-out`, `crashed` or `cancelled` without evidence | In `failed`, with its `kinds`, or without them when nobody gave them; `failsKind` is true | D35a | C5-8 | `src/common/adlc/acceptance.test.ts` "N94: a run that did not succeed fails every kind it was started for and brought nothing of"; `src/interface/evidence-state.test.ts` "N94, P18: a run that ended badly without evidence is named with what it was started for" |
+| N95 | The scope is `src`, `src/a.ts` changes | `repo-changed` | D38 | C5-8 | `src/common/adlc/acceptance.test.ts` "N95, P19: a folder in the scope covers the paths under it and no other"; `src/interface/evidence-state.test.ts` "N95: a repository change under a folder of the scope counts" |
+| N96 | A subject, dispatch or report of the book differs from its event, or has none | `invalid-shape` at the record | D38a | C5-8 | `src/common/adlc/evidence-book.test.ts` "N96: a record that differs from its event, or has none, is refused at the record" |
+| N97 | A report, a dispatch, a subject or the whole book is gone and the event is still there | `invalid-shape` `/events/<seq>` | D38a | C5-8 | `src/common/adlc/evidence-book.test.ts` "N97: an event that writes the book and has no record there is refused at the event" |
+| N98 | A review by a role that is not registered in the state | Not independent: gate violation | D34 | C5-8 | `src/interface/evidence-independence.test.ts` "N98: a role that is not registered in the state is not independent" |
+| N99 | A second, different dispatch record for one attempt | `unsupported-transition` `/attempt/attemptId` | D30a | C5-8 | `src/interface/evidence-state.test.ts` "N99: another dispatch record for a recorded attempt is refused" |
+| N100 | A low assessment, then another subject, an integration, a relevant edit, a config change, a `repo.changed` or a rejection; new check | Gate violation: the review is missing | D41 | C5-9 | `src/interface/trusted-evidence.test.ts` "N100: a low assessment from before a change no longer lowers the level" |
+| N101 | Every known event kind after an assessment | The assessment is out of date exactly when evidence without a `scope` is stale; an unreadable book is `critical` | D41 | C5-9 | `src/interface/trusted-evidence.test.ts` "N101: after each event an assessment is out of date exactly when evidence is stale"; `src/interface/trusted-evidence.test.ts` "N101: a book that cannot be read means critical" |
+| N102 | A low assessment whose `item.evidence` event is missing or belongs to another entry | Does not lower the level | D41 | C5-9 | `src/interface/trusted-evidence.test.ts` "N102: an assessment whose event is missing or of another entry does not lower the level" |
+| N103 | An old assessment names a danger or a higher level, a new one says low | High | D41 | C5-9 | `src/interface/trusted-evidence.test.ts` "N103: a danger or a higher level counts, however old and whoever named it" |
+| N104 | Two runs with an equal `since`, one failed | The failure decides, in either order of arrival | D35 | C5-9 | `src/interface/trusted-evidence.test.ts` "N104: of two runs dispatched from the same position the one that failed decides" |
+| N105 | A pass dispatched before a failure is delivered after it | The failure decides | D35 | C5-9 | `src/interface/trusted-evidence.test.ts` "N105: a pass that was dispatched first and arrives last does not hide a newer failure" |
+| N106 | The run dispatched last is stale, an older pass is not | Gate violation, until a new run | D35 | C5-9 | `src/interface/trusted-evidence.test.ts` "N106, P21: when the newest run is stale no older one decides" |
+| N107 | A run after a pass ends badly without evidence | Gate violation for its kinds | D35a | C5-9 | `src/interface/trusted-evidence.test.ts` "N107: a newer run that ended badly without evidence speaks against its kinds" |
+| N108 | An item is brought back behind its gate after rework, `gate.failed`, a new subject or new work | `untrustedPasses` names it | D44a | C5-9 | `src/interface/untrusted-passes.test.ts` "N108: rework, a failed gate, a new subject or work in front of the gate end what was reached" |
+| N109 | `addItem` with a stage behind the guarded gate | `untrustedPasses` names it | D44 | C5-9 | `src/interface/untrusted-passes.test.ts` "N109: an item that is added behind a guarded gate" |
+| N110 | A change request goes to the end without an approved `change.decided` | `untrustedPasses` names it | D44b | C5-9 | `src/interface/untrusted-passes.test.ts` "N110: a change request jumps over a gate only with an approved decision" |
+| N111 | `editItem` that sets `stage` or `status` | `untrustedPasses` names it, gate `?` | D44 | C5-9 | `src/interface/untrusted-passes.test.ts` "N111: an edit that sets the stage or the status" |
+| N112 | The gate was passed under other settings than those asked for | `untrustedPasses` names it | D44c | C5-9 | `src/interface/trusted-evidence.test.ts` "N112: a pass under other settings than those asked for is listed" |
 
 Positive controls:
 
-| P | Case | Expected | Unit |
-|---|---|---|---|
-| P1 | Request, issue, consume, all current | Issued, then consumed; two events | C5-2 |
-| P2 | Fifty events of other items, priority and weight edits, spend, between issue and consume | Consumed | C5-2, C5-5 |
-| P3 | `repo.changed` for a path the snapshot does not cite | Consumed | C5-2 |
-| P4 | After N13: `supersedeStale`, new request and approval of B, consume | Consumed; the record of A is still there, `superseded` | C5-2, C5-5 |
-| P5 | Rework of T-1 | Evidence of T-2 unchanged | C5-3 |
-| P6 | `repo.changed` outside the scope, or with the report's own commit as revision | Evidence stays current | C5-3 |
-| P7 | After rework and integration | The first subject, report and verifier can still be read | C5-3 |
-| P8 | The same report twice | Second time `added: false`, state identical | C5-3 |
-| P9 | Checks and independent review present | `complete()` and `decide()` pass; `gate.trusted` names the reports | C5-4 |
-| P10 | `withRiskGate(withTrustedEvidence(m))` and the reverse | Equal sets and equal outcomes on all risk levels | C5-4 |
-| P11 | Unwrapped methodology, state without books | Every present test unchanged | C5-4 |
-| P12 | `attempt` grant used twice in one attempt, then revoked | Two uses, then GD `/status` | C5-2 |
-| P13 | A kanban review or a scrum retrospective that changed nothing | Approval and evidence both stay | C5-6 |
-| P14 | An equal snapshot again, a path nobody cites, another role retired, other evidence; or no context in the briefs at all | Consumed | C5-7 |
-| P15 | A dependency completes with the same result; an item no brief takes from completes | Consumed | C5-7 |
-| P16 | `drive` updates another unit; `factsChanged` answers `false` | Consumed | C5-7 |
-| P17 | An author or a deliverer from before a rework reviews what another one made after it | Independent | C5-8 |
-| P18 | An attempt was dispatched and never reported | Not in `failed` | C5-8 |
-| P19 | The scope is `src`, `src2/a.ts` changes | Evidence stays current | C5-8 |
-| P20 | Assessed again after the change; an edit or an event that changes nothing for evidence | The assessment counts | C5-9 |
-| P21 | A stale failure from before the deciding pass | Passes | C5-9 |
-| P22 | A trusted pass, the sprint closes, `plan` or `commit` brings the item back | `untrustedPasses` is empty | C5-9 |
-| P23 | The same settings in another order, or with doubles | Equal `gateSettings` | C5-9 |
-| P24 | A question added behind the gate | Not listed | C5-9 |
-| P25 | Kanban and scrum: rework, a second subject, integration, a rejection, an approval; low and high | Done, `untrustedPasses` is empty | C5-9 |
+| P | Case | Expected | Unit | Proof (file and test title) |
+|---|---|---|---|---|
+| P1 | Request, issue, consume, all current | Issued, then consumed; two events | C5-2 | `src/interface/authorization.test.ts` "P1: request, approve, consume" |
+| P2 | Fifty events of other items, priority and weight edits, spend, between issue and consume | Consumed | C5-2, C5-5 | `src/interface/authorization.test.ts` "P2: fifty events that change nothing relevant do not deny" |
+| P3 | `repo.changed` for a path the snapshot does not cite | Consumed | C5-2 | `src/interface/authorization.test.ts` "P3: repo.changed denies only when the snapshot cites the path" |
+| P4 | After N13: `supersedeStale`, new request and approval of B, consume | Consumed; the record of A is still there, `superseded` | C5-2, C5-5 | `src/interface/authorization.test.ts` "P4: after the change a new approval works and the old record stays"; `test/adlc-authorization.e2e.test.ts` "P4 ${name}: after A became B, a new approval of B works and the record of A stays" |
+| P5 | Rework of T-1 | Evidence of T-2 unchanged | C5-3 | `src/interface/evidence-state.test.ts` "N42, P5, P7: rework makes the evidence of this item stale and no other; it stays readable" |
+| P6 | `repo.changed` outside the scope, or with the report's own commit as revision | Evidence stays current | C5-3 | `src/common/adlc/acceptance.test.ts` "N46, N47, P6: a repository change counts by scope, position and revision" |
+| P7 | After rework and integration | The first subject, report and verifier can still be read | C5-3 | `src/interface/evidence-state.test.ts` "N42, P5, P7: rework makes the evidence of this item stale and no other; it stays readable" |
+| P8 | The same report twice | Second time `added: false`, state identical | C5-3 | `src/interface/evidence-state.test.ts` "P8, N52: one report is stored once; another one for the attempt is refused" |
+| P9 | Checks and independent review present | `complete()` and `decide()` pass; `gate.trusted` names the reports | C5-4 | `src/interface/trusted-evidence.test.ts` "P9: with the check and a review complete() and decide() pass, and gate.trusted names both" |
+| P10 | `withRiskGate(withTrustedEvidence(m))` and the reverse | Equal sets and equal outcomes on all risk levels | C5-4 | `src/interface/trusted-evidence.test.ts` "P10, Q13: it only adds, in both orders with withRiskGate and applied twice, on every risk level" |
+| P11 | Unwrapped methodology, state without books | Every present test unchanged | C5-4 | `src/interface/trusted-evidence.test.ts` "P11: without the wrapper nothing changes, also with the books in the state" |
+| P12 | `attempt` grant used twice in one attempt, then revoked | Two uses, then GD `/status` | C5-2 | `src/interface/authorization.test.ts` "P12: an attempt grant is used twice and then revoked" |
+| P13 | A kanban review or a scrum retrospective that changed nothing | Approval and evidence both stay | C5-6 | `src/interface/authorization.test.ts` "P13: a review that changed nothing keeps the approval"; `src/interface/evidence-state.test.ts` "P13: a retrospective without a change keeps the evidence" |
+| P14 | An equal snapshot again, a path nobody cites, another role retired, other evidence; or no context in the briefs at all | Consumed | C5-7 | `src/interface/authorization-events.test.ts` "P14: what leaves the context as it is does not deny" |
+| P15 | A dependency completes with the same result; an item no brief takes from completes | Consumed | C5-7 | `src/interface/authorization-events.test.ts` "P15: a completion that says the same, or that no brief takes, does not deny" |
+| P16 | `drive` updates another unit; `factsChanged` answers `false` | Consumed | C5-7 | `src/interface/authorization-events.test.ts` "N80: the host tells which event may have changed its facts; only false says no"; `src/interface/authorization-events.test.ts` "N79: the job or the unit of drive changes and changes back" |
+| P17 | An author or a deliverer from before a rework reviews what another one made after it | Independent | C5-8 | `src/interface/evidence-independence.test.ts` "P17: an author or a deliverer from before a rework may review after it"; `src/interface/trusted-evidence.test.ts` "P17: an author from before a rework reviews what another one made after it" |
+| P18 | An attempt was dispatched and never reported | Not in `failed` | C5-8 | `src/interface/evidence-state.test.ts` "N94, P18: a run that ended badly without evidence is named with what it was started for" |
+| P19 | The scope is `src`, `src2/a.ts` changes | Evidence stays current | C5-8 | `src/common/adlc/acceptance.test.ts` "N95, P19: a folder in the scope covers the paths under it and no other" |
+| P20 | Assessed again after the change; an edit or an event that changes nothing for evidence | The assessment counts | C5-9 | `src/interface/trusted-evidence.test.ts` "P20: what changes nothing for the evidence leaves the assessment as it is" |
+| P21 | A stale failure from before the deciding pass | Passes | C5-9 | `src/interface/trusted-evidence.test.ts` "N106, P21: when the newest run is stale no older one decides" |
+| P22 | A trusted pass, the sprint closes, `plan` or `commit` brings the item back | `untrustedPasses` is empty | C5-9 | `src/interface/untrusted-passes.test.ts` "P22: a move back to a stage that was reached through a trusted pass is no pass" |
+| P23 | The same settings in another order, or with doubles | Equal `gateSettings` | C5-9 | `src/interface/trusted-evidence-options.test.ts` "P23: the settings of a gate have one order and only what decides for it" |
+| P24 | A question added behind the gate | Not listed | C5-9 | `src/interface/untrusted-passes.test.ts` "N109: an item that is added behind a guarded gate" |
+| P25 | Kanban and scrum: rework, a second subject, integration, a rejection, an approval; low and high | Done, `untrustedPasses` is empty | C5-9 | `test/adlc-authorization.e2e.test.ts` "P25 ${name}: a ${level} item goes to the end through rework, a merge and a rejection" |
 
 ## 9. Shared fixture
 
@@ -443,11 +444,11 @@ Positive controls:
 | `fails-kind` | a report record, `kinds` of its dispatch, one kind | true or false |
 | `evidence-book` | the stored book and the events | `ok`, codes, the paths of the faults, or the items read |
 
-The state functions in `src/interface/` need `ex-flow` through core; they are tested on Node only. Nothing is written by hand in Python.
+The state functions in `src/interface/` need `ex-flow` through core; they are tested on Node only. `scripts/adlc-parity/run.mjs` compares the two sides. Nothing is written by hand in Python.
 
 ## 10. Unit interfaces
 
-All files: no I/O, no clock, no hash, no random. Common files import only from `src/common/adlc/` (plus what `test/adlc-boundary.test.ts` already allows), so that test needs no new allowance: take `Brief` as `DispatchEnvelope["brief"]`. `state.ext` is read with `readExt` / `writeExt`, which are in `src/interface/`; therefore each book has a pure file in common and a state file in interface. `WorkerActor` below is `Pick<AttemptIdentity, "actor" | "role">`; each unit writes the alias itself. Where a signature leaves out `<N extends string>`, `state: WorkflowState<N>` or `setup: AuthorizationSetup<N>`, they are meant.
+All files: no I/O, no clock, no hash, no random. Common files import only from `src/common/adlc/` (plus what `test/adlc-boundary.test.ts` already allows), so that test needs no new allowance: take `Brief` as `DispatchEnvelope["brief"]`. `state.ext` is read with `readExt` / `writeExt`, which are in `src/interface/`; therefore each book has a pure file in common and a state file in interface. `WorkerActor` below is `Pick<AttemptIdentity, "actor" | "role">`: `evidence-book.ts` exports it, the authorization files have their own alias. Where a signature leaves out `<N extends string>`, `state: WorkflowState<N>` or `setup: AuthorizationSetup<N>`, they are meant.
 
 ### C5-1: `types.ts`, `grant.ts`, `canonical.ts`, schema, fixtures
 
@@ -505,7 +506,7 @@ export function useRecord(book: AuthorizationBook, grantId: string, request: Aut
 export function endRecord(book: AuthorizationBook, grantId: string, to: "rejected" | "revoked" | "superseded",
   why: { by: string; reason: string }, now: Timestamp): Checked<{ book: AuthorizationBook; started: boolean }>;
 
-// src/common/adlc/authorization-policy.ts
+// src/common/adlc/authorization-policy.ts (also `readable` and `isHidden`, used by the book)
 export interface ActionRule { issuer: "human" | { capability: string }; use: "once" | "attempt"; maxTtlMs: number }
 export interface AuthorizationPolicy { actions: Record<string, ActionRule> }
 export function authorizationPolicy(input: unknown): Checked<AuthorizationPolicy>;   // validated copy, frozen
@@ -531,6 +532,14 @@ export function checkCurrent<N extends string>(state: WorkflowState<N>, setup: A
 export function issuerProblems<N extends string>(state: WorkflowState<N>, rule: ActionRule, record: AuthorizationRecord,
   issuer: { by: string; actor?: string }, workers: readonly WorkerActor[]): Rejection[];
 export function authorizationsOf(state: WorkflowState<string>, itemId?: string): Checked<AuthorizationRecord[]>;
+
+// The rest of the state side of `authorization.ts`, one topic each, not for hosts:
+//   authorization-problems.ts  firstOf, denied, malformed, unsupported, isObject
+//   authorization-checks.ts    itemProblems, attemptShape, attemptProblems, changeProblems, timeProblems
+//   authorization-entry.ts     find, ruleOf, currentProblems, digestProblems, ruleProblems
+//   authorization-input.ts     copyOf, textProblems
+//   authorization-events.ts    relevantEvent(state, setup, item, since): Event | undefined
+//   config-events.ts           changesConfig, changesDrive, sameData
 
 // src/interface/authorization.ts: every function returns a new state or refuses
 /** A record that a call ended. `started`: it was used before, so its effect may have started. */
@@ -580,11 +589,13 @@ export interface AcceptedReport {
   /** the number in the dispatch's workflowRevision */
   since: number; seq: number; at: Timestamp; scope?: string[]; evidence: AcceptedEvidence[];
 }
-export interface EvidenceBook { version: 1; items: Record<string, { subjects: ArtifactSubject[];
-  dispatches: DispatchRecord[]; reports: AcceptedReport[] }> }
+export interface ItemEvidence { subjects: ArtifactSubject[]; dispatches: DispatchRecord[];
+  reports: AcceptedReport[] }
+export interface EvidenceBook { version: 1; items: Record<string, ItemEvidence> }
 export interface LogEvent { type: string; seq: number; payload: unknown }
 /** The stored book, checked in full and compared with the events that wrote it. */
 export function readEvidenceBook(value: unknown, log: readonly LogEvent[]): Checked<EvidenceBook>;
+// also: reservedKind, isScope, plainCopy, subjectProblems
 
 // src/common/adlc/acceptance.ts (pure)
 export interface AcceptanceContext { dispatch: DispatchEnvelope; attempt: AttemptRecord;
@@ -610,12 +621,13 @@ export const EVIDENCE_KEY = "adlc-evidence";
 export interface TrustedItem { report: AcceptedReport; evidence: AcceptedEvidence; independent: boolean; stale: StaleReason[] }
 /** A run that did not succeed, with the `kinds` of its dispatch. */
 export interface FailedRun { report: AcceptedReport; kinds?: string[]; stale: StaleReason[] }
+export interface DispatchInput { attempt: AttemptRef; worker: WorkerActor; kinds?: string[] }
+export interface SubjectInput { item: string; commit: CommitId; artifactDigest: Digest;
+  stage: "delivered" | "integrated"; hostId: string; by: WorkerActor }
 /** Host fact, written before the run starts. The same again changes nothing. */
-export function recordDispatch(state, input: { attempt: AttemptRef; worker: WorkerActor; kinds?: string[] },
-  now: Timestamp): Checked<WorkflowState<N>>;
+export function recordDispatch(state, input: DispatchInput, now: Timestamp): Checked<WorkflowState<N>>;
 /** Host fact: what the item stands for now. The same subject and stage again changes nothing. */
-export function recordSubject(state, input: { item: string; commit: CommitId; artifactDigest: Digest;
-  stage: "delivered" | "integrated"; hostId: string; by: WorkerActor }, trustedHosts: readonly string[],
+export function recordSubject(state, input: SubjectInput, trustedHosts: readonly string[],
   now: Timestamp): Checked<WorkflowState<N>>;
 export function acceptExecution(state, report: ExecutionReport, ctx: Omit<AcceptanceContext, "subject" | "dispatched" | "seq">,
   now: Timestamp): Checked<{ state: WorkflowState<N>; added: boolean }>;
@@ -648,10 +660,17 @@ export function withTrustedEvidence<C, N extends string>(methodology: Methodolog
 export function untrustedPasses(state: WorkflowState<string>, options: TrustedEvidenceOptions,
   since?: number): { item: string; gate: string; seq: number }[];
 // src/interface/trusted-evidence-options.ts
+export interface TrustedEvidenceSettings extends Required<TrustedEvidenceOptions> {
+  highRisk: Required<NonNullable<TrustedEvidenceOptions["highRisk"]>> }
+export interface GateSettings { checks: { kind: string; harness: string[] }[]; review: string;
+  hosts: string[]; integrated: boolean; high: RiskLevel; requires: string[]; factors: string[] }
+export function trustedOptions(options: unknown, who: string): TrustedEvidenceSettings;  // D42, D43
 export function gateSettings(o: TrustedEvidenceSettings, gate: string): GateSettings;  // D44c
 ```
 
-If the file passes about 250 lines, the option check goes to `src/interface/trusted-evidence-options.ts`. Until C5-3 is merged C5-4 has nothing to run against; the units graph already orders them.
+`untrusted-passes.ts` also has what both files read from the state (`payloadOf`, `itemOf`, `guardedGateOf`, `always`).
+
+The option check is in `src/interface/trusted-evidence-options.ts`.
 
 ### C5-5
 
@@ -674,6 +693,12 @@ For C3 (#62):
 11. When `facts` can return to an old value, give `factsChanged` too. The engine knows the events of `drive` only; the frozen base and harness of an experimentation, for example, are facts of the host. Without the hook such a change denies while it lasts, and no longer after it was undone.
 
 12. Order after a new subject: check, assess the risk again, then review. An assessment from before it does not count (N100). Call `untrustedPasses` with the options of the wrapper; after a change of the options, with `since` = the position of that change, or the passes from before are listed.
+
+Limits of the stock methodologies:
+
+- Stock kanban and scrum have no stage gate. `withTrustedEvidence` guards nothing there until a team defines a stage with a gate and names it in `gates`; a gate id that no stage has is refused (N61).
+- With their default roles only one role (`developer`, `worker`) has the capability `review`, so the planner can send a review only to the author's role, which is never independent. A high-risk gate needs one more role.
+- D9 does not hold for experimentation (D9a): the base SHA and the harness are facts of the caller.
 
 Limits, which no fake host can remove:
 
