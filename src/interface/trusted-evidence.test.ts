@@ -10,7 +10,7 @@ import {
 } from "../common/adlc/fixtures.ts";
 import type { Checked } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
-import { sampleProfile } from "../common/profiles/fixtures.ts";
+import { sampleProfile, seeded } from "../common/profiles/fixtures.ts";
 import { complete } from "../core/complete.ts";
 import { WorkflowError } from "../core/errors.ts";
 import { decide, raisePending } from "../core/gates.ts";
@@ -1646,10 +1646,58 @@ test("N126: who was sent into the run of the author does not lower the risk", ()
     assert.equal(levelOf(s), "critical", String(kinds));
     refuses(s, (x) => finish(x), unreviewed);
   }
-  // sent for the reviews of these options and nothing else: that is no work on the item
+  // sent for the main review and nothing else: that is no work on the item
   assert.equal(levelOf(assess(send(inWork(), ASSESSOR, undefined, ["review"]), "low")), "low");
-  const audited = assess(send(inWork(), ASSESSOR, undefined, ["audit"]), "low");
-  assert.equal(levelOf(audited, using({ reviews: [{ kind: "audit", from: "high" }] })), "low");
+});
+
+const AUDITED = using({ reviews: [{ kind: "audit", from: "medium" }] });
+
+test("N131: who was sent into the author's run for a further review lowers no risk", () => {
+  for (const kinds of [["audit"], ["review", "audit"]]) {
+    const low = assess(send(inWork(), ASSESSOR, undefined, kinds), "low");
+    assert.equal(levelOf(low, AUDITED), "critical", String(kinds));
+    refuses(low, (x) => finish(x, AUDITED), unreviewed);
+    assert.equal(stageNow(finish(assess(low, "low", [], "human"), AUDITED)), "verify");
+  }
+});
+
+test("P33: a further review inside the author's run still counts as one", () => {
+  assert.equal(stageNow(finish(audit(assess(inWork(), "medium"), QA), AUDITED)), "verify");
+});
+
+test("N131: property: one review more never lowers the level found", () => {
+  const pick = seeded(61);
+  const one = <T>(xs: readonly T[]): T => xs[pick(xs.length)]!;
+  const KINDS = ["review", "audit", "design", "lint"];
+  const seen = new Map<unknown, number>();
+  for (let i = 0; i < 1500; i++) {
+    const rest = ["review", "audit", "design"];
+    const kinds = [3, 2, 1].flatMap((n) => rest.splice(pick(n), 1));
+    const row = (kind: string) => ({ kind, from: one(LEVELS) });
+    const further = kinds.slice(2, 2 + pick(2)).map(row);
+    const given = {
+      review: pick(2) ? row(kinds[0]!) : { kind: kinds[0]! },
+      ...(further.length ? { reviews: further } : {}),
+    };
+    const small = using(given);
+    const large = using({ ...given, reviews: [...further, row(kinds[1]!)] });
+    let s = pick(2) ? inWork() : checked();
+    for (let n = pick(6); n > 0; n--) {
+      const who = { role: one(["qa", "lead", "assessor"]), actor: one(["a-1", "a-2", "agent-7"]) };
+      const sent = one([undefined, [one(KINDS)], [one(KINDS)], [one(KINDS), one(KINDS)]]);
+      if (pick(3) === 0) s = send(s, who, undefined, sent && [...new Set(sent)]);
+      else {
+        const kind = one(kinds);
+        const change = pick(5) ? undefined : failed;
+        s = report(s, kind, who, change, sent ? { kinds: [kind] } : {});
+      }
+    }
+    s = assess(s, one(LEVELS), [], one(["qa", "lead", "assessor", "human"]));
+    const level = levelOf(s, small);
+    assert.equal(levelOf(s, large), level, `case ${i}`);
+    seen.set(level, (seen.get(level) ?? 0) + 1);
+  }
+  for (const level of LEVELS) assert.ok(seen.get(level)! > 50, level);
 });
 
 test("P32: an independent assessor or a person lowers what a maker could not", () => {

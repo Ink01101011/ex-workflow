@@ -118,7 +118,8 @@ function currentAssessments(
   const book = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
   // a subject comes from the entry of the item
   if (!book.ok) return [];
-  const mayLower = assessorIn(state, item, book.value.items[item.id]!, reviewKinds(o));
+  // a further review of the settings frees nobody here, or adding one would let a helper say low
+  const mayLower = assessorIn(state, item, book.value.items[item.id]!, o.review.kind);
   const after = lastChange(state, item.id, subject);
   const at = eventIndex(state).evidence.get(item.id) ?? [];
   // entries and events have the same order; an entry without its event has no position
