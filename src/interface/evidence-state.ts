@@ -3,13 +3,14 @@
 // only keep static gates working. Every function returns a new state or refuses.
 import {
   acceptReport,
+  EVIDENCE_ITEM_FIELDS,
   sameReport,
   standing,
   type AcceptanceContext,
   type StaleReason,
   type StandingFacts,
 } from "../common/adlc/acceptance.ts";
-import { RELEVANT_ITEM_FIELDS } from "../common/adlc/canonical.ts";
+import { nameIssue } from "../common/adlc/authorization-policy.ts";
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
 import {
   plainCopy,
@@ -43,11 +44,11 @@ import { independentIn } from "./evidence-independence.ts";
 import { readExt, writeExt } from "./ext.ts";
 
 export const EVIDENCE_KEY = "adlc-evidence";
-/** The edits that make evidence stale (spec 3.2). Without `role`: authors are computed again. */
-const ITEM_FIELDS = RELEVANT_ITEM_FIELDS.filter((f) => f !== "role");
 
 export interface TrustedItem {
   report: AcceptedReport;
+  /** position of the dispatch record of the run */
+  dispatched: number;
   evidence: AcceptedEvidence;
   independent: boolean;
   stale: StaleReason[];
@@ -55,6 +56,7 @@ export interface TrustedItem {
 /** A run that ended without success; `failsKind` says for which kinds that counts. */
 export interface FailedRun {
   report: AcceptedReport;
+  dispatched: number;
   /** what the dispatch was started to produce; missing = unknown */
   kinds?: string[];
   stale: StaleReason[];
@@ -100,7 +102,7 @@ const entryOf = (book: EvidenceBook, id: string): ItemEvidence =>
 const bookOf = (state: WorkflowState<string>): Checked<EvidenceBook> =>
   readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
 const workerOf = (v: unknown): WorkerActor | undefined =>
-  isObject(v) && nonEmpty(v.actor) && matches(ID, v.role)
+  isObject(v) && nonEmpty(v.actor) && !nameIssue(v.actor) && matches(ID, v.role)
     ? { actor: v.actor, role: v.role }
     : undefined;
 
@@ -133,7 +135,12 @@ export function recordDispatch<N extends string>(
   if (!matches(ID, runId) || !matches(ID, dispatchId) || !matches(ID, attemptId))
     return no("invalid-shape", "/attempt", "an id of the attempt is missing or not valid");
   const worker = workerOf(x.worker);
-  if (!worker) return no("invalid-shape", "/worker", "the worker needs an actor and a role");
+  if (!worker)
+    return no(
+      "invalid-shape",
+      "/worker",
+      "the worker needs an actor a reader can see in full, and a role",
+    );
   const { kinds } = x;
   if (kinds !== undefined && !isKinds(kinds))
     return no("invalid-shape", "/kinds", "kinds is a list of kinds a report may carry");
@@ -198,7 +205,12 @@ export function recordSubject<N extends string>(
   if (stage !== "delivered" && stage !== "integrated")
     return no("invalid-shape", "/stage", "the stage is delivered or integrated");
   const by = workerOf(x.by);
-  if (!by) return no("invalid-shape", "/by", "who delivered it needs an actor and a role");
+  if (!by)
+    return no(
+      "invalid-shape",
+      "/by",
+      "who delivered it needs an actor a reader can see in full, and a role",
+    );
   if (!isInstant(now)) return no("invalid-shape", "/now", "not a UTC instant");
   const hosts = given.trustedHosts;
   if (!Array.isArray(hosts) || !hosts.every(nonEmpty))
@@ -341,7 +353,7 @@ function factsOf(
     if (type === "item.edited" && payload.id === id) {
       const { changed } = payload;
       if (!Array.isArray(changed)) return bad();
-      if (changed.some((k) => ITEM_FIELDS.includes(k as string))) facts.edited.push(seq);
+      if (changed.some((k) => EVIDENCE_ITEM_FIELDS.includes(k as string))) facts.edited.push(seq);
     }
     if (type === "repo.changed") {
       const { revision, paths } = payload;
@@ -354,12 +366,14 @@ function factsOf(
 
 /**
  * All evidence of the item, oldest first, judged for a gate on `stage`, and beside it the runs that
- * did not succeed: such a run may have brought no evidence at all.
+ * did not succeed: such a run may have brought no evidence at all. A run sent only for `reviewKind`
+ * does not make its worker an author; without it everyone sent into an author's run is one.
  */
 export function trustedEvidence(
   state: WorkflowState<string>,
   item: WorkItem,
   stage: string,
+  reviewKind?: string,
 ): Checked<{ subject?: ArtifactSubject; items: TrustedItem[]; failed: FailedRun[] }> {
   const book = bookOf(state);
   if (!book.ok) return book;
@@ -369,21 +383,23 @@ export function trustedEvidence(
   if (!subject) return accept({ items: [], failed: [] });
   const facts = factsOf(state, item.id, subjects);
   if (!facts.ok) return facts;
-  const independent = independentIn(state, { ...item, stage }, entry);
+  const independent = independentIn(state, { ...item, stage }, entry, reviewKind);
   const items: TrustedItem[] = [];
   const failed: FailedRun[] = [];
   for (const report of reports) {
     const stale = standing(report, facts.value);
+    // the book was read: every report has its dispatch
+    const { seq: dispatched, kinds } = dispatches.find((d) => d.id === report.id)!;
     for (const evidence of report.evidence)
       items.push({
         report,
+        dispatched,
         evidence,
         independent: independent(evidence.verifier),
         stale: [...stale],
       });
     if (report.outcome === "succeeded") continue;
-    const kinds = dispatches.find((d) => d.id === report.id)?.kinds;
-    failed.push({ report, ...(kinds ? { kinds } : {}), stale: [...stale] });
+    failed.push({ report, dispatched, ...(kinds ? { kinds } : {}), stale: [...stale] });
   }
   return accept({ subject, items, failed });
 }

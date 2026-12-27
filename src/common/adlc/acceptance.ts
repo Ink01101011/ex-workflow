@@ -1,6 +1,8 @@
 // ADLC C5 (ex-workflow #61, docs/adlc/specs/C5-spec.md section 6): an accepted execution report as a
 // record bound to its attempt, commit, artifact and harness, and the reasons that make one stale. Pure: order is by event position (`seq`), never by time.
 import type { AttemptRecord } from "./attempt.ts";
+import { nameIssue } from "./authorization-policy.ts";
+import { RELEVANT_ITEM_FIELDS } from "./canonical.ts";
 import { accept, refuse, rejection } from "./checked.ts";
 import {
   isScope,
@@ -27,6 +29,14 @@ import type {
   VerifierIdentity,
 } from "./types.ts";
 import { checkContractVersion } from "./version.ts";
+
+/**
+ * The fields of an item whose edit makes evidence stale (spec 3.2). Without `role`: the authors are
+ * computed again at the gate.
+ */
+export const EVIDENCE_ITEM_FIELDS: readonly string[] = RELEVANT_ITEM_FIELDS.filter(
+  (f) => f !== "role",
+);
 
 export interface AcceptanceContext {
   dispatch: DispatchEnvelope;
@@ -108,6 +118,8 @@ function formProblems(report: ExecutionReport, ctx: AcceptanceContext, bad: Bad)
       bad(`${at}/harnessDigest`, "not a sha256 digest");
     if (e.verifier && !matches(ID, e.verifier.role))
       bad(`${at}/verifier/role`, "the verifier's role is not a valid id");
+    const issue = nameIssue(e.verifier?.actor);
+    if (issue) bad(`${at}/verifier/actor`, `the verifier's actor ${issue}`);
   });
   const revisions = ctx.dispatch.revisions;
   if (!nonEmpty(revisions.profileRevision))

@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { actionRule, authorizationPolicy, grantOf } from "./authorization-policy.ts";
+import {
+  actionRule,
+  authorizationPolicy,
+  grantOf,
+  isHidden,
+  nameIssue,
+} from "./authorization-policy.ts";
 import type { AuthorizationRecord } from "./authorization.ts";
 import { INPUT, T0, T1 } from "./fixtures.ts";
 
@@ -99,4 +105,31 @@ test("the grant carries what was approved; a record that is not issued has none"
       [["grant-denied", "/status"]],
     );
   }
+});
+
+test("N118: no default-ignorable character, blank filler or white space but U+0020 is in a name", () => {
+  // the runtime's own table is the measure here; the code has ranges, for Python has another table
+  const unseen = /[\p{Default_Ignorable_Code_Point}\p{White_Space}\u2800]/u;
+  let refused = 0;
+  for (let c = 0; c <= 0x10ffff; c++) {
+    if (c >= 0xd800 && c <= 0xdfff) continue;
+    const ch = String.fromCodePoint(c);
+    const want = isHidden(c) || (c !== 0x20 && unseen.test(ch));
+    const got = nameIssue(`a${ch}b`) !== undefined;
+    if (got !== want) assert.fail(`U+${c.toString(16)}: refused ${got}`);
+    if (got) refused++;
+  }
+  assert.ok(refused > 4_000, String(refused));
+  // fillers are default-ignorable or named one by one
+  for (const c of [0x3164, 0x115f, 0x1160, 0xffa0, 0x2800])
+    assert.ok(nameIssue(String.fromCodePoint(c)), c.toString(16));
+});
+
+test("N118, P30: a space at an end is refused, inside a name it is not", () => {
+  for (const name of [" a", "a ", " "]) assert.match(nameIssue(name)!, /space/);
+  // the character is found at any place, also after one of two code units
+  for (const name of ["\u3164a", "a\u3164", "\u{1f680}\u{e0001}"])
+    assert.match(nameIssue(name)!, /see/);
+  for (const name of ["a b", "\u{1f680}", "\u0e44\u0e17\u0e22", "", undefined, 7])
+    assert.equal(nameIssue(name), undefined);
 });

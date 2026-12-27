@@ -105,7 +105,7 @@ function grantFrom(record: AuthorizationRecord): Checked<AuthorizationGrant> {
 }
 
 /** A value that throws when it is read, or that no message can show, is a refusal, not a throw. */
-export function readable<T>(build: () => Checked<T>): Checked<T> {
+function readable<T>(build: () => Checked<T>): Checked<T> {
   try {
     return build();
   } catch {
@@ -124,6 +124,56 @@ export function isHidden(c: number): boolean {
     (c >= 0x202a && c <= 0x202e) ||
     (c >= 0x2066 && c <= 0x2069)
   );
+}
+
+/**
+ * What a name may not have besides `isHidden`, as inclusive ranges. Not a Unicode property in a
+ * regular expression: the tables of the runtimes differ.
+ */
+const UNSEEN: readonly (readonly [number, number])[] = [
+  // white space other than U+0020
+  [0xa0, 0xa0],
+  [0x1680, 0x1680],
+  [0x2000, 0x200a],
+  [0x2028, 0x2029],
+  [0x202f, 0x202f],
+  [0x205f, 0x205f],
+  [0x3000, 0x3000],
+  // default-ignorable: no width, and most readers show nothing at all
+  [0xad, 0xad],
+  [0x34f, 0x34f],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x200b, 0x200d],
+  [0x2060, 0x206f],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xfff0, 0xfff8],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe0fff],
+  // blank fillers
+  [0x115f, 0x1160],
+  [0x2800, 0x2800],
+  [0x3164, 0x3164],
+  [0xffa0, 0xffa0],
+];
+
+/**
+ * Why a name could be taken for another one by a reader; undefined when it could not. Case and
+ * look-alike letters are the host's matter. What is no text is checked elsewhere.
+ */
+export function nameIssue(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  if (v.startsWith(" ") || v.endsWith(" ")) return "has a space at its start or its end";
+  let i = 0;
+  while (i < v.length) {
+    const c = v.codePointAt(i)!;
+    if (isHidden(c) || UNSEEN.some(([from, to]) => c >= from && c <= to))
+      return "has a character that a reader does not see";
+    i += c > 0xffff ? 2 : 1;
+  }
+  return undefined;
 }
 
 function isPlain(v: unknown): v is Record<string, unknown> {
