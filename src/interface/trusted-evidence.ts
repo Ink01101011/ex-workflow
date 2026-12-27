@@ -93,6 +93,10 @@ const ofAnother = (data: unknown, { commit, artifactDigest }: ArtifactSubject): 
   data.subject !== commit &&
   data.subject !== artifactDigest;
 
+/** Every kind that counts as a review under these options. */
+const reviewKinds = (o: TrustedEvidenceSettings): string[] =>
+  [o.review, ...(o.reviews ?? [])].map((r) => r.kind);
+
 /** The risk assessments made of the item as it is now: only these may lower the level (D41). */
 function currentAssessments(state: State, item: WorkItem, subject: ArtifactSubject | undefined) {
   if (!subject) return [];
@@ -165,10 +169,7 @@ function judge(
   const reports = new Set<string>();
   const bad = (what: string, fix: string) =>
     problems.push(violation(RULE, `gate "${gate}" on "${item.id}": ${what}`, fix, item.id));
-  const read = trustedEvidence(state, item, stage, [
-    o.review.kind,
-    ...(o.reviews ?? []).map((r) => r.kind),
-  ]);
+  const read = trustedEvidence(state, item, stage, reviewKinds(o));
   if (!read.ok) {
     const why = read.rejections.map((r) => `${r.path} ${r.message}`).join("; ");
     bad(`the evidence cannot be read: ${why}`, "repair the evidence book or the event it names");
@@ -205,9 +206,30 @@ function judge(
     reports.add(last!.report.id);
     return last!.item;
   };
+  /**
+   * A kind this level does not ask for: a failure of the present artifact still counts, also when it
+   * is stale for another reason, until a newer run that is `good` answers it (D35b).
+   */
+  const unanswered = (kind: string, good: (x: TrustedItem) => boolean): void => {
+    const last = items
+      .filter((x) => x.evidence.kind === kind && !x.stale.includes("other-subject"))
+      .filter((x) => x.evidence.result !== "succeeded" || (flaw(x, o) === undefined && good(x)))
+      .reduce<TrustedItem | undefined>(
+        (a, b) => (a && a.dispatched > b.dispatched ? a : b),
+        undefined,
+      );
+    if (last && last.evidence.result !== "succeeded")
+      bad(
+        `"${kind}" says ${last.evidence.result} in run "${last.report.id}", which ended ${last.report.outcome}, and no newer run answers it`,
+        `run "${kind}" again, or record another artifact`,
+      );
+  };
   const risk = riskOf(state, { ...item, stage }, gate, o, subject);
   for (const { kind, harness, from } of o.checks) {
-    if (!askedFrom(from ?? "low", risk)) continue;
+    if (!askedFrom(from ?? "low", risk)) {
+      unanswered(kind, (x) => harness.includes(x.evidence.harnessDigest ?? ""));
+      continue;
+    }
     const x = deciding(kind);
     if (x && !harness.includes(x.evidence.harnessDigest ?? ""))
       bad(`"${kind}" ran on a harness that is not pinned`, "run it with a pinned harness");
@@ -215,8 +237,15 @@ function judge(
   const { review } = o;
   // the main review is asked at high risk whatever its level says
   const main = risk.high || (review.from !== undefined && askedFrom(review.from, risk));
-  const further = (o.reviews ?? []).filter((r) => askedFrom(r.from, risk));
-  for (const { kind } of [...(main ? [review] : []), ...further]) {
+  const reviews = [
+    { kind: review.kind, asked: main },
+    ...(o.reviews ?? []).map((r) => ({ kind: r.kind, asked: askedFrom(r.from, risk) })),
+  ];
+  for (const { kind, asked } of reviews) {
+    if (!asked) {
+      unanswered(kind, (x) => x.independent);
+      continue;
+    }
     const x = deciding(kind);
     if (x && !x.independent)
       bad(
