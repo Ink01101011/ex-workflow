@@ -26,6 +26,7 @@ import {
   type AttemptOutcome,
   type IntegratedRecord,
 } from "./record.ts";
+import { attemptFixture, reservationFixture } from "./fixtures.ts";
 
 type State = WorkflowState<string>;
 type Method = Methodology<unknown, string>;
@@ -94,24 +95,13 @@ function start(state: State, m: Method, id = "a-1", minute = 1): State {
     briefs.map((b) => b.item.id),
     ["T-1"],
   );
-  const attempt: Attempt = {
-    ref: { runId: "run-1", dispatchId: `d-${id}`, itemId: "T-1", attemptId: id },
-    purpose: "work",
+  const attempt = attemptFixture(id, {
     role: briefs[0]!.role.id,
-    actor: "agent-7",
-    model: "model-x",
-    state: "issued",
     at: at(minute),
-    inputDigest: D,
-    profileRevision: D,
     workflowRevision: `seq:${state.events.at(-1)!.seq}`,
     run: runOf(s.items["T-1"]!),
-    lane: "enforced",
-  };
-  const key = `run-1/d-${id}/${id}`;
-  const issued = value(
-    issueRecordedAttempt(recordOf(s), attempt, { key, tokens: 700, wallclockMs: 1000 }),
-  );
+  });
+  const issued = value(issueRecordedAttempt(recordOf(s), attempt, reservationFixture(id, 1000)));
   const launch = {
     attemptId: id,
     holder: "h-1",

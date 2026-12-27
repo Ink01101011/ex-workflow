@@ -11,26 +11,14 @@ import {
   type LeaseTimes,
 } from "./lease.ts";
 import { attemptProblems, type Answer, type Attempt, type IntegratedRecord } from "./record.ts";
+import { attemptFixture, recordFixture } from "./fixtures.ts";
 
 const T0 = Date.parse("2026-12-27T09:00:00.000Z");
 const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString();
 const D = `sha256:${"a".repeat(64)}`;
 const times: LeaseTimes = { leaseMs: 120_000, skewMs: 30_000 };
 
-const base = (id: string): Attempt => ({
-  ref: { runId: "run-1", dispatchId: `d-${id}`, itemId: `T-${id}`, attemptId: id },
-  purpose: "work",
-  role: "dev",
-  actor: "agent-7",
-  model: "model-x",
-  state: "issued",
-  at: at(0),
-  inputDigest: D,
-  profileRevision: D,
-  workflowRevision: "seq:1",
-  run: 1,
-  lane: "enforced",
-});
+const base = (id: string): Attempt => attemptFixture(id, {}, `T-${id}`);
 const launch = { startedAt: at(0), tableId: "table-1", deadlineAt: at(3600) };
 /** A running attempt; its lease ends 120 s after the start of the test. */
 const running = (id: string, holder: string, token: number, until = at(120)): Attempt => ({
@@ -46,13 +34,7 @@ const lost = (id: string, over: Partial<Attempt> = {}): Attempt => ({
   outcome: "unknown",
   ...over,
 });
-const recordOf = (...attempts: Attempt[]): IntegratedRecord => ({
-  v: 1,
-  runId: "run-1",
-  fence: 5,
-  attempts: Object.fromEntries(attempts.map((a) => [a.ref.attemptId, a])),
-  ledger: { lines: {} },
-});
+const recordOf = (...attempts: Attempt[]): IntegratedRecord => recordFixture(attempts, 5);
 const refusals = (r: Answer<unknown>) => (r.ok ? [] : r.refusals.map((x) => `${x.code} ${x.path}`));
 const leases = (r: IntegratedRecord) =>
   Object.values(r.attempts).map((a) => a.lease && [a.lease.holder, a.lease.token, a.lease.until]);
