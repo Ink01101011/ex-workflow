@@ -11,7 +11,6 @@ import type { Brief, Methodology, WorkflowState } from "../core/types.ts";
 import { authorizationsOf, type AuthorizationSetup } from "../interface/authorization-current.ts";
 import { consumeAuthorization } from "../interface/authorization.ts";
 import { recordDispatch } from "../interface/evidence-state.ts";
-import { untrustedPasses } from "../interface/untrusted-passes.ts";
 import {
   actorProblem,
   heldTokens,
@@ -24,6 +23,7 @@ import { blockerProblems, openBlockers } from "./blocked.ts";
 import { settleLeft } from "./charge.ts";
 import { currentOf, envelopeOf, setupOf, workersOfItem } from "./current.ts";
 import { askGrant, closeStale } from "./grants.ts";
+import { guardProblems, passProblems } from "./guard.ts";
 import { trustStart } from "./ingest.ts";
 import { ATTEMPT_MS } from "./limits.ts";
 import type { IntegratedOptions } from "./options.ts";
@@ -442,23 +442,10 @@ export function planLaunch<N extends string>(
   const { options, facts, now } = input;
   if (instantAfter(now, 0) === undefined)
     return { answer: refused("invalid-shape", "/now", "the clock gave no UTC instant") };
-  const host = hostProblems(facts, options);
-  if (host.length) return { answer: { ok: false, refusals: host } };
-  const { evidence, trustedHosts } = options;
-  const trustFrom = trustStart(state, options, input.sha256);
-  const passes =
-    evidence === "none" ? [] : untrustedPasses(state, { ...evidence, trustedHosts }, trustFrom);
-  if (passes.length)
-    return {
-      answer: {
-        ok: false,
-        refusals: passes.map(({ item, gate, seq }) => ({
-          code: "untrusted-pass" as const,
-          path: `/events/${seq}`,
-          message: `item "${item}" passed gate "${gate}" at seq:${seq} without trusted evidence`,
-        })),
-      },
-    };
+  const early = [...guardProblems(state, options), ...hostProblems(facts, options)];
+  if (early.length) return { answer: { ok: false, refusals: early } };
+  const passes = passProblems(state, options, trustStart(state, options, input.sha256));
+  if (passes.length) return { answer: { ok: false, refusals: passes } };
   const read = readRecord(state);
   if (!read.ok) return { answer: read };
   const grants = authorizationsOf(state);

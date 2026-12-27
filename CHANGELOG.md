@@ -5,6 +5,7 @@
 **Added, experimental**
 
 - `ex-workflow/integrated` (`@experimental`): a runtime that drives your own host through ports. It plans, starts each run once, reads the receipt, books the result and the cost, and asks a person when nobody knows how a run ended. `runIntegrated`, `recoverIntegrated`, `answerPending`, `cancelAttempt`, `requestEffect`, `authorizeEffect`, `revokeGrant`, `verifyAgain`, `recordArtifact`, and Node ports for the store, clock, ids and digest. Names and shapes may change in any release. It has only run against a fake host, which shows its decisions and not that a host enforces them. See [the guide](docs/guide/integrated.md) (#62).
+- `ex-workflow/profiles` (`@experimental`): practice profiles as data, for all six methodologies. A profile names what a class of work has to show: checks on a pinned harness, reviews, approvals, each from a risk level on. `recordPlan` freezes the plan of an item before it starts, and `withProfiles` asks for it at the start, at the gate and when a person approves. At high risk an independent security review and a person are always asked. `profileGuard` gives the same to the integrated runtime. Names and shapes may change in any release; proven on a fake host only. See [the guide](docs/guide/profiles.md) (#63).
 
 Compatibility: opt-in. The other entries keep their names and sizes, a state written by any earlier release loads unchanged, and there is no new dependency.
 

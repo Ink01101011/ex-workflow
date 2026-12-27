@@ -10,6 +10,7 @@ import type { Methodology, WorkflowState } from "../core/types.ts";
 import { EVIDENCE_KEY } from "../interface/evidence-state.ts";
 import { readExt } from "../interface/ext.ts";
 import { attemptsOf } from "./attempts.ts";
+import { guardOf } from "./guard.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts } from "./ports.ts";
 import { refused, type IntegratedRecord, type Refusal } from "./record.ts";
@@ -76,9 +77,11 @@ export function hostProblems<N extends string>(
   if (typeof facts.tableId !== "string" || !ID.test(facts.tableId))
     bad("/facts/tableId", "the host names no table of keys");
   const version = negotiateContractVersion(facts.contractVersions);
+  // a guard may name more actions than the operator
+  const policy = guardOf(options)?.policy(options.policy) ?? options.policy;
   if (!version.ok) bad("/facts/contractVersions", version.rejections[0]!.message);
   if (
-    Object.keys(options.policy?.actions ?? {}).length &&
+    Object.keys(policy?.actions ?? {}).length &&
     facts.grants !== "enforced" &&
     options.advisory !== true
   )

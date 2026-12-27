@@ -14,7 +14,7 @@ export { fileStore, nodeClock, nodeIds, nodeDigest } from "./node-ports.ts";
 export { CONTRACT_VERSION } from "../common/adlc/version.ts";
 
 export type * from "./ports.ts";
-export type { IntegratedOptions } from "./options.ts";
+export type { EvidenceGuard, IntegratedOptions } from "./options.ts";
 export type {
   Answer,
   Attempt,
