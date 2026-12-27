@@ -23,6 +23,7 @@ import { addEvidence } from "../src/core/items/evidence.ts";
 import { moveItem } from "../src/core/items/move.ts";
 import { addItem, editItem, getItem } from "../src/core/items/record.ts";
 import { init } from "../src/core/methodology.ts";
+import { appendEvent } from "../src/core/state.ts";
 import type { Methodology, MethodologyName, Role, WorkflowState } from "../src/core/types.ts";
 import {
   authorizationsOf,
@@ -46,6 +47,7 @@ import {
   withTrustedEvidence,
   type TrustedEvidenceOptions,
 } from "../src/interface/trusted-evidence.ts";
+import { untrustedPasses } from "../src/interface/untrusted-passes.ts";
 import { kanban } from "../src/methodologies/kanban/index.ts";
 import { scrum } from "../src/methodologies/scrum/index.ts";
 import { runCase, type Base, type Case } from "./support/adlc-case-runner.ts";
@@ -346,12 +348,12 @@ for (const flow of flows) {
       to,
       at(4),
     );
-  const subject = (s: State, commit = COMMIT) => {
+  const subject = (s: State, commit = COMMIT, stage: "delivered" | "integrated" = "delivered") => {
     const input = {
       item: "T-1",
       commit,
       artifactDigest: ARTIFACT,
-      stage: "delivered" as const,
+      stage,
       hostId: "host-1",
       by: DOER,
     };
@@ -391,7 +393,8 @@ for (const flow of flows) {
   };
   const check = (s: State, change?: (r: Loose) => void) =>
     value(report(s, "test-run", DOER, change)).state;
-  const review = (s: State, who = QA) => value(report(s, "review", who)).state;
+  const review = (s: State, who = QA, change?: (r: Loose) => void) =>
+    value(report(s, "review", who, change)).state;
   const assess = (s: State, level: string) =>
     addEvidence(
       s,
@@ -487,7 +490,199 @@ for (const flow of flows) {
       "positive control",
     );
   });
+
+  test(`N100 ${name}: a low assessment of the first delivery does not cover the second`, () => {
+    const other = "b".repeat(40);
+    const onOther = (r: Loose) => (r.evidence[0].commit = other);
+    const s = check(subject(assess(subject(inReview()), "low"), other), onOther);
+    unmet(() => pass(s), /"review" is missing/);
+    assert.ok(passedOn(pass(assess(s, "low"))), "assessed again");
+  });
+
+  for (const level of ["low", "high"])
+    test(`P25 ${name}: a ${level} item goes to the end through rework, a merge and a rejection`, () => {
+      const back = name === "kanban" ? "dev" : "sprint";
+      const options = { ...OPTIONS, integratedGates: ["release"] };
+      const using = withTrustedEvidence(m, options);
+      const gate = {
+        id: "release",
+        requires: ["human" as const],
+        evidence: [],
+        onFail: { action: "return-to" as const, stage: back },
+      };
+      let s = start();
+      s = { ...s, stages: s.stages.map((x) => (x.id === "review" ? { ...x, gate } : x)) };
+      const worker = () =>
+        getItem(s, "T-1").role === doer ? DOER : { ...QA, role: getItem(s, "T-1").role! };
+      const end = (over: object = {}) => {
+        const produced = ["test-output", "review"].map((kind) => ({ kind, ref: "x" }));
+        s = finish(s, using, "T-1", worker().role, { produced, ...over });
+      };
+      const take = () => {
+        const to = getItem(s, "T-1").stage === "review" ? "qa" : doer;
+        if (getItem(s, "T-1").status !== "in_progress") {
+          const place = getItem(s, "T-1").stage === "sprint" ? { stage: "in_progress" } : {};
+          if (getItem(s, "T-1").role !== to) s = editItem(s, "T-1", { role: to }, "system", at(4));
+          s = moveItem(s, "T-1", { ...place, status: "in_progress" }, to, at(4));
+        }
+        s = send(s, worker());
+      };
+      const build = () => {
+        for (let i = 0; i < 4 && getItem(s, "T-1").stage !== "review"; i++) {
+          if (getItem(s, "T-1").stage === "ready")
+            s = moveItem(s, "T-1", { stage: "dev", status: "todo" }, "system", at(4));
+          take();
+          end();
+        }
+        assert.equal(getItem(s, "T-1").stage, "review");
+      };
+      const other = (r: Loose) => (r.evidence[0].commit = "b".repeat(40));
+      build();
+      s = review(assess(check(subject(s)), level));
+      take();
+      end({ verdict: "rework" });
+      build();
+      // the second delivery, merged and verified again
+      s = subject(subject(s, "b".repeat(40)), "b".repeat(40), "integrated");
+      s = review(assess(check(s, other), level), QA, other);
+      take();
+      end();
+      s = decide(s, s.pending[0]!.id, "reject", "human", "no", at(4), using);
+      assert.equal(getItem(s, "T-1").stage, back);
+      build();
+      s = review(assess(check(s, other), level), QA, other);
+      take();
+      end();
+      s = decide(s, s.pending[0]!.id, "approve", "human", "ok", at(4), using);
+      assert.equal(getItem(s, "T-1").status, "done");
+      assert.deepEqual(untrustedPasses(deepFreeze(s), options), []);
+    });
 }
+
+// ---- what no trusted pass covers (D44) ------------------------------------
+
+test("N108: the next sprint brings an item back behind its gate; with a new subject it is listed", () => {
+  const m = withTrustedEvidence(scrum(), OPTIONS);
+  const config = {
+    sprintBudget: { tokens: 300_000 },
+    productGoal: "ship",
+    definitionOfDone: [],
+  };
+  const gate = { id: "release", requires: [], evidence: [], onFail: { action: "block" as const } };
+  const c = m.validateConfig(config);
+  const roles = [...m.defaultRoles(c), ...EXTRA];
+  const stages = m.defaultStages(c).map((x) => (x.id === "in_progress" ? { ...x, gate } : x));
+  let s: State = init({ methodology: m, config, stages, roles, now: at(0) }).state;
+  for (const id of ["T-1", "T-2"])
+    s = addItem(s, { id, title: id, acceptance: ["A"], weight: 1 }, "product-owner", at(0));
+  const plan = (x: State, items: string[], goal = "g") =>
+    m.ceremonies["plan"]!(x, { by: "scrum-master", now: at(5), goal, items }).state;
+  s = next(plan(s, ["T-1"]), m, { now: at(1), fallbackTokensPerWeight: 100 }).state;
+  const worker = { role: "developer", actor: "agent-7" };
+  const ref = (attemptId: string) => ({
+    runId: "run-1",
+    dispatchId: "d-1",
+    itemId: "T-1",
+    attemptId,
+  });
+  s = value(recordDispatch(s, { attempt: ref("a-1"), worker }, at(1)));
+  const deliver = (x: State, commit: string) =>
+    value(
+      recordSubject(
+        x,
+        {
+          item: "T-1",
+          commit,
+          artifactDigest: ARTIFACT,
+          stage: "delivered",
+          hostId: "host-1",
+          by: worker,
+        },
+        HOSTS,
+        at(2),
+      ),
+    );
+  s = deliver(s, COMMIT);
+  const d = sampleDispatch();
+  const a = sampleAttempt();
+  const r = sampleReport() as unknown as Loose;
+  for (const x of [d.identity, r.identity]) Object.assign(x, worker, { attemptId: "a-2" });
+  a.ref.attemptId = "a-2";
+  d.reservation.key = "run-1/d-1/a-2";
+  d.revisions.workflowRevision = `seq:${s.events.at(-1)!.seq}`;
+  Object.assign(r.evidence[0], { kind: "test-run", attemptId: "a-2", harnessDigest: HARNESS });
+  delete r.evidence[0].verifier;
+  s = value(recordDispatch(s, { attempt: ref("a-2"), worker }, at(2)));
+  const ctx = { dispatch: d, attempt: a, trustedHosts: HOSTS };
+  s = value(acceptExecution(s, r as never, ctx, at(2))).state;
+  const data = { level: "low", factors: [] };
+  s = addEvidence(s, "T-1", { kind: "risk-assessment", ref: "r", by: "assessor", data }, at(3));
+  s = finish(s, m, "T-1", "developer", {});
+  assert.equal(getItem(s, "T-1").stage, "review");
+  s = m.ceremonies["review"]!(s, { by: "human", now: at(4) }).state;
+  s = m.ceremonies["retro"]!(s, { by: "scrum-master", now: at(4) }).state;
+  assert.equal(getItem(s, "T-1").stage, "backlog");
+
+  const resumed: [string, (x: State) => State][] = [
+    ["plan", (x) => plan(x, ["T-1"], "g2")],
+    [
+      "commit",
+      (x) =>
+        m.ceremonies["commit"]!(plan(x, ["T-2"], "g2"), {
+          by: "product-owner",
+          now: at(6),
+          items: ["T-1"],
+          goalImpact: "none",
+        }).state,
+    ],
+  ];
+  for (const [name, resume] of resumed) {
+    const clean = resume(deepFreeze(s));
+    assert.equal(getItem(clean, "T-1").stage, "review", name);
+    assert.deepEqual(untrustedPasses(clean, OPTIONS), [], name);
+    const other = resume(deepFreeze(deliver(s, "b".repeat(40))));
+    assert.equal(getItem(other, "T-1").stage, "review", name);
+    assert.deepEqual(
+      untrustedPasses(other, OPTIONS).map((x) => `${x.item} ${x.gate}`),
+      ["T-1 release"],
+      name,
+    );
+  }
+});
+
+/** A kanban board whose review stage has the gate, with T-1 as given. */
+const board = (item: object = {}): State => {
+  const m = withTrustedEvidence(kanban(), OPTIONS);
+  const c = m.validateConfig({});
+  const gate = { id: "release", requires: [], evidence: [], onFail: { action: "block" as const } };
+  const stages = m.defaultStages(c).map((x) => (x.id === "review" ? { ...x, gate } : x));
+  const roles = [...m.defaultRoles(c), ...EXTRA];
+  const s: State = init({ methodology: m, config: {}, stages, roles, now: at(0) }).state;
+  return addItem(s, { id: "T-1", title: "t", ...item }, "human", at(0));
+};
+const listed = (s: State) =>
+  untrustedPasses(deepFreeze(s), OPTIONS).map((x) => `${x.item} ${x.gate}`);
+
+test("N109: an item added behind the guarded gate is listed", () => {
+  assert.deepEqual(listed(board({ stage: "done" })), ["T-1 release"]);
+  assert.deepEqual(listed(board({ stage: "review" })), []);
+});
+
+test("N110: a change request that ends without an approved decision is listed", () => {
+  const s = board({ type: "change-request" });
+  const done = moveItem(s, "T-1", { stage: "done", status: "done" }, "human", at(1));
+  assert.deepEqual(listed(done), ["T-1 release"]);
+  const decided = (decision: string) =>
+    appendEvent(done, "change.decided", "human", { change: "T-1", decision }, at(1));
+  assert.deepEqual(listed(decided("reject")), ["T-1 release"]);
+  assert.deepEqual(listed(decided("approve")), []);
+});
+
+test("N111: an edit that sets the stage or the status is listed", () => {
+  for (const patch of [{ stage: "done" }, { status: "done" }])
+    assert.deepEqual(listed(editItem(board(), "T-1", patch as object, "human", at(1))), ["T-1 ?"]);
+  assert.deepEqual(listed(editItem(board(), "T-1", { title: "u" }, "human", at(1))), []);
+});
 
 function finish(s: State, m: Methodology, item: string, by: string, over: object): State {
   const handoff = {

@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WorkflowError } from "../core/errors.ts";
-import { trustedOptions, type TrustedEvidenceOptions } from "./trusted-evidence-options.ts";
+import {
+  gateSettings,
+  trustedOptions,
+  type TrustedEvidenceOptions,
+} from "./trusted-evidence-options.ts";
 
 type Loose = Record<string, any>;
 const HARNESS = `sha256:${"d".repeat(64)}`;
@@ -109,4 +113,55 @@ test("highRisk: requirements and factors are checked", () => {
   for (const irreversibleFactors of [[], [""], "irreversible"])
     refused(high({ irreversibleFactors }), /irreversibleFactors/);
   for (const h of [null, [], { level: [] }]) refused(high(h), /highRisk/);
+});
+
+test("P23: the settings of a gate have one order and only what decides for it", () => {
+  const second = `sha256:${"0".repeat(64)}`;
+  const one = {
+    gates: ["release", "deploy"],
+    checks: [
+      { kind: "test-run", harness: [HARNESS, second] },
+      { kind: "lint", harness: [HARNESS] },
+    ],
+    review: { kind: "review" },
+    trustedHosts: ["host-2", "host-1"],
+    integratedGates: ["deploy"],
+    highRisk: {
+      levels: ["critical" as const, "medium" as const, "high" as const],
+      requires: ["human" as const, { capability: "review" as const }],
+      irreversibleFactors: ["b", "a"],
+    },
+  };
+  const other = {
+    gates: ["release"],
+    checks: [
+      { kind: "lint", harness: [HARNESS, HARNESS] },
+      { kind: "test-run", harness: [second, HARNESS] },
+    ],
+    review: { kind: "review" },
+    trustedHosts: ["host-1", "host-2", "host-1"],
+    highRisk: {
+      levels: ["medium" as const, "high" as const, "critical" as const],
+      requires: [{ capability: "review" as const }, "human" as const],
+      irreversibleFactors: ["a", "b"],
+    },
+  };
+  const settings = gateSettings(trustedOptions(one, "who"), "release");
+  assert.deepEqual(settings, {
+    checks: [
+      { kind: "lint", harness: [HARNESS] },
+      { kind: "test-run", harness: [second, HARNESS] },
+    ],
+    review: "review",
+    hosts: ["host-1", "host-2"],
+    integrated: false,
+    high: "medium",
+    requires: ["human", "role:review"],
+    factors: ["a", "b"],
+  });
+  assert.equal(
+    JSON.stringify(gateSettings(trustedOptions(other, "who"), "release")),
+    JSON.stringify(settings),
+  );
+  assert.equal(gateSettings(trustedOptions(one, "who"), "deploy").integrated, true);
 });

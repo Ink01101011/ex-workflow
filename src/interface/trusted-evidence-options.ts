@@ -34,6 +34,18 @@ export interface TrustedEvidenceSettings extends Required<TrustedEvidenceOptions
   highRisk: Required<NonNullable<TrustedEvidenceOptions["highRisk"]>>;
 }
 
+/** What a pass of one gate was given under: `gate.trusted` keeps it, in a fixed order. */
+export interface GateSettings {
+  checks: { kind: string; harness: string[] }[];
+  review: string;
+  hosts: string[];
+  integrated: boolean;
+  /** The lowest level that counts as high. */
+  high: RiskLevel;
+  requires: string[];
+  factors: string[];
+}
+
 type Obj = Record<string, unknown>;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -138,4 +150,22 @@ export function trustedOptions(options: unknown, who: string): TrustedEvidenceSe
         : texts(h.irreversibleFactors, "highRisk.irreversibleFactors");
     return { levels: levels as RiskLevel[], requires, irreversibleFactors };
   }
+}
+
+// no Array#toSorted: it needs Node 20
+// oxlint-disable-next-line unicorn/no-array-sort
+const set = (xs: readonly string[]) => [...new Set(xs)].sort();
+
+/** The settings that decide for `gate`; equal for two options that only differ in their order. */
+export function gateSettings(o: TrustedEvidenceSettings, gate: string): GateSettings {
+  const checks = new Map(o.checks.map((c) => [c.kind, set(c.harness)]));
+  return {
+    checks: set([...checks.keys()]).map((kind) => ({ kind, harness: checks.get(kind)! })),
+    review: o.review.kind,
+    hosts: set(o.trustedHosts),
+    integrated: o.integratedGates.includes(gate),
+    high: RISK_LEVELS.find((l) => o.highRisk.levels.includes(l))!,
+    requires: set(o.highRisk.requires.map((q) => (q === "human" ? q : `role:${q.capability}`))),
+    factors: set(o.highRisk.irreversibleFactors),
+  };
 }
