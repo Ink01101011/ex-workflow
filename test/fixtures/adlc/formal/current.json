@@ -1,0 +1,417 @@
+{
+  "name": "current",
+  "off": "current",
+  "breaks": "EvidenceBehindSuccess",
+  "models": {
+    "Lifecycle.tla": "8f8ee42b385fc803670dd5c9b98351f43512691cee0417174ce49197ff1f0332",
+    "Broken.tla": "7491d62185c4a1b077e2c912a342df4945dde1de682601f3339aef0ae7aec796",
+    "Lifecycle.cfg": "e7eb11d14b0add1ed165c06f1f02efaf40c8f0ced07d97d8db9ddaa8ac68c1e0"
+  },
+  "product": {
+    "at": 14,
+    "spec": "C5 N58, X45: evidence about the text of before opens no gate",
+    "says": ["is stale (edited)"],
+    "leaves": {}
+  },
+  "steps": [
+    {
+      "action": "Dispatch",
+      "with": { "r": "r1", "i": "i1", "a": 1, "who": "x" },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "issued",
+            "outcome": "none",
+            "start": "requested",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Decide",
+      "with": { "a": 1, "grant": "start", "word": "issued" },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "issued",
+            "outcome": "none",
+            "start": "issued",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Launch",
+      "with": { "r": "r1", "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Send",
+      "with": { "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "HostStart",
+      "with": { "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "HostEnd",
+      "with": { "a": 1, "end": "completed", "trusted": true, "known": true },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Commit",
+      "with": { "r": "r1", "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "todo", "stage": "review" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Dispatch",
+      "with": { "r": "r1", "i": "i1", "a": 2, "who": "y" },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "review" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          },
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "none",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Send",
+      "with": { "a": 2 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "review" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          },
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "none",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "HostStart",
+      "with": { "a": 2 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "review" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          },
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "none",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "HostEnd",
+      "with": { "a": 2, "end": "completed", "trusted": true, "known": true },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "review" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          },
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "none",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Commit",
+      "with": { "r": "r1", "a": 2 },
+      "after": {
+        "items": {
+          "i1": { "status": "awaiting_human", "stage": "gate" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          },
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "none",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "EditSpec",
+      "with": { "i": "i1" },
+      "after": {
+        "items": {
+          "i1": { "status": "awaiting_human", "stage": "gate" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          },
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "none",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "ApproveGate",
+      "with": { "i": "i1" },
+      "after": {
+        "items": {
+          "i1": { "status": "done", "stage": "gate" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          },
+          {
+            "state": "ended",
+            "outcome": "accepted",
+            "start": "none",
+            "effect": "none",
+            "receipt": true,
+            "charges": 1,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    }
+  ]
+}
