@@ -325,13 +325,13 @@ When nobody saw it end (outcome `unknown`, or `left` without a receipt), the tex
 | Reservation | The number the planner admits the item with: `tokensOf(item)`, else `estimateTokens` with the methodology's mode and fallback, rounded up to a whole token. Wall clock: `attemptMs`, default 3,600,000; it sets `deadlineAt`. |
 | Admission | `next()` and `preview()` get the methodology through `withHeldTokens`: `reservedTokens` becomes the larger of the methodology's own value and the tokens the ledger holds, for queued, running and verify attempts. The larger, not the sum: both count the same runs. |
 | Known usage | `usageToAccounting`. No start or end time in the report: `startedAt` and `observedAt` are used. |
-| Unknown usage | D3. Model: the one of the usage, else the one the attempt was asked to use, so `drive`'s model list can judge it. |
+| Unknown usage | D3. Figures, also estimated ones, that the reporting trusted host does not attest are unknown usage. Model: the one of the usage, else the one the attempt was asked to use, so `drive`'s model list can judge it. |
 | Measured 0 tokens | A line of 0 marked `estimate`, which the engine requires. In `drive`, whose book has no such run, it is unknown usage. |
 | Never started, denied | `release`: 0 tokens, no turn, no line. |
 | Verify attempt | `complete()` cannot book it: the item is not in progress. A line is added to the item and charged, with one turn, to the iteration that carries it; unknown usage as D3. It is refused when its reservation does not fit in what is left after spent and held tokens. |
-| Late usage | A trusted report for an attempt that ended as `unknown` or `left`, with actual usage: the line is corrected once with `correctAccounting`; the ledger line gets the usage. The item does not move. Any other receipt of an ended attempt books nothing. |
-| Sealed after its end | A launched attempt that ended as `unknown` or `left` and was charged its reservation, and that the host then seals (same `tableId`): it never ran. Its line goes to 0 tokens and stays marked `estimate`, the same tokens go off the iteration that carries it, and an `accounting.corrected` event says so. The turn stays counted. `correctAccounting` refuses a line of 0, so the runtime does this itself, as it adds the line of a verify attempt. In `drive`, whose ceremony refuses 0 too, the charge stays (section 17). |
-| Item left | An attempt that was still `issued` only releases its reservation. One that was launched raises the question of D4 in the same write, whatever ended the run (a release, a sprint cancel), unless the item is closed. Outside `drive`: a line of the reservation, marked `estimate`, is added and its tokens are charged to the iteration that carried the item; a turn too when no `item.released` event counted one. In `drive` its own book has charged the run; late usage goes through its ceremony `usage`. |
+| Late usage | One rule, one function (`chargeLate`): **the first receipt that arrives after an attempt ended as `unknown` or `left` may replace the reservation it was charged, once; nothing is ever added.** It needs `actual` usage that the reporting trusted host attests. The accounting line is corrected with `correctAccounting` (in `drive` through its ceremony `usage`; measured 0 tokens as in the row below), the ledger line keeps its key and state and gets the reported usage, and the digest is stored as `late`. The item does not move. Usage that is `unknown` or `estimated` keeps the reservation, and that receipt was the first one: a second, different one changes nothing. A line that a person has corrected stays as that person left it; only the ledger gets the usage. A model that the job of `drive` does not allow is booked as the model that was asked for. In `drive`, 0 tokens or a closed job keep the reservation. Any other receipt of an ended attempt books nothing. |
+| Sealed after its end | A launched attempt that ended as `unknown` or `left` and was charged its reservation, and that the host then seals (same `tableId`): it never ran. Its line goes to 0 tokens and 0 duration and stays marked `estimate`, the ledger line becomes `released`, the same tokens go off the iteration that carries it, and an `accounting.corrected` event says so. The turn stays counted. `correctAccounting` refuses a line of 0, so the runtime does this itself, as it adds the line of a verify attempt. In `drive`, whose ceremony refuses 0 too, the charge stays (section 17). |
+| Item left | An attempt that was still `issued` only releases its reservation. One that was launched raises the question of D4 in the same write, whatever ended the run (a release, a sprint cancel), unless the item is closed. Outside `drive`: a line of the reservation, marked `estimate`, is added and its tokens are charged to the iteration that carried the item; a turn too when no `item.released` event counted one. In `drive` its own book has charged the run; late usage goes through its ceremony `usage`. A run that another hand completed has the line of that completion and gets no second one. A run that the engine has not recorded yet (a blocker, a question) is recorded with the engine's own `item.released`, so its turn is counted once, now or later. |
 | Disagreement | A person may correct a line later. `state.accounting` then wins; the ledger keeps what the runtime booked. |
 | Overrun | A run may use more than it reserved. All of it is charged; the next admission sees it. |
 
@@ -367,7 +367,7 @@ export type MethodologyAt<N extends string = string> = (now: Timestamp) => Metho
 
 **`planLaunch`**, in this order, all in one state:
 
-1. `untrustedPasses` since `trustSince` is not empty: `untrusted-pass`, nothing is planned. A person looks, and the operator moves `trustSince` on.
+1. `untrustedPasses` since `trustStart` (`ingest.ts`: `trustSince`, or the end of the last commit that was clean) is not empty: `untrusted-pass`, nothing is planned. A person looks, and the operator moves `trustSince` on.
 2. Settle the answers of persons (section 3), then the attempts whose item left.
 3. For each item with an open grant: `supersedeStale` with its present texts. A record in `superseded` with `started: true` (also from `requestAuthorization` in step 6) is treated as a revoke after use: cancel the attempt and reconcile (section 7, W7).
 4. For each queued attempt, oldest first: build `Current` from the **stored** attempt and the present texts, call `consumeAuthorization` with `purpose: "start"`. Accepted: launch it. Refused while the request is still open: leave it. Closed by a plain `decide()` that approved: a new request with a new grant id. Refused otherwise: `denied`, as in section 3.
@@ -383,9 +383,9 @@ The setup, `Current`, `workers` and the dispatch envelope for every call of C5 a
 
 1. The attempt has this receipt digest: `already`.
 2. Read the report with `readContractDocument`. `receipt.artifact` is there: `recordSubject` with `by` the actor and role of the attempt, and stage `delivered`, or with the stage of the present subject when commit and digest are the same (a check after the merge must not take `integrated` back; who delivered it stays). Then `acceptExecution` with the envelope rebuilt from the attempt, the stored attempt, `trustedHosts` and `receipt.scope`. It runs `checkReport` against the subject. `receipt.artifact` is missing, or `recordSubject` refuses it: `acceptExecution` is not called, and the result is refused *about the evidence*; an older subject must not vouch for this run.
-3. Sort the refusals. *About the evidence*: `stale-evidence`, `wrong-artifact`, any code at or below `/evidence`, at `/scope` or `/subject`. The run is over and its result is not accepted. *About the usage*: `forged-attestation` at `/usage/provenance`: usage is unknown. *Any other*, also a document that cannot be read: this is no report of this attempt. Note it (D8), change nothing else, and treat the receipt as not there: after `receiptGraceMs` the attempt is unknown (W6).
-4. The attempt has ended (this is checked before step 2; the report is read only for its usage): book late usage if section 5 allows it, `late`. Else store the digest as `late` and book nothing, `seen`; a report that cannot be read or is foreign too. A second one with another digest is counted in `refused`, also `seen`. After that write the receipt is acknowledged. An attempt that the state does not know: `ignored`, nothing is written, and it is **not** acknowledged (section 17).
-5. End the run:
+3. Sort the refusals. *About the evidence*: `stale-evidence`, `wrong-artifact`, any code at or below `/evidence`, at `/scope` or `/subject`, and `/item/status` (a closed item takes no evidence). The run is over and its result is not accepted. *About the usage*: `forged-attestation` at `/usage/provenance`: usage is unknown. *Any other*, also a document that cannot be read: this is no report of this attempt, also when its evidence is refused too. Note it (D8), change nothing else, and treat the receipt as not there: after `receiptGraceMs` the attempt is unknown (W6).
+4. First of all `settleLeft` runs. If it ends this attempt and the receipt brings usage, that is one commit: the attempt gets the digest as its `receipt`, the line gets the figures, and the question does not warn of a run that may be alive. The attempt has ended (this is checked before step 2; the report is read only for its usage): book late usage if section 5 allows it, `late`. Else store the digest as `late` and book nothing, `seen`; a report that cannot be read or is foreign too. A second one with another digest is counted in `refused`, also `seen`. After that write the receipt is acknowledged. An attempt that the state does not know: `ignored`, nothing is written, and it is **not** acknowledged (section 17).
+5. End the run. Before it, each permitted effect gets its result from `receipt.effects`; a missing or unclear one is `unknown`. After it, `untrustedPasses` is asked; when it finds none, the last event position is stored in `state.ext["integrated-trust"]` with a digest of the guard (`evidence` and `trustedHosts`). `trustStart` gives the position to ask from: the larger of `trustSince` and the stored one, which counts only for the same guard.
 
 | Report | Handoff given to `complete()` | Outcome | Asks a person |
 |---|---|---|---|
@@ -396,7 +396,7 @@ The setup, `Current`, `workers` and the dispatch envelope for every call of C5 a
 | `crashed`, `timed-out` | made here, `partial` | `not-accepted` | yes |
 | `cancelled` | made here, `partial` | `cancelled` | yes |
 
-If `complete()` refuses the agent's handoff (gate, policy, shape), the runtime books it as `partial` with the refusal in the notes: `not-accepted`, and a person is asked. The run was real, so it is paid. If `complete()` refuses that too because of the model that ran, the requested model is named and the real one goes in the notes. If it still refuses: `engine-refused`, nothing is written, the reservation stays held, and the run loop reports it.
+If `complete()` refuses the agent's handoff (gate, policy, shape), the runtime books it as `partial` with the refusal in the notes: `not-accepted`, and a person is asked. The run was real, so it is paid. If `complete()` refuses that too because of the model that ran, the requested model is named and the real one goes in the notes. If it still refuses: `engine-refused`, nothing is written, the reservation stays held, and the run loop reports it. A handoff that names another item is never given to `complete()`: it would end the run of that item; it is booked as `partial` too. Times of the report are kept between the launch and now.
 
 A handoff made here has `produced: []`: the agent's claims do not become evidence. `recordSubject`, `acceptExecution`, `complete()` and the charge are one write (C5 section 11, point 6). Evidence that C5 accepted stays in its book when the engine then refuses the handoff.
 
@@ -726,12 +726,15 @@ export type ReportReading =
   | { kind: "foreign"; refusals: Refusal[] };
 /** recordSubject, acceptExecution and the sorting of section 6, step 3; the state has the books of C5 updated */
 export function readReport<N extends string>(state: WorkflowState<N>, receipt: Receipt, attempt: Attempt, input: UseInput<N>): { state: WorkflowState<N>; reading: ReportReading };
+/** the usage of a receipt that came after the end; undefined when it is no report of the attempt */
+export function readLateUsage<N extends string>(state: WorkflowState<N>, receipt: Receipt, attempt: Attempt, input: UseInput<N>): Usage | undefined;
 // charge.ts
 export function lineFor(attempt: Attempt, usage: Usage, reserved: number, times: { startedAt: Timestamp; endedAt: Timestamp }, drive: boolean): Accounting;
 export function chargeBeside<N extends string>(state: WorkflowState<N>, attemptId: ContractId, line: Accounting, turn: boolean): WorkflowState<N>; // `left` and verify attempts
+/** the rule "Late usage" of section 5; the given state when there is nothing to replace */
 export function chargeLate<N extends string>(state: WorkflowState<N>, methodology: Methodology<unknown, N>, attemptId: ContractId, usage: Usage, now: Timestamp): WorkflowState<N>;
-/** charges, ends as `left`, and asks (X37, X52) */
-export function settleLeft<N extends string>(state: WorkflowState<N>, now: Timestamp): WorkflowState<N>;
+/** charges, ends as `left`, and asks (X37, X52); `seen`: the receipt that told how one of them ended */
+export function settleLeft<N extends string>(state: WorkflowState<N>, now: Timestamp, seen?: { attemptId: ContractId; receipt: Digest }): WorkflowState<N>;
 /** `sealed` for an ended attempt, and its line to 0 (section 5); refused unless `fence` is its `sealToken` */
 export function recordSeal<N extends string>(state: WorkflowState<N>, attemptId: ContractId, fence: number, now: Timestamp): Decision<Attempt, N>;
 // end-run.ts
@@ -740,6 +743,8 @@ export function endVerify<N extends string>(state: WorkflowState<N>, hold: Hold,
 // ingest.ts
 export type Ingested = { kind: "committed" | "already" | "late" | "seen" | "ignored"; attemptId: ContractId };
 export function decideIngest<N extends string>(state: WorkflowState<N>, input: IngestInput<N>): Decision<Ingested, N>;
+/** where `untrustedPasses` has to start (section 6, step 5) */
+export function trustStart<N extends string>(state: WorkflowState<N>, options: IntegratedOptions<N>, sha256: DigestPort["sha256"]): number;
 export function ingestReceipt<N extends string>(ports: HostPorts<N>, options: IntegratedOptions<N>, hold: Hold | undefined, ref: AttemptRef): Promise<Answer<Ingested | { kind: "none" | "lost" }>>;
 
 export type RunEnd =
@@ -890,6 +895,7 @@ Rows of C5 proven here: N28 (first half) by X30, N67 by X29, both in C3-9.
 - A person who approves "plan it again" while an unreachable old run is still alive can have two runs at work. The question says so (section 3), and the old one is fenced when the host answers again.
 - After the state is restored from an older copy, runs launched since then are unknown to it. Their receipts match no attempt and are not acknowledged. A person has to look at them.
 - In `drive` a run that was charged as unknown and is later known never to have started keeps its charge: neither `correctAccounting` nor the ceremony `usage` takes 0 tokens. A person has been asked about it and can see it.
+- In `drive` a run that a person moved out by hand and started again by hand, both before the runtime looked, has no exit in the book of the job: it is `left` and asked about, and only the ledger has its charge.
 - A run that was alive when its host lost the table goes on unseen: nothing reaches it, and its receipt is lost. The question warns of it.
 - A run that costs more than its reservation can pass the budget; it is charged and stops the next admission.
 - An open request for a grant stops every other new unit in `drive` until it is answered: a decision without an item is about the whole job there.
