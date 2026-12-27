@@ -120,9 +120,18 @@ function makersOf(
   return workers && [...workers, ...deliverers(state, item, entry)];
 }
 
+/** The actors of these workers, and everyone who was sent for the item under a role of theirs. */
+function actorsOf(entry: ItemEvidence, made: readonly WorkerActor[]): string[] {
+  const roles = made.map((w) => w.role);
+  return [...made, ...entry.dispatches.map((d) => d.worker)]
+    .filter((w) => roles.includes(w.role))
+    .map((w) => w.actor);
+}
+
 /**
  * The test for the role that assesses the risk of `item` in its stage: it made nothing of the item
- * (D41a). An assessment names no actor, so only roles are compared. When the runs of the authors are
+ * (D41a). An assessment names no actor, so only roles are compared: a role that was
+ * ever sent for the item under an actor of a maker is one of theirs. When the runs of the authors are
  * not all known, every role that was ever at work on the item, or sent to it, counts as a maker.
  */
 export function assessorIn(
@@ -131,12 +140,18 @@ export function assessorIn(
   entry: ItemEvidence,
   reviewKind?: string | readonly string[],
 ): (role: string) => boolean {
-  const made = makersOf(state, item, entry, reviewKind)?.map((w) => w.role) ?? [
+  const made = makersOf(state, item, entry, reviewKind);
+  const sent = entry.dispatches.map((d) => d.worker);
+  if (made) {
+    const actors = actorsOf(entry, made);
+    const theirs = [...made, ...sent.filter((w) => actors.includes(w.actor))].map((w) => w.role);
+    return (role) => !theirs.includes(role);
+  }
+  const known = [
     ...item.transitions.filter((t) => atWork(t.to)).map((t) => t.by),
-    ...entry.dispatches.map((d) => d.worker.role),
-    ...deliverers(state, item, entry).map((w) => w.role),
+    ...[...sent, ...deliverers(state, item, entry)].map((w) => w.role),
   ];
-  return (role) => !made.includes(role);
+  return (role) => !known.includes(role);
 }
 
 /**
@@ -154,9 +169,7 @@ export function independentIn(
   if (!made) return () => false;
   // every role of authorsOf is among them, or authorWorkers had answered undefined
   const roles = made.map((w) => w.role);
-  const actors = [...made, ...entry.dispatches.map((d) => d.worker)]
-    .filter((w) => roles.includes(w.role))
-    .map((w) => w.actor);
+  const actors = actorsOf(entry, made);
   return ({ actor, role }) =>
     Object.hasOwn(state.roles, role) && !roles.includes(role) && !actors.includes(actor);
 }
