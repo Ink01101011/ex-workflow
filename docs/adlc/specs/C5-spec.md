@@ -703,7 +703,7 @@ For C3 (#62):
 6. `acceptExecution`, `complete()` and the charge in one write; keep refused reports and denied uses as own events.
 7. Always pass the wrapped methodology to `complete()` and `decide()`; stop when `untrustedPasses` is not empty.
 8. Offer a way to verify again while an item is `awaiting_human` (N58), without `next()`; otherwise only a rejection leads out.
-9. `started: true` from a revoke, or of a record in `superseded` (`supersedeStale`, `requestAuthorization`): cancel, then reconcile; an unknown outcome waits for a person.
+9. `started: true` from a revoke, or of a record in `superseded` (`supersedeStale`, `requestAuthorization`): cancel, then reconcile; an unknown outcome waits for a person. A record that was superseded only because it ran out (`ended.reason` names `/expiresAt` alone) asks for no cancel: its use was good, and nobody took it back.
 10. In `drive` an open authorization question holds back the start of every unit (D16, security review F3). The runtime has to handle it: ask while other units already run, or answer before it plans, and close stale questions with `supersedeStale`. `dist/drive` must not grow for this.
 11. When `facts` can return to an old value, give `factsChanged` too. The engine knows the events of `drive` only; the frozen base and harness of an experimentation, for example, are facts of the host. Without the hook such a change denies while it lasts, and no longer after it was undone.
 

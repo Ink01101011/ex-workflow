@@ -9,7 +9,7 @@ import { requestCancel } from "./cancel.ts";
 import { settleLeft } from "./charge.ts";
 import { planLaunch } from "./launch.ts";
 import { giveUpLeases, nextSeal, renewLeases, takeOver, type LeaseTimes } from "./lease.ts";
-import { boundPorts, freePlaces, INTERRUPTED, type BoundPorts } from "./limits.ts";
+import { boundPorts, freePlaces, INTERRUPTED, waited, type BoundPorts } from "./limits.ts";
 import { askCancel, isLetGo, observeAttempt, readAndIngest } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts, HostPorts } from "./ports.ts";
@@ -39,8 +39,12 @@ const SKEW_MS = 30_000;
 const POLL_MS = 1_000;
 /** So long an interrupted runner waits for the runs that it asked to stop. */
 const CANCEL_MS = 60_000;
-/** A seal that the host could not hear is asked for again after this time: each try costs a write. */
+/**
+ * A seal that the host could not hear is asked for again after this time: each try costs a write. So is
+ * the cancel of a run that goes on: the host may have lost it after its answer.
+ */
 const RETRY_MS = 60_000;
+const UNREACHABLE_MS = 900_000;
 const MAX_PROBLEMS = 100;
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -62,8 +66,10 @@ interface Runner<N extends string> extends BoundPorts<N> {
   times: LeaseTimes;
   /** ended attempts that this process has asked the host to seal, and when it may ask again */
   sealed: Map<ContractId, number>;
-  /** requested cancels that the host has heard */
-  told: Set<ContractId>;
+  /** requested cancels that the host has answered, and when to ask again */
+  told: Map<ContractId, number>;
+  /** so long a run may go on after its cancel was asked, until a person is told */
+  unreachableMs: number;
   /** problems that a later round does not see again: a report that no attempt could use */
   lasting: Problems;
 }
@@ -153,12 +159,20 @@ async function gather<N extends string>(runner: Runner<N>, problems: Problems): 
   });
 }
 
-/** Ended attempts that nobody saw stop, and that the host has to be asked to seal now. */
-function unsealed(sealed: Runner<string>["sealed"], state: WorkflowState<string>, now: Timestamp) {
+/** Ended attempts that nobody saw stop. */
+function unseen(state: WorkflowState<string>): ContractId[] {
   const record = recordOf(state);
-  const ids = Object.keys(record?.attempts ?? {});
-  const due = (id: ContractId) => Date.parse(now) >= (sealed.get(id) ?? -Infinity);
-  return ids.filter((id) => due(id) && nextSeal(record!, id).ok);
+  return Object.keys(record?.attempts ?? {}).filter((id) => nextSeal(record!, id).ok);
+}
+/** Those that the host has to be asked to seal now. */
+const unsealed = (sealed: Runner<string>["sealed"], state: WorkflowState<string>, now: Timestamp) =>
+  unseen(state).filter((id) => Date.parse(now) >= (sealed.get(id) ?? -Infinity));
+
+/** They may still run, and only a further call books what they really used: also a job that is done says so. */
+function noteUnseen(problems: Problems, state: WorkflowState<string>): void {
+  const message = "it may still run; call again to book its result";
+  for (const id of unseen(state))
+    note(problems, refused("unsupported-host", `/attempts/${id}`, message).refusals);
 }
 
 async function recover<N extends string>(runner: Runner<N>, problems: Problems): Promise<void> {
@@ -177,23 +191,35 @@ async function supervise<N extends string>(
   attempt: Attempt,
   problems: Problems,
 ): Promise<boolean> {
-  const { ports, options, holder, told } = runner;
+  const { ports, options, holder, told, unreachableMs } = runner;
   const { store, clock } = ports;
   const { attemptId } = attempt.ref;
   const { token } = attempt.lease!;
   const { cancel } = attempt;
   return guarded(runner, problems, `/attempts/${attemptId}`, async () => {
-    if (!cancel && Date.parse(clock.now()) >= Date.parse(attempt.deadlineAt!)) {
+    const isLate = (a: Attempt) => Date.parse(clock.now()) >= Date.parse(a.deadlineAt!);
+    if (!cancel && isLate(attempt)) {
       // the next round tells the host
       const ask = { by: "system", reason: "it ran past its deadline" };
-      await updateState(store, (s) => requestCancel(s, attemptId, ask, clock.now()));
+      await updateState<unknown, N>(store, (s) => {
+        // others may have written since: what counts is the attempt that this write replaces
+        const now = attemptsIn(s).find((a) => a.ref.attemptId === attemptId);
+        if (now?.lease?.token !== token || !isLate(now))
+          return { answer: { ok: true, value: undefined } };
+        return requestCancel(s, attemptId, ask, clock.now());
+      });
     }
-    if (cancel && !told.has(attemptId)) {
+    if (cancel && Date.parse(clock.now()) >= (told.get(attemptId) ?? -Infinity)) {
       // what the host makes of it is seen below, and in the next rounds
       const { answer } = await askCancel(ports, attempt, token, cancel.reason);
-      if (answer.kind !== "unreachable") told.add(attemptId);
+      if (answer.kind !== "unreachable") told.set(attemptId, Date.parse(clock.now()) + RETRY_MS);
     }
-    return observeAttempt(ports, options, { attemptId, holder, token });
+    const seen = await observeAttempt(ports, options, { attemptId, holder, token });
+    const alive = seen.ok && seen.value === "running" && cancel;
+    if (!alive || Date.parse(clock.now()) - Date.parse(alive.at) < unreachableMs) return seen;
+    // nobody declares it dead by the clock: it stays as it is, and the next loop asks again
+    const message = "it still runs, long after it was asked to stop";
+    return refused("unsupported-host", "/cancel", message);
   });
 }
 
@@ -352,7 +378,9 @@ async function stopRuns<N extends string>(
   const { clock } = given;
   const late = new AbortController();
   const timer = new AbortController();
-  void clock.wait(CANCEL_MS, timer.signal).then(() => late.abort());
+  const end = () => late.abort();
+  const limit = clock.wait(CANCEL_MS, timer.signal);
+  limit.then(end, end);
   const last: Runner<N> = { ...runner, ...boundPorts(given, limitMs, late.signal) };
   const { store } = last.ports;
   try {
@@ -370,13 +398,33 @@ async function stopRuns<N extends string>(
       if (!open.length) return;
       for (const attempt of open)
         if (!(await supervise(last, attempt, runner.lasting))) stuck.add(attempt.ref.attemptId);
-      await clock.wait(pollMs, late.signal);
+      await waited(clock, pollMs, late.signal);
     }
   } catch (error) {
     if (error !== INTERRUPTED) throw error;
   } finally {
     timer.abort();
   }
+  // a clock that failed is an error, as in the loop
+  await limit;
+}
+
+/**
+ * The open questions as a person has to read them: C5 fixes the stored text of a question about a
+ * grant, which cannot say that the host does not enforce it.
+ */
+function questionsWithLane(state: WorkflowState<string>): PendingHuman[] {
+  const book = authorizationsOf(state);
+  const known = recordOf(state)?.attempts ?? {};
+  return state.pending.map((p) => {
+    const grant = book.ok && book.value.find((r) => r.pendingId === p.id);
+    const attempt = grant ? known[grant.attempt.attemptId] : undefined;
+    if (!attempt || attempt.lane === "enforced") return p;
+    return {
+      ...p,
+      question: `${p.question} Lane: advisory, the host does not enforce the answer.`,
+    };
+  });
 }
 
 const positive = (n: number | undefined, otherwise: number) => (n! > 0 ? n! : otherwise);
@@ -402,7 +450,8 @@ export async function runIntegrated<N extends string>(
     holder,
     times,
     sealed: new Map(),
-    told: new Set(),
+    told: new Map(),
+    unreachableMs: options.unreachableMs! >= 0 ? options.unreachableMs! : UNREACHABLE_MS,
     lasting: new Map(),
   };
   const heart = heartbeat(ports, holder, times);
@@ -428,7 +477,7 @@ export async function runIntegrated<N extends string>(
         break;
       }
       if (last.moved) continue;
-      if (last.moving) await clock.wait(pollMs, signal);
+      if (last.moving) await waited(clock, pollMs, signal);
       else status = statusOf(last.state);
     }
     if (!status && options.onInterrupt === "cancel")
@@ -442,9 +491,10 @@ export async function runIntegrated<N extends string>(
   const state = status ? last!.state : (await store.load()).state;
   const problems: Problems = new Map(last?.problems);
   note(problems, [...runner.lasting.values()]);
+  noteUnseen(problems, state);
   return {
     status: status ?? "stopped",
-    pending: state.pending,
+    pending: questionsWithLane(state),
     skipped: last?.skipped ?? [],
     problems: [...problems.values()],
   };

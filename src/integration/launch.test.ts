@@ -763,13 +763,72 @@ test("a queued attempt whose launch is refused for another reason stays queued w
 test("a text that cannot be made any more denies the queued attempt", () => {
   const options = granted();
   const approved = answer(go(kanbanBoard(["T-1"]), options, 1).state, options, 2);
-  const broken = granted({
-    facts: () => {
-      throw new Error("gone");
-    },
-  });
+  const broken = granted({ facts: () => (() => {}) as never });
   const { plan } = go(approved, broken, 3, { places: 0 });
-  assert.deepEqual(codes(plan.denied[0]!.refusals), ["grant-denied /current/brief"]);
+  assert.deepEqual(codes(plan.denied[0]!.refusals), ["invalid-shape /current/brief/facts"]);
+});
+
+const throwing = (): never => {
+  throw new Error("directory is down");
+};
+test("X65: a callback that throws leaves an approved attempt queued with its grant", () => {
+  const options = granted();
+  const approved = answer(go(kanbanBoard(["T-1"]), options, 1).state, options, 2);
+  for (const name of ["facts", "startGrant"] as const) {
+    const made = planned(approved, granted({ [name]: throwing }), 3, { places: 0 });
+    assert.ok(made.answer.ok);
+    const [{ item, refusals }] = made.answer.value.refused as [{ item: string; refusals: never[] }];
+    assert.deepEqual([item, codes(refusals), made.state], ["T-1", ["engine-refused "], undefined]);
+    // and it starts when the callback works again
+    assert.equal(go(approved, options, 4).plan.orders.length, 1, name);
+  }
+});
+
+test("X65: a callback that throws is about its item only, whichever it is", () => {
+  const board = kanbanBoard(["T-1", "T-2", "T-3"]);
+  const bad = (id: string) => (id === "T-2" ? throwing() : undefined);
+  const callbacks: Record<string, Partial<IntegratedOptions>> = {
+    actorFor: { actorFor: (i) => bad(i.id) ?? "agent-7" },
+    modelFor: { modelFor: (i) => bad(i.id) ?? "model-x" },
+    startGrant: { startGrant: (b) => bad(b.item.id) },
+    kindsFor: { kindsFor: (i) => bad(i.id) },
+    facts: { facts: (_s, i) => bad(i.id) ?? {} },
+  };
+  for (const [name, over] of Object.entries(callbacks)) {
+    const { plan, state } = go(board, optionsFixture(over), 1, { places: 3, capacity: 3 });
+    assert.deepEqual(
+      plan.orders.map((o) => o.envelope.identity.itemId),
+      ["T-1", "T-3"],
+      name,
+    );
+    assert.deepEqual(
+      plan.refused.map((r) => [r.item, codes(r.refusals), r.refusals[0]!.message]),
+      [["T-2", ["engine-refused "], "directory is down"]],
+      name,
+    );
+    assert.equal(state.items["T-2"]!.status, "todo", name);
+  }
+});
+
+test("what throws and is no callback goes to the caller as it is", () => {
+  const newId = (kind: string) => {
+    if (kind === "attempt") throw new Error("no id");
+    return `${kind}-1`;
+  };
+  assert.throws(() => go(kanbanBoard(["T-1"]), optionsFixture(), 1, { newId }), /no id/);
+});
+
+test("X66: an actor may have no name of a person, of the engine or of a role", () => {
+  const board = kanbanBoard(["T-1", "T-2"]);
+  for (const name of ["human", "system", "worker", "service-request-manager"]) {
+    const actorFor = (i: { id: string }) => (i.id === "T-1" ? name : "agent-7");
+    const { plan } = go(board, optionsFixture({ actorFor }), 1, { places: 2 });
+    assert.deepEqual(codes(plan.refused[0]!.refusals), ["actor-conflict /actor"], name);
+    assert.deepEqual(
+      plan.orders.map((o) => o.envelope.identity.itemId),
+      ["T-2"],
+    );
+  }
 });
 
 test("the answers of persons are settled before anything is planned", () => {

@@ -24,7 +24,8 @@ import {
 import { attemptsOf, noteRefused } from "./attempts.ts";
 import { currentOf, setupOf, workersOfItem } from "./current.ts";
 import type { IntegratedOptions, UseInput } from "./options.ts";
-import type { DigestPort, HostPorts } from "./ports.ts";
+import { boundPorts } from "./limits.ts";
+import type { CapabilityFacts, DigestPort, HostPorts } from "./ports.ts";
 import {
   readRecord,
   refused,
@@ -48,13 +49,25 @@ export interface EffectPermit {
   grantId: ContractId;
   effectKey: string;
   expiresAt: Timestamp;
+  /** `advisory`: nothing but the good will of the host keeps the effect behind this permit */
+  lane: Attempt["lane"];
 }
+export interface AskedEffect {
+  grantId: ContractId;
+  pending: string;
+  lane: Attempt["lane"];
+}
+/** `facts`: what the host says of itself now */
+export type EffectInput<N extends string> = UseInput<N> & { facts: CapabilityFacts };
 interface Clocked {
   now: Timestamp;
   sha256: DigestPort["sha256"];
 }
 
 const MAX_KEY = 512;
+const LEASE_MS = 120_000;
+/** The reason that `supersedeStale` writes for a grant with which nothing is wrong but its time. */
+const RAN_OUT = "no longer current: /expiresAt";
 
 const from = (rejections: Rejection[]) => ({ ok: false as const, refusals: rejections });
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -68,7 +81,10 @@ const put = (record: IntegratedRecord, attempt: Attempt): IntegratedRecord => ({
   attempts: { ...record.attempts, [attempt.ref.attemptId]: attempt },
 });
 
-/** A grant that ended after its use is a revoke that came late: its run is asked to stop (C5 D18). */
+/**
+ * A grant that ended after its use is a revoke that came late: its run is asked to stop (C5 D18). One
+ * that only ran out was good when it was used, and nobody took it back.
+ */
 function cancelStarted<N extends string>(
   state: WorkflowState<N>,
   ended: SupersededGrant[],
@@ -81,6 +97,7 @@ function cancelStarted<N extends string>(
   for (const { grantId, started } of ended) {
     if (!started) continue;
     const grant = book.value.find((r) => r.grantId === grantId);
+    if (grant?.ended?.reason === RAN_OUT) continue;
     const attempt = attemptIn(record, grant?.attempt.attemptId);
     if (attempt?.state !== "running" || attempt.cancel) continue;
     const reason = `grant ${grantId} was used and is no longer valid`;
@@ -158,6 +175,23 @@ export function askGrant<N extends string>(
   return { ok: true, value: { state: s, grantId, pending: s.pending.at(-1)!.id } };
 }
 
+/** Why a grant means nothing for this attempt: the host does not ask before each effect. */
+function laneProblems(
+  attempt: Attempt,
+  facts: CapabilityFacts,
+  { advisory }: { advisory?: boolean },
+): Refusal[] {
+  if (advisory === true) return [];
+  if (facts?.grants !== "enforced")
+    return refused("unsupported-host", "/facts/grants", "the host does not enforce grants")
+      .refusals;
+  if (attempt.lane === "enforced") return [];
+  const message = "the attempt was launched on a host that did not enforce grants";
+  return refused("unsupported-host", "/attempt/lane", message).refusals;
+}
+const laneNow = (attempt: Attempt, facts: CapabilityFacts): Attempt["lane"] =>
+  facts?.grants === "enforced" ? attempt.lane : "advisory";
+
 /** The request as a checked copy. What it says is compared later; here it only has to be data. */
 function readRequest(given: unknown): Answer<EffectRequest> {
   const copy = plainCopy(given);
@@ -189,7 +223,7 @@ function readRequest(given: unknown): Answer<EffectRequest> {
 export function decideEffect<N extends string>(
   state: WorkflowState<N>,
   request: EffectRequest,
-  { options, now, sha256 }: UseInput<N>,
+  { options, now, sha256, facts }: EffectInput<N>,
 ): Decision<EffectPermit, N> {
   const given = readRequest(request);
   if (!given.ok) return { answer: given };
@@ -220,6 +254,8 @@ export function decideEffect<N extends string>(
     return deny(
       refused("effect-replayed", "/effectKey", "this effect was permitted before").refusals,
     );
+  const lane = laneProblems(attempt, facts, options);
+  if (lane.length) return deny(lane);
   const setup = setupOf(options, now);
   const current = currentOf(state, setup, attempt, now, sha256);
   if (!current.ok) return deny(current.rejections);
@@ -233,15 +269,23 @@ export function decideEffect<N extends string>(
   const effects = { ...attempt.effects, [effectKey]: { grantId, at: now } };
   return {
     state: writeRecord(used.value.state, put(read.value!, { ...attempt, effects })),
-    answer: { ok: true, value: { grantId, effectKey, expiresAt: used.value.grant.expiresAt } },
+    answer: {
+      ok: true,
+      value: {
+        grantId,
+        effectKey,
+        expiresAt: used.value.grant.expiresAt,
+        lane: laneNow(attempt, facts),
+      },
+    },
   };
 }
 
 function decideRequest<N extends string>(
   state: WorkflowState<N>,
   given: unknown,
-  { options, now, sha256 }: UseInput<N>,
-): Decision<{ grantId: ContractId; pending: string }, N> {
+  { options, now, sha256, facts }: EffectInput<N>,
+): Decision<AskedEffect, N> {
   const copy = plainCopy(given);
   const ask = copy.ok && isObject(copy.value) ? copy.value : {};
   const read = readRecord(state);
@@ -262,6 +306,9 @@ function decideRequest<N extends string>(
     return {
       answer: refused("grant-denied", "/attempt/purpose", "a verify attempt gets no grant"),
     };
+  const refusals = laneProblems(known, facts, options);
+  if (refusals.length) return { answer: { ok: false, refusals } };
+  const lane = laneNow(known, facts);
   const setup = setupOf(options, now);
   const s = closeStale(state, setup, known.ref.itemId, { now, sha256 });
   const after = readRecord(s);
@@ -288,12 +335,27 @@ function decideRequest<N extends string>(
   if (same)
     return {
       ...write,
-      answer: { ok: true, value: { grantId: same.grantId, pending: same.pendingId } },
+      answer: { ok: true, value: { grantId: same.grantId, pending: same.pendingId, lane } },
     };
   const asked = askGrant(s, setup, attempt, { action, resource, by }, { now, sha256 });
   if (!asked.ok) return { ...write, answer: asked };
   const { state: next, grantId, pending } = asked.value;
-  return { state: next, answer: { ok: true, value: { grantId, pending } } };
+  return { state: next, answer: { ok: true, value: { grantId, pending, lane } } };
+}
+
+/** The facts are read for each use, before the state: a host may lose what it could do at the launch. */
+async function withFacts<N extends string, T>(
+  ports: HostPorts<N>,
+  { leaseMs = LEASE_MS }: IntegratedOptions<N>,
+  use: (facts: CapabilityFacts) => Promise<Answer<T>>,
+): Promise<Answer<T>> {
+  let facts: CapabilityFacts;
+  try {
+    facts = await boundPorts(ports, leaseMs / 3).ports.facts();
+  } catch (error) {
+    return refused("unsupported-host", "/facts", `the host gave no facts: ${String(error)}`);
+  }
+  return use(facts);
 }
 
 /** Asks a person or a role for an effect grant for a running attempt; the run goes on meanwhile. */
@@ -301,10 +363,13 @@ export function requestEffect<N extends string>(
   ports: HostPorts<N>,
   options: IntegratedOptions<N>,
   ask: { attemptId: ContractId; action: string; resource: string; by: string },
-): Promise<Answer<{ grantId: ContractId; pending: string }>> {
+): Promise<Answer<AskedEffect>> {
   const { store, clock, digest } = ports;
-  return updateState(store, (state) =>
-    decideRequest(state, ask, { options, now: clock.now(), sha256: digest.sha256 }),
+  const { sha256 } = digest;
+  return withFacts(ports, options, (facts) =>
+    updateState(store, (state) =>
+      decideRequest(state, ask, { options, now: clock.now(), sha256, facts }),
+    ),
   );
 }
 
@@ -318,7 +383,10 @@ export function authorizeEffect<N extends string>(
   request: EffectRequest,
 ): Promise<Answer<EffectPermit>> {
   const { store, clock, digest } = ports;
-  return updateState(store, (state) =>
-    decideEffect(state, request, { options, now: clock.now(), sha256: digest.sha256 }),
+  const { sha256 } = digest;
+  return withFacts(ports, options, (facts) =>
+    updateState(store, (state) =>
+      decideEffect(state, request, { options, now: clock.now(), sha256, facts }),
+    ),
   );
 }

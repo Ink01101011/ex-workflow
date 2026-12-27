@@ -164,7 +164,7 @@ test("X53, X54: a table lost after the answer proves nothing; facts that throw m
       if (++n === calls) throw new Error("facts");
       return b.h.facts();
     };
-    assert.equal(await b.look({ facts }), "running");
+    assert.equal(await b.look({ facts }), "waiting");
     assert.deepEqual((await b.sum())[0], ["running"]);
     assert.equal(await b.look(), "ended");
     assert.deepEqual((await b.sum())[0], ["never-started"]);
@@ -229,9 +229,9 @@ test("X10: a host out of reach is waited for, then the attempt is unknown", asyn
     const over = await down(b, which);
     // the same port objects, as a real caller has
     const look = () => b.look(over);
-    assert.equal(await look(), "running", which);
+    assert.equal(await look(), "waiting", which);
     b.h.clock.advance(899_999);
-    assert.equal(await look(), "running", which);
+    assert.equal(await look(), "waiting", which);
     b.h.clock.advance(1);
     assert.equal(await look(), "ended", which);
     assert.deepEqual(await b.sum(), [["unknown"], [await reserved(b)], 1, 1, 0], which);
@@ -239,7 +239,7 @@ test("X10: a host out of reach is waited for, then the attempt is unknown", asyn
   }
   const b = await bench({}, "late");
   const over = runnerWith(b, { cancel: fail });
-  assert.equal(await b.look(over), "running");
+  assert.equal(await b.look(over), "waiting");
   b.h.clock.advance(900_000);
   assert.equal(await b.look(over), "ended");
   assert.deepEqual((await b.sum())[0], ["unknown"]);
@@ -259,9 +259,9 @@ test("X10: the wait starts again after the host was reached", async () => {
   assert.equal(await b.look(over), "running");
   up = false;
   b.h.clock.advance(200_000);
-  assert.equal(await b.look(over), "running");
+  assert.equal(await b.look(over), "waiting");
   b.h.clock.advance(899_999);
-  assert.equal(await b.look(over), "running");
+  assert.equal(await b.look(over), "waiting");
   b.h.clock.advance(1);
   assert.equal(await b.look(over), "ended");
 });
@@ -271,9 +271,9 @@ test("X10: a status that answers does not renew the wait for a receipt out of re
   b.h.restart();
   const read = fail;
   const over = { receipts: { ...b.h.receipts, read } };
-  assert.equal(await b.look(over), "running", "a receipt may be there");
+  assert.equal(await b.look(over), "waiting", "a receipt may be there");
   b.h.clock.advance(500_000);
-  assert.equal(await b.look(over), "running");
+  assert.equal(await b.look(over), "waiting");
   b.h.clock.advance(400_000);
   assert.equal(await b.look(over), "ended");
 });
@@ -283,11 +283,11 @@ test("X10: a clock that goes back ends nothing early and does not stop the wait"
   let now = 1_000_000;
   const status = fail;
   const over = { ...runnerWith(b, { status }), clock: { ...b.h.clock, now: () => at(now) } };
-  assert.equal(await b.look(over), "running");
+  assert.equal(await b.look(over), "waiting");
   now = 10_000;
-  assert.equal(await b.look(over), "running");
+  assert.equal(await b.look(over), "waiting");
   now += 899;
-  assert.equal(await b.look(over), "running");
+  assert.equal(await b.look(over), "waiting");
   now += 1;
   assert.equal(await b.look(over), "ended");
 });
@@ -295,13 +295,13 @@ test("X10: a clock that goes back ends nothing early and does not stop the wait"
 test("X50: a report that cannot be read is noted; unknown after the grace time", async () => {
   const b = await bench();
   b.finish({ contractVersion: 99 });
-  assert.equal(await b.look(), "running");
+  assert.equal(await b.look(), "waiting");
   assert.equal((await b.attemptOf()).refused?.count, 1);
   b.h.clock.advance(59_999);
-  assert.equal(await b.look(), "running");
+  assert.equal(await b.look(), "waiting");
   // a moment out of reach does not give it more time
   const read = fail;
-  assert.equal(await b.look({ receipts: { ...b.h.receipts, read } }), "running");
+  assert.equal(await b.look({ receipts: { ...b.h.receipts, read } }), "waiting");
   b.h.clock.advance(1);
   assert.equal(await b.look(), "ended");
   assert.equal((await b.attemptOf()).refused?.count, 1);
@@ -318,21 +318,21 @@ test("X50: a run that is seen alive again starts the wait for its receipt again"
     alive ? { kind: "running" } : b.h.runner.status(...given);
   const receipts = { ...b.h.receipts, read: async () => ({ kind: "none" as const }) };
   const over = { ...runnerWith(b, { status }), receipts };
-  assert.equal(await b.look(over), "running");
+  assert.equal(await b.look(over), "waiting");
   alive = true;
   assert.equal(await b.look(over), "running");
   alive = false;
   b.h.clock.advance(60_000);
-  assert.equal(await b.look(over), "running");
+  assert.equal(await b.look(over), "waiting");
 });
 
 test("the limits are the operator's; one that is no time is the default", async () => {
   const none = async () => ({ kind: "none" as const });
   for (const [ms, want] of [
     [0, "ended"],
-    [Number.NaN, "running"],
-    [-1, "running"],
-    ["0", "running"],
+    [Number.NaN, "waiting"],
+    [-1, "waiting"],
+    ["0", "waiting"],
   ] as const) {
     const b = await bench();
     b.finish();
@@ -357,7 +357,7 @@ test("two supervisors in one process wait each for themselves", async () => {
   });
   await b.store.save(next, (await b.store.load()).revision);
   const mine = { ...b.hold, holder: "h-2" };
-  assert.equal(await b.look(over, options, mine), "running");
+  assert.equal(await b.look(over, options, mine), "waiting");
 });
 
 test("junk from the host is no proof: unknown, and never a throw", async () => {
@@ -399,7 +399,7 @@ test("junk from the host is no proof: unknown, and never a throw", async () => {
     assert.deepEqual((await facts.sum())[0], ["unknown"]);
   }
   const b = await bench();
-  assert.equal(await b.look(runnerWith(b, { status: async () => throws as never })), "running");
+  assert.equal(await b.look(runnerWith(b, { status: async () => throws as never })), "waiting");
   b.finish();
   const receipts = { ...b.h.receipts, read: async () => ({ kind: "receipt" }) as never };
   assert.equal(await b.look({ receipts }), "ended");
@@ -409,7 +409,7 @@ test("junk from the host is no proof: unknown, and never a throw", async () => {
   const status = () => {
     throw new Error("sync");
   };
-  assert.equal(await sync.look(runnerWith(sync, { status })), "running");
+  assert.equal(await sync.look(runnerWith(sync, { status })), "waiting");
 });
 
 test("a start that arrives while it is being sealed is stopped, not ended", async () => {
@@ -418,7 +418,7 @@ test("a start that arrives while it is being sealed is stopped, not ended", asyn
     b.h.releaseStart();
     return b.h.runner.cancel(...given);
   };
-  assert.equal(await b.look(runnerWith(b, { cancel })), "running");
+  assert.equal(await b.look(runnerWith(b, { cancel })), "waiting");
   assert.deepEqual(await b.sum(), [["running"], [], 0, 1, 1]);
   b.finish();
   assert.equal(await b.look(), "ended");
@@ -471,10 +471,6 @@ test("X18: whoever lost the lease lets go, before and after the host has answere
   const b = await bench();
   assert.equal(await b.look({}, options, { ...b.hold, token: 9 }), "let-go");
   assert.equal(methods(b).filter((x) => x === "status").length, 0);
-  // the host has seen a higher fence
-  await b.h.runner.status((await b.attemptOf()).ref, 5);
-  assert.equal(await b.look(), "let-go");
-  assert.deepEqual((await b.sum())[0], ["running"]);
   // the lease moves on while the host is asked
   for (const plan of [undefined, "late"] as const) {
     const c = await bench({}, plan);
@@ -538,4 +534,27 @@ test("a refusal that no other runner explains goes to the caller, and the attemp
   assert.equal(await code(b.ports, o, b.hold), "engine-refused");
   assert.deepEqual((await b.sum())[0], ["running"]);
   assert.ok(!methods(b).includes("acknowledge"));
+});
+
+test("X61: fenced although the lease of the state is ours: an older copy, so unknown and asked", async () => {
+  for (const cancelled of [false, true]) {
+    const b = await bench();
+    if (cancelled) b.h.restart();
+    await b.h.runner.status((await b.attemptOf()).ref, 5);
+    assert.equal(await b.look(), "ended");
+    const [outcomes, lines, questions, starts, held] = await b.sum();
+    assert.deepEqual([outcomes, questions, starts, held], [["unknown"], 1, 1, 0]);
+    assert.deepEqual(lines, [await reserved(b)]);
+    const [question] = (await b.stateOf()).pending;
+    assert.match(question!.question, /this state is an older copy/);
+    assert.match(question!.question, /it may still be running/);
+  }
+});
+
+test("X61: a receipt that is there wins over the older copy", async () => {
+  const b = await bench();
+  b.finish();
+  await b.h.runner.status((await b.attemptOf()).ref, 5);
+  assert.equal(await b.look(), "ended");
+  assert.deepEqual((await b.sum())[0], ["accepted"]);
 });

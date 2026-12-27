@@ -19,6 +19,15 @@ export function freePlaces(
 /** Thrown by bounded ports once their signal is aborted. */
 export const INTERRUPTED = new Error("the runner was interrupted");
 
+/** `clock.wait` for a clock that rejects when its signal is aborted: then the wait has just ended. */
+export async function waited(clock: ClockPort, ms: number, signal?: AbortSignal): Promise<void> {
+  try {
+    await clock.wait(ms, signal);
+  } catch (error) {
+    if (!signal?.aborted) throw error;
+  }
+}
+
 /** The answer of the host, or an error when it does not come in time or the signal is aborted. */
 function within<T>(
   clock: ClockPort,
