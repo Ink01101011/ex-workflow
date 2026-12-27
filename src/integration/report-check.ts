@@ -52,13 +52,19 @@ function aboutEvidence({ code, path }: Rejection): boolean {
   );
 }
 
-/** Figures count only when the reporting trusted host stands for them, also estimated ones. */
+/**
+ * Figures count only when the reporting trusted host stands for them, also estimated ones, and when
+ * the book can hold their sum.
+ */
 function attested({ usage, reportedBy }: ExecutionReport, trusted: readonly string[]): Usage {
   const { hostId } = reportedBy;
   const from = usage.provenance;
   if (usage.kind === "unknown") return usage;
-  if (from.source === "host" && from.hostId === hostId && trusted.includes(hostId)) return usage;
-  const reason = "the figures are not attested by the reporting host";
+  const attests = from.source === "host" && from.hostId === hostId && trusted.includes(hostId);
+  if (attests && Number.isSafeInteger(usage.tokensIn + usage.tokensOut)) return usage;
+  const reason = attests
+    ? "the sum of the tokens is too large to be true"
+    : "the figures are not attested by the reporting host";
   return { kind: "unknown", reason, provenance: { source: "host", hostId } };
 }
 

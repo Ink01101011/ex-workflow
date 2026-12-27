@@ -381,6 +381,34 @@ test("X25: zero, unknown and too much, late", () => {
   assert.deepEqual([after.kind, cost(after.state).tokens], ["seen", 700]);
 });
 
+test("a sum of tokens that is no safe integer is unknown usage, in time and late", () => {
+  const b = bench();
+  const receipt = receiptOf(b.state, { usage: usageOf(Number.MAX_SAFE_INTEGER, 1) });
+  const inTime = done(b, b.state, receipt);
+  assert.equal(inTime.kind, "committed");
+  const late = done(b, lose(b), receipt, 30);
+  assert.equal(late.kind, "seen");
+  const left = done(b, release(b), receipt);
+  assert.equal(left.kind, "committed");
+  for (const { state } of [inTime, late, left]) {
+    assert.deepEqual([cost(state).lines, ledgerOf(state).charged], [[700], 700]);
+    assert.equal(ledgerOf(state).usage?.kind, "unknown");
+  }
+});
+
+test("a state whose record cannot be read is never given back", () => {
+  const b = bench("drive");
+  const lost = lose(b);
+  // the job loses its events, and with them the position that the attempt names
+  const usage: Method["ceremonies"][string] = (s, input) => {
+    const applied = b.m.ceremonies["usage"]!(s, input);
+    return { ...applied, state: { ...applied.state, events: [] } };
+  };
+  const broken = { ...b.m, ceremonies: { ...b.m.ceremonies, usage } };
+  const options = { ...b.options, methodologyAt: () => broken };
+  assert.throws(() => ingest(b, lost, receiptOf(b.state), 30, { options }), /record/);
+});
+
 test("a late report that is foreign or cannot be read is seen and books nothing", () => {
   const b = bench();
   const lost = lose(b);

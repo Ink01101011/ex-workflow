@@ -60,15 +60,21 @@ function attemptAt(state: WorkflowState<string>, ref: AttemptRef): Attempt | und
   return attempt && REF_KEYS.every((k) => attempt.ref[k] === ref[k]) ? attempt : undefined;
 }
 
+/** Throws when the record cannot be read, before or after: such a state must never be saved. */
 function store<N extends string>(state: WorkflowState<N>, attempt: Attempt): WorkflowState<N> {
   const read = readRecord(state);
-  if (!read.ok || !read.value) return state;
+  if (!read.ok || !read.value) throw unreadable(read);
   const { attempts } = read.value;
-  return writeRecord(state, {
+  const next = writeRecord(state, {
     ...read.value,
     attempts: { ...attempts, [attempt.ref.attemptId]: attempt },
   });
+  const after = readRecord(next);
+  if (!after.ok) throw unreadable(after);
+  return next;
 }
+const unreadable = (read: Answer<unknown>) =>
+  new TypeError(`the record cannot be read: ${read.ok ? "none" : JSON.stringify(read.refusals)}`);
 
 /** Which guard the stored position belongs to: another guard has to look at the whole log again. */
 function guardOf<N extends string>(
