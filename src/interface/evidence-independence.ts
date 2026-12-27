@@ -3,6 +3,7 @@
 import type { DispatchRecord, ItemEvidence, WorkerActor } from "../common/adlc/evidence-book.ts";
 import { authorsOf } from "../core/authors.ts";
 import { eventIndex, sinceRework } from "../core/event-index.ts";
+import { atWork } from "../core/items/running.ts";
 import type { Event, Transition, WorkItem, WorkflowState } from "../core/types.ts";
 import { sameData } from "./config-events.ts";
 
@@ -108,6 +109,36 @@ function deliverers(
     .map((s) => s.by);
 }
 
+/** Everyone whose own work the item is (D34); undefined when a run of an author has no worker. */
+function makersOf(
+  state: WorkflowState<string>,
+  item: WorkItem,
+  entry: ItemEvidence,
+  reviewKind: string | readonly string[] | undefined,
+): WorkerActor[] | undefined {
+  const workers = authorWorkers(state, item, entry, reviewKind);
+  return workers && [...workers, ...deliverers(state, item, entry)];
+}
+
+/**
+ * The test for the role that assesses the risk of `item` in its stage: it made nothing of the item
+ * (D41a). An assessment names no actor, so only roles are compared. When the runs of the authors are
+ * not all known, every role that was ever at work on the item, or sent to it, counts as a maker.
+ */
+export function assessorIn(
+  state: WorkflowState<string>,
+  item: WorkItem,
+  entry: ItemEvidence,
+  reviewKind?: string | readonly string[],
+): (role: string) => boolean {
+  const made = makersOf(state, item, entry, reviewKind)?.map((w) => w.role) ?? [
+    ...item.transitions.filter((t) => atWork(t.to)).map((t) => t.by),
+    ...entry.dispatches.map((d) => d.worker.role),
+    ...deliverers(state, item, entry).map((w) => w.role),
+  ];
+  return (role) => !made.includes(role);
+}
+
 /**
  * The test for a reviewer of `item` in its stage: a registered role that is no author's and no
  * deliverer's, and an actor that never worked under such a role. When a run of an author has no
@@ -119,9 +150,8 @@ export function independentIn(
   entry: ItemEvidence,
   reviewKind?: string | readonly string[],
 ): (reviewer: WorkerActor) => boolean {
-  const workers = authorWorkers(state, item, entry, reviewKind);
-  if (!workers) return () => false;
-  const made = [...workers, ...deliverers(state, item, entry)];
+  const made = makersOf(state, item, entry, reviewKind);
+  if (!made) return () => false;
   // every role of authorsOf is among them, or authorWorkers had answered undefined
   const roles = made.map((w) => w.role);
   const actors = [...made, ...entry.dispatches.map((d) => d.worker)]

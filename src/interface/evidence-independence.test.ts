@@ -11,7 +11,7 @@ import { addItem, editItem, getItem } from "../core/items/record.ts";
 import { appendEvent, createState } from "../core/state.ts";
 import type { Role, Stage, WorkflowState } from "../core/types.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
-import { independentIn } from "./evidence-independence.ts";
+import { assessorIn, independentIn } from "./evidence-independence.ts";
 import { EVIDENCE_KEY, recordDispatch, recordSubject } from "./evidence-state.ts";
 import { readExt } from "./ext.ts";
 
@@ -106,6 +106,15 @@ const may = (
     kind,
   )(reviewer);
 };
+
+/** May this role lower the risk of the item? */
+const lowers = (s: WorkflowState, id: string, kind: string | string[] = "review") =>
+  assessorIn(
+    deepFreeze(s),
+    getItem(s, "T-1"),
+    readExt<EvidenceBook>(s, EVIDENCE_KEY)!.items["T-1"]!,
+    kind,
+  )(id);
 
 test("a run that was sent only for kinds of the list makes nobody an author", () => {
   const run = work(start(), "dev", DEV);
@@ -390,4 +399,27 @@ test("N122: a run that still counts is not read from the place of another one", 
   // the two transitions after the second run are not in the log
   assert.equal(may(lacking(lacking(s, lost), lost), LEAD), false);
   assert.equal(may(lacking(lacking(s, lost), lost), QA), false);
+});
+
+test("N126: the roles of authors, helpers and deliverers do not lower the risk", () => {
+  const run = work(start(), "dev", DEV, who("agent-9", "ops"));
+  const s = deliver(toVerify(run), who("agent-10", "lead"));
+  assert.deepEqual(
+    ["dev", "ops", "lead", "qa", "human"].map((id) => lowers(s, id)),
+    [false, false, false, true, true],
+  );
+  const sent = send(work(start(), "dev", DEV), QA, ["review"]);
+  assert.equal(lowers(sent, "qa"), true);
+  assert.equal(lowers(sent, "qa", "audit"), false);
+});
+
+test("N127: when the runs of the authors are not known, whoever was at work or sent lowers nothing", () => {
+  // the run of dev has no record of its worker
+  const run = send(move(start(), { status: "in_progress" }, "dev"), QA, ["review"]);
+  const s = deliver(toVerify(run), who("agent-10", "lead"));
+  assert.equal(may(s, who("agent-11", "ops")), false, "nobody may review");
+  assert.deepEqual(
+    ["dev", "qa", "lead", "ops", "human"].map((id) => lowers(s, id)),
+    [false, false, false, true, true],
+  );
 });

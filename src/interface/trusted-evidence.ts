@@ -2,7 +2,7 @@
 // guarded gate opens only on accepted, fresh evidence of the evidence book, at high risk also on an
 // independent review. It only adds: what the wrapped methodology refuses stays refused.
 import { EVIDENCE_ITEM_FIELDS, failsKind } from "../common/adlc/acceptance.ts";
-import type { ArtifactSubject } from "../common/adlc/evidence-book.ts";
+import { readEvidenceBook, type ArtifactSubject } from "../common/adlc/evidence-book.ts";
 import { isRiskData, riskEscalation, type RiskLevel } from "../common/risk/escalation.ts";
 import { RISK_LEVELS } from "../common/risk/options.ts";
 import { fail } from "../core/errors.ts";
@@ -21,7 +21,14 @@ import type {
 } from "../core/types.ts";
 import { violation } from "../core/violation.ts";
 import { changesConfig, changesPlan } from "./config-events.ts";
-import { trustedEvidence, type FailedRun, type TrustedItem } from "./evidence-state.ts";
+import { assessorIn } from "./evidence-independence.ts";
+import {
+  EVIDENCE_KEY,
+  trustedEvidence,
+  type FailedRun,
+  type TrustedItem,
+} from "./evidence-state.ts";
+import { readExt } from "./ext.ts";
 import {
   gateSettings,
   trustedOptions,
@@ -97,9 +104,21 @@ const ofAnother = (data: unknown, { commit, artifactDigest }: ArtifactSubject): 
 const reviewKinds = (o: TrustedEvidenceSettings): string[] =>
   [o.review, ...(o.reviews ?? [])].map((r) => r.kind);
 
-/** The risk assessments made of the item as it is now: only these may lower the level (D41). */
-function currentAssessments(state: State, item: WorkItem, subject: ArtifactSubject | undefined) {
-  if (!subject) return [];
+/**
+ * The risk assessments made of the item as it is now, by a role that made nothing of it: only these
+ * may lower the level (D41, D41a).
+ */
+function currentAssessments(
+  state: State,
+  item: WorkItem,
+  o: TrustedEvidenceSettings,
+  subject: ArtifactSubject | undefined,
+) {
+  if (!subject || !item.evidence.some((e) => e.kind === ASSESSMENT)) return [];
+  const book = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
+  // a subject comes from the entry of the item
+  if (!book.ok) return [];
+  const mayLower = assessorIn(state, item, book.value.items[item.id]!, reviewKinds(o));
   const after = lastChange(state, item.id, subject);
   const at = eventIndex(state).evidence.get(item.id) ?? [];
   // entries and events have the same order; an entry without its event has no position
@@ -108,7 +127,7 @@ function currentAssessments(state: State, item: WorkItem, subject: ArtifactSubje
     const event = state.events[at[i - first] ?? -1];
     const { kind, ref } = payloadOf(event);
     const own = e.kind === ASSESSMENT && kind === e.kind && ref === e.ref;
-    return own && event!.seq > after && !ofAnother(e.data, subject);
+    return own && event!.seq > after && !ofAnother(e.data, subject) && mayLower(e.by);
   });
 }
 
@@ -121,7 +140,7 @@ function riskOf(
   subject: ArtifactSubject | undefined,
 ) {
   const asked = { id: gate, requires: [], evidence: [], onFail: { action: "block" as const } };
-  const evidence = currentAssessments(state, item, subject);
+  const evidence = currentAssessments(state, item, o, subject);
   // without an assessment that counts this says critical
   const found = riskEscalation(state, { ...item, evidence }, asked, { gates: [gate] });
   // whoever names a danger or a higher level is heard, however old and whoever it is

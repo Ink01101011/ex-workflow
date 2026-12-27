@@ -1413,9 +1413,10 @@ test("a person cannot approve when a further review became stale or went missing
   assert.equal(stageNow(approve(waiting, meth)), "ship");
 });
 
-// ---- a failed look (#61, D35b) ----
+// ---- a failed look, and the risk of one's own work (#61, D35b and D41a) ----
 
 const LEAD = { role: "lead", actor: "agent-9" };
+const ASSESSOR = { role: "assessor", actor: "agent-20" };
 /** The check passed; nobody has assessed the item, so the level is critical. */
 const checked = () => check(subject(inVerify()));
 const LEVELLED = using({
@@ -1544,5 +1545,73 @@ test("P31: a run that ended without evidence is no failed look", () => {
       r.evidence = [];
     });
     assert.equal(stageNow(finish(assess(s, "low"), LEVELLED)), "ship", result);
+  }
+});
+
+const levelOf = (s: WorkflowState, meth = m) =>
+  meth.escalateGate!(s, getItem(s, "T-1"), s.stages.find((x) => x.gate)!.gate!)!.reason[
+    "trusted-level"
+  ];
+/** The gate is on the stage of the work, so everyone who is sent there is sent into the author's run. */
+const inWork = () => {
+  const [build, verify, ...rest] = stagesOf([]);
+  const { gate, ...open } = verify!;
+  const s: WorkflowState = createState({
+    methodology: "kanban",
+    config: plain.validateConfig({}),
+    stages: [{ ...build!, gate: gate! }, open, ...rest],
+    roles: ROLES,
+    now: NOW,
+  });
+  return check(subject(dispatch(addItem(s, { id: "T-1", title: "T-1" }, "human", NOW), "dev")));
+};
+const unreviewed = /"review" is missing/;
+
+test("N126: who delivered the artifact does not lower its risk, under any actor", () => {
+  // nobody delivered anything yet, so there is nothing to assess
+  assert.equal(levelOf(assess(inVerify(), "low")), "critical");
+  for (const actor of [ASSESSOR.actor, "agent-21"]) {
+    const by = { ...ASSESSOR, actor };
+    const s = assess(check(subject(inVerify(), { by })), "low");
+    assert.equal(levelOf(s), "critical");
+    refuses(s, (x) => finish(x), unreviewed);
+    // also one who delivered the same commit earlier, and another one integrated it
+    const merged = subject(subject(inVerify(), { by }), { stage: "integrated", by: LEAD });
+    refuses(assess(check(merged), "low"), (x) => finish(x), unreviewed);
+  }
+});
+
+test("N126: who was sent into the run of the author does not lower the risk", () => {
+  assert.equal(stageNow(finish(assess(inWork(), "low"))), "verify");
+  for (const kinds of [undefined, [], ["test-run"], ["review", "test-run"], ["audit"]]) {
+    const s = assess(send(inWork(), ASSESSOR, undefined, kinds), "low");
+    assert.equal(levelOf(s), "critical", String(kinds));
+    refuses(s, (x) => finish(x), unreviewed);
+  }
+  // sent for the reviews of these options and nothing else: that is no work on the item
+  assert.equal(levelOf(assess(send(inWork(), ASSESSOR, undefined, ["review"]), "low")), "low");
+  const audited = assess(send(inWork(), ASSESSOR, undefined, ["audit"]), "low");
+  assert.equal(levelOf(audited, using({ reviews: [{ kind: "audit", from: "high" }] })), "low");
+});
+
+test("P32: an independent assessor or a person lowers what a maker could not", () => {
+  const s = assess(check(subject(inVerify(), { by: ASSESSOR })), "low");
+  refuses(s, (x) => finish(x), unreviewed);
+  assert.equal(stageNow(finish(assess(s, "low", [], "human"))), "ship");
+  const roles = { ...s.roles, second: { ...s.roles["assessor"]!, id: "second" } };
+  const two = { ...s, roles } as WorkflowState;
+  assert.equal(stageNow(finish(assess(two, "low", [], "second"))), "ship");
+  // or the review and the person that the level asks for
+  assert.equal(stageNow(through(review(s), m)), "ship");
+  // sent into the guarded stage behind the work: the same role may review there too
+  assert.equal(levelOf(assess(send(checked(), ASSESSOR), "low")), "low");
+});
+
+test("P32: a maker still raises the level", () => {
+  const made = check(subject(inVerify(), { by: ASSESSOR }));
+  for (const level of ["high", "critical"]) {
+    const s = assess(assess(made, level), "low", [], "human");
+    assert.equal(levelOf(s), level);
+    refuses(s, (x) => finish(x), unreviewed);
   }
 });

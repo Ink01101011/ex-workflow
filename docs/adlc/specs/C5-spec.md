@@ -269,6 +269,7 @@ In `afterDecide` the item has already moved. The gate is guarded when `entry.gat
 | D39 | The check is a rule plus `afterDecide`; `escalateGate` only adds requirements | An evidence kind added by `escalateGate` can be met by the worker's own `produced` | Evidence kinds only |
 | D40 | Not a custom stage policy | Policies are stored in the state at `init`; an older state would have none, and `decide()` does not check them | `customPolicy` |
 | D41 | The risk level comes from `riskEscalation` over the assessments that are current: their `item.evidence` event is later than the current subject and than the last change of table 3.2, and their `subject`, when given, is the commit or the artifact digest of the current subject. None = `critical`. Above that, the highest level and any irreversible factor of any assessment of the item count, however old it is and whoever made it | One risk engine. Only somebody who saw the present artifact can say that it is harmless; naming a danger can only add. `withRiskGate` is released and does not change | An own risk table; `freshEvidence` alone, which knows neither subjects nor edits |
+| D41a | An assessment lowers the level only when its role is besides no author, no worker of an author's run and no deliverer by D34 and D34a; else it is as if there were none. It names no actor, so roles are compared. When not all runs of the authors are known (D34a), every role that was ever at work on the item or was sent to it, and every deliverer, is taken for a maker. An assessment that names a higher level or a danger counts whoever made it | `workersOf`, which `riskEscalation` asks, knows the moves of the item only, not who delivered or who was sent into the run (security review of #63, F2). `withRiskGate` and `riskEscalation` are released and do not change | Nobody lowers when a run is unknown: the role that moved the item is known without its record, and a review is then impossible too |
 | D42 | `highRisk.levels` must contain `critical` and every level above its lowest | A gap would make a higher risk easier | Any list |
 | D43 | Options are validated and frozen at wrap time. Empty or missing `gates`, `checks`, a check without a harness digest, or empty `trustedHosts` throws `invalid-input` | Missing configuration must stop, not pass | Defaults |
 | D44 | `decide()` or `complete()` called with the unwrapped methodology is not guarded. `untrustedPasses(state, options, since)` finds every pass of a guarded gate without a `gate.trusted` of the same step and settings: a move past it, an item added behind it, an edit of `stage` or `status`; C3 refuses to go on while there is one | The methodology is an argument the caller chooses, and closing this in core would grow every bundle | Claiming it cannot happen |
@@ -278,11 +279,12 @@ In `afterDecide` the item has already moved. The gate is guarded when `entry.gat
 
 What the check asks at a guarded gate, in this order: evidence book readable; a current subject; for a gate in `integratedGates`, subject stage `integrated`; for each entry of `checks`, the run that decides for the kind (D35) is not stale, brought the evidence and is `succeeded`, its harness digest is in the list, and the hosts of the report, the evidence and the verifier are all in `trustedHosts`; at high risk (D41), the same for the kind `review.kind`, and the review is independent (D34). For a check or review kind that is not asked at the level found: no failure that nobody answered (D35b).
 
-What leads out of a refusal of D35b (P31):
+What leads out of a refusal of D35b or D41a (each has a test, P31 and P32):
 
 | Refused because | A job can |
 |---|---|
 | A failed look that this level does not ask for | Run that kind again, by an independent role for a review; or change the artifact and record the new subject |
+| The level is `critical`, for the only low assessment is by a maker | Have another role with `verify`, or a person, assess it; or bring the independent review and let a person approve |
 
 Order with `withRiskGate`: both wrappers append to `requires` and `evidence`, and compare as sets; `reason` keys do not collide. Rules and `afterDecide` exist in one of them only.
 
@@ -419,6 +421,8 @@ Base for approvals: item T-1 in progress, brief A, attempt a-1 `issued`, grant g
 | N123 | A review, a further review or a check with a `from` failed or was inconclusive, and the level found does not ask for it; at a completion and when a person approves | Gate violation that names kind, run and outcome; the question stays open | D35b | D1-6 | `src/interface/trusted-evidence.test.ts` "N123: a failed look counts at the gate, also when the level found does not ask for it"; `src/interface/trusted-evidence.test.ts` "N123: a failed look stops the approval of a person, whatever the level is by then" |
 | N124 | As N123, then another plan, a rework, a config or repository change, or an integration of the same commit | Gate violation | D35b | D1-6 | `src/interface/trusted-evidence.test.ts` "N124: a failed look that is stale by another plan, a rework or a config still counts" |
 | N125 | A failed look, then a pass by an author, on a harness that is not pinned, from a host that is not trusted, in a run that failed, or of a run that was dispatched before it | Gate violation | D35b | D1-6 | `src/interface/trusted-evidence.test.ts` "N125: only a newer run that is good answers a failed look" |
+| N126 | A deliverer, or a role that was sent into the author's run for more than the review, says low | The level stays `critical` | D41a | D1-6 | `src/interface/trusted-evidence.test.ts` "N126: who delivered the artifact does not lower its risk, under any actor"; `src/interface/trusted-evidence.test.ts` "N126: who was sent into the run of the author does not lower the risk"; `src/interface/evidence-independence.test.ts` "N126: the roles of authors, helpers and deliverers do not lower the risk" |
+| N127 | A run of an author has no dispatch record, and a role that was at work, was sent or delivered says low | Does not lower the level | D41a | D1-6 | `src/interface/evidence-independence.test.ts` "N127: when the runs of the authors are not known, whoever was at work or sent lowers nothing" |
 
 Positive controls:
 
@@ -455,6 +459,7 @@ Positive controls:
 | P29 | The log of an older state lacks a transition from before a rework that sent all work back; then a full run | Independent | C5-10 | `src/interface/evidence-independence.test.ts` "P29: a rework leads out of an older state whose log lacks a transition"; `src/interface/evidence-independence.test.ts` "P29: a blocker event that holds its transition has a place" |
 | P30 | A space inside a name, letters of any script, an emoji without a variation selector | Accepted | C5-10 | `src/common/adlc/authorization-policy.test.ts` "N118, P30: a space at an end is refused, inside a name it is not" |
 | P31 | A failed look, then a newer good run of the kind, or another subject; or the run ended without evidence | Passes at low | D1-6 | `src/interface/trusted-evidence.test.ts` "P31: a newer run of the kind, or another subject, leads out of a failed look"; `src/interface/trusted-evidence.test.ts` "P31: a run that ended without evidence is no failed look" |
+| P32 | A maker says low, then an independent role or a person does, or the review and a person are there; a maker says high | The level is lowered, or the gate passes; high stays high | D1-6 | `src/interface/trusted-evidence.test.ts` "P32: an independent assessor or a person lowers what a maker could not"; `src/interface/trusted-evidence.test.ts` "P32: a maker still raises the level" |
 
 ## 9. Shared fixture
 
@@ -641,6 +646,8 @@ export function failsKind(report: AcceptedReport, kinds: readonly string[] | und
 // src/interface/evidence-independence.ts
 /** The test for a reviewer of `item` in its stage (D34, D34a). */
 export function independentIn(state, item: WorkItem, entry: ItemEvidence): (reviewer: WorkerActor) => boolean;
+/** The test for the role that assesses the risk of `item` in its stage (D41a). */
+export function assessorIn(state, item: WorkItem, entry: ItemEvidence): (role: string) => boolean;
 
 // src/interface/evidence-state.ts
 export const EVIDENCE_KEY = "adlc-evidence";
@@ -718,7 +725,7 @@ For C3 (#62):
 10. In `drive` an open authorization question holds back the start of every unit (D16, security review F3). The runtime has to handle it: ask while other units already run, or answer before it plans, and close stale questions with `supersedeStale`. `dist/drive` must not grow for this.
 11. When `facts` can return to an old value, give `factsChanged` too. The engine knows the events of `drive` only; the frozen base and harness of an experimentation, for example, are facts of the host. Without the hook such a change denies while it lasts, and no longer after it was undone.
 
-12. Order after a new subject: check, assess the risk again, then review. An assessment from before it does not count (N100). Call `untrustedPasses` with the options of the wrapper; after a change of the options, with `since` = the position of that change, or the passes from before are listed.
+12. Order after a new subject: check, assess the risk again by a role that neither made nor delivered it (D41a), then review. An assessment from before it does not count (N100). Call `untrustedPasses` with the options of the wrapper; after a change of the options, with `since` = the position of that change, or the passes from before are listed.
 
 Limits of the stock methodologies:
 
@@ -732,6 +739,7 @@ Limits, which no fake host can remove:
 - A trusted host that lies about a digest, an actor, a harness or a subject is believed. N16 shows how far the event check helps.
 - `human` is a word from the caller. Who may say it is the host's matter.
 - Actors are as distinct as the host makes them: one agent with two host-given actor ids looks like two. So do names that differ in case or in a look-alike letter of another script; only characters nobody sees are refused (D15).
+- An assessment of risk names a role and no actor. An author who can write under another role with `verify` lowers the risk of their own work, and only the host can stop that (D41a).
 - A failed look ends with another subject, also when the old artifact is recorded again after it (D35b).
 - `config.changed` and `repo.changed` do not end what an item reached through a trusted pass (D44a): the pass was right when it was given, and nobody asked the item again. The evidence itself is stale after them, so a new pass needs new runs.
 - Whoever can write `.workflow/state.json` can write an approval. The state is not signed. The comparison of the evidence book with the log (D38a) finds a book that disagrees with it, not a state in which both were written to agree.
