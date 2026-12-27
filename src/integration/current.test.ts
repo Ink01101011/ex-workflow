@@ -83,7 +83,7 @@ test("setupOf wraps the methodology of this moment, unless the operator wrote no
 const hook = () => false;
 
 test("setupOf passes the hook for changed facts on, and only when there is one", () => {
-  assert.equal(setupOf({ ...optionsFixture(), factsChanged: hook }, at(1)).factsChanged, hook);
+  assert.equal(setupOf(optionsFixture({ factsChanged: hook }), at(1)).factsChanged, hook);
   assert.equal("factsChanged" in setupOf(optionsFixture(), at(1)), false);
 });
 
