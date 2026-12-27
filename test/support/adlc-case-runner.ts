@@ -1,6 +1,22 @@
 // Runs one case of test/fixtures/adlc/cases.json. Node tests use this file and crabpot compiles it
 // to Python (scripts/adlc-parity), so neither side writes it again. Pure: no node: or test import.
+import {
+  acceptReport,
+  standing,
+  type AcceptanceContext,
+  type StandingFacts,
+} from "../../src/common/adlc/acceptance.ts";
 import type { AttemptRecord } from "../../src/common/adlc/attempt.ts";
+import {
+  addRequest,
+  endRecord,
+  issueRecord,
+  useRecord,
+  type AuthorizationBook,
+  type AuthorizationRecord,
+} from "../../src/common/adlc/authorization.ts";
+import { briefText, profileText, type ProfileInput } from "../../src/common/adlc/canonical.ts";
+import type { AcceptedReport, ArtifactSubject } from "../../src/common/adlc/evidence-book.ts";
 import { checkGrant } from "../../src/common/adlc/grant.ts";
 import {
   ledgerTotals,
@@ -30,18 +46,47 @@ export interface Base {
   context: Pick<ReportContext, "trustedHosts" | "expected">;
   grant: AuthorizationGrant;
   request: AuthorizationRequest;
+  record: AuthorizationRecord;
+  subject: ArtifactSubject;
+  profile: ProfileInput;
+  standing: { record: AcceptedReport; facts: StandingFacts };
 }
+type AuthorizationStep =
+  | { op: "request"; set?: Record<string, unknown> }
+  | { op: "issue"; grantId: string; by: Parameters<typeof issueRecord>[2]; now: string }
+  | { op: "use"; grantId: string; set?: Record<string, unknown>; now: string }
+  | {
+      op: "end";
+      grantId: string;
+      to: Parameters<typeof endRecord>[2];
+      why: { by: string; reason: string };
+      now: string;
+    };
 type LedgerStep =
   | { op: "reserve"; key: string; tokens: number; wallclockMs: number }
   | { op: "reconcile"; key: string; usage: Usage }
   | { op: "release"; key: string };
 export interface Case {
   name: string;
-  check: "document" | "report" | "report-direct" | "ledger" | "grant" | "negotiate";
+  check:
+    | "document"
+    | "report"
+    | "report-direct"
+    | "ledger"
+    | "grant"
+    | "negotiate"
+    | "brief-text"
+    | "profile-text"
+    | "authorization"
+    | "acceptance"
+    | "standing";
   document?: ContractDocumentName;
   set?: Record<string, unknown>;
   remove?: string[];
-  ops?: LedgerStep[];
+  ops?: (LedgerStep | AuthorizationStep)[];
+  facts?: Record<string, unknown>;
+  seq?: number;
+  scope?: string[];
   now?: string;
   consumed?: unknown;
   offered?: unknown;
@@ -101,7 +146,7 @@ function reportCheck(b: Base): Outcome {
 
 function ledgerCheck(c: Case): Outcome {
   let ledger: Ledger = { lines: {} };
-  for (const s of c.ops ?? []) {
+  for (const s of (c.ops ?? []) as LedgerStep[]) {
     let r: Checked<Ledger>;
     if (s.op === "reserve")
       r = reserve(
@@ -128,6 +173,61 @@ function negotiateCheck(c: Case): Outcome {
   return { result: r, extra: r.ok ? { version: r.value } : {} };
 }
 
+// For the kinds below `totals` is what the kind compares (spec C5 section 9).
+
+function textCheck(r: Checked<string>): Outcome {
+  return { result: r, extra: r.ok ? { totals: r.value } : {} };
+}
+
+/** The book operations in their order on an empty book; the first refusal ends the case. */
+function authorizationCheck(c: Case, b: Base): Outcome {
+  let book: AuthorizationBook = { version: 1, records: [] };
+  const view = () => ({
+    totals: book.records.map((r) => ({ grantId: r.grantId, status: r.status, uses: r.uses })),
+  });
+  for (const s of (c.ops ?? []) as AuthorizationStep[]) {
+    let r: Checked<AuthorizationBook>;
+    if (s.op === "request")
+      r = addRequest(book, { ...b.record, ...s.set } as unknown as AuthorizationRecord);
+    else if (s.op === "issue") r = issueRecord(book, s.grantId, s.by, s.now);
+    else if (s.op === "use")
+      r = useRecord(
+        book,
+        s.grantId,
+        { ...b.request, ...s.set } as unknown as AuthorizationRequest,
+        s.now,
+      );
+    else if (s.op === "end") {
+      const ended = endRecord(book, s.grantId, s.to, s.why, s.now);
+      r = ended.ok ? { ok: true, value: ended.value.book } : ended;
+    } else throw new Error("unknown authorization op in case " + c.name);
+    if (!r.ok) return { result: r, extra: view() };
+    book = r.value;
+  }
+  return { result: { ok: true, value: book }, extra: view() };
+}
+
+function acceptanceCheck(c: Case, b: Base): Outcome {
+  const context: AcceptanceContext = {
+    dispatch: b.dispatch,
+    attempt: b.attempt,
+    trustedHosts: b.context.trustedHosts,
+    subject: b.subject,
+    seq: c.seq!,
+  };
+  if (c.scope !== undefined) context.scope = c.scope;
+  const r = acceptReport(b.report, context);
+  return {
+    result: r,
+    extra: r.ok ? { totals: { outcome: r.value.outcome, evidence: r.value.evidence } } : {},
+  };
+}
+
+function standingCheck(b: Base): Outcome {
+  const stale = standing(b.standing.record, b.standing.facts);
+  return { result: { ok: true, value: stale }, extra: { totals: stale } };
+}
+
 /** The one place a new check kind is added. An unknown kind is an error, never a pass. */
 function dispatchCheck(c: Case, b: Base): Outcome {
   switch (c.check) {
@@ -143,6 +243,16 @@ function dispatchCheck(c: Case, b: Base): Outcome {
       return grantCheck(c, b);
     case "negotiate":
       return negotiateCheck(c);
+    case "brief-text":
+      return textCheck(briefText(b.dispatch.brief, c.facts!));
+    case "profile-text":
+      return textCheck(profileText(b.profile));
+    case "authorization":
+      return authorizationCheck(c, b);
+    case "acceptance":
+      return acceptanceCheck(c, b);
+    case "standing":
+      return standingCheck(b);
     default:
       throw new Error("unknown check in case " + c.name);
   }
