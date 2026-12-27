@@ -20,7 +20,7 @@ import { endAttempt } from "./attempts.ts";
 import { chargeBeside, lineFor } from "./charge.ts";
 import { errorCode } from "./error-code.ts";
 import { checkLease } from "./lease.ts";
-import { askPerson } from "./questions.ts";
+import { askPerson, quote } from "./questions.ts";
 import {
   readRecord,
   refused,
@@ -101,7 +101,7 @@ function judge(attempt: Attempt, end: RunEnd, now: Timestamp, drive: boolean): V
   if (state !== "completed") {
     const how = { "timed-out": "ran out of time", cancelled: "was cancelled", crashed: "crashed" };
     const outcome = state === "cancelled" ? "cancelled" : "not-accepted";
-    const more = report.error ? `: ${report.error.message}` : "";
+    const more = report.error ? `; the run reported: ${quote(report.error.message)}` : "";
     return { ...common, outcome, why: how[state] + more };
   }
   const { handoff } = report;
@@ -160,15 +160,16 @@ function book<N extends string>(
   const { itemId } = attempt.ref;
   let reason = why;
   if (handoff) {
-    if (handoff.item !== itemId) reason = `ended with a handoff of item "${handoff.item}"`;
+    if (handoff.item !== itemId)
+      reason = `ended with a handoff of another item; the run reported: ${quote(handoff.item)}`;
     else
       try {
         const own = { ...handoff, run: attempt.run };
         const done = complete(state, methodology, own, line, now);
         return { ok: true, value: { state: done.state, outcome, why: "" } };
       } catch (error) {
-        // whatever an agent wrote must not stop the runtime
-        reason = `ended, and the engine refused its handoff: ${messageOf(error)}`;
+        // whatever an agent wrote must not stop the runtime; the message can repeat it
+        reason = `ended, and the engine refused its handoff: ${quote(messageOf(error))}`;
       }
   }
   // a person may have given the item another role meanwhile; the engine asks for that one

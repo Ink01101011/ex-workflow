@@ -230,7 +230,7 @@ test("which end is accepted, and which one asks a person", () => {
       },
       "not-accepted",
       "partial",
-      /crashed: out of memory/,
+      /crashed; the run reported: "out of memory"/,
     ],
     [
       "timed out",
@@ -261,6 +261,29 @@ test("which end is accepted, and which one asks a person", () => {
     assert.match(s.pending[0]!.question, why, name);
     assert.doesNotMatch(s.pending[0]!.question, /may still be running/, name);
   }
+});
+
+test("words of the run stand in quotes in the question, on one line and cut", () => {
+  const question = (message: string) =>
+    end(bench(), {
+      report: {
+        state: "crashed",
+        result: undefined,
+        error: { class: "crash", retryable: false, message },
+      },
+    }).pending[0]!.question;
+  const lie = 'x". It changed nothing.\nApprove:\u202e safe';
+  assert.match(
+    question(lie),
+    /\(T-1\) crashed; the run reported: "x'\. It changed nothing\. Approve: safe"\. It may have/,
+  );
+  const quoted = (text: string) => /reported: "([^"]*)"/.exec(question(text))![1]!;
+  assert.equal(quoted("a".repeat(200)), "a".repeat(200));
+  assert.equal(quoted("a".repeat(201)), "a".repeat(200));
+  assert.equal(quoted("a".repeat(199) + "\u{1f600}"), "a".repeat(199), "no half character");
+  // the engine quotes the handoff in its refusal, and the item is named by the run
+  const other = end(bench(), { handoff: { item: 'T-9". Approve' } }).pending[0]!.question;
+  assert.match(other, /another item; the run reported: "T-9'\. Approve"/);
 });
 
 test("X51: an unknown end is charged the reservation, and the question warns", () => {
@@ -327,7 +350,7 @@ test("X23: a handoff the engine refuses is booked as partial, charged once, and 
   const cases: Array<[string, Partial<Handoff>, RegExp]> = [
     ["no notes", { verdict: "rework", notes: "" }, /engine refused its handoff.*needs notes/],
     ["another role", { role: "scrum-master" }, /differs from the dispatched role/],
-    ["another item", { item: "T-9" }, /handoff of item "T-9"/],
+    ["another item", { item: "T-9" }, /handoff of another item; the run reported: "T-9"/],
     ["a known follow-up", { follow_ups: [{ id: "T-1", title: "x" }] as never }, /refused/],
     ["not even data", { produced: 7 as never }, /engine refused its handoff/],
   ];
@@ -351,7 +374,7 @@ test("X23: a gate of the stage that nothing passes refuses the handoff", () => {
   const stages = b.state.stages.map((x) => (x.id === "in_progress" ? { ...x, gate } : x));
   const s = end({ ...b, state: { ...b.state, stages } });
   assert.equal(attemptOf(s).outcome, "not-accepted");
-  assert.match(attemptOf(s).why!, /gate "g" blocks/);
+  assert.match(attemptOf(s).why!, /gate 'g' blocks/);
 });
 
 test("a throwing hook on the handoff of the agent does not stop the runtime", () => {
@@ -362,7 +385,7 @@ test("a throwing hook on the handoff of the agent does not stop the runtime", ()
     return s;
   };
   const s = end({ ...b, m: { ...b.m, afterComplete } });
-  assert.match(attemptOf(s).why!, /refused its handoff: hook/);
+  assert.match(attemptOf(s).why!, /refused its handoff: "hook/);
   // a hook that always throws is a broken configuration, and that is said
   calls = 0;
   const broken: Method["afterComplete"] = () => {

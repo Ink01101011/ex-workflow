@@ -20,6 +20,17 @@ const put = (record: IntegratedRecord, attempt: Attempt): IntegratedRecord => ({
   attempts: { ...record.attempts, [attempt.ref.attemptId]: attempt },
 });
 
+const MAX_QUOTE = 200;
+/** Words of a run for a person: they cannot leave their quotes, start a line or hide a part of it. */
+export function quote(text: string): string {
+  const plain = oneLine(text)
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .replace(/"/g, "'")
+    .trim();
+  // never ends in half a character
+  return `"${plain.slice(0, MAX_QUOTE).replace(/[\uD800-\uDBFF]$/, "")}"`;
+}
+
 function questionOf(attempt: Attempt, title: string): string {
   const { ref, outcome, receipt } = attempt;
   const why = oneLine(attempt.why ?? "")

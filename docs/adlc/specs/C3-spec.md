@@ -309,6 +309,8 @@ L is the one instant that decides revoke against run. E is the instant that deci
 
 **Question to the person**, one text for every D4 end: `Attempt <id> of "<title>" (<item>) <why>. It may have changed things outside. Approve: plan it again. Reject: keep it stopped.`
 
+Words of the run stand in `<why>` only in quotes, after "the run reported" or in the refusal of its handoff: on one line, at most 200 characters.
+
 When nobody saw it end (outcome `unknown`, or `left` without a receipt), the text also says, before "Approve": `Nobody could confirm that it stopped: it may still be running, and approving can then put two runs at work.`
 
 - Approve: `decide()` puts the item back in its queue, and `next()` may start a new run.
@@ -653,7 +655,8 @@ export function takeOver(
   holder: ContractId,
   now: Timestamp,
   times: LeaseTimes,
-): { record: IntegratedRecord; holds: Hold[] };
+  /** `problems`: the leases that a clock ahead has written */
+): { record: IntegratedRecord; holds: Hold[]; problems: Refusal[] };
 export function renewLeases(
   record: IntegratedRecord,
   holder: ContractId,
