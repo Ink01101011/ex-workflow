@@ -4,7 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sampleReport } from "../common/adlc/fixtures.ts";
 import { next } from "../core/brief.ts";
+import { complete } from "../core/complete.ts";
 import { decide } from "../core/gates.ts";
+import { clearBlocker, raiseBlocker } from "../core/items/blockers.ts";
 import { dropItem } from "../core/items/drop.ts";
 import { moveItem } from "../core/items/move.ts";
 import { addItem, editItem } from "../core/items/record.ts";
@@ -1251,10 +1253,10 @@ test("a receipt of an attempt that this state never started is told once, and st
   await b.store.save(old, (await b.store.load()).revision);
   const same = [`unsupported-transition /attempts/${attemptId}/receipt`];
   const ports = { ...b.ports, receipts };
-  const looks = async (state: string, status: string) => {
+  const looks = async (state: string, status: string, held: string[] = []) => {
     const before = await load(b);
     const r = await run(b, undefined, ports);
-    assert.deepEqual([r.status, codes(r)], [status, same]);
+    assert.deepEqual([r.status, codes(r)], [status, [...same, ...held]]);
     const again = await b.clock.until(recoverIntegrated(ports, b.options, "h-9"));
     const told = again.ok ? [] : again.refusals.map((x) => `${x.code} ${x.path}`);
     assert.deepEqual(told, same);
@@ -1266,7 +1268,7 @@ test("a receipt of an attempt that this state never started is told once, and st
   await looks("issued", "waiting");
   const no = { ...human, pendingId: old.pending[0]!.id, decision: "reject" as const };
   value(await b.clock.until(answerPending(ports, b.options, no)));
-  await looks("denied", "idle");
+  await looks("denied", "idle", ["unsupported-transition /items/T-1/blockers/T-1-b1"]);
   assert.deepEqual(taken, []);
 });
 
@@ -2089,4 +2091,62 @@ test("X65: callbacks that throw do not make the runtime take back a used grant",
   await approves(b, (await run(b)).pending[0]!);
   await run(b);
   assert.deepEqual([(await only(b)).outcome, cancels(b)], ["accepted", 0]);
+});
+
+test("X68: a person keeps an item stopped, and its gate is approved: no run, and the loop says why", async () => {
+  const { state, options } = sprint(["T-1", "T-2"]);
+  const b = bench(state, { options: { ...options, evidence: "none", receiptGraceMs: 0 } });
+  b.h.script("T-1", "lose");
+  const m = scrum() as unknown as Method;
+  const now = () => b.clock.now();
+  await run(b);
+  b.h.script("T-1", "hang");
+  // another hand finishes the item up to its gate
+  await change(b, (s) => {
+    const run = next(moveItem(s, "T-1", { status: "todo" }, "human", now()), m, {
+      items: ["T-1"],
+      now: now(),
+    }).state;
+    const produced = [{ kind: "test-output", ref: "a" }];
+    const handoff = { item: "T-1", role: "developer", produced, notes: "x" };
+    const spent = { tokensIn: 1, tokensOut: 1, durationMs: 0, startedAt: now(), endedAt: now() };
+    const line = { item: "T-1", role: "developer", model: "m", ...spent };
+    return complete(run, m, { ...handoff, do_not: [], open_questions: [] }, line, now()).state;
+  });
+  for (const [kind, decision] of [
+    ["decision", "reject"],
+    ["gate", "approve"],
+  ] as const) {
+    const { id: pendingId } = (await load(b)).pending.find(
+      (p) => p.kind === kind && p.item === "T-1",
+    )!;
+    value(await answerPending(b.ports, b.options, { ...human, pendingId, decision }));
+  }
+  assert.equal((await load(b)).items["T-1"]!.status, "review");
+  const starts = () => b.h.starts.filter((o) => o.envelope.identity.itemId === "T-1").length;
+  await work(b);
+  const { writes } = b.store;
+  const r = await run(b);
+  assert.equal(r.status, "idle");
+  assert.ok(
+    codes(r).includes("unsupported-transition /items/T-1/blockers/T-1-b1"),
+    codes(r).join(),
+  );
+  assert.equal(starts(), 1);
+  assert.equal((await load(b)).items["T-2"]!.status, "done", "the other item is not held up");
+  assert.ok(b.store.writes - writes <= 1, String(b.store.writes - writes));
+  await change(b, (s) => clearBlocker(s, "T-1", "T-1-b1", "human", now()));
+  await work(b);
+  assert.deepEqual([(await load(b)).items["T-1"]!.status, starts() > 1], ["done", true]);
+});
+
+test("X68: a blocker of one item does not hide why the others do not start", async () => {
+  const s = raiseBlocker(board(["T-1", "T-2"]), "T-1", "stop", "human", "human", at(1));
+  const b = bench(s, { host: { capacity: 0 } });
+  const r = await run(b);
+  assert.deepEqual(
+    [r.status, codes(r)],
+    ["idle", ["unsupported-transition /items/T-1/blockers/T-1-b1", "over-budget /capacity"]],
+  );
+  assert.equal(b.store.writes, 0);
 });

@@ -3,7 +3,9 @@
 // reservation, and only its launch, with the start grant consumed in the same write, lets it run.
 import type { ContractId, Timestamp } from "../common/adlc/types.ts";
 import { next, synthesizeBrief } from "../core/brief.ts";
+import { isOpen } from "../core/items/dependents.ts";
 import { runOf } from "../core/items/requeue.ts";
+import { atWork } from "../core/items/running.ts";
 import type { PlanReason, Skipped } from "../core/planner.ts";
 import type { Brief, Methodology, WorkflowState } from "../core/types.ts";
 import { authorizationsOf, type AuthorizationSetup } from "../interface/authorization-current.ts";
@@ -18,6 +20,7 @@ import {
   withHeldTokens,
 } from "./admission.ts";
 import { issueRecordedAttempt, launchAttempt, noteRefused } from "./attempts.ts";
+import { blockerProblems, openBlockers } from "./blocked.ts";
 import { settleLeft } from "./charge.ts";
 import { currentOf, envelopeOf, setupOf, workersOfItem } from "./current.ts";
 import { askGrant, closeStale } from "./effect.ts";
@@ -56,7 +59,8 @@ export interface LaunchPlan {
   holds: Hold[];
   asked: Array<{ item: string; attemptId: ContractId; grantId: ContractId; pending: string }>;
   denied: Array<{ item: string; attemptId: ContractId; refusals: Refusal[] }>;
-  /** items that were not dispatched, or whose queued attempt was left as it is, and why */
+  /** items that were not dispatched, or whose queued attempt was left as it is, and why; and each item
+   * that an open blocker holds */
   refused: Array<{ item: string; refusals: Refusal[] }>;
   skipped: Skipped[];
   reason?: PlanReason;
@@ -231,6 +235,9 @@ function advance<N extends string>(
   const record = recordOf(state);
   const attempt = record.attempts[attemptId]!;
   const { ref, actor, inputDigest, profileRevision } = attempt;
+  // `next()` of an older release, or of another hand, may have started its item
+  const blocked = blockerProblems(state.items[ref.itemId]!);
+  if (blocked.length) return deny(state, context, attempt, blocked);
   const book = authorizationsOf(state, ref.itemId);
   const grant = book.ok ? book.value.find((r) => r.grantId === attempt.startGrant) : undefined;
   if (grant?.status === "requested") {
@@ -384,7 +391,7 @@ function dispatchNew<N extends string>(
   const out = new Map<string, Refusal[]>();
   const planner: Methodology<unknown, N> = {
     ...held,
-    candidates: (s) => held.candidates(s).filter((i) => !out.has(i.id)),
+    candidates: (s) => held.candidates(s).filter((i) => !out.has(i.id) && !openBlockers(i).length),
   };
   const workflowRevision = `seq:${lastOf(state)}`;
   for (;;) {
@@ -503,6 +510,10 @@ export function planLaunch<N extends string>(
     for (const [item, step] of fresh.steps) note(item, step);
     plan.skipped = fresh.skipped;
     if (fresh.reason) plan.reason = fresh.reason;
+  }
+  for (const item of Object.values(s.items)) {
+    const blocked = isOpen(item) && !atWork(item) ? blockerProblems(item) : [];
+    if (blocked.length) plan.refused.push({ item: item.id, refusals: blocked });
   }
   return { ...(s === state ? {} : { state: s }), answer: { ok: true, value: plan } };
 }
