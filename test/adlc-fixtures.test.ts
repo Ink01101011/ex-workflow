@@ -48,6 +48,14 @@ test("every rejection code of the contract has at least one fixture", () => {
     assert.ok(seen.has(code), code);
 });
 
+test("every case of the flows of C3 says why and has a recorded answer", () => {
+  for (const check of ["recover-step", "ingest"]) {
+    const cases = file.cases.filter((c) => c.check === check);
+    assert.ok(cases.length >= 27, `only ${cases.length} ${check} cases`);
+    for (const c of cases) assert.ok(c.why && c.expect.totals !== undefined, c.name);
+  }
+});
+
 for (const c of file.cases)
   test(`fixture: ${c.name}`, () => {
     const { ok, codes, result, extra } = runCase(c, file.base);
@@ -68,6 +76,11 @@ test("the case runner refuses an unknown check kind", () => {
 test("the case runner refuses an unknown ledger op", () => {
   const c = broken({ check: "ledger", ops: [{ op: "no-such-op", key: "k" }] });
   assert.throws(() => runCase(c, file.base), /unknown ledger op/);
+});
+
+test("the case runner refuses an unknown ingest op", () => {
+  const c = broken({ check: "ingest", steps: [{ op: "no-such-op", at: 1 }] });
+  assert.throws(() => runCase(c, file.base), /unknown ingest op/);
 });
 
 test("running a case does not change the base", () => {

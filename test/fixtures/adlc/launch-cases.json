@@ -1,0 +1,3949 @@
+{
+  "about": "ADLC C3 (ex-workflow #62): shared cases of planLaunch and the grant rules of a run, run by test/support/adlc-launch-case-runner.ts.",
+  "contractVersion": 1,
+  "cases": [
+    {
+      "name": "launch: without a grant the dispatch and the launch are one write",
+      "check": "plan-launch",
+      "why": "No start grant: the attempt goes to running in the write of next(), and a second plan writes nothing (C3-spec section 6, steps 6 and 7).",
+      "setup": {},
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "plan",
+          "at": 2
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a host without fencing starts nothing",
+      "check": "plan-launch",
+      "why": "No launch unless idempotentStart, fencing and durableReceipts are true (required facts).",
+      "setup": {},
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1,
+          "facts": {
+            "fencing": false
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-host"],
+        "totals": {
+          "steps": [
+            {
+              "answer": ["unsupported-host /facts/fencing"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [],
+            "ledger": [],
+            "grants": [],
+            "items": ["T-1 todo"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a start grant on a host that does not enforce is refused",
+      "check": "plan-launch",
+      "why": "The options name a start grant and grants is not enforced: no launch (required facts).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1,
+          "facts": {
+            "grants": "advisory"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-host"],
+        "totals": {
+          "steps": [
+            {
+              "answer": ["unsupported-host /facts/grants"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [],
+            "ledger": [],
+            "grants": [],
+            "items": ["T-1 todo"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: the advisory lane needs the word of the operator",
+      "check": "plan-launch",
+      "why": "With advisory true the launch goes on and the attempt carries the lane advisory.",
+      "setup": {
+        "start": "once",
+        "advisory": true
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1,
+          "facts": {
+            "grants": "advisory"
+          }
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 advisory"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "advisory",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a queued attempt waits, is approved and launched once",
+      "check": "plan-launch",
+      "why": "Open request: nothing is written. Approved: the grant is consumed in the write of the launch, and only once (step 4).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "plan",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 4,
+          "capacity": 0
+        },
+        {
+          "op": "plan",
+          "at": 5,
+          "places": 0
+        },
+        {
+          "op": "plan",
+          "at": 6,
+          "places": 0
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 0
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 0
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: an edit while queued denies and asks again",
+      "check": "plan-launch",
+      "why": "The approval was for another text: denied, reservation released, and a new attempt asks for the new text (W2).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "edit",
+          "at": 3,
+          "acceptance": ["B"]
+        },
+        {
+          "op": "plan",
+          "at": 4
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "edited",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [["grant-denied /status"]],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "cancelled",
+                "outcome": "denied",
+                "why": "was not allowed to start: grant \"attempt-0-3.g1\" is superseded",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              },
+              {
+                "item": "T-1",
+                "state": "issued",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "released",
+                "charged": 0
+              },
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 0,
+                "ended": "no longer current: /inputDigest, /revision"
+              },
+              {
+                "status": "requested",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 1,
+            "noted": [["grant-denied"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a revoke while queued denies",
+      "check": "plan-launch",
+      "why": "The revoked grant cannot be consumed: denied, nothing charged, the item back in its queue (S2).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "revoke",
+          "at": 3,
+          "action": "run.start"
+        },
+        {
+          "op": "plan",
+          "at": 4,
+          "places": 0
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "started": false
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [["grant-denied /status"]],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "cancelled",
+                "outcome": "denied",
+                "why": "was not allowed to start: grant \"attempt-0-3.g1\" is revoked",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "released",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "revoked",
+                "uses": 0,
+                "ended": "stop"
+              }
+            ],
+            "items": ["T-1 todo"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["grant-denied"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a rejection denies and blocks the item",
+      "check": "plan-launch",
+      "why": "A rejected start ends its attempt as denied and blocks the item in the same write (section 7, Answer); the next plan names the blocker that holds it (section 6, X68).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "reject",
+          "note": "not now"
+        },
+        {
+          "op": "plan",
+          "at": 3
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "cancelled",
+                "outcome": "denied",
+                "why": "was not allowed to start: \"human\" rejected it",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "released",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "rejected",
+                "uses": 0,
+                "ended": "not now"
+              }
+            ],
+            "items": ["T-1 blocked"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: an approval of a clock ahead waits",
+      "check": "plan-launch",
+      "why": "issuedAt is later than now: the approval is good in a moment, the attempt is left queued (step 4).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 100,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 50,
+          "places": 0
+        },
+        {
+          "op": "plan",
+          "at": 101,
+          "places": 0
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 0
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a queued enforced attempt is denied when the host stops enforcing",
+      "check": "plan-launch",
+      "why": "A lane is for good: the order may not promise what the host does not do any more.",
+      "setup": {
+        "start": "once",
+        "advisory": true
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0,
+          "facts": {
+            "grants": "advisory"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [["unsupported-host /facts/grants"]],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "cancelled",
+                "outcome": "denied",
+                "why": "was not allowed to start: the host does not enforce grants",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "released",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "revoked",
+                "uses": 0,
+                "ended": "attempt attempt-0-3 never started"
+              }
+            ],
+            "items": ["T-1 todo"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["unsupported-host"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: no capacity, no dispatch and no question",
+      "check": "plan-launch",
+      "why": "At 0 nothing is dispatched and nobody is asked (section 7, Free places).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1,
+          "capacity": 0
+        },
+        {
+          "op": "plan",
+          "at": 2,
+          "places": 0
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 0
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [],
+            "ledger": [],
+            "grants": [],
+            "items": ["T-1 todo"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a clock that gives no instant is refused",
+      "check": "plan-launch",
+      "why": "A decision stores times; without a UTC instant nothing is written (fail closed).",
+      "setup": {},
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1,
+          "now": "yesterday"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": {
+          "steps": [
+            {
+              "answer": ["invalid-shape /now"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [],
+            "ledger": [],
+            "grants": [],
+            "items": ["T-1 todo"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: an actor that is a person's name is refused",
+      "check": "plan-launch",
+      "why": "`human`, `system` and every role id are no actor: the item is not dispatched (actor rule).",
+      "setup": {
+        "actor": "human"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": [["actor-conflict /actor"]]
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [],
+            "ledger": [],
+            "grants": [],
+            "items": ["T-1 todo"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a waiting item with an open blocker is held, and the next one has its place",
+      "check": "plan-launch",
+      "why": "A person moved the item on with its blocker open. It gets no attempt, question or reservation and is named in each plan; T-2 is asked for instead. Cleared, it is asked for by the normal rules (section 6, X68).",
+      "setup": {
+        "items": ["T-1", "T-2"],
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "block",
+          "at": 1
+        },
+        {
+          "op": "move",
+          "at": 2
+        },
+        {
+          "op": "plan",
+          "at": 3
+        },
+        {
+          "op": "plan",
+          "at": 4,
+          "places": 0
+        },
+        {
+          "op": "clear",
+          "at": 5
+        },
+        {
+          "op": "plan",
+          "at": 6
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": "blocked",
+              "wrote": 1
+            },
+            {
+              "answer": "moved",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-2"],
+                "denied": [],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 0
+            },
+            {
+              "answer": "cleared",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-2",
+                "state": "issued",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              },
+              {
+                "item": "T-1",
+                "state": "issued",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              },
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "requested",
+                "uses": 0,
+                "ended": null
+              },
+              {
+                "status": "requested",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress", "T-2 in_progress"],
+            "booked": [],
+            "questions": 2,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a blocker while queued ends the attempt as left, and nothing is charged",
+      "check": "plan-launch",
+      "why": "The blocker takes the item out of its run: the attempt is left and its reservation released. The item is held until the blocker is cleared, then a new attempt asks (section 6, X68).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "block",
+          "at": 2
+        },
+        {
+          "op": "plan",
+          "at": 3
+        },
+        {
+          "op": "clear",
+          "at": 4
+        },
+        {
+          "op": "plan",
+          "at": 5
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "blocked",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "cleared",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "cancelled",
+                "outcome": "left",
+                "why": "lost its item: another hand ended the run",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              },
+              {
+                "item": "T-1",
+                "state": "issued",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "released",
+                "charged": 0
+              },
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 0,
+                "ended": "no longer current: /item/status, /attempt/state"
+              },
+              {
+                "status": "requested",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 1,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "launch: a queued attempt that was dispatched with the blocker open is denied",
+      "check": "plan-launch",
+      "why": "A state of an older runtime: the item is in its run, its blocker is open and its grant is approved. The attempt is denied, not launched and not charged, its grant is closed, and the item is held after it (section 6, X68).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "block",
+          "at": 3,
+          "stays": true
+        },
+        {
+          "op": "plan",
+          "at": 4
+        },
+        {
+          "op": "plan",
+          "at": 5
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "blocked",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [["unsupported-transition /blockers/T-1-b1"]],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": [["unsupported-transition /blockers/T-1-b1"]]
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "cancelled",
+                "outcome": "denied",
+                "why": "was not allowed to start: \"T-1\" is blocked: keep it stopped; clear it with clearBlocker (exwf unblock T-1 --blocker T-1-b1)",
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "released",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "revoked",
+                "uses": 0,
+                "ended": "attempt attempt-0-3 never started"
+              }
+            ],
+            "items": ["T-1 todo"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["unsupported-transition"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: one permit, and the same key again is a replay",
+      "check": "grant-effect",
+      "why": "The grant is consumed and the key stored in one write; the same key again is effect-replayed (W7).",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1"
+        },
+        {
+          "op": "effect",
+          "at": 6,
+          "key": "push-1"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["effect-replayed"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "permit enforced",
+              "wrote": 1
+            },
+            {
+              "answer": ["effect-replayed /effectKey"],
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": ["push-1"],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["effect-replayed"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: a once grant gives no second key",
+      "check": "grant-effect",
+      "why": "A once grant is spent by its first use; another key is refused (S6).",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1"
+        },
+        {
+          "op": "effect",
+          "at": 6,
+          "key": "push-2"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "permit enforced",
+              "wrote": 1
+            },
+            {
+              "answer": ["grant-denied /status"],
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": ["push-1"],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["grant-denied"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: a grant of an attempt gives a second key",
+      "check": "grant-effect",
+      "why": "An attempt grant serves each new key of its attempt.",
+      "setup": {
+        "effect": "attempt"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1"
+        },
+        {
+          "op": "effect",
+          "at": 6,
+          "key": "push-2"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "permit enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "permit enforced",
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": ["push-1", "push-2"],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "issued",
+                "uses": 2,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: a grant that nobody approved gives nothing",
+      "check": "grant-effect",
+      "why": "A requested grant is no permission: refused.",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": ["grant-denied /status"],
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "requested",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 1,
+            "noted": [["grant-denied"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: a wrong fence is refused and not noted",
+      "check": "grant-effect",
+      "why": "The host may not know of a takeover yet: stale-lease, no event.",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1",
+          "fence": 9
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["stale-lease"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": ["stale-lease /fence"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "issued",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: a host that stopped enforcing gets no permit",
+      "check": "grant-effect",
+      "why": "Facts are read for each use: without enforced grants the permit means nothing (X63).",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1",
+          "facts": {
+            "grants": "advisory"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-host"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": ["unsupported-host /facts/grants"],
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "issued",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["unsupported-host"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: asking on a host that does not enforce is refused",
+      "check": "grant-effect",
+      "why": "The same rule holds for the request (X63).",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2,
+          "facts": {
+            "grants": "advisory"
+          }
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-host"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": ["unsupported-host /facts/grants"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: with advisory the permit names the lane",
+      "check": "grant-effect",
+      "why": "With advisory true a permit is given and says advisory (X63).",
+      "setup": {
+        "effect": "once",
+        "advisory": true
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1",
+          "facts": {
+            "grants": "advisory"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "permit advisory",
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": ["push-1"],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: an attempt of the advisory lane gets no permit of an operator who stopped allowing it",
+      "check": "grant-effect",
+      "why": "The attempt was launched on a host that did not enforce; without advisory it is refused at /attempt/lane.",
+      "setup": {
+        "effect": "once",
+        "advisory": true
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1,
+          "facts": {
+            "grants": "advisory"
+          }
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1",
+          "facts": {
+            "grants": "enforced"
+          },
+          "advisory": false
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-host"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 advisory"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked advisory",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": ["unsupported-host /attempt/lane"],
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "advisory",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "issued",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["unsupported-host"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "effect: an attempt that is to stop gets no permit",
+      "check": "grant-effect",
+      "why": "After a cancel request no further effect may start.",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "cancel",
+          "at": 4,
+          "reason": "stop"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "cancel asked",
+              "wrote": 1
+            },
+            {
+              "answer": ["grant-denied /attempt/cancel"],
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": "human: stop",
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "issued",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["grant-denied"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "expiry: a used grant that only ran out cancels nothing",
+      "check": "grant-expiry",
+      "why": "The use was good and nobody took it back: the grant is closed, the run goes on (I14, X62).",
+      "setup": {
+        "start": "attempt"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "plan",
+          "at": 1000,
+          "places": 0
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 1,
+                "ended": "no longer current: /expiresAt"
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "expiry: a changed text cancels the run that used the grant",
+      "check": "grant-expiry",
+      "why": "Stale for another reason than its time: that is a revoke after use (step 3).",
+      "setup": {
+        "start": "attempt"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "edit",
+          "at": 10,
+          "acceptance": ["B"]
+        },
+        {
+          "op": "plan",
+          "at": 11,
+          "places": 0
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "edited",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": "system: grant attempt-0-3.g1 was used and is no longer valid",
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 1,
+                "ended": "no longer current: /inputDigest, /revision"
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "expiry: run out and changed in the same check is a revoke",
+      "check": "grant-expiry",
+      "why": "Something else is stale too, so it is a revoke (step 3).",
+      "setup": {
+        "start": "attempt"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "edit",
+          "at": 1000,
+          "acceptance": ["B"]
+        },
+        {
+          "op": "plan",
+          "at": 1001,
+          "places": 0
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "edited",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": "system: grant attempt-0-3.g1 was used and is no longer valid",
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 1,
+                "ended": "no longer current: /inputDigest, /revision, /expiresAt"
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "expiry: an edit after the grant was closed for its time cancels nothing",
+      "check": "grant-expiry",
+      "why": "The grant is not open any more; the result is judged as evidence (section 17).",
+      "setup": {
+        "start": "attempt"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "plan",
+          "at": 1000,
+          "places": 0
+        },
+        {
+          "op": "edit",
+          "at": 1001,
+          "acceptance": ["B"]
+        },
+        {
+          "op": "plan",
+          "at": 1002,
+          "places": 0
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "edited",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 1,
+                "ended": "no longer current: /expiresAt"
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "expiry: an edit never cancels a run with a once start grant",
+      "check": "grant-expiry",
+      "why": "That grant was spent at the launch (step 3).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "edit",
+          "at": 10,
+          "acceptance": ["B"]
+        },
+        {
+          "op": "plan",
+          "at": 11,
+          "places": 0
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "edited",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "expiry: an effect on a grant that ran out is refused and the run goes on",
+      "check": "grant-expiry",
+      "why": "Each later use is refused; the expiry itself cancels nothing (X62).",
+      "setup": {
+        "effect": "attempt"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1"
+        },
+        {
+          "op": "effect",
+          "at": 1000,
+          "key": "push-2"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "permit enforced",
+              "wrote": 1
+            },
+            {
+              "answer": ["grant-denied /expiresAt"],
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": ["push-1"],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "issued",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["grant-denied"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "expiry: a changed text cancels nothing for a grant that nobody used",
+      "check": "grant-expiry",
+      "why": "A grant that was not used permitted nothing yet: it is closed and the run goes on (step 3, started false).",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "edit",
+          "at": 10,
+          "acceptance": ["B"]
+        },
+        {
+          "op": "plan",
+          "at": 11,
+          "places": 0
+        },
+        {
+          "op": "effect",
+          "at": 12,
+          "key": "push-1"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "edited",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": ["grant-denied /status"],
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 0,
+                "ended": "no longer current: /inputDigest, /revision"
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["grant-denied"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "revoke: a used grant stops its run, and the first word stays",
+      "check": "grant-revoke",
+      "why": "started true: the same write asks for the cancel; a repeat writes nothing and tells the host again (I16).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "revoke",
+          "at": 10,
+          "action": "run.start",
+          "reason": "first"
+        },
+        {
+          "op": "revoke",
+          "at": 11,
+          "action": "run.start",
+          "reason": "second"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "started": true
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "started": true
+              },
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": "human: grant attempt-0-3.g1 was used and is revoked",
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": [
+            "grant attempt-0-3.g1 was used and is revoked",
+            "grant attempt-0-3.g1 was used and is revoked"
+          ]
+        }
+      }
+    },
+    {
+      "name": "revoke: a used grant that ran out still stops its run",
+      "check": "grant-revoke",
+      "why": "A person takes back a used grant: its run is stopped, the record of the grant stays (section 7, Revoke).",
+      "setup": {
+        "start": "attempt"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "plan",
+          "at": 1000,
+          "places": 0
+        },
+        {
+          "op": "revoke",
+          "at": 1001,
+          "action": "run.start",
+          "reason": "late"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "started": true
+              },
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": "human: grant attempt-0-3.g1 was used and is revoked: \"late\"",
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 1,
+                "ended": "no longer current: /expiresAt"
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": ["grant attempt-0-3.g1 was used and is revoked: \"late\""]
+        }
+      }
+    },
+    {
+      "name": "revoke: a grant that ran out without a use is refused",
+      "check": "grant-revoke",
+      "why": "Nothing was started by it and it is closed: there is nothing to take back.",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "ask",
+          "at": 1000
+        },
+        {
+          "op": "revoke",
+          "at": 1001,
+          "action": "git.push"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-transition"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": ["unsupported-transition /status"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 0,
+                "ended": "no longer current: /expiresAt"
+              },
+              {
+                "status": "requested",
+                "uses": 0,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 1,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "revoke: a used grant closed for a changed text is refused",
+      "check": "grant-revoke",
+      "why": "The runtime has asked for the cancel already; the closed record cannot be revoked.",
+      "setup": {
+        "start": "attempt"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "edit",
+          "at": 10,
+          "acceptance": ["B"]
+        },
+        {
+          "op": "plan",
+          "at": 11,
+          "places": 0
+        },
+        {
+          "op": "revoke",
+          "at": 12,
+          "action": "run.start"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["unsupported-transition"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "edited",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": [],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": ["unsupported-transition /status"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": "system: grant attempt-0-3.g1 was used and is no longer valid",
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "superseded",
+                "uses": 1,
+                "ended": "no longer current: /inputDigest, /revision"
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "revoke: a grant not used yet stops nothing",
+      "check": "grant-revoke",
+      "why": "started false: the next use is refused and the run goes on.",
+      "setup": {
+        "effect": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "ask",
+          "at": 2
+        },
+        {
+          "op": "answer",
+          "at": 3,
+          "decision": "approve"
+        },
+        {
+          "op": "revoke",
+          "at": 4,
+          "action": "git.push"
+        },
+        {
+          "op": "effect",
+          "at": 5,
+          "key": "push-1"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "asked enforced",
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "started": false
+              },
+              "wrote": 1
+            },
+            {
+              "answer": ["grant-denied /status"],
+              "wrote": 1
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 1,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "revoked",
+                "uses": 0,
+                "ended": "stop"
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": [["grant-denied"]]
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "revoke: whoever worked on the item is not a person",
+      "check": "grant-revoke",
+      "why": "The word of the actor of the run does not count (actor-conflict).",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "revoke",
+          "at": 10,
+          "action": "run.start",
+          "by": "agent-7"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["actor-conflict"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": ["actor-conflict /by"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "revoke: without a reason it is refused",
+      "check": "grant-revoke",
+      "why": "A reason is a text of 1 to 500 characters.",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "revoke",
+          "at": 10,
+          "action": "run.start",
+          "reason": " "
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": ["invalid-shape /reason"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    },
+    {
+      "name": "revoke: an unknown grant is refused",
+      "check": "grant-revoke",
+      "why": "There is no such grant: grant-denied.",
+      "setup": {
+        "start": "once"
+      },
+      "steps": [
+        {
+          "op": "plan",
+          "at": 1
+        },
+        {
+          "op": "answer",
+          "at": 2,
+          "decision": "approve"
+        },
+        {
+          "op": "plan",
+          "at": 3,
+          "places": 0
+        },
+        {
+          "op": "revoke",
+          "at": 10,
+          "action": "run.start",
+          "grantId": "g-none"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "codes": ["grant-denied"],
+        "totals": {
+          "steps": [
+            {
+              "answer": {
+                "launched": [],
+                "asked": ["T-1"],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": "answered",
+              "wrote": 1
+            },
+            {
+              "answer": {
+                "launched": ["T-1 enforced"],
+                "asked": [],
+                "denied": [],
+                "refused": []
+              },
+              "wrote": 1
+            },
+            {
+              "answer": ["grant-denied /grantId"],
+              "wrote": 0
+            }
+          ],
+          "after": {
+            "attempts": [
+              {
+                "item": "T-1",
+                "state": "running",
+                "outcome": null,
+                "why": null,
+                "lane": "enforced",
+                "cancel": null,
+                "effects": [],
+                "received": false,
+                "late": false,
+                "refused": 0,
+                "asked": false
+              }
+            ],
+            "ledger": [
+              {
+                "status": "reserved",
+                "charged": 0
+              }
+            ],
+            "grants": [
+              {
+                "status": "consumed",
+                "uses": 1,
+                "ended": null
+              }
+            ],
+            "items": ["T-1 in_progress"],
+            "booked": [],
+            "questions": 0,
+            "noted": []
+          },
+          "cancels": []
+        }
+      }
+    }
+  ]
+}

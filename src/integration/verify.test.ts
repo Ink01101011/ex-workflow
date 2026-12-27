@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sampleReport } from "../common/adlc/fixtures.ts";
+import { clearBlocker, raiseBlocker } from "../core/items/blockers.ts";
 import { moveItem } from "../core/items/move.ts";
 import { addItem, editItem } from "../core/items/record.ts";
 import { init } from "../core/methodology.ts";
@@ -519,6 +520,15 @@ test("only an item that waits at an open gate, in an iteration that can pay", as
   });
   assert.ok(plan(own).answer.ok);
   assert.ok(plan(having({ items: { "T-1": free } })).answer.ok);
+});
+
+test("X68: an item with an open blocker is not verified again either, until that is cleared", async () => {
+  const s = await load(await atGate());
+  // the item waits at its gate; the blocker is one of before
+  const { blockers } = raiseBlocker(s, "T-1", "stop", "human", "human", at(9)).items["T-1"]!;
+  const held = { ...s, items: { ...s.items, "T-1": { ...s.items["T-1"]!, blockers } } };
+  refuses(plan(held), "unsupported-transition /blockers/T-1-b1");
+  assert.ok(plan(clearBlocker(held, "T-1", "T-1-b1", "human", at(9))).answer.ok);
 });
 
 test("drive has no stage gate", async () => {

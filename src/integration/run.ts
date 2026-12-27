@@ -5,7 +5,9 @@ import { isOpen } from "../core/items/dependents.ts";
 import type { PlanReason, Skipped } from "../core/planner.ts";
 import type { PendingHuman, WorkflowState } from "../core/types.ts";
 import { authorizationsOf } from "../interface/authorization-current.ts";
-import { requestCancel } from "./cancel.ts";
+import { isAboutBlocker } from "./blocked.ts";
+import { boundPorts, INTERRUPTED, waited, type BoundPorts } from "./bounded.ts";
+import { requestCancel } from "./cancel-rules.ts";
 import { settleLeft } from "./charge.ts";
 import { dispatchReady } from "./dispatch.ts";
 import { nextSeal } from "./fence.ts";
@@ -17,7 +19,7 @@ import {
   type LeaseTimes,
   type SeenLeases,
 } from "./lease.ts";
-import { ATTEMPT_MS, boundPorts, INTERRUPTED, waited, type BoundPorts } from "./limits.ts";
+import { ATTEMPT_MS } from "./limits.ts";
 import { askCancel, isLetGo, observeAttempt, readAndIngest } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts } from "./ports.ts";
@@ -270,13 +272,15 @@ interface Planned {
   skipped: Skipped[];
   reason?: PlanReason;
   capacity: number;
+  /** problems that are open blockers: they hold their item, and say nothing about the others */
+  blockers: number;
   /** others wrote all the time: nothing was planned */
   contested: boolean;
 }
 /** The launch step of the loop: what it refuses is told as a problem. */
 async function dispatch<N extends string>(runner: Runner<N>, problems: Problems): Promise<Planned> {
   const { ports, options, holder } = runner;
-  const out: Planned = { skipped: [], capacity: 0, contested: false };
+  const out: Planned = { skipped: [], capacity: 0, blockers: 0, contested: false };
   await guarded(runner, problems, "", async () => {
     const plan = await dispatchReady(ports, options, holder);
     if (!plan.ok) {
@@ -286,6 +290,7 @@ async function dispatch<N extends string>(runner: Runner<N>, problems: Problems)
     const { skipped, reason, refused: items, capacity } = plan.value;
     Object.assign(out, { skipped, capacity }, reason ? { reason } : {});
     for (const { item, refusals } of items) note(problems, refusals, `/items/${item}`);
+    out.blockers = items.flatMap((i) => i.refusals).filter(isAboutBlocker).length;
     return plan;
   });
   return out;
@@ -332,7 +337,7 @@ async function oneRound<N extends string>(runner: Runner<N>): Promise<Round<N>> 
     planned.contested ||
     startsSoon(state, clock.now());
   const moved = stepsOf(state) !== before;
-  if (!moving && !moved && statusOf(state) === "idle" && !problems.size)
+  if (!moving && !moved && statusOf(state) === "idle" && problems.size === planned.blockers)
     note(problems, idleReasons(planned, options.maxParallel ?? 1));
   return { state, moving, moved, skipped: planned.skipped, problems };
 }

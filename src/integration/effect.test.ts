@@ -14,15 +14,11 @@ import { AUTHORIZATION_KEY, authorizationsOf } from "../interface/authorization-
 import { issueAuthorization, revokeAuthorization } from "../interface/authorization.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import { currentOf, setupOf, workersOfItem } from "./current.ts";
-import {
-  authorizeEffect,
-  closeStale,
-  decideEffect,
-  requestEffect,
-  type EffectRequest,
-} from "./effect.ts";
+import { decideEffect } from "./effect-rules.ts";
+import { authorizeEffect, requestEffect, type EffectRequest } from "./effect.ts";
 import { fakeHost, memoryStore } from "./fake-host.ts";
 import { at, optionsFixture } from "./fixtures.ts";
+import { closeStale } from "./grants.ts";
 import { planLaunch } from "./launch.ts";
 import { fileStore, nodeDigest } from "./node-ports.ts";
 import type { IntegratedOptions } from "./options.ts";
