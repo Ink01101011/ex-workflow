@@ -30,6 +30,13 @@ export type ContractId = string;
  */
 export type Count = number;
 
+/**
+ * The last event position when a dispatch was decided. It is kept for audit and as the lower bound
+ * for "what happened since"; it is never compared for equality.
+ * @pattern ^seq:\d+$
+ */
+export type WorkflowRevision = string;
+
 /** Which execution a document is about. A retry is a new `attemptId` under the same `dispatchId`. */
 export interface AttemptRef {
   /** One workflow run (one state lineage). */
@@ -48,8 +55,8 @@ export interface AttemptIdentity extends AttemptRef {
 }
 /** What the dispatch was decided against. */
 export interface ContractRevisions {
-  /** The engine state the dispatch was decided on (e.g. `seq:<last event seq>`). */
-  workflowRevision: string;
+  /** The engine state the dispatch was decided on. */
+  workflowRevision: WorkflowRevision;
   /** The methodology/profile configuration revision. */
   profileRevision: string;
   /** The host's digest of the canonical brief. */
@@ -138,8 +145,12 @@ export interface AuthorizationGrant {
   action: string;
   actor: string;
   attempt: AttemptRef;
-  /** the workflow revision the grant was decided on */
-  workflowRevision: string;
+  /** the workflow revision the grant was decided on; audit and event bound, not compared */
+  workflowRevision: WorkflowRevision;
+  /** the host's digest of the brief text that was approved */
+  inputDigest: Digest;
+  /** the profile the approval was given under */
+  profileRevision: string;
   /** the engine decision or approver that issued it */
   issuedBy: string;
   issuedAt: Timestamp;
@@ -153,7 +164,10 @@ export interface AuthorizationRequest {
   action: string;
   actor: string;
   attempt: AttemptRef;
-  workflowRevision: string;
+  /** the digest of the brief text as it is now */
+  inputDigest: Digest;
+  /** the profile as it is now */
+  profileRevision: string;
 }
 
 /** Tokens and wall clock held for one attempt before it runs. */
