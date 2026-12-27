@@ -115,8 +115,7 @@ export function takeOver(
         message: `the clocks of runners differ: the one of "${lease.holder}" was ${by}`,
       });
       if (!own.seen) continue;
-      const before = Object.hasOwn(own.seen, attemptId) ? own.seen[attemptId] : undefined;
-      const since = seenSince(lease, before, now);
+      const since = seenSince(lease, own.seen[attemptId], now);
       if (clock < Date.parse(since) + length + times.skewMs) {
         seen[attemptId] = { holder: lease.holder, token: lease.token, until: lease.until, since };
         continue;

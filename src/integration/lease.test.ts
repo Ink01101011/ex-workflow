@@ -228,6 +228,11 @@ test("the takeover of a lease of a clock ahead brings the deadline and the cance
   const next = takeOver(gone, "h-2", at(0), times, { attemptMs: 3_600_000 });
   assert.deepEqual([next.holds.length, next.problems], [1, []]);
   assert.equal(next.record.attempts.a!.deadlineAt, at(3600));
+  // a lease that is over on clocks that agree: the deadline of the launch stays
+  const agreed = takeOver(recordOf(running("a", "h-1", 5)), "h-2", at(150), times, {
+    attemptMs: 1,
+  });
+  assert.equal(agreed.record.attempts.a!.deadlineAt, at(3600));
   // this runner sets no deadline: the one of the run stays
   assert.equal(taken({ deadlineAt: at(DAY) }, 0).deadlineAt, at(DAY));
 });
