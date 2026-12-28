@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import type { Checked, Digest } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
 import { instructionLine, PROMOTION_KINDS, type Candidate } from "../common/profiles/candidate.ts";
+import { sinceOf } from "../common/profiles/rollback.ts";
 import { loosened } from "../common/profiles/loosened.ts";
 import { presentOf, PROMOTION_KEY, type Act } from "../common/profiles/promotion.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
@@ -44,6 +45,12 @@ const present = (s: State, id = "bug-fix") => presentOf(must(promotionBook(s)), 
 const acts = (s: State): Act[] => must(promotionBook(s)).acts;
 const kinds = (s: State): string[] => acts(s).map((a) => a.act);
 
+/** When the present version became active; 0 when there is none, or no book. */
+const since = (s: State, id = "bug-fix"): number => {
+  const book = promotionBook(s);
+  return (book.ok && presentOf(book.value, id)?.since) || 0;
+};
+
 /** A job with its host: the state and the copy of the binding that the host stored. */
 class Site {
   r: PromotionRun;
@@ -80,10 +87,14 @@ class Site {
     this.approved(candidateOf(profile, over), rows);
     return this.activate();
   }
-  back(over: Partial<RollbackInput> = {}) {
-    const input = {
+  back(over: Partial<RollbackInput> = {}, users: State[] = []) {
+    return rollBack(this.s, this.input(over), users, NOW);
+  }
+  input(over: Partial<RollbackInput> = {}): RollbackInput {
+    return {
       id: "bug-fix",
       from: "bug-fix@2",
+      since: since(this.s, over.id),
       to: "bug-fix@1",
       by: "kk",
       reason: "it was wrong",
@@ -91,7 +102,6 @@ class Site {
       withdraw: false,
       ...over,
     };
-    return rollBack(this.s, input, NOW);
   }
   rolled(over: Partial<RollbackInput> = {}): this {
     this.s = must(this.back(over)).state;
@@ -191,6 +201,36 @@ test("PE6: the author may go back to a version that is as strict or stricter", (
   assert.equal(present(at.rolled(back).s), "bug-fix@2");
 });
 
+test("PE6: another person may go forward to a version that was rolled back, its author may not", () => {
+  // version 2 only adds guidance, so no row gets looser on the way back to it
+  const at = new Site().with(V2).rolled();
+  const forward = { from: "bug-fix@1", to: "bug-fix@2", rows: [] };
+  assert.deepEqual(refusals(at.back({ ...forward, by: "eve" })), ["grant-denied /by"]);
+  assert.equal(present(at.rolled({ ...forward, by: "ann" }).s), "bug-fix@2");
+  // left by an activation, it was not taken back by anybody: but it was once before
+  at.with(V3, [ROW]);
+  const down = { from: "bug-fix@3", to: "bug-fix@2", rows: [] };
+  assert.deepEqual(refusals(at.back({ ...down, by: "eve" })), ["grant-denied /by"]);
+  assert.deepEqual(refusals(at.back(down)), []);
+});
+
+test("NE32: a rollback that is sent again after the version came back writes no second act", () => {
+  const at = new Site().with(V2);
+  const was = since(at.s);
+  at.rolled();
+  at.rolled({ from: "bug-fix@1", to: "bug-fix@2", rows: [], by: "ann" });
+  const again = must(at.back({ since: was }));
+  assert.deepEqual([again.added, again.state === at.s], [false, true]);
+  // the words of another call, which saw the version of before
+  assert.deepEqual(refusals(at.back({ since: was, reason: "late" })), ["stale-evidence /from"]);
+  assert.deepEqual(refusals(at.back({ since: was + 1 })), ["stale-evidence /from"]);
+  for (const bad of [undefined, String(was), 1.5])
+    assert.match(refusals(at.back({ since: bad as never })).join(), /^invalid-shape \/since$/);
+  // with the present position it is a new decision
+  assert.equal(must(at.back()).added, true);
+  assert.deepEqual(kinds(at.s), ["baseline", "activate", "rollback", "rollback"]);
+});
+
 test("PE7: a version can be withdrawn while an item uses it: it is listed, and the item can end", () => {
   const at = new Site().with(V2);
   const users = [job(bindingOf(kanban)), job(at.binding)];
@@ -209,21 +249,67 @@ test("PE7: a version can be withdrawn while an item uses it: it is listed, and t
   const again = must(withdrawVersion(at.s, word, states, NOW));
   assert.equal(again.state, at.s);
   assert.deepEqual([again.added, again.items], [false, done.items]);
-  assert.deepEqual(refusals(withdrawVersion(at.s, { ...word, reason: "b" }, states, NOW)), [
-    "unsupported-transition /ref",
+  // withdrawn by another person, for another reason: it is done, and the items are what matters
+  const other = must(withdrawVersion(at.s, { ...word, by: "ann", reason: "b" }, states, NOW));
+  assert.deepEqual([other.added, other.items, other.state === at.s], [false, done.items, true]);
+  assert.deepEqual(refusals(withdrawVersion(at.s, { ...word, by: "human" }, states, NOW)), [
+    "grant-denied /by",
   ]);
+});
+
+test("PE7: a rollback lists the open items of the version it leaves, and again when it is repeated", () => {
+  const at = new Site().with(V2);
+  const users = [job(bindingOf(kanban)).s, job(at.binding).s];
+  const was = since(at.s);
+  for (const withdraw of [true, false]) {
+    const done = must(at.back({ withdraw }, users));
+    assert.deepEqual([done.items, done.unread], [[{ job: 1, item: "T-1" }], []]);
+  }
+  at.rolled({ withdraw: true });
+  const again = must(at.back({ withdraw: true, since: was }, users));
+  assert.deepEqual([again.added, again.items], [false, [{ job: 1, item: "T-1" }]]);
+  const word = { ref: "bug-fix@2", by: "kk", reason: "a hole" };
+  const third = must(withdrawVersion(at.s, word, users, NOW));
+  assert.deepEqual([third.added, third.items], [false, again.items]);
+});
+
+test("PE7: a withdrawal and a rollback are written when a job cannot be read, and name it", () => {
+  const at = new Site().with(V2);
+  const good = job(at.binding).s;
+  const plans = { ...good, ext: { [PROFILES_KEY]: { version: 7 } } } as State;
+  const items = { ...good, items: { "T-1": null } } as unknown as State;
+  const cases: [unknown, string[], unknown[]][] = [
+    [undefined, ["/users"], []],
+    [[{ ...good, items: "" }], ["/users/0"], []],
+    [[null, good, plans, items], ["/users/0", "/users/2", "/users/3"], [{ job: 1, item: "T-1" }]],
+  ];
+  for (const [users, paths, open] of cases) {
+    const left = must(rollBack(at.s, at.input(), users as State[], NOW));
+    const word = { ref: "bug-fix@2", by: "kk", reason: "a hole" };
+    const marked = must(withdrawVersion(left.state, word, users as State[], NOW));
+    for (const done of [left, marked]) {
+      assert.equal(done.added, true);
+      assert.deepEqual(
+        done.unread.map((r) => r.path),
+        paths,
+      );
+      assert.deepEqual(done.items, open);
+    }
+    assert.ok(!removeVersion(left.state, word, users as State[], NOW).ok);
+  }
 });
 
 test("PE9: a rollback and a removal called twice give the same state", () => {
   const at = new Site().with(V2).rolled({ withdraw: true });
-  const again = must(at.back({ withdraw: true }));
+  const first = acts(at.s)[1]!.seq;
+  const again = must(at.back({ withdraw: true, since: first }));
   assert.equal(again.state, at.s);
   assert.equal(again.added, false);
   const word = { ref: "bug-fix@2", by: "kk", reason: "a hole" };
   at.s = must(removeVersion(at.s, word, [], NOW)).state;
   assert.equal(must(removeVersion(at.s, word, [], NOW)).state, at.s);
   // the version that went away is not the subject of the last act on the profile
-  assert.equal(must(at.back({ withdraw: true })).state, at.s);
+  assert.equal(must(at.back({ withdraw: true, since: first })).state, at.s);
   assert.deepEqual(kinds(at.s), ["baseline", "activate", "rollback", "remove"]);
   assert.ok(!at.store().binding.profiles.some((p) => p.id === "bug-fix" && p.version === 2));
 });
@@ -314,6 +400,22 @@ test("NE17: a run sent after the approval for the same text blocks the activatio
   assert.deepEqual(refusals(at.try("T-1")), ["unsupported-transition /evidence"]);
 });
 
+test("NE17: a lost run blocks the text on every item, and a higher version is the way that works", () => {
+  const at = new Site();
+  const candidate = candidateOf(V2);
+  const first = at.r.candidate(candidate).toGate().candidateSubject().assess("low");
+  first.sent(first.worker, "b-1", [PROMOTION_KINDS.heldOut]).proven().finish().decide();
+  const open = ["unsupported-transition /dispatches"];
+  assert.deepEqual(refusals(first.tryApprove()), open);
+  // the same text on a new item does not help
+  const second = first.twin("T-2", 200).toPass(candidate);
+  assert.deepEqual(refusals(second.tryApprove()), open);
+  const third = second.twin("T-3", 300).toPass(candidateOf(nextOf(BUG, [LINE], 2)));
+  at.r = third.approve();
+  at.activate();
+  assert.equal(present(at.s), "bug-fix@3");
+});
+
 test("NE28: the base moved between approval and activation, also when it came back", () => {
   const at = new Site();
   at.approved(candidateOf(V2));
@@ -390,7 +492,8 @@ test("NE30: one item activated by two at once gives one act in each order of the
   const all = race(at.s, { a: one, b: one });
   assert.equal(all.length, 6);
   for (const { a, b, acts: list } of all) {
-    assert.deepEqual([a, b].filter((x) => x === "added").length, 1);
+    // the loser finds the act of the other one: no refusal, and nothing to repeat
+    assert.deepEqual(new Set([a, b]), new Set(["added", "there"]));
     assert.equal(list, "baseline,activate");
   }
 });
@@ -413,10 +516,11 @@ test("NE30: two items with one base: the first that is stored wins, the other is
 test("NE30: a rollback and an activation at once: the other one finds another present version", () => {
   const at = new Site().with(V2);
   at.approved(candidateOf(V3), [ROW]);
+  const was = since(at.s);
   const roll: Decide = (s) => {
     const x = new Site();
     x.s = s;
-    return x.back();
+    return x.back({ since: was });
   };
   const go: Decide = (s) =>
     activateCandidate(s, { item: "T-2", binding: at.binding }, at.r.site, NOW);
@@ -489,13 +593,22 @@ test("NE33: a rollback goes only from the present version to one that was active
   assert.deepEqual(refused({ withdraw: "yes" as never }), ["invalid-shape /withdraw"]);
   assert.deepEqual(refused({ rows: "x" as never }), ["invalid-shape /rows"]);
   assert.deepEqual(refused({ more: 1 } as never), ["unknown-key /more"]);
-  assert.deepEqual(refusals(rollBack(at.s, null as never, NOW)), ["invalid-shape /"]);
+  assert.deepEqual(refusals(rollBack(at.s, null as never, [], NOW)), ["invalid-shape /"]);
   const getter = Object.defineProperty({}, "id", { enumerable: true, get: () => "bug-fix" });
-  assert.deepEqual(refusals(rollBack(at.s, getter as never, NOW)), ["invalid-shape /id"]);
-  const input = { id: "bug-fix", from: "bug-fix@2", to: "bug-fix@1", by: "kk", reason: "r" };
-  assert.deepEqual(refusals(rollBack(at.s, { ...input, rows: [ROW], withdraw: false }, "now")), [
-    "invalid-shape /now",
-  ]);
+  assert.deepEqual(refusals(rollBack(at.s, getter as never, [], NOW)), ["invalid-shape /id"]);
+  const was = since(at.s);
+  const input = {
+    id: "bug-fix",
+    from: "bug-fix@2",
+    to: "bug-fix@1",
+    by: "kk",
+    reason: "r",
+    since: was,
+  };
+  assert.deepEqual(
+    refusals(rollBack(at.s, { ...input, rows: [ROW], withdraw: false }, [], "now")),
+    ["invalid-shape /now"],
+  );
 
   // approved and never active
   at.approved(candidateOf(V3), [ROW]);
@@ -532,6 +645,7 @@ test("NE34: to nothing only when no earlier version is left, with every row and 
   assert.deepEqual(refusals(at.back({ ...none, rows: rows.slice(1) })), ["grant-denied /rows"]);
   at.rolled(none);
   assert.equal(present(at.s), undefined);
+  assert.equal(sinceOf(must(promotionBook(at.s)), "bug-fix"), undefined);
   assert.ok(!at.binding.active.some((ref) => ref.startsWith("bug-fix@")));
   assert.ok(at.binding.profiles.some((p) => p.id === "bug-fix" && p.version === 2));
   // closed, not open: a new item of the class gets no plan
@@ -562,7 +676,7 @@ test("PE9: an act on another profile in between does not matter for a repeated r
     .with(V2)
     .rolled()
     .with(nextOf(example("release")));
-  assert.equal(must(at.back()).state, at.s);
+  assert.equal(must(at.back({ since: acts(at.s)[1]!.seq })).state, at.s);
 });
 
 test("a version of the baseline without a harness keeps no other version in the set", () => {
@@ -597,12 +711,12 @@ test("NE35: the present version stays, and one that an open item uses", () => {
   const broken = { ...old.s, ext: { [PROFILES_KEY]: { version: 7 } } };
   const ended = JSON.parse(JSON.stringify(old.s)) as State;
   ended.items["T-1"]!.status = "done";
+  assert.deepEqual(refusals(remove("bug-fix@1", undefined)), ["invalid-shape /users"]);
+  assert.deepEqual(refusals(remove("bug-fix@1", [idle.s, null])), ["invalid-shape /users/1"]);
+  assert.deepEqual(refusals(remove("bug-fix@1", [idle.s, broken])), ["invalid-shape /users/1"]);
   for (const act of [remove, withdraw]) {
     assert.deepEqual(refusals(act("bug-fix@2", [])), ["unsupported-transition /ref"]);
     assert.deepEqual(refusals(act("bug-fix@9", [])), ["unknown-key /ref"]);
-    assert.deepEqual(refusals(act("bug-fix@1", undefined)), ["invalid-shape /users"]);
-    assert.deepEqual(refusals(act("bug-fix@1", [idle.s, null])), ["invalid-shape /users/1"]);
-    assert.deepEqual(refusals(act("bug-fix@1", [idle.s, broken])), ["invalid-shape /users/1"]);
     assert.deepEqual(refusals(act("bug-fix@1", [], { reason: "" })), ["invalid-shape /reason"]);
     assert.deepEqual(refusals(act("bug-fix@1", [], { by: "human" })), ["grant-denied /by"]);
     assert.deepEqual(refusals(act("bug-fix@1", [], { more: 1 })), ["unknown-key /more"]);

@@ -176,7 +176,10 @@ test("NE17: a run that is still out when the gate opens blocks, for its failed r
   assert.throws(() => r.ended("b-1", "failed", failure), /unsupported-transition/);
   assert.deepEqual(tried(r), [OPEN]);
   assert.match(messages(r.tryApprove()), /"run-1\/d-1\/b-1" on item "T-1" .*"held-out"/);
-  assert.match(messages(r.tryApprove()), /record how it ended .* another candidate on a new item/);
+  assert.match(
+    messages(r.tryApprove()),
+    /record how it ended .* a new text, such as a higher version, on a new item/,
+  );
   // in time it is stored, and then it says no itself
   r.s = before;
   r.ended("b-1", "failed", failure).proven().finish().decide();

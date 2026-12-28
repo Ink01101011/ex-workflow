@@ -2,15 +2,10 @@
 // of a profile exist and are active. The act in the state is the truth: the host saves the new state
 // with compare-and-swap and stores the binding of `bindingFor` after it.
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
-import type { Checked, RejectionCode, Timestamp } from "../common/adlc/types.ts";
+import type { Checked, Rejection, RejectionCode, Timestamp } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
-import {
-  dependentsOf,
-  harnessIssue,
-  holdsSet,
-  targetOf,
-  versionSet,
-} from "../common/profiles/activation.ts";
+import { dependentsOf, harnessIssue, holdsSet, versionSet } from "../common/profiles/activation.ts";
+import { barredFrom, sinceOf, targetOf } from "../common/profiles/rollback.ts";
 import { union } from "../common/profiles/combine.ts";
 import { loosenedTo } from "../common/profiles/dry-run.ts";
 import {
@@ -47,6 +42,8 @@ export interface ActivationInput {
 export interface RollbackInput {
   id: string;
   from: ProfileRef;
+  /** Position of the act that made `from` active, as the person saw it: `dryRun` gives it. */
+  since: number;
   /** null takes the profile out of use. */
   to: ProfileRef | null;
   /** The name of a person whom the host has authenticated. */
@@ -61,6 +58,12 @@ export interface VersionInput {
   ref: ProfileRef;
   by: string;
   reason: string;
+}
+/** Who still uses a version. */
+export interface VersionUsers {
+  items: VersionUser[];
+  /** The jobs that cannot be read: while there are any, `items` is not the whole list. */
+  unread: Rejection[];
 }
 /** An open item whose plan names the version; `job` is the place of its job in `users`. */
 export interface VersionUser {
@@ -167,18 +170,20 @@ function activate<N extends string>(
 
 /**
  * Goes back to a version that was active before. It needs no gate, so it is fast; what gets looser is
- * named, and then the author of that version does not decide. Two profiles that ask for opposite
- * things after it do not stop it: `clashes` lists the classes that get no new plan.
+ * named. The author of that version does not decide then, nor when it was rolled back before. Two profiles that ask for opposite
+ * things after it do not stop it: `clashes` lists the classes that get no new plan. Nor does a job
+ * that cannot be read: `items` lists the open items that keep the version it leaves.
  */
 export function rollBack<N extends string>(
   state: WorkflowState<N>,
   input: RollbackInput,
+  users: readonly State[],
   now: Timestamp,
-): Checked<Acted<N> & { clashes: { class: TaskClass; why: string }[] }> {
+): Checked<Acted<N> & VersionUsers & { clashes: { class: TaskClass; why: string }[] }> {
   return guarded(() => {
-    const said = wordOf(input, ["id", "from", "to", "rows", "withdraw"]);
+    const said = wordOf(input, ["id", "from", "since", "to", "rows", "withdraw"]);
     if (!said.ok) return said;
-    const { id, from, to, by, reason, rows, withdraw } = said.value as RollbackInput;
+    const { id, from, since, to, by, reason, rows, withdraw } = said.value as RollbackInput;
     const act: Unplaced<Act> = {
       act: "rollback",
       id,
@@ -194,16 +199,24 @@ export function rollBack<N extends string>(
     const book = read.value;
     const active = versionsOf(book).filter((v) => v.active && v.version.profile.id !== id);
     const others = active.map((v) => v.version.profile);
-    const last = book.acts.filter((a) => "id" in a && a.id === id).at(-1);
-    if (last && sameAct(last, act)) {
+    if (!Number.isSafeInteger(since))
+      return no("invalid-shape", "/since", "not the position of an act");
+    if (book.acts.some((a) => sameAct(a, act) && sinceOf(book, id, a.seq) === since)) {
       const there = presentOf(book, id)?.version.profile;
-      return accept({ state, added: false, clashes: there ? clashes(others, there) : [] });
+      return accept({
+        state,
+        added: false,
+        clashes: there ? clashes(others, there) : [],
+        ...usersOf(from, users),
+      });
     }
     const person = personIssue(state, by);
     if (person !== undefined) return no("grant-denied", "/by", person);
     const present = presentOf(book, id);
     if (present === undefined || present.ref !== from)
       return no("stale-evidence", "/from", "it is not the version that is active now");
+    if (present.since !== since)
+      return no("stale-evidence", "/from", "it was left and became active again since then");
     const target = targetOf(book, id, to);
     if (!target.ok) return target;
     if (typeof withdraw !== "boolean")
@@ -212,38 +225,46 @@ export function rollBack<N extends string>(
     const looser = loosenedTo(present.version.profile, target.value?.profile ?? null);
     if (rows.length !== looser.length || !looser.every((row) => rows.includes(row)))
       return no("grant-denied", "/rows", `these get looser: ${looser.map(quoted).join(", ")}`);
-    if (looser.length > 0 && target.value?.author === by)
-      return no("grant-denied", "/by", `${quoted(by)} wrote the looser version`);
+    if (barredFrom(book, target.value, looser) === by)
+      return no(
+        "grant-denied",
+        "/by",
+        `${quoted(by)} wrote that version, and it is looser or was rolled back before`,
+      );
     const done = written(state, book, act, now, (a) =>
       appendEvent(state, "promotion.rollback", by, a, now),
     );
     if (!done.ok) return done;
     const next = target.value?.profile;
-    return accept({ ...done.value, clashes: next ? clashes(others, next) : [] });
+    return accept({
+      ...done.value,
+      clashes: next ? clashes(others, next) : [],
+      ...usersOf(from, users),
+    });
   });
 }
 
 /**
  * Marks a version, so that no rollback goes to it. Open items keep it: `items` lists them, and a
- * person decides about each.
+ * person decides about each. It is written even when a job cannot be read.
  */
 export function withdrawVersion<N extends string>(
   state: WorkflowState<N>,
   input: VersionInput,
   users: readonly State[],
   now: Timestamp,
-): Checked<Acted<N> & { items: VersionUser[] }> {
+): Checked<Acted<N> & VersionUsers> {
   return guarded(() => {
-    const read = idle(state, input, "withdraw", users);
+    const read = idle(state, input, "withdraw");
     if (!read.ok) return read;
-    const { book, act, there, items } = read.value;
-    if (there) return accept({ state, added: false, items });
-    if (versionsOf(book).find((v) => refOf(v.version) === act.ref)!.withdrawn)
-      return no("unsupported-transition", "/ref", "it is withdrawn already");
+    const { book, act, there } = read.value;
+    const using = usersOf(act.ref, users);
+    if (there || versionsOf(book).find((v) => refOf(v.version) === act.ref)!.withdrawn)
+      return accept({ state, added: false, ...using });
     const done = written(state, book, act, now, (a) =>
       appendEvent(state, "promotion.withdraw", act.by, a, now),
     );
-    return done.ok ? accept({ ...done.value, items }) : done;
+    return done.ok ? accept({ ...done.value, ...using }) : done;
   });
 }
 
@@ -255,10 +276,12 @@ export function removeVersion<N extends string>(
   now: Timestamp,
 ): Checked<Acted<N>> {
   return guarded(() => {
-    const read = idle(state, input, "remove", users);
+    const read = idle(state, input, "remove");
     if (!read.ok) return read;
-    const { book, act, there, items } = read.value;
+    const { book, act, there } = read.value;
     if (there) return accept({ state, added: false });
+    const { items, unread } = usersOf(act.ref, users);
+    if (unread.length) return refuse(unread);
     if (items.length)
       return refuse(
         items.map(({ job, item }) =>
@@ -287,12 +310,10 @@ function idle(
   state: State,
   input: VersionInput,
   kind: "withdraw" | "remove",
-  users: readonly State[],
 ): Checked<{
   book: PromotionBook;
   act: { act: "withdraw" | "remove" } & VersionInput;
   there: boolean;
-  items: VersionUser[];
 }> {
   const said = wordOf(input, ["ref"]);
   if (!said.ok) return said;
@@ -301,11 +322,6 @@ function idle(
   const read = promotionBook(state);
   if (!read.ok) return read;
   const book = read.value;
-  const plans = openPlans(users);
-  if (!plans.ok) return plans;
-  const items = plans.value
-    .filter(({ plan }) => plan.profiles.includes(ref))
-    .map(({ job, item }) => ({ job, item: item.id }));
   const there = book.acts.some((a) => sameAct(a, act));
   if (!there) {
     const person = personIssue(state, by);
@@ -314,7 +330,16 @@ function idle(
     if (!version) return no("unknown-key", "/ref", "there is no such version");
     if (version.active) return no("unsupported-transition", "/ref", "it is active: use rollBack");
   }
-  return accept({ book, act, there, items });
+  return accept({ book, act, there });
+}
+
+/** The open items of the jobs whose plan names the version. */
+function usersOf(ref: ProfileRef, users: readonly State[]): VersionUsers {
+  const { plans, unread } = openPlans(users);
+  const items = plans
+    .filter(({ plan }) => plan.profiles.includes(ref))
+    .map(({ job, item }) => ({ job, item: item.id }));
+  return { items, unread };
 }
 
 /** The same act, whenever it was written. */

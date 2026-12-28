@@ -92,7 +92,7 @@ The item now goes through the job like any other. Its artifact is the text of th
 
 **One failed look ends a candidate.** Trying again until it passes would make the held-out set worthless. A crash or an `inconclusive` run is no verdict and may run again. So set `kindsFor` in the options of the runtime for a promotion job: a run that was sent without `kinds` and ends `failed` counts against all four.
 
-**A run that is still out blocks too.** When a run was sent for one of the four kinds and its end is not stored, the approval and the activation are refused with `/dispatches`: its report could be the failed one. Wait for every run, or store that it crashed or was cancelled, *before* the gate is passed. A closed item takes no report any more; then the way is another candidate on a new item.
+**A run that is still out blocks too.** When a run was sent for one of the four kinds and its end is not stored, the approval and the activation are refused with `/dispatches`: its report could be the failed one. Wait for every run, or store that it crashed or was cancelled, *before* the gate is passed. A closed item takes no report any more, and then this text is blocked on every item. The way on is a new text: record the same rows under a higher version, on a new item, and prove that one.
 
 ## Look, then approve
 
@@ -107,7 +107,7 @@ const impact = must(dryRun(state, { item: "T-1", digest: shown.digest }, users, 
 impactView(impact).join("\n"); // show this to the person who decides
 ```
 
-It lists the rows that change, what gets looser, which open items would get another plan, who may not approve, and how many candidates failed before this one.
+It lists the rows that change, what gets looser, the harness of each new check, which open items would get another plan, who may not approve, and approvals that were taken back. It also counts the candidates that failed before this one, on this base and ever, and the runs that ended without a verdict: ten of those before a good one are a question to ask.
 
 ```ts
 state = must(
@@ -156,25 +156,28 @@ Keep this order. The act in the state is the truth and the binding is a copy, so
 
 ## Go back
 
-A rollback needs no gate, so it is fast. It needs a person, a reason and the rows that get looser. When there are any, the author of the older version does not decide.
+A rollback needs no gate, so it is fast. It needs a person, a reason and the rows that get looser. When there are any, the author of the older version does not decide. Nor does the author of a version that was rolled back before: another person has to bring it back.
 
 ```ts
+const plan = must(dryRun(state, { id: "bug-fix", to: "bug-fix@1" }, users, site));
 const back = must(
   rollBack(
     state,
     {
       id: "bug-fix",
       from: "bug-fix@2",
+      since: plan.since!, // when it became active, as the person saw it
       to: "bug-fix@1",
       by: "kk",
       reason: "it stops good fixes",
       rows: ["constraint:Say what broke."],
       withdraw: false, // true: nobody goes back to version 2 later
     },
+    users,
     now,
   ),
 );
-state = back.state;
+state = back.state; // back.items: open items that still use version 2; a person decides about each
 binding = must(bindingFor(state, binding)).binding;
 ```
 
@@ -184,6 +187,8 @@ binding = must(bindingFor(state, binding)).binding;
 | Mark an old version as unsafe; the answer lists the open items that use it | `withdrawVersion` |
 | Take a version out of the set when nothing uses it | `removeVersion` |
 | See where a candidate is, from `proposed` to `removed` | `candidateView` |
+
+A rollback and `withdrawVersion` are written even when a job of `users` cannot be read; `unread` names it, and `items` lacks its items. The dry run wants to read all of them: give it the jobs that can be read. `removeVersion` refuses then.
 
 At least one profile of the site stays active: a binding without one is not valid.
 

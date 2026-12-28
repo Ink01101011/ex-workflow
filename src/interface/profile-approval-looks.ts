@@ -3,6 +3,7 @@
 import type { DispatchRecord, EvidenceBook } from "../common/adlc/evidence-book.ts";
 import type { Digest } from "../common/adlc/types.ts";
 import { candidateText, PROMOTION_KINDS } from "../common/profiles/candidate.ts";
+import { union } from "../common/profiles/combine.ts";
 import type { PromotionBook } from "../common/profiles/promotion.ts";
 import { quoted } from "../common/profiles/text.ts";
 import { eventIndex } from "../core/event-index.ts";
@@ -30,25 +31,52 @@ export function heldWith(book: PromotionBook, text: string): Held[] {
   return out;
 }
 
+interface Look {
+  item: string;
+  run: string;
+  /** The kinds of the gate that failed in it. */
+  failed: string[];
+  /** It ended, or brought evidence of such a kind, without a verdict. */
+  unclear: boolean;
+}
+
 /**
- * The runs that said no to this artifact, on any item, whatever came after them (V10). A crash, a
- * timeout and `inconclusive` say nothing. Nobody knows what a run without `kinds` was sent for, so
- * it was sent for each kind.
+ * What the ended runs on this artifact said, on any item. Nobody knows what a run without `kinds`
+ * was sent for, so it was sent for each kind.
  */
-export function failedLooks({ items }: EvidenceBook, digest: Digest): string[] {
-  const out: string[] = [];
+function looksAt({ items }: EvidenceBook, digest: Digest): Look[] {
+  const out: Look[] = [];
   for (const [item, { dispatches, reports }] of Object.entries(items))
-    for (const report of reports) {
-      if (report.artifactDigest !== digest) continue;
-      const kinds = dispatches.find((d) => d.id === report.id)?.kinds;
-      const said = report.evidence.filter((e) => e.result === "failed").map((e) => e.kind);
+    for (const { id, artifactDigest, outcome, evidence } of reports) {
+      if (artifactDigest !== digest) continue;
+      const kinds = dispatches.find((d) => d.id === id)?.kinds;
+      const sent = KINDS.filter((kind) => kinds === undefined || kinds.includes(kind));
+      const said = (result: string) =>
+        KINDS.filter((kind) => evidence.some((e) => e.kind === kind && e.result === result));
       // evidence can say succeeded inside a run that failed
-      const ended = report.outcome === "failed";
-      for (const kind of KINDS)
-        if (said.includes(kind) || (ended && (kinds === undefined || kinds.includes(kind))))
-          out.push(`"${kind}" failed in run "${report.id}" on item "${item}"`);
+      const bad = [...said("failed"), ...(outcome === "failed" ? sent : [])];
+      const failed = KINDS.filter((kind) => bad.includes(kind));
+      const lost = outcome !== "succeeded" && outcome !== "failed" && sent.length > 0;
+      out.push({ item, run: id, failed, unclear: lost || said("inconclusive").length > 0 });
     }
   return out;
+}
+
+/**
+ * The runs that said no to this artifact, on any item, whatever came after them (V10). A crash, a
+ * timeout and `inconclusive` say nothing.
+ */
+export function failedLooks(evidence: EvidenceBook, digest: Digest): string[] {
+  return looksAt(evidence, digest).flatMap(({ item, run, failed }) =>
+    failed.map((kind) => `"${kind}" failed in run "${run}" on item "${item}"`),
+  );
+}
+
+/** How many runs on one of these artifacts ended without a verdict: they may be repeated (V10). */
+export function unclearLooks(evidence: EvidenceBook, digests: readonly Digest[]): number {
+  return union(digests, [])
+    .flatMap((digest) => looksAt(evidence, digest))
+    .filter((look) => look.unclear && look.failed.length === 0).length;
 }
 
 /**

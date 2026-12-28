@@ -123,7 +123,7 @@ export function standing(
     wrong(
       "unsupported-transition",
       "/dispatches",
-      `${why}: record how it ended while the item is open, or bring another candidate on a new item`,
+      `${why}: record how it ended while that item is open; when it is closed, bring a candidate with a new text, such as a higher version, on a new item`,
     );
 
   const pass = passOf(state, itemId, record, settings);

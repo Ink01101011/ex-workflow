@@ -54,6 +54,7 @@ export {
   type RollbackInput,
   type VersionInput,
   type VersionUser,
+  type VersionUsers,
 } from "../interface/profile-versions.ts";
 export {
   candidateView,
