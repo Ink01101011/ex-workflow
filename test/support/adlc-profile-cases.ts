@@ -17,9 +17,8 @@ import { resolvePlan, type ResolveInput } from "../../src/common/profiles/resolv
 import type { Profile } from "../../src/common/profiles/types.ts";
 import { planView } from "../../src/common/profiles/view.ts";
 
-/** The promotion of a profile (#67). With `op` a case of the check "profile" is about it. */
+/** The promotion of a profile (#67). */
 export interface PromotionBase {
-  op?: "candidate" | "candidate-text" | "version-text" | "loosened" | "book";
   candidate: unknown;
   base: VersionBase | null;
   version: StoredVersion;
@@ -46,7 +45,6 @@ const faults = (r: Checked<unknown>): string[] =>
   r.ok ? [] : r.rejections.map((x) => `${x.code} ${x.path}`);
 
 export function profileCheck(b: ProfileBase): Outcome {
-  if (b.promotion.op !== undefined) return promotionCheck(b.promotion);
   const r = readProfile(b.profile);
   return { result: r, extra: { totals: r.ok ? r.value.id : faults(r) } };
 }
@@ -70,24 +68,28 @@ const textOutcome = (r: Checked<string>): Outcome => ({
   extra: { totals: r.ok ? r.value : faults(r) },
 });
 
-function promotionCheck(p: PromotionBase): Outcome {
-  if (p.op === "candidate" || p.op === "candidate-text") {
-    const r = readCandidate(p.candidate);
-    if (!r.ok) return { result: r, extra: { totals: faults(r) } };
-    if (p.op === "candidate-text")
-      return textOutcome(candidateText({ candidate: r.value, base: p.base }));
-    return { result: r, extra: { totals: r.value.profile.id } };
-  }
-  if (p.op === "version-text") return textOutcome(versionText(p.version));
-  if (p.op === "loosened") {
-    const names = loosened(p.present, p.next);
-    return { result: { ok: true, value: names }, extra: { totals: names } };
-  }
-  return promotionBookCheck(p);
+export function candidateCheck({ promotion: p }: ProfileBase): Outcome {
+  const r = readCandidate(p.candidate);
+  return { result: r, extra: { totals: r.ok ? r.value.profile.id : faults(r) } };
+}
+
+export function candidateTextCheck({ promotion: p }: ProfileBase): Outcome {
+  const r = readCandidate(p.candidate);
+  if (!r.ok) return { result: r, extra: { totals: faults(r) } };
+  return textOutcome(candidateText({ candidate: r.value, base: p.base }));
+}
+
+export function versionTextCheck({ promotion: p }: ProfileBase): Outcome {
+  return textOutcome(versionText(p.version));
+}
+
+export function loosenedCheck({ promotion: p }: ProfileBase): Outcome {
+  const names = loosened(p.present, p.next);
+  return { result: { ok: true, value: names }, extra: { totals: names } };
 }
 
 /** `totals` is where the faults are, or what the acts say is there. */
-function promotionBookCheck(p: PromotionBase): Outcome {
+export function promotionBookCheck({ promotion: p }: ProfileBase): Outcome {
   const r = readPromotionBook(p.book, p.log);
   if (!r.ok) return { result: r, extra: { totals: faults(r) } };
   const versions = versionsOf(r.value).map((v) => ({
