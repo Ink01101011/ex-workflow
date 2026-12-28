@@ -13,7 +13,6 @@ import {
 } from "../common/profiles/activation.ts";
 import { union } from "../common/profiles/combine.ts";
 import { loosenedTo } from "../common/profiles/dry-run.ts";
-import { closed, isObject, strictCopy } from "../common/profiles/plain.ts";
 import {
   presentOf,
   PROMOTION_KEY,
@@ -22,14 +21,14 @@ import {
   type PromotionBook,
   type StoredVersion,
 } from "../common/profiles/promotion.ts";
-import { MAX_NAME, MAX_TEXT, quoted, textIssue } from "../common/profiles/text.ts";
+import { quoted } from "../common/profiles/text.ts";
 import type { ProfileRef, TaskClass } from "../common/profiles/types.ts";
-import { isReserved } from "../core/errors.ts";
 import { appendEvent } from "../core/state.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { sameData } from "./config-events.ts";
 import { writeExt } from "./ext.ts";
 import { standing } from "./profile-approval.ts";
+import { personIssue, wordOf } from "./profile-approval-word.ts";
 import { profileBinding, type ProfileBinding } from "./profile-binding.ts";
 import { clashes, promotionBook } from "./profile-candidate.ts";
 import { openPlans } from "./profile-impact.ts";
@@ -317,26 +316,6 @@ function idle(
   }
   return accept({ book, act, there, items });
 }
-
-/** A closed input with a name and a reason, as a copy. */
-function wordOf(input: unknown, keys: readonly string[]): Checked<unknown> {
-  const copy = strictCopy(input);
-  if (!copy.ok) return copy;
-  const v = copy.value;
-  if (!isObject(v)) return no("invalid-shape", "/", "the input is not an object");
-  const out: Parameters<typeof closed>[4] = [];
-  closed(v, [...keys, "by", "reason"], [], "", out);
-  if (out.length) return refuse(out);
-  const name = textIssue(v.by, MAX_NAME);
-  if (name !== undefined) return no("invalid-shape", "/by", name);
-  const why = textIssue(v.reason, MAX_TEXT);
-  return why === undefined ? accept(v) : no("invalid-shape", "/reason", why);
-}
-
-const personIssue = (state: State, by: string): string | undefined =>
-  isReserved(by) || Object.hasOwn(state.roles, by)
-    ? `${quoted(by)} is not the name of a person`
-    : undefined;
 
 /** The same act, whenever it was written. */
 function sameAct(there: Act, act: object): boolean {

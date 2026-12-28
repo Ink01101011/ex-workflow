@@ -12,6 +12,7 @@ import { fakeHost, memoryStore } from "../integration/fake-host.ts";
 import type { IntegratedOptions } from "../integration/options.ts";
 import type { HostPorts, Receipt, StartOrder } from "../integration/ports.ts";
 import { runIntegrated } from "../integration/run.ts";
+import { verifyAgain } from "../integration/verify.ts";
 import { updateState } from "../integration/update.ts";
 import { promotionOptions, withPromotion } from "../interface/profile-promotion.ts";
 import {
@@ -33,7 +34,7 @@ const COMMIT = "1".repeat(40);
 const sha = (text: string): Digest => `sha256:${createHash("sha256").update(text).digest("hex")}`;
 
 const receiptOf =
-  (kinds: string[], artifactDigest: Digest) =>
+  (kinds: string[], artifactDigest: Digest, result = "succeeded") =>
   (order: StartOrder): Receipt => {
     const { identity, revisions, issuedAt } = order.envelope;
     const { handoff: _h, ...base } = sampleReport();
@@ -42,6 +43,7 @@ const receiptOf =
     const evidence = kinds.map((kind) => ({
       ...sample,
       kind,
+      result,
       ref: `ci/${identity.attemptId}/${kind}`,
       by: identity.actor,
       at: issuedAt,
@@ -99,7 +101,7 @@ function bench(name: string, kinds: string[], digestOf = sha) {
   };
   const events = async (type: string) =>
     (await store.load()).state.events.filter((e) => e.type === type);
-  return { r, store, ports, options, events };
+  return { r, store, host, ports, options, events };
 }
 const ALL = [...CHECKS, "candidate-review"];
 
@@ -145,6 +147,56 @@ test("PE13: without the held-out run the runtime opens no gate", async () => {
   assert.equal((await b.events("gate.trusted")).length, 0);
   assert.notEqual((await b.store.load()).state.items["T-1"]!.status, "done");
 });
+
+/** The gate waits for a person, and a second run is sent, for these kinds, that does not end. */
+async function withSecondRun(kinds: string[] | undefined) {
+  const b = bench("kanban", ALL);
+  const waits = await runIntegrated(b.ports, b.options);
+  assert.equal(waits.status, "waiting");
+  b.host.script("T-1", "hang");
+  const options = {
+    ...b.options,
+    actorFor: () => "agent-second",
+    maxParallel: 3,
+    ...(kinds ? { kindsFor: () => kinds } : {}),
+  };
+  const ask = { item: "T-1", role: "auditor", by: "human" };
+  const run = await verifyAgain(b.ports, options, ask);
+  assert.ok(run.ok, JSON.stringify(run));
+  const more = await verifyAgain(b.ports, options, ask);
+  assert.ok(!more.ok && /has not ended/.test(more.refusals[0]!.message), "one run at a time");
+  const open = async () => {
+    const id = waits.pending[0]!.id;
+    const word = { pendingId: id, decision: "approve" as const, by: "human", note: "ok" };
+    const said = await answerPending(b.ports, options, word);
+    b.r.s = (await b.store.load()).state;
+    return said.ok;
+  };
+  const tried = () => {
+    const done = b.r.tryApprove();
+    return done.ok ? [] : done.rejections.map((x) => `${x.code} ${x.path}`);
+  };
+  return { b, options, attemptId: run.value.ref.attemptId, open, tried };
+}
+
+for (const [kinds, expected] of [
+  [["held-out"], ["unsupported-transition /dispatches"]],
+  [undefined, ["unsupported-transition /dispatches"]],
+  [["notes"], []],
+] as const)
+  test(`NE17: a second run of the runtime for ${kinds ?? "nobody knows what"} is out when the gate opens`, async () => {
+    const at = await withSecondRun(kinds && [...kinds]);
+    assert.ok(await at.open());
+    assert.equal(at.b.r.item.status, "done");
+    assert.deepEqual(at.tried(), expected);
+    // its report comes too late to be stored, so the refusal stays
+    at.b.host.finish(at.attemptId, receiptOf(["held-out"], sha(at.b.r.text), "failed"));
+    at.b.host.clock.advance(1000);
+    await runIntegrated(at.b.ports, at.options);
+    at.b.r.s = (await at.b.store.load()).state;
+    assert.ok(!at.b.r.events("evidence.accepted").some((e) => e.id.endsWith(at.attemptId)));
+    assert.deepEqual(at.tried(), expected);
+  });
 
 // ---- the acts through the store of the runtime (NE30, NE31)
 
@@ -205,7 +257,7 @@ for (const when of ["before", "after"] as const)
 test("the examples of the guide run, one after the other, with the entry alone", () => {
   const guide = readFileSync(new URL("../../docs/guide/promotion.md", import.meta.url), "utf8");
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]!);
-  assert.equal(blocks.length, 7);
+  assert.equal(blocks.length, 8);
   const named = [...blocks[0]!.matchAll(/^ {2}(?:type )?(\w+),$/gm)].map((m) => m[1]!);
   for (const name of named.filter((n) => /^[a-z]/.test(n))) assert.ok(name in entry, name);
   const flow = flowOf("kanban");
@@ -244,7 +296,7 @@ test("the examples of the guide run, one after the other, with the entry alone",
     step = steps.next(r.s);
   }
   active.push(step.value.binding.active.find((ref: string) => ref.startsWith("bug-fix@")));
-  assert.deepEqual(active, [...Array(5).fill("bug-fix@1"), "bug-fix@2", "bug-fix@1"]);
+  assert.deepEqual(active, [...Array(6).fill("bug-fix@1"), "bug-fix@2", "bug-fix@1"]);
   const { acts } = must(promotionBook(step.value.state));
   assert.deepEqual(
     acts.map((a) => a.act),

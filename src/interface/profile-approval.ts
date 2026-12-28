@@ -2,11 +2,7 @@
 // its gate was passed. The approval names the evidence that opened the gate and judges none of it
 // again; what it stands on is asked here, and asked once more when the version is activated.
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
-import {
-  readEvidenceBook,
-  type EvidenceBook,
-  type ItemEvidence,
-} from "../common/adlc/evidence-book.ts";
+import { readEvidenceBook, type ItemEvidence } from "../common/adlc/evidence-book.ts";
 import type { Checked, Digest, Rejection, RejectionCode, Timestamp } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
 import { candidateText, PROMOTION_KINDS } from "../common/profiles/candidate.ts";
@@ -18,15 +14,17 @@ import {
   PROMOTION_KEY,
   type CandidateApproval,
   type CandidateRecord,
+  type CandidateRevocation,
   type PromotionBook,
 } from "../common/profiles/promotion.ts";
 import { MAX_NAME, MAX_TEXT, quoted, textIssue } from "../common/profiles/text.ts";
-import { isReserved } from "../core/errors.ts";
 import { appendEvent } from "../core/state.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { sameData } from "./config-events.ts";
 import { EVIDENCE_KEY, trustedEvidence } from "./evidence-state.ts";
 import { readExt, writeExt } from "./ext.ts";
+import { failedLooks, heldWith, openLooks } from "./profile-approval-looks.ts";
+import { personIssue } from "./profile-approval-word.ts";
 import { promotionBook, rejectedOn, type HashedText } from "./profile-candidate.ts";
 import { promotionOptions, type PromotionSite } from "./profile-promotion.ts";
 import {
@@ -51,8 +49,11 @@ export interface Standing {
 }
 export interface ApprovalInput {
   item: string;
-  /** The text and the digest that the person was shown. */
-  given: HashedText;
+  /**
+   * The text and the digest that the person was shown, and the position of the revocation when the
+   * approval before was taken back: the person has to see that too.
+   */
+  given: HashedText & { revocation?: number };
   /** The name of a person whom the host has authenticated. */
   by: string;
   reason: string;
@@ -61,7 +62,6 @@ export interface ApprovalInput {
 }
 
 type State = WorkflowState<string>;
-const KINDS: readonly string[] = Object.values(PROMOTION_KINDS);
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const no = (code: RejectionCode, path: string, message: string) =>
   refuse<never>([rejection(code, path, message)]);
@@ -104,6 +104,8 @@ export function standing(
   if (given ? given.text !== text.value : approval?.candidate !== record.seq)
     return no("wrong-artifact", "/subject", "the candidate is another one than the one shown");
   const digest = given ? given.digest : approval!.digest;
+  const taken = given ? undefined : lastRevocation(book, itemId);
+  if (taken && taken.approval === approval!.seq) wrong("grant-denied", "/approval", backBy(taken));
   if (item.status === "dropped")
     wrong("unsupported-transition", "/item/status", `item "${itemId}" is dropped`);
   const rejected = rejectedOn(state, book, text.value);
@@ -116,6 +118,13 @@ export function standing(
     wrong("stale-evidence", "/base", "another version became active: record the candidate again");
   for (const why of failedLooks(evidence.value, digest))
     wrong("unsupported-transition", "/evidence", `${why}: one failed look ends a candidate`);
+  const held = heldWith(book, text.value);
+  for (const why of openLooks(state, evidence.value, held))
+    wrong(
+      "unsupported-transition",
+      "/dispatches",
+      `${why}: record how it ended while the item is open, or bring another candidate on a new item`,
+    );
 
   const pass = passOf(state, itemId, record, settings);
   if (!pass) {
@@ -146,9 +155,24 @@ export function standing(
   }
   if (out.length) return refuse(out);
   const rows = present ? loosened(present.version.profile, profile) : [];
-  // the reports of the pass are in the entry of the item
-  const hands = handsIn(evidence.value.items[itemId]!, author);
+  const { items } = evidence.value;
+  const entries = held.flatMap((h) => (Object.hasOwn(items, h.item) ? [items[h.item]!] : []));
+  const hands = union([author], entries.flatMap(handsIn));
   return accept({ book, record, digest, pass: pass.seq, reports: pass.reports, rows, hands });
+}
+
+const lastRevocation = ({ revocations = {} }: PromotionBook, item: string) =>
+  Object.hasOwn(revocations, item) ? revocations[item]!.at(-1) : undefined;
+const backBy = ({ by, reason }: CandidateRevocation): string =>
+  `${quoted(by)} took the approval back: ${quoted(reason)}`;
+
+/** Why the screen that the person saw is from before a revocation, or names one that is not there. */
+function unseen(book: PromotionBook, item: string, revocation: unknown): string | undefined {
+  const last = lastRevocation(book, item);
+  if (last && revocation === last.seq) return undefined;
+  const stands = !last || last.approval !== book.approvals[item]!.at(-1)!.seq;
+  if (stands) return revocation === undefined ? undefined : "there is no such revocation";
+  return `${backBy(last)}. Show everything again, this too, and give its position ${last.seq}`;
 }
 
 /**
@@ -177,39 +201,14 @@ function passOf(
 }
 
 /**
- * The runs that said no to this artifact, on any item, whatever came after them (V10). A crash, a
- * timeout and `inconclusive` say nothing. Nobody knows what a run without `kinds` was sent for, so
- * it was sent for each kind.
+ * Everyone who had a hand in an item or its evidence, by name: wider than the makers of C5 D41a,
+ * which are compared by role, and a person has none.
  */
-function failedLooks({ items }: EvidenceBook, digest: Digest): string[] {
-  const out: string[] = [];
-  for (const [item, { dispatches, reports }] of Object.entries(items))
-    for (const report of reports) {
-      if (report.artifactDigest !== digest) continue;
-      const kinds = dispatches.find((d) => d.id === report.id)?.kinds;
-      const said = report.evidence.filter((e) => e.result === "failed").map((e) => e.kind);
-      // evidence can say succeeded inside a run that failed
-      const ended = report.outcome === "failed";
-      for (const kind of KINDS)
-        if (said.includes(kind) || (ended && (kinds === undefined || kinds.includes(kind))))
-          out.push(`"${kind}" failed in run "${report.id}" on item "${item}"`);
-    }
-  return out;
-}
-
-/**
- * Everyone who had a hand in the candidate or its evidence, by name: wider than the makers of C5
- * D41a, which are compared by role, and a person has none.
- */
-function handsIn({ dispatches, subjects, reports }: ItemEvidence, author: string): string[] {
-  return union(
-    [author, ...dispatches.map((d) => d.worker.actor)],
-    [
-      ...subjects.map((x) => x.by.actor),
-      ...reports.flatMap((r) => r.evidence.map((e) => e.verifier.actor)),
-    ],
-  );
-}
+const handsIn = ({ dispatches, subjects, reports }: ItemEvidence): string[] => [
+  ...dispatches.map((d) => d.worker.actor),
+  ...subjects.map((x) => x.by.actor),
+  ...reports.flatMap((r) => r.evidence.map((e) => e.verifier.actor)),
+];
 
 /** Records that a person approves the present candidate of an item. The same again changes nothing. */
 export function approveCandidate<N extends string>(
@@ -240,14 +239,16 @@ function approve<N extends string>(
   const stands = standing(state, itemId, site, given);
   if (!stands.ok) return stands;
   const { book, record, digest, pass, reports, rows: looser, hands } = stands.value;
+  const old = unseen(book, itemId, given.revocation);
+  if (old !== undefined) return no("grant-denied", "/given/revocation", old);
   const name = textIssue(by, MAX_NAME);
   if (name !== undefined) return no("invalid-shape", "/by", name);
   const why = textIssue(reason, MAX_TEXT);
   if (why !== undefined) return no("invalid-shape", "/reason", why);
   if (typeof now !== "string" || !INSTANT.test(now) || Number.isNaN(Date.parse(now)))
     return no("invalid-shape", "/now", "not a UTC instant");
-  if (isReserved(by) || Object.hasOwn(state.roles, by))
-    return no("grant-denied", "/by", `${quoted(by)} is not the name of a person`);
+  const person = personIssue(state, by);
+  if (person !== undefined) return no("grant-denied", "/by", person);
   if (hands.includes(by))
     return no("grant-denied", "/by", `${quoted(by)} wrote, delivered, checked or reviewed it`);
   if (!Array.isArray(rows)) return no("invalid-shape", "/rows", "not a list of rows");
@@ -268,7 +269,8 @@ function approve<N extends string>(
   };
   const own = Object.hasOwn(book.approvals, itemId) ? book.approvals[itemId]! : [];
   const last = own.at(-1);
-  if (last) {
+  // one that was taken back is given anew
+  if (last && lastRevocation(book, itemId)?.approval !== last.seq) {
     const { seq: _seq, at: _at, ...said } = last;
     if (sameData(said, approval)) return accept(state);
   }

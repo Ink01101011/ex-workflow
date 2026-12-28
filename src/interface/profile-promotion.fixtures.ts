@@ -174,7 +174,9 @@ export class PromotionRun extends Run {
     Object.assign(a.ref, { attemptId, itemId: this.id });
     d.brief.item.id = this.id;
     d.reservation.key = `run-1/d-1/${attemptId}`;
-    d.revisions.workflowRevision = `seq:${this.s.events.at(-1)!.seq}`;
+    // of the time when the run was sent, which may be long ago
+    const sent = this.events("evidence.dispatched").find((e) => e.id === d.reservation.key);
+    d.revisions.workflowRevision = `seq:${sent?.seq ?? this.s.events.at(-1)!.seq}`;
     if (outcome === "crashed") {
       r.state = outcome;
       delete r.result;
