@@ -22,6 +22,7 @@ import {
   candidateOf,
   CHECKS,
   nextOf,
+  policyOnly,
   PromotionRun,
   promotionSite,
   type PromotionSetup,
@@ -49,8 +50,8 @@ const started = (setup: PromotionSetup = {}, flow = kanban) =>
 const passed = (candidate: Candidate = NEXT, setup: PromotionSetup = {}) =>
   started(setup).toPass(candidate);
 /** At the gate, with the subject but without evidence. */
-const atGate = (candidate: Candidate = NEXT) =>
-  started().candidate(candidate).toGate().candidateSubject().assess("low");
+const atGate = (candidate: Candidate = NEXT, setup: PromotionSetup = {}) =>
+  started(setup).candidate(candidate).toGate().candidateSubject().assess("low");
 const tried = (r: PromotionRun, over: Partial<ApprovalInput> = {}, own?: PromotionSite) =>
   refusals(r.tryApprove(over, own));
 const without = (kind: string): Profile => ({
@@ -166,9 +167,11 @@ test("NE17: a failed look on another item with the same text counts, and one at 
 
 const OPEN = "unsupported-transition /dispatches";
 const failure = { kinds: [HELD_OUT], result: "failed" };
+/** With a gate that lets a look go on behind it: the approval asks for itself. */
+const BEHIND: PromotionSetup = { methodology: policyOnly };
 
 test("NE17: a run that is still out when the gate opens blocks, for its failed report is refused then", () => {
-  const r = atGate();
+  const r = atGate(NEXT, BEHIND);
   r.sent(r.worker, "b-1", [HELD_OUT]);
   const before = r.s;
   r.proven().finish().decide();
@@ -187,7 +190,7 @@ test("NE17: a run that is still out when the gate opens blocks, for its failed r
 });
 
 test("NE17: a failed report that came under another subject is stored nowhere, and its run blocks", () => {
-  const r = atGate();
+  const r = atGate(NEXT, BEHIND);
   r.sent(r.worker, "b-1", [HELD_OUT]).candidateSubject(OTHER);
   assert.throws(() => r.ended("b-1", "failed", failure), /wrong-artifact/);
   r.candidateSubject().proven();
@@ -211,7 +214,7 @@ test("NE17: each of the four kinds blocks, and a run for other kinds or for none
     [["notes"], []],
     [[], []],
   ] as const) {
-    const r = atGate();
+    const r = atGate(NEXT, BEHIND);
     r.sent(AUDITOR, "b-1", [...kinds]);
     r.proven().finish().decide();
     assert.deepEqual(tried(r), expected, kinds.join());
@@ -227,7 +230,7 @@ test("NE17: a run without kinds ends with the work of its item; a second one bes
   assert.deepEqual(tried(r), []);
 
   for (const flow of FLOWS) {
-    const more = started({}, flow).candidate(NEXT).toGate().candidateSubject().assess("low");
+    const more = started(BEHIND, flow).candidate(NEXT).toGate().candidateSubject().assess("low");
     const { worker } = more;
     // the same role again, and a helper: the work that is handed in is not theirs
     more.proven().sent(worker, "b-1").sent({ role: "assessor", actor: "helper" }, "b-2");
@@ -266,14 +269,14 @@ test("NE17: a run that is out on another item with the same text blocks, one for
 });
 
 test("NE17: a run belongs to the candidate that the item had when it was sent", () => {
-  const r = started()
+  const r = started(BEHIND)
     .candidate({ ...NEXT, author: "adam" })
     .toGate();
   r.sent(AUDITOR, "b-1", [HELD_OUT]);
   // nobody knows what it will look at: it can bring its report on the new subject
   r.candidate(NEXT).candidateSubject().assess("low").proven().finish().decide();
   assert.deepEqual(tried(r), [OPEN]);
-  const back = started().candidate(NEXT).toGate();
+  const back = started(BEHIND).candidate(NEXT).toGate();
   back.sent(AUDITOR, "b-1", [HELD_OUT]);
   back
     .candidate({ ...NEXT, author: "adam" })
@@ -283,7 +286,7 @@ test("NE17: a run belongs to the candidate that the item had when it was sent", 
   back.proven().finish().decide();
   assert.deepEqual(tried(back), [OPEN]);
   // sent for another text in between
-  const between = started()
+  const between = started(BEHIND)
     .candidate(NEXT)
     .toGate()
     .candidate({ ...NEXT, author: "adam" });
@@ -293,7 +296,7 @@ test("NE17: a run belongs to the candidate that the item had when it was sent", 
 });
 
 test("NE17: a look that was sent before the candidate was recorded blocks, the run of the worker does not", () => {
-  const r = started().next();
+  const r = started(BEHIND).next();
   // the worker that writes the candidate, beside it one that never handed in, and the look
   r.sent().sent({ role: "assessor", actor: "helper" }, "h-1");
   r.sent({ role: "code-auditor", actor: "agent-code" }, "b-1", [HELD_OUT]);

@@ -1,13 +1,17 @@
 // ADLC E5 (ex-workflow #67, docs/adlc/specs/E5-spec.md section 4): the gate of a promotion job. A
 // candidate is an ordinary work item, and the policy of C5 judges it with settings that are fixed
 // here: a site gives digests, hosts and stages, and can leave out no check, no review and no person.
-import { plainCopy } from "../common/adlc/evidence-book.ts";
+import { plainCopy, readEvidenceBook } from "../common/adlc/evidence-book.ts";
 import type { Digest } from "../common/adlc/types.ts";
-import { PROMOTION_KINDS } from "../common/profiles/candidate.ts";
+import { candidateText, PROMOTION_KINDS } from "../common/profiles/candidate.ts";
 import { quoted } from "../common/profiles/text.ts";
 import { RISK_LEVELS } from "../common/risk/options.ts";
-import { assertId, failInput } from "../core/errors.ts";
-import type { Methodology, Stage } from "../core/types.ts";
+import { assertId, fail, failInput } from "../core/errors.ts";
+import type { Event, Methodology, Stage, WorkflowState } from "../core/types.ts";
+import { EVIDENCE_KEY } from "./evidence-state.ts";
+import { readExt } from "./ext.ts";
+import { heldWith, openLooks, type OpenLook } from "./profile-approval-looks.ts";
+import { promotionBook } from "./profile-candidate.ts";
 import { withTrustedEvidence } from "./trusted-evidence.ts";
 import { trustedOptions, type TrustedEvidenceOptions } from "./trusted-evidence-options.ts";
 
@@ -109,7 +113,8 @@ function gatedStages(stages: Stage[], config: unknown, gates: PromotionSite["gat
 
 /**
  * `methodology` for the promotion job of a site: puts the gates into the stages at `init`, and lets
- * nothing pass them without the three checks, an independent review and a person.
+ * nothing pass them without the three checks, an independent review and a person. A person cannot open
+ * them while a look at the candidate is out: its report could not be stored after that.
  */
 export function withPromotion<C, N extends string>(
   methodology: Methodology<C, N>,
@@ -121,5 +126,49 @@ export function withPromotion<C, N extends string>(
     ...methodology,
     defaultStages: (config) => gatedStages(methodology.defaultStages(config), config, gates),
   };
-  return withTrustedEvidence(gated, options);
+  const trusted = withTrustedEvidence(gated, options);
+  return {
+    ...trusted,
+    // a completion passes no gate here: every level asks for a person, who decides after it
+    afterDecide(state, entry, decision, by, note, now) {
+      const next = trusted.afterDecide!(state, entry, decision, by, note, now);
+      for (const e of next.events.slice(state.events.length))
+        if (e.type === "gate.trusted") assertNoneOut(next, e);
+      return next;
+    },
+  };
+}
+
+/** Refuses a pass of a candidate while a run is out that may still bring a report on it. */
+function assertNoneOut(state: WorkflowState<string>, pass: Event): void {
+  const { item, gate, subject } = pass.payload as {
+    item: string;
+    gate: string;
+    subject: { artifactDigest: Digest };
+  };
+  const out = looksOut(state, item, subject.artifactDigest);
+  if (out.length)
+    fail(
+      "gate-unmet",
+      `gate "${gate}" on "${item}": ${out.map((look) => look.why).join("; ")}`,
+      "wait for its report, then decide again; of a lost run record that it crashed, and send a new one; or reject the candidate",
+      { items: [item] },
+    );
+}
+
+/** The looks at the present candidate of an item that are out; none for an item without one. */
+function looksOut(
+  state: WorkflowState<string>,
+  itemId: string,
+  digest: Digest | undefined,
+): OpenLook[] {
+  const book = promotionBook(state);
+  const evidence = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
+  if (!book.ok || !evidence.ok)
+    return [{ run: "?", why: "the books of the job cannot be read, so nobody knows what is out" }];
+  const { candidates } = book.value;
+  const record = Object.hasOwn(candidates, itemId) ? candidates[itemId]!.at(-1) : undefined;
+  const text = record && candidateText(record);
+  if (!text?.ok) return [];
+  return openLooks(state, evidence.value, heldWith(book.value, text.value), digest);
 }

@@ -9,6 +9,8 @@ import { sinceOf } from "../common/profiles/rollback.ts";
 import { loosened } from "../common/profiles/loosened.ts";
 import { presentOf, PROMOTION_KEY, type Act } from "../common/profiles/promotion.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
+import { dropItem } from "../core/items/drop.ts";
+import { releaseItem } from "../core/items/release.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { drive } from "../methodologies/drive/index.ts";
 import { methodologyFactory } from "../registry.ts";
@@ -413,13 +415,14 @@ test("NE17: a run sent after the approval for the same text blocks the activatio
 test("NE17: a lost run blocks the text on every item, and a higher version is the way that works", () => {
   const at = new Site();
   const candidate = candidateOf(V2);
-  const first = at.r.candidate(candidate).toGate().candidateSubject().assess("low");
-  first.sent(first.worker, "b-1", [PROMOTION_KINDS.heldOut]).proven().finish().decide();
-  const open = ["unsupported-transition /dispatches"];
-  assert.deepEqual(refusals(first.tryApprove()), open);
+  const first = at.r.candidate(candidate).toGate().candidateSubject();
+  first.sent(first.worker, "b-1", [PROMOTION_KINDS.heldOut]);
+  const gone = { item: "T-1", by: "human", reason: "its host is gone" };
+  first.s = releaseItem(first.s, first.m, gone, NOW).state;
+  first.s = deepFreeze(dropItem(first.s, first.m, gone, NOW).state);
   // the same text on a new item does not help
-  const second = first.twin("T-2", 200).toPass(candidate);
-  assert.deepEqual(refusals(second.tryApprove()), open);
+  const second = first.twin("T-2", 200);
+  assert.throws(() => second.toPass(candidate), /b-1" on item "T-1"/);
   const third = second.twin("T-3", 300).toPass(candidateOf(nextOf(BUG, [LINE], 2)));
   at.r = third.approve();
   at.activate();

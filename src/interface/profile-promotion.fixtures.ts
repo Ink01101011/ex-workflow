@@ -21,7 +21,7 @@ import {
   recordCandidate,
   type BaselineInput,
 } from "./profile-candidate.ts";
-import { withPromotion, type PromotionSite } from "./profile-promotion.ts";
+import { promotionOptions, withPromotion, type PromotionSite } from "./profile-promotion.ts";
 import {
   AUDITOR,
   bindingOf,
@@ -37,6 +37,7 @@ import {
   type ItemOf,
   type Worker,
 } from "./profiles.fixtures.ts";
+import { withTrustedEvidence } from "./trusted-evidence.ts";
 
 export type Sha = (text: string) => Digest;
 
@@ -87,6 +88,12 @@ export interface PromotionSetup {
   methodology?: (plain: AnyMethodology, site: PromotionSite) => AnyMethodology;
   item?: ItemOf;
 }
+
+/** The policy of the gate alone, as the runtime judges it: this gate opens while a look is out. */
+export const policyOnly = (plain: AnyMethodology, own: PromotionSite): AnyMethodology => {
+  const { defaultStages } = withPromotion(plain, own);
+  return withTrustedEvidence({ ...plain, defaultStages }, promotionOptions(own));
+};
 
 /** One item in a promotion job. `s` is the present state; each step replaces it. */
 export class PromotionRun extends Run {

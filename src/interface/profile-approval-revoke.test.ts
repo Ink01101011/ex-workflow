@@ -165,6 +165,8 @@ test("NE27: an approval of before a withdrawal on another item has not seen it",
   r.s = two.s;
   two.s = must(back(r));
   assert.deepEqual(refusals(two.tryApprove({ by: "ann" })), ["grant-denied /given/revocation"]);
+  // the approval itself was not taken back, and stands
+  assert.deepEqual(refusals(standing(two.s, "T-2", two.site)), []);
 });
 
 test("NE27: a withdrawal that was never there is not named", () => {

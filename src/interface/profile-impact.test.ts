@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Checked, Digest } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
+import { PROMOTION_KINDS } from "../common/profiles/candidate.ts";
 import { PROMOTION_KEY } from "../common/profiles/promotion.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
 import { next as start } from "../core/brief.ts";
@@ -442,6 +443,20 @@ test("PE1: the word of a candidate follows its way to the active version and out
   assert.equal(word(two), "withdrawn");
   two.s = deepFreeze(must(removeVersion(two.s, said, [], NOW)).state);
   assert.equal(word(two), "removed");
+});
+
+test("NE17: a person cannot open the gate while a look is out, and the word says which", () => {
+  const r = begin().candidate(candidateOf(V2)).toGate().candidateSubject().assess("low");
+  const kinds = [PROMOTION_KINDS.heldOut];
+  r.proven().sent(r.worker, "b-1", kinds).sent(r.worker, "b-2", kinds).finish();
+  assert.equal(word(r), 'waiting for run "run-1/d-1/b-1", "run-1/d-1/b-2"');
+  assert.throws(() => r.decide(), /b-1/);
+  r.ended("b-1", "crashed", { kinds });
+  assert.equal(word(r), 'waiting for run "run-1/d-1/b-2"');
+  r.ended("b-2", "crashed", { kinds });
+  assert.equal(word(r), "waiting for a person");
+  r.ended("b-3", "succeeded", { kinds, result: "succeeded" });
+  assert.equal(word(r.decide()), "passed");
 });
 
 test("NE17: a failed look is a rejection, and a dropped item is a proposal that was withdrawn", () => {

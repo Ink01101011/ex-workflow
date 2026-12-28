@@ -31,7 +31,7 @@ import { EVIDENCE_KEY } from "./evidence-state.ts";
 import { readExt } from "./ext.ts";
 import { standing } from "./profile-approval.ts";
 import { revocationsOf } from "./profile-approval-revoke.ts";
-import { failedLooks, unclearLooks } from "./profile-approval-looks.ts";
+import { failedLooks, heldWith, openLooks, unclearLooks } from "./profile-approval-looks.ts";
 import { clashes, promotionBook, recordCandidate, rejectedOn } from "./profile-candidate.ts";
 import { planOf } from "./profile-plan.ts";
 import type { PromotionSite } from "./profile-promotion.ts";
@@ -85,6 +85,7 @@ export type CandidateWord =
   | "proposed"
   | "in validation"
   | "waiting for a person"
+  | `waiting for run ${string}`
   | "rejected"
   | "passed"
   | "approved"
@@ -413,10 +414,18 @@ export function candidateView(
     if (!stands.ok || (approval && approval.pass !== stands.value.pass)) return accept("stale");
     return accept(approval ? "approved" : "passed");
   }
-  if (item.status === "awaiting_human") return accept("waiting for a person");
   const { subjects } = Object.hasOwn(evidence.value.items, itemId)
     ? evidence.value.items[itemId]!
     : { subjects: [] };
+  if (item.status === "awaiting_human") {
+    // the gate stays shut until the end of each is stored
+    const digest = subjects.at(-1)?.artifactDigest;
+    const out = openLooks(state, evidence.value, heldWith(book, text.value), digest);
+    if (out.length === 0) return accept("waiting for a person");
+    return accept<CandidateWord>(
+      `waiting for run ${out.map((look) => quoted(look.run)).join(", ")}`,
+    );
+  }
   const looked = subjects.some((x) => x.seq > record.seq);
   return accept(looked || item.status !== "todo" ? "in validation" : "proposed");
 }

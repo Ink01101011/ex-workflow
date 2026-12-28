@@ -80,7 +80,7 @@ export function unclearLooks(evidence: EvidenceBook, digests: readonly Digest[])
 }
 
 /** The times in which an item stood for the digest: a report on it is stored only then. */
-function stoodFor({ items }: EvidenceBook, digest: Digest): Held[] {
+function stoodFor({ items }: EvidenceBook, digest: Digest | undefined): Held[] {
   return Object.entries(items).flatMap(([item, { subjects }]) =>
     subjects.flatMap(({ artifactDigest, seq }, i) =>
       artifactDigest === digest
@@ -88,6 +88,12 @@ function stoodFor({ items }: EvidenceBook, digest: Digest): Held[] {
         : [],
     ),
   );
+}
+
+/** A run that may have looked at a candidate, and why nobody knows what it saw. */
+export interface OpenLook {
+  run: string;
+  why: string;
 }
 
 /**
@@ -101,9 +107,9 @@ export function openLooks(
   state: State,
   book: EvidenceBook,
   held: readonly Held[],
-  digest: Digest,
-): string[] {
-  const out: string[] = [];
+  digest: Digest | undefined,
+): OpenLook[] {
+  const out: OpenLook[] = [];
   const times = [...held, ...stoodFor(book, digest)];
   for (const [item, { dispatches, reports }] of Object.entries(book.items)) {
     const own = times.filter((t) => t.item === item);
@@ -117,7 +123,7 @@ export function openLooks(
       const sent = gate
         ? `was sent for ${gate.map(quoted).join(", ")}`
         : "may have been sent for any kind, for nobody said what";
-      out.push(`run "${id}" on item "${item}" ${sent}, and has no stored end`);
+      out.push({ run: id, why: `run "${id}" on item "${item}" ${sent}, and has no stored end` });
     }
   }
   return out;

@@ -37,7 +37,7 @@ const open = (
     book as unknown as EvidenceBook,
     during,
     TEXT,
-  ).map((why) => /^run "(.*?)"/.exec(why)![1]!);
+  ).map((look) => look.run);
 };
 
 const CASES: [string, Sent[], HandIn[], string[]][] = [

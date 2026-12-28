@@ -18,6 +18,7 @@ import {
   type PromotionSetup,
 } from "./profile-promotion.fixtures.ts";
 import { AUDITOR, GATE, HARNESS, HOSTS, NOW, site, type Flow } from "./profiles.fixtures.ts";
+import { withTrustedEvidence } from "./trusted-evidence.ts";
 
 type Loose = Record<string, any>;
 const { FLOWS, flowOf } = site(methodologyFactory, drive, readFileSync);
@@ -118,6 +119,51 @@ test("NE13: evidence from a host that the site does not name, or that is stale, 
   const again = ready(kanban).proven();
   again.candidate(candidateOf(nextOf(kanban.examples[0]!), { author: "adam" })).candidateSubject();
   refused(again, "another candidate");
+});
+
+for (const flow of FLOWS)
+  test(`NE17: ${flow.name}: a look that is out keeps the gate shut, and its report can still come`, () => {
+    const kinds = [PROMOTION_KINDS.heldOut];
+    const r = ready(flow).proven();
+    const { worker } = r;
+    r.sent(worker, "b-1", kinds).finish();
+    assert.equal(r.item.status, "awaiting_human");
+    const waits = r.s;
+    assert.throws(
+      () => r.decide(),
+      (e) =>
+        code(e) === "gate-unmet" &&
+        /"run-1\/d-1\/b-1" on item "[^"]+" was sent for "held-out"/.test((e as Error).message),
+    );
+    // nothing was written: the question is there, and the failed report is stored
+    assert.equal(r.s, waits);
+    r.ended("b-1", "failed", { kinds, result: "failed" });
+    assert.throws(() => r.decide(), /held-out/);
+    // a person can say no at any time
+    r.s = waits;
+    r.decide("human", "reject");
+    assert.equal(r.passed, false);
+    // it is lost: its end is recorded, and a new look brings what it did not
+    r.s = waits;
+    r.ended("b-1", "crashed", { kinds });
+    r.ended("b-2", "succeeded", { kinds, result: "succeeded" }).decide();
+    assert.equal(r.passed, true);
+  });
+
+test("NE17: a look that is out on another item with the text keeps the gate shut too", () => {
+  const r = ready(kanban).proven().finish();
+  const other = r.twin("T-2", 100).candidate(candidateOf(nextOf(kanban.examples[0]!)));
+  other.next().sent(AUDITOR, "b-1", [PROMOTION_KINDS.heldOut]);
+  r.s = other.s;
+  assert.throws(() => r.decide(), /b-1" on item "T-2"/);
+});
+
+test("NE17: a gate that the policy of the runtime opens around it asks for the looks too", () => {
+  const around: PromotionSetup["methodology"] = (plain, own) =>
+    withTrustedEvidence(withPromotion(plain, own), promotionOptions(own));
+  const r = ready(kanban, { methodology: around }).proven();
+  r.sent(r.worker, "b-1", [PROMOTION_KINDS.heldOut]).finish();
+  assert.throws(() => r.decide(), /b-1/);
 });
 
 test("NE15: a site that leaves something out, or has more, is refused", () => {
