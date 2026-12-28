@@ -14,6 +14,7 @@ import { methodologyFactory } from "../registry.ts";
 import { EVIDENCE_KEY } from "./evidence-state.ts";
 import type { ProfileBinding } from "./profile-binding.ts";
 import { candidateView, dryRun, impactView, type Impact } from "./profile-impact.ts";
+import { revokeApproval } from "./profile-approval-revoke.ts";
 import { promotionBook } from "./profile-candidate.ts";
 import { PROFILES_KEY, planOf } from "./profile-plan.ts";
 import {
@@ -68,6 +69,13 @@ const back = (r: PromotionRun, over = {}) => {
   );
   return r;
 };
+
+/** What was tried on this base, and ever; without other bases both are the same. */
+const tries = (failed: number, rejected: number, ever = { failed, rejected }) => ({
+  failed,
+  rejected,
+  ever,
+});
 
 test("PE10: before the approval the dry run says what the approval then asks", () => {
   const r = go(begin().toPass(candidateOf(V2)).approve()).twin("T-2", 200);
@@ -193,27 +201,30 @@ test("PE10: earlier candidates on the same base that failed or were rejected are
   const r = begin().candidate(candidateOf(V2)).toGate().candidateSubject().assess("low");
   r.ended("b-1", "failed", { kinds: [CHECKS[0]!], result: "failed" });
   const again = { candidate: candidateOf(V3) };
-  assert.deepEqual(must(run(r, again)).earlier, { failed: 1, rejected: 0 });
+  assert.deepEqual(must(run(r, again)).earlier, tries(1, 0));
   // a candidate does not count itself
-  assert.deepEqual(must(run(r, shown(r))).earlier, { failed: 0, rejected: 0 });
+  assert.deepEqual(must(run(r, shown(r))).earlier, tries(0, 0));
   const other = { candidate: candidateOf(nextOf(example("release"))) };
-  assert.deepEqual(must(run(r, other)).earlier, { failed: 0, rejected: 0 });
+  assert.deepEqual(must(run(r, other)).earlier, tries(0, 0));
   const two = r.twin("T-2", 200);
   two.candidate(candidateOf(V3)).toGate().candidateSubject().assess("low").proven().finish();
-  assert.deepEqual(must(run(two, shown(two))).earlier, { failed: 1, rejected: 0 });
+  assert.deepEqual(must(run(two, shown(two))).earlier, tries(1, 0));
   two.decide("human", "reject");
   assert.equal(word(two), "rejected");
   const third = candidateOf(nextOf(BUG, [], 3));
-  assert.deepEqual(must(run(two, { candidate: third })).earlier, { failed: 1, rejected: 1 });
+  assert.deepEqual(must(run(two, { candidate: third })).earlier, tries(1, 1));
 });
 
 test("PE10: what was tried on the base before does not count on the new one", () => {
   const r = begin().candidate(candidateOf(V2)).toGate().candidateSubject().assess("low");
   r.proven().finish().decide("human", "reject");
   const later = { candidate: candidateOf(nextOf(BUG, [], 4)) };
-  assert.deepEqual(must(run(r, later)).earlier, { failed: 0, rejected: 1 });
+  assert.deepEqual(must(run(r, later)).earlier, tries(0, 1));
   const two = go(r.twin("T-2", 200).toPass(candidateOf(V3)).approve());
-  assert.deepEqual(must(run(two, later)).earlier, { failed: 0, rejected: 0 });
+  const { earlier } = must(run(two, later));
+  assert.deepEqual(earlier, tries(0, 0, { failed: 0, rejected: 1 }));
+  const lines = impactView(must(run(two, later)));
+  assert.ok(lines.includes("candidates before it on all bases: 0 failed, 1 rejected"));
 });
 
 test("PE10: only a verdict of the promotion counts as a failed look", () => {
@@ -224,6 +235,77 @@ test("PE10: only a verdict of the promotion counts as a failed look", () => {
   assert.equal(failed(start().ended("b-1", "failed", { kinds: ["lint"], result: "failed" })), 0);
   assert.equal(failed(start().ended("b-1", "failed")), 1);
   assert.equal(failed(start().ended("b-1", "failed", { kinds: [CHECKS[1]!] })), 1);
+});
+
+test("PE10: the harness of a check that the candidate brings is shown with its digests", () => {
+  const fuzz: Practice = { kind: "check", evidence: "fuzz-run" };
+  const checks = { "fuzz-run": [OTHER, sha("x")] };
+  const r = begin();
+  const candidate = candidateOf(nextOf(BUG, [fuzz]), { checks });
+  const impact = must(run(r, { candidate }));
+  assert.deepEqual(impact.checks, [{ kind: "fuzz-run", harness: checks["fuzz-run"] }]);
+  const [line, ...more] = impactView(impact).filter((l) => l.startsWith("brings the check"));
+  assert.deepEqual(more, []);
+  for (const digest of checks["fuzz-run"]) assert.ok(line!.includes(digest));
+  r.toPass(candidate);
+  assert.deepEqual(must(run(r, shown(r))).checks, impact.checks);
+  assert.deepEqual(must(run(r, { candidate: candidateOf(V2) })).checks, []);
+});
+
+test("PE10: runs that ended without a verdict are counted, at this candidate and at the others", () => {
+  const r = begin().candidate(candidateOf(V2)).toGate().candidateSubject().assess("low");
+  const kinds = [CHECKS[0]!];
+  r.ended("b-1", "crashed", { kinds }).ended("b-2", "inconclusive", { kinds });
+  r.ended("b-3", "inconclusive", { kinds, result: "inconclusive" }).ended("b-4", "crashed");
+  // no kind of the gate, and a run that has a verdict
+  r.ended("b-5", "crashed", { kinds: ["lint"] });
+  r.ended("b-6", "inconclusive", { kinds: ["lint"], result: "inconclusive" });
+  r.proven();
+  assert.deepEqual(must(run(r, shown(r))).unclear, { own: 4, others: 0 });
+  assert.deepEqual(must(run(r, { candidate: candidateOf(V3) })).unclear, { own: 0, others: 4 });
+  const release = { candidate: candidateOf(nextOf(example("release"))) };
+  assert.deepEqual(must(run(r, release)).unclear, { own: 0, others: 0 });
+  r.ended("b-7", "failed", { kinds, result: "failed" });
+  assert.deepEqual(must(run(r, shown(r))).unclear, { own: 4, others: 0 });
+  // the same text on another item is this candidate, and its runs are counted once
+  const two = r.twin("T-2", 200).candidate(candidateOf(V2)).toGate().candidateSubject();
+  two.ended("c-1", "crashed", { kinds });
+  assert.deepEqual(must(run(two, shown(two))).unclear, { own: 5, others: 0 });
+  two.candidate(candidateOf(V3)).candidateSubject().ended("c-2", "crashed", { kinds });
+  assert.deepEqual(must(run(two, shown(two))).unclear, { own: 1, others: 5 });
+});
+
+test("PE10: the list of who may not approve says when it is not complete", () => {
+  const complete = (i: Checked<Impact>) => must(i).approver.complete;
+  const says = (i: Checked<Impact>) => impactView(must(i)).some((l) => l.includes("not complete"));
+  const r = begin().candidate(candidateOf(V2));
+  for (const early of [run(r, shown(r)), run(r, { candidate: candidateOf(V3) })])
+    assert.deepEqual([complete(early), says(early)], [false, true]);
+  r.toPass(candidateOf(V2));
+  assert.deepEqual([complete(run(r, shown(r))), says(run(r, shown(r)))], [true, false]);
+  go(r.approve());
+  assert.equal(complete(run(r, { id: "bug-fix", to: "bug-fix@1" })), true);
+});
+
+test("PE10: an approval that was taken back is shown, with its position, on every item with the text", () => {
+  const r = begin().toPass(candidateOf(V2)).approve();
+  const approval = must(promotionBook(r.s)).approvals["T-1"]![0]!.seq;
+  const said = { item: "T-1", approval, by: "ann", reason: "one case was missed" };
+  r.s = deepFreeze(must(revokeApproval(r.s, said, NOW)));
+  const { seq } = r.s.events.at(-1)!;
+  const { item: _i, ...rest } = said;
+  const expected = [{ item: "T-1", ...rest, seq, at: NOW }];
+  const impact = must(run(r, shown(r)));
+  assert.deepEqual(impact.revocations, expected);
+  const line = impactView(impact).find((l) => l.startsWith("an approval on item"));
+  assert.ok(line!.includes('"ann"') && line!.includes(rest.reason) && line!.includes(String(seq)));
+  // what is shown is what the new approval names
+  const given = { ...r.word().given, revocation: impact.revocations.at(-1)!.seq };
+  assert.ok(r.tryApprove({ given }).ok);
+  const two = r.twin("T-2", 200).candidate(candidateOf(V2));
+  assert.deepEqual(must(run(two, shown(two))).revocations, expected);
+  two.candidate(candidateOf(V3));
+  assert.deepEqual(must(run(two, shown(two))).revocations, []);
 });
 
 test("NE37: untrusted text stands in quotes, in one line, and changes nothing", () => {
@@ -382,11 +464,11 @@ test("PE10: a failed look counts for the candidate it was at, not for the others
   r.candidate(candidateOf(V3)).candidateSubject();
   r.candidate(candidateOf(nextOf(BUG, [], 3)));
   const later = { candidate: candidateOf(nextOf(BUG, [], 4)) };
-  assert.deepEqual(must(run(r, later)).earlier, { failed: 1, rejected: 0 });
+  assert.deepEqual(must(run(r, later)).earlier, tries(1, 0));
   const two = begin().candidate(candidateOf(V2)).toGate().candidateSubject().assess("low");
   two.candidate(candidateOf(V3)).candidateSubject();
   two.ended("b-1", "failed", { kinds: [CHECKS[0]!], result: "failed" });
-  assert.deepEqual(must(run(two, later)).earlier, { failed: 1, rejected: 0 });
+  assert.deepEqual(must(run(two, later)).earlier, tries(1, 0));
 });
 
 test("PE10: the word of the operator stays in the plan that is tried", () => {
@@ -425,8 +507,11 @@ test("NE37: every line of the view", () => {
       { job: 1, item: "T-3", more: ["m"], less: [] },
       { job: 2, item: "T-4", more: [], less: [], refused: [rejection] },
     ],
-    approver: { not: ["eve", 'a"b'] },
-    earlier: { failed: 2, rejected: 1 },
+    checks: [{ kind: 'fuzz"', harness: [OTHER, sha("x")] }],
+    approver: { not: ["eve", 'a"b'], complete: false },
+    earlier: { failed: 2, rejected: 1, ever: { failed: 5, rejected: 3 } },
+    unclear: { own: 10, others: 4 },
+    revocations: [{ item: "T-9", approval: 4, by: 'a"', reason: 'b"', seq: 41, at: NOW }],
     problems: [rejection],
   });
   assert.deepEqual(lines, [
@@ -436,14 +521,18 @@ test("NE37: every line of the view", () => {
     'looser: "check:\\"x\\"": from low -> from high',
     'gone: "class:release"',
     'new advice: "do"',
+    `brings the check "fuzz\\"" on harness ${OTHER}, ${sha("x")}`,
     'a person has to name: "check:\\"x\\"", "class:release"',
     'no new plan for class bug-fix: "as \\"a\\""',
     'job 1, item "T-2", if it is planned again: more: "m\\""; less: "l"',
     'job 1, item "T-3", if it is planned again: more: "m"',
     'job 2, item "T-4", if it is planned again: refused: "a \\"b\\""',
     "open items with the same rows: 1",
-    'to decide: a person, but not "eve", "a\\"b"',
+    'to decide: a person, but not "eve", "a\\"b"; this list is not complete yet',
+    'an approval on item "T-9" was taken back by "a\\"": "b\\"" (position 41)',
     "candidates before it on this base: 2 failed, 1 rejected",
+    "candidates before it on all bases: 5 failed, 3 rejected",
+    "runs without a verdict: 10 at this candidate, 4 at the others of this profile",
     'refused now: stale-evidence "/base": "a \\"b\\""',
   ]);
 });

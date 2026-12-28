@@ -262,16 +262,26 @@ export interface Impact {
   clashes: { class: TaskClass; why: string }[];
   /** Open items with a plan, as if they were planned again now. They keep their plan until somebody does. */
   items: { job: number; item: string; more: string[]; less: string[]; refused?: Rejection[] }[];
-  /** A person, and who may not be it. */
-  approver: { not: string[] };
-  /** Candidates of this id since its base was made active that failed or were rejected. */
-  earlier: { failed: number; rejected: number };
+  /** What the candidate brings: each kind with the harness that it brings for it. */
+  checks: { kind: string; harness: Digest[] }[];
+  /** A person, and who may not be it. `complete` is false while the list can still grow. */
+  approver: { not: string[]; complete: boolean };
+  /** Other candidates of this id that failed or were rejected: since its base was made active, and ever. */
+  earlier: { failed: number; rejected: number; ever: { failed: number; rejected: number } };
+  /** Runs that ended without a verdict: at this text, and at every other candidate of this id. */
+  unclear: { own: number; others: number };
+  /** Approvals of this text that somebody took back (V16), on any item. */
+  revocations: ({ item: string } & CandidateRevocation)[];
   /** What `standing` would refuse now. */
   problems: Rejection[];
 }
 ```
 
-`less` is `weakened(plan, new plan)`; `more` is the same the other way round. `earlier` shows a person that this is the fourth try on one held-out set.
+`less` is `weakened(plan, new plan)`; `more` is the same the other way round. `earlier` shows a person that this is the fourth try on one held-out set; a new base does not make the set fresh, so `ever` counts over all bases.
+
+A run counts as `unclear` when it was sent for one of the four kinds, or nobody knows for what, no kind of the gate failed in it, and it crashed, timed out, was cancelled or ended `inconclusive`, or its evidence of such a kind did. Such a run may be repeated (V10), so ten of them before a good one are for the person to judge.
+
+`approver.not` is complete for a rollback, and for a recorded candidate of which `standing` refuses nothing. The view says so in words when it is not. A harness of a new check stands in the view with its digests: the check is as good as that harness, and no rule looks into it.
 
 ## 8. Negative cases
 
@@ -332,7 +342,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | PE7 | A withdrawn version with an open item; withdrawn by a rollback; withdrawn twice; a job of `users` that cannot be read | Listed, the job is named; the item can end | E5-2 |
 | PE8 | A crash or `inconclusive` held-out run, then a good one | Approval is possible | E5-1 |
 | PE9 | Every step called twice | The same state object, no event | E5-1, E5-2 |
-| PE10 | The dry run says what then happens | `loosened` is what `approveCandidate` asks; `items` is what a new `recordPlan` gives | E5-2 |
+| PE10 | The dry run says what then happens, and what happened before | `loosened` is what `approveCandidate` asks; `items` is what a new `recordPlan` gives; the harness of each new check, tries on all bases, runs without a verdict and approvals taken back are in the view | E5-2 |
 | PE11 | Shared cases for `readCandidate`, `candidateText`, `loosened`, `readPromotionBook` | Equal on Node and Python | E5-1 |
 | PE12 | A state without the book; an item without a candidate | As before, byte for byte | E5-1 |
 | PE13 | The runtime on the fake host with a promotion job | The item passes its gate and is approved | E5-1 |

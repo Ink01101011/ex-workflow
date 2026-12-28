@@ -4,12 +4,8 @@ import { accept, refuse, rejection } from "../common/adlc/checked.ts";
 import { readEvidenceBook, type EvidenceBook } from "../common/adlc/evidence-book.ts";
 import type { Checked, Digest, Rejection, RejectionCode } from "../common/adlc/types.ts";
 import { barredFrom, targetOf } from "../common/profiles/activation.ts";
-import {
-  candidateText,
-  PROMOTION_KINDS,
-  readCandidate,
-  type Candidate,
-} from "../common/profiles/candidate.ts";
+import { candidateText, readCandidate, type Candidate } from "../common/profiles/candidate.ts";
+import { sorted, union } from "../common/profiles/combine.ts";
 import {
   guidanceChanges,
   loosenedTo,
@@ -22,6 +18,7 @@ import {
   presentOf,
   versionsOf,
   type CandidateRecord,
+  type CandidateRevocation,
   type PromotionBook,
 } from "../common/profiles/promotion.ts";
 import { resolvePlan } from "../common/profiles/resolve.ts";
@@ -33,6 +30,7 @@ import type { WorkItem, WorkflowState } from "../core/types.ts";
 import { EVIDENCE_KEY } from "./evidence-state.ts";
 import { readExt } from "./ext.ts";
 import { standing } from "./profile-approval.ts";
+import { failedLooks, heldWith, unclearLooks } from "./profile-approval-looks.ts";
 import { clashes, promotionBook, recordCandidate, rejectedOn } from "./profile-candidate.ts";
 import { planOf } from "./profile-plan.ts";
 import type { PromotionSite } from "./profile-promotion.ts";
@@ -62,12 +60,23 @@ export interface Impact {
   clashes: { class: TaskClass; why: string }[];
   /** Open items with a plan, as if they were planned again now. They keep it until somebody does. */
   items: { job: number; item: string; more: string[]; less: string[]; refused?: Rejection[] }[];
-  /** A person, and who may not be it; while there are problems, only the author is sure. */
-  approver: { not: string[] };
-  /** Other candidates of this id since its base was made active that failed or were rejected. */
-  earlier: { failed: number; rejected: number };
+  /** What the candidate brings: each kind with the harness that it brings for it. */
+  checks: { kind: string; harness: Digest[] }[];
+  /** A person, and who may not be it. `complete` is false while the list can still grow. */
+  approver: { not: string[]; complete: boolean };
+  /** Other candidates of this id that failed or were rejected: since its base was made active, and ever. */
+  earlier: Tries & { ever: Tries };
+  /** Runs that ended without a verdict: at this text, and at every other candidate of this id. */
+  unclear: { own: number; others: number };
+  /** Approvals of this text that somebody took back, on any item. */
+  revocations: ({ item: string } & CandidateRevocation)[];
   /** What would be refused now. */
   problems: Rejection[];
+}
+
+interface Tries {
+  failed: number;
+  rejected: number;
 }
 
 /** Read from the state each time and stored nowhere. */
@@ -87,7 +96,6 @@ export type CandidateWord =
 
 type State = WorkflowState<string>;
 type HashedSubject = { artifactDigest?: Digest };
-const KINDS: readonly string[] = Object.values(PROMOTION_KINDS);
 const no = (code: RejectionCode, path: string, message: string) =>
   refuse<never>([rejection(code, path, message)]);
 const refOf = (p: Profile): ProfileRef => `${p.id}@${p.version}`;
@@ -157,12 +165,18 @@ function impactOf(
   if (unread.length) return refuse(unread);
   const asked = changeOf(state, book, change, site);
   if (!asked.ok) return asked;
-  const { id, next, candidate, record, not, problems } = asked.value;
+  const { id, next, candidate, record, not, complete, problems } = asked.value;
   const present = presentOf(book, id);
   const before = present?.version.profile ?? null;
   const others = versionsOf(book)
     .filter((v) => v.active && v.version.profile.id !== id)
     .map((v) => v.version.profile);
+  const base = present ? { ref: present.ref, digest: present.digest, since: present.since } : null;
+  // one that is not recorded would have the present version as its base
+  const own = candidate && candidateText(record ?? { candidate, base });
+  const text = own?.ok ? own.value : undefined;
+  const { checks = {} } = candidate ?? {};
+  const tries = (since: number) => earlierOf(state, book, evidence.value, id, since, record);
   const offered = next ? [...others, next] : others;
   return accept({
     id,
@@ -179,8 +193,14 @@ function impactOf(
       item: item.id,
       ...againWith(offered, item, plan),
     })),
-    approver: { not },
-    earlier: earlierOf(state, book, evidence.value, id, present?.since ?? 0, record),
+    checks: sorted(Object.keys(checks), (kind) => kind).map((kind) => ({
+      kind,
+      harness: checks[kind]!,
+    })),
+    approver: { not, complete },
+    earlier: { ...tries(present?.since ?? 0), ever: tries(0) },
+    unclear: unclearOf(book, evidence.value, id, text),
+    revocations: text === undefined ? [] : revocationsOf(book, text),
     problems,
   });
 }
@@ -191,6 +211,7 @@ interface Asked {
   candidate?: Candidate;
   record?: CandidateRecord;
   not: string[];
+  complete: boolean;
   problems: Rejection[];
 }
 
@@ -218,6 +239,7 @@ function changeOf(
       candidate,
       record,
       not: stands.ok ? stands.value.hands : [candidate.author],
+      complete: stands.ok,
       problems: stands.ok ? [] : stands.rejections,
     });
   }
@@ -230,6 +252,7 @@ function changeOf(
       next: candidate.profile,
       candidate,
       not: [candidate.author],
+      complete: false,
       problems: recordProblems(state, book, candidate),
     });
   }
@@ -240,7 +263,8 @@ function changeOf(
   if (!target.ok) return target;
   const next = target.value?.profile ?? null;
   const barred = barredFrom(book, target.value, loosenedTo(present.version.profile, next));
-  return accept({ id, next, not: barred === undefined ? [] : [barred], problems: [] });
+  const not = barred === undefined ? [] : [barred];
+  return accept({ id, next, not, complete: true, problems: [] });
 }
 
 /** What the record of a candidate would refuse on a new item: its own rules, on an item for the try. */
@@ -289,7 +313,7 @@ function earlierOf(
   id: string,
   since: number,
   own: CandidateRecord | undefined,
-): Impact["earlier"] {
+): Tries {
   const out = { failed: 0, rejected: 0 };
   for (const [item, records] of Object.entries(book.candidates))
     for (const record of records) {
@@ -298,6 +322,55 @@ function earlierOf(
       if (end !== undefined) out[end]++;
     }
   return out;
+}
+
+/** The artifacts that the item stood for while it had this candidate. */
+function digestsOf(
+  book: PromotionBook,
+  { items }: EvidenceBook,
+  item: string,
+  record: CandidateRecord,
+): Digest[] {
+  const until = book.candidates[item]!.find((r) => r.seq > record.seq)?.seq ?? Infinity;
+  const subjects = Object.hasOwn(items, item) ? items[item]!.subjects : [];
+  return subjects.filter((x) => x.seq > record.seq && x.seq < until).map((x) => x.artifactDigest);
+}
+
+/** The runs without a verdict at the candidates of a profile, those with this text apart. */
+function unclearOf(
+  book: PromotionBook,
+  evidence: EvidenceBook,
+  id: string,
+  text: string | undefined,
+): Impact["unclear"] {
+  const own: Digest[] = [];
+  const others: Digest[] = [];
+  for (const [item, records] of Object.entries(book.candidates))
+    for (const record of records) {
+      if (record.candidate.profile.id !== id) continue;
+      const said = candidateText(record);
+      const to = said.ok && said.value === text ? own : others;
+      to.push(...digestsOf(book, evidence, item, record));
+    }
+  return {
+    own: unclearLooks(evidence, own),
+    others: unclearLooks(
+      evidence,
+      others.filter((digest) => !own.includes(digest)),
+    ),
+  };
+}
+
+function revocationsOf(book: PromotionBook, text: string): Impact["revocations"] {
+  const { revocations = {} } = book;
+  const items = union(
+    heldWith(book, text).map((held) => held.item),
+    [],
+  );
+  // an item with an approval keeps its candidate, so all of them are of this text
+  return items
+    .filter((item) => Object.hasOwn(revocations, item))
+    .flatMap((item) => revocations[item]!.map((r) => ({ item, ...r })));
 }
 
 /** Did a person reject it, or did a look at it fail? For the reader: `standing` decides. */
@@ -310,20 +383,8 @@ function endOf(
 ): "failed" | "rejected" | undefined {
   const text = candidateText(record);
   if (text.ok && rejectedOn(state, book, text.value) !== undefined) return "rejected";
-  const until = book.candidates[item]!.find((r) => r.seq > record.seq)?.seq ?? Infinity;
-  const own = Object.hasOwn(evidence.items, item) ? evidence.items[item]!.subjects : [];
-  const digests = own
-    .filter((x) => x.seq > record.seq && x.seq < until)
-    .map((x) => x.artifactDigest);
-  for (const { dispatches, reports } of Object.values(evidence.items))
-    for (const report of reports) {
-      if (!digests.includes(report.artifactDigest)) continue;
-      const kinds = dispatches.find((d) => d.id === report.id)?.kinds;
-      const said = report.evidence.filter((e) => e.result === "failed").map((e) => e.kind);
-      const sent = report.outcome === "failed" ? (kinds ?? KINDS) : [];
-      if ([...said, ...sent].some((kind) => KINDS.includes(kind))) return "failed";
-    }
-  return undefined;
+  const digests = digestsOf(book, evidence, item, record);
+  return digests.some((d) => failedLooks(evidence, d).length > 0) ? "failed" : undefined;
 }
 
 /** The word for the last candidate of an item. */
@@ -397,6 +458,8 @@ export function impactView(impact: Impact): string[] {
     lines.push(`${change}: ${quoted(key)}${terms && `: ${terms}`}`);
   }
   for (const { change, kind, text } of guidance) lines.push(`${change} ${kind}: ${quoted(text)}`);
+  for (const { kind, harness } of impact.checks)
+    lines.push(`brings the check ${quoted(kind)} on harness ${harness.join(", ")}`);
   lines.push(loosened.length ? `a person has to name: ${names(loosened)}` : "nothing gets looser");
   for (const clash of impact.clashes)
     lines.push(`no new plan for class ${clash.class}: ${quoted(clash.why)}`);
@@ -409,10 +472,19 @@ export function impactView(impact: Impact): string[] {
     lines.push(`job ${x.job}, item ${quoted(x.item)}, if it is planned again: ${parts.join("; ")}`);
   }
   lines.push(`open items with the same rows: ${same.length}`);
-  const { not } = impact.approver;
-  lines.push(`to decide: a person${not.length ? `, but not ${names(not)}` : ""}`);
+  const { not, complete } = impact.approver;
+  const but = not.length ? `, but not ${names(not)}` : "";
+  lines.push(`to decide: a person${but}${complete ? "" : "; this list is not complete yet"}`);
+  for (const { item, by, reason, seq } of impact.revocations)
+    lines.push(
+      `an approval on item ${quoted(item)} was taken back by ${quoted(by)}: ${quoted(reason)} (position ${seq})`,
+    );
+  const counted = ({ failed, rejected }: Tries) => `${failed} failed, ${rejected} rejected`;
+  lines.push(`candidates before it on this base: ${counted(earlier)}`);
+  lines.push(`candidates before it on all bases: ${counted(earlier.ever)}`);
+  const { own, others } = impact.unclear;
   lines.push(
-    `candidates before it on this base: ${earlier.failed} failed, ${earlier.rejected} rejected`,
+    `runs without a verdict: ${own} at this candidate, ${others} at the others of this profile`,
   );
   for (const r of impact.problems)
     lines.push(`refused now: ${r.code} ${quoted(r.path)}: ${quoted(r.message)}`);

@@ -107,7 +107,7 @@ const impact = must(dryRun(state, { item: "T-1", digest: shown.digest }, users, 
 impactView(impact).join("\n"); // show this to the person who decides
 ```
 
-It lists the rows that change, what gets looser, which open items would get another plan, who may not approve, and how many candidates failed before this one.
+It lists the rows that change, what gets looser, the harness of each new check, which open items would get another plan, who may not approve, and approvals that were taken back. It also counts the candidates that failed before this one, on this base and ever, and the runs that ended without a verdict: ten of those before a good one are a question to ask.
 
 ```ts
 state = must(
