@@ -34,7 +34,7 @@ This spec binds units E5-1 and E5-2. Experimental and opt-in. A site without a p
 | V10 | One failed look at a candidate ends that candidate: held-out, regression, security or review, on any item | C5 lets a newer good run answer a failed one. For a held-out set that is trying until it passes. Probe 3: the gate opened after fail, then pass | Taking the last run. A crash, a timeout and `inconclusive` are no failed look and may run again |
 | V11 | Approval and activation are two writes; activation needs no person | The approval is stored and bound, so a host that died goes on without asking again. In between, the version is approved and unused: the first stage of a staged activation | Asking the person at the activation |
 | V12 | The act in the state is the truth; the binding at the host is a copy with a `revision` | State first: a death after the write loses nothing | Storing the binding first |
-| V13 | A rollback names the rows that get looser and, when there are any, its person is not the author of the version it goes back to | Else a rollback would be the way round V8. A rollback to a version that is as strict needs only a reason, so it is fast | No check at a rollback; a new held-out run for one |
+| V13 | A rollback names the rows that get looser. Its person is not the author of the version it goes to when there are such rows, or when a rollback left that version before | Else a rollback would be the way round V8, and an author could undo alone what a person took back, for new guidance is no row. A rollback to a version that is as strict and that nobody took back needs only a reason, so it is fast | No check at a rollback; a new held-out run for one; no way forward to a version that was left |
 | V14 | A withdrawn version stays for the open items that use it; the answer lists them | Ruling 7. A person decides about each: go on, or a new plan | Taking it away: every open item would stop |
 | V15 | A look that is still out blocks the approval and the activation, on any item with this text | The report of a run that ends after the item is closed, or while another subject is recorded, is refused and stored nowhere. Two held-out runs, one of them good, then hide the failed one | Closed items that take reports: the gate has passed, and C5 has no way back. Waiting for a time: a clock is no evidence |
 | V16 | A person can take an approval back until the activation; anyone but a role may, the author too | It only makes things stricter. Whoever approved and then learns more has no other way: the gate is passed, and the next step needs no person (V11). A new approval names the withdrawal, so a screen from before it, or a call that is sent again, brings nothing back | Only the approver: that person may be away. Dropping the item: it is `done` |
@@ -207,7 +207,8 @@ All take the state and return a new one with one act and one event, or refuse.
 
 **`activateCandidate(state, { item, binding }, site, now)`**: an activation of this item is there: the state as it is, `added: false`, whatever happened since → an approval is there → `standing` → the approval names this record, this pass, these reports and this base → `rows` equals `loosened` still → no clash → `binding`, the copy the host has, holds the version set of the book (`stale-evidence` `/binding`: store `bindingFor` first) → write.
 
-**`rollBack(state, { id, from, to, by, reason, rows, withdraw }, now)`**: the last act on the id is this rollback: unchanged → `from` is the present version (`stale-evidence` `/from`) → `to` is another version of the id that an act made active, is in the set and is not withdrawn (`unknown-key` or `unsupported-transition` `/to`) → `rows` equals `loosened(from, to)` → with rows, `by` is not the author of `to` → write. A baseline version has no author, so any person may go back to it.
+**`rollBack(state, { id, from, since, to, by, reason, rows, withdraw }, now)`**: this rollback is there, from the same `since`: the state as it is, `added: false`, whatever happened since → `from` is the present version and `since` the position of the act that made it active (`stale-evidence` `/from`) → `to` is another version of the id that an act made active, is in the set and is not withdrawn (`unknown-key` or `unsupported-transition` `/to`) → `rows` equals `loosened(from, to)` → with rows, or when a rollback left `to` before, `by` is not the author of `to` (`grant-denied` `/by`) → write. A baseline version has no author, so any person may go back to it.
+- `since` tells two times of one version apart: a call that comes late, after the version was left and came back, never writes a second act. `dryRun` gives it. A withdrawal and a removal need none: neither ends, and no version comes back under its ref.
 - `to: null` takes the id out of `active`. Only when no earlier version is left to go to; every row and class of `from` must be named. A class that nobody serves then gets no new plan: closed, not open.
 - `withdraw: true` marks `from` as withdrawn in the same write.
 - A clash does not stop a rollback; the answer lists it. New plans of that class are refused until it is solved.
@@ -231,6 +232,7 @@ All take the state and return a new one with one act and one event, or refuse.
 | Death after the act, before the binding is stored | The act is there. `bindingFor` gives the same binding again |
 | A slow process stores an older binding after a newer one | The host must refuse a `revision` that is not higher (section 10) |
 | The act of an item is called again after a rollback | Unchanged; the version does not come back |
+| A rollback is called again after the version came back | Unchanged; another `since` is refused at `/from` |
 | The answer of the save is unknown | Load and look. An act is a record, not an effect, so asking again is safe |
 
 ### Work that is there
@@ -247,6 +249,8 @@ All take the state and return a new one with one act and one event, or refuse.
 ```ts
 export interface Impact {
   id: string; from: ProfileRef | null; to: ProfileRef | null;
+  /** Position of the act that made `from` active: `rollBack` asks for it. */
+  since: number | null;
   rows: { key: string; change: "new" | "stricter" | "looser" | "gone"; before?: string; after?: string }[];
   /** Word for word: this is what a worker will read. */
   guidance: { change: "new" | "gone"; kind: Guidance["kind"]; text: string }[];
@@ -303,7 +307,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | NE29 | **Replayed approval**: activation again after a rollback; the approval of one item for another | Unchanged, not active; refused | one act for an item | E5-2 `profile-versions.test.ts` |
 | NE30 | **Two activations at once**: one item twice; two items with one base; each order of the saves | One act | compare-and-swap, `/base` | E5-2 `profile-versions.test.ts` |
 | NE31 | Death at each write, before and after | No second act, none lost, the same binding | V12 | E5-2 `profile-versions.test.ts` |
-| NE32 | **Rollback as a way round**: to a looser version without the rows; by the author of that version | `grant-denied` | V13 | E5-2 `profile-versions.test.ts` |
+| NE32 | **Rollback as a way round**: to a looser version without the rows; by the author of that version, also with no row when a rollback left it before; a repeated or late call after the version came back | `grant-denied` | V13 | E5-2 `profile-versions.test.ts` |
 | NE33 | A rollback to a version that was only approved, is withdrawn, was removed, is of another id; from one that is not present; without a reason | Refused | `rollBack` | E5-2 `profile-versions.test.ts` |
 | NE34 | `to: null` while an earlier version is left, or without every row and class | Refused | `rollBack` | E5-2 `profile-versions.test.ts` |
 | NE35 | Remove the present version, or one that an open item uses; `users` missing or not readable | Refused with the item | `removeVersion` | E5-2 `profile-versions.test.ts` |
@@ -321,7 +325,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | PE3 | A new check and a new instruction in one version | The set has the new kind; the plan and the brief have the line | E5-2 |
 | PE4 | An item was started with version 1, then 2 is active | It ends with 1, on the checks of 1; a new item has 2; `attempt.profileRevision` differs | E5-2 |
 | PE5 | Rollback to 1, then a candidate 3 on the base 1 | Active; the records of 2 are unchanged | E5-2 |
-| PE6 | A rollback to a stricter version by its author | Allowed, with a reason | E5-2 |
+| PE6 | A rollback to a stricter version by its author, when no rollback left it before; to one that was left, by another person | Allowed, with a reason | E5-2 |
 | PE7 | A withdrawn version with an open item | Listed; the item can end | E5-2 |
 | PE8 | A crash or `inconclusive` held-out run, then a good one | Approval is possible | E5-1 |
 | PE9 | Every step called twice | The same state object, no event | E5-1, E5-2 |

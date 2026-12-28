@@ -156,15 +156,17 @@ Keep this order. The act in the state is the truth and the binding is a copy, so
 
 ## Go back
 
-A rollback needs no gate, so it is fast. It needs a person, a reason and the rows that get looser. When there are any, the author of the older version does not decide.
+A rollback needs no gate, so it is fast. It needs a person, a reason and the rows that get looser. When there are any, the author of the older version does not decide. Nor does the author of a version that was rolled back before: another person has to bring it back.
 
 ```ts
+const plan = must(dryRun(state, { id: "bug-fix", to: "bug-fix@1" }, users, site));
 const back = must(
   rollBack(
     state,
     {
       id: "bug-fix",
       from: "bug-fix@2",
+      since: plan.since!, // when it became active, as the person saw it
       to: "bug-fix@1",
       by: "kk",
       reason: "it stops good fixes",

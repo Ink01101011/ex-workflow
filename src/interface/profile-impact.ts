@@ -3,7 +3,7 @@
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
 import { readEvidenceBook, type EvidenceBook } from "../common/adlc/evidence-book.ts";
 import type { Checked, Digest, Rejection, RejectionCode } from "../common/adlc/types.ts";
-import { targetOf } from "../common/profiles/activation.ts";
+import { barredFrom, targetOf } from "../common/profiles/activation.ts";
 import {
   candidateText,
   PROMOTION_KINDS,
@@ -51,6 +51,8 @@ export interface Impact {
   id: string;
   from: ProfileRef | null;
   to: ProfileRef | null;
+  /** Position of the act that made `from` active: `rollBack` asks for it. */
+  since: number | null;
   /** What the candidate says of itself; no rule reads it. */
   said?: { title: string } & Pick<Candidate, "author" | "origin" | "remarks">;
   rows: RowChange[];
@@ -149,6 +151,7 @@ function impactOf(
     id,
     from: present?.ref ?? null,
     to: next && refOf(next),
+    since: present?.since ?? null,
     ...(candidate ? { said: wordsOf(candidate) } : {}),
     rows: rowChanges(before, next),
     guidance: guidanceChanges(before, next),
@@ -219,9 +222,8 @@ function changeOf(
   const target = targetOf(book, id, to);
   if (!target.ok) return target;
   const next = target.value?.profile ?? null;
-  const author = target.value?.author ?? null;
-  const looser = loosenedTo(present.version.profile, next).length > 0;
-  return accept({ id, next, not: looser && author !== null ? [author] : [], problems: [] });
+  const barred = barredFrom(book, target.value, loosenedTo(present.version.profile, next));
+  return accept({ id, next, not: barred === undefined ? [] : [barred], problems: [] });
 }
 
 /** What the record of a candidate would refuse on a new item: its own rules, on an item for the try. */

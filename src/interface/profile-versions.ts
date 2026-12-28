@@ -5,9 +5,11 @@ import { accept, refuse, rejection } from "../common/adlc/checked.ts";
 import type { Checked, RejectionCode, Timestamp } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
 import {
+  barredFrom,
   dependentsOf,
   harnessIssue,
   holdsSet,
+  sinceOf,
   targetOf,
   versionSet,
 } from "../common/profiles/activation.ts";
@@ -47,6 +49,8 @@ export interface ActivationInput {
 export interface RollbackInput {
   id: string;
   from: ProfileRef;
+  /** Position of the act that made `from` active, as the person saw it: `dryRun` gives it. */
+  since: number;
   /** null takes the profile out of use. */
   to: ProfileRef | null;
   /** The name of a person whom the host has authenticated. */
@@ -167,7 +171,7 @@ function activate<N extends string>(
 
 /**
  * Goes back to a version that was active before. It needs no gate, so it is fast; what gets looser is
- * named, and then the author of that version does not decide. Two profiles that ask for opposite
+ * named. The author of that version does not decide then, nor when it was rolled back before. Two profiles that ask for opposite
  * things after it do not stop it: `clashes` lists the classes that get no new plan.
  */
 export function rollBack<N extends string>(
@@ -176,9 +180,9 @@ export function rollBack<N extends string>(
   now: Timestamp,
 ): Checked<Acted<N> & { clashes: { class: TaskClass; why: string }[] }> {
   return guarded(() => {
-    const said = wordOf(input, ["id", "from", "to", "rows", "withdraw"]);
+    const said = wordOf(input, ["id", "from", "since", "to", "rows", "withdraw"]);
     if (!said.ok) return said;
-    const { id, from, to, by, reason, rows, withdraw } = said.value as RollbackInput;
+    const { id, from, since, to, by, reason, rows, withdraw } = said.value as RollbackInput;
     const act: Unplaced<Act> = {
       act: "rollback",
       id,
@@ -194,8 +198,9 @@ export function rollBack<N extends string>(
     const book = read.value;
     const active = versionsOf(book).filter((v) => v.active && v.version.profile.id !== id);
     const others = active.map((v) => v.version.profile);
-    const last = book.acts.filter((a) => "id" in a && a.id === id).at(-1);
-    if (last && sameAct(last, act)) {
+    if (!Number.isSafeInteger(since))
+      return no("invalid-shape", "/since", "not the position of an act");
+    if (book.acts.some((a) => sameAct(a, act) && sinceOf(book, id, a.seq) === since)) {
       const there = presentOf(book, id)?.version.profile;
       return accept({ state, added: false, clashes: there ? clashes(others, there) : [] });
     }
@@ -204,6 +209,8 @@ export function rollBack<N extends string>(
     const present = presentOf(book, id);
     if (present === undefined || present.ref !== from)
       return no("stale-evidence", "/from", "it is not the version that is active now");
+    if (present.since !== since)
+      return no("stale-evidence", "/from", "it was left and became active again since then");
     const target = targetOf(book, id, to);
     if (!target.ok) return target;
     if (typeof withdraw !== "boolean")
@@ -212,8 +219,12 @@ export function rollBack<N extends string>(
     const looser = loosenedTo(present.version.profile, target.value?.profile ?? null);
     if (rows.length !== looser.length || !looser.every((row) => rows.includes(row)))
       return no("grant-denied", "/rows", `these get looser: ${looser.map(quoted).join(", ")}`);
-    if (looser.length > 0 && target.value?.author === by)
-      return no("grant-denied", "/by", `${quoted(by)} wrote the looser version`);
+    if (barredFrom(book, target.value, looser) === by)
+      return no(
+        "grant-denied",
+        "/by",
+        `${quoted(by)} wrote that version, and it is looser or was rolled back before`,
+      );
     const done = written(state, book, act, now, (a) =>
       appendEvent(state, "promotion.rollback", by, a, now),
     );

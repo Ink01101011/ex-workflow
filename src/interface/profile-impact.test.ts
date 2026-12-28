@@ -14,6 +14,7 @@ import { methodologyFactory } from "../registry.ts";
 import { EVIDENCE_KEY } from "./evidence-state.ts";
 import type { ProfileBinding } from "./profile-binding.ts";
 import { candidateView, dryRun, impactView, type Impact } from "./profile-impact.ts";
+import { promotionBook } from "./profile-candidate.ts";
 import { PROFILES_KEY, planOf } from "./profile-plan.ts";
 import {
   activateCandidate,
@@ -53,7 +54,15 @@ const run = (r: PromotionRun, change: Parameters<typeof dryRun>[1], users: State
 const shown = (r: PromotionRun) => ({ item: r.id, digest: sha(r.text) });
 const word = (r: PromotionRun) => must(candidateView(r.s, r.id, r.site));
 const back = (r: PromotionRun, over = {}) => {
-  const said = { id: "bug-fix", from: "bug-fix@2", to: "bug-fix@1", by: "kk", reason: "r" };
+  const { since } = must(run(r, { candidate: candidateOf(nextOf(BUG, [], 9)) }));
+  const said = {
+    id: "bug-fix",
+    from: "bug-fix@2",
+    to: "bug-fix@1",
+    by: "kk",
+    reason: "r",
+    since: since!,
+  };
   r.s = deepFreeze(
     must(rollBack(r.s, { ...said, rows: [ROW], withdraw: false, ...over }, NOW)).state,
   );
@@ -150,7 +159,10 @@ test("PE10: a rollback: the rows it asks for, and its author when there are some
   assert.deepEqual(first.approver.not, []);
   back(r, { from: "bug-fix@3", to: "bug-fix@2" });
   const equal = must(run(r, { id: "bug-fix", to: "bug-fix@3" }));
-  assert.deepEqual([equal.loosened, equal.approver.not], [[], []]);
+  // it was rolled back, so its author does not bring it back
+  assert.deepEqual([equal.loosened, equal.approver.not], [[], ["eve"]]);
+  const { seq } = must(promotionBook(r.s)).acts.at(-1)!;
+  assert.equal(equal.since, seq);
   assert.deepEqual(refusals(run(r, { id: "bug-fix", to: "bug-fix@9" })), ["unknown-key /to"]);
   assert.deepEqual(refusals(run(r, { id: "nobody", to: null })), ["unknown-key /id"]);
   assert.deepEqual(refusals(run(r, { id: "bug-fix", to: null })), ["unsupported-transition /to"]);
@@ -172,6 +184,7 @@ test("PE10: a new profile has no version before it, and nothing gets looser", ()
   const fresh = { ...BUG, id: "own-rules" };
   const impact = must(run(begin(), { candidate: candidateOf(fresh) }));
   assert.deepEqual([impact.from, impact.loosened, impact.problems], [null, [], []]);
+  assert.equal(impact.since, null);
   assert.ok(impact.rows.length > 0 && impact.rows.every((x) => x.change === "new"));
   assert.ok(impactView(impact).includes("nothing gets looser"));
 });
@@ -397,6 +410,7 @@ test("NE37: every line of the view", () => {
     id: "p",
     from: "p@1",
     to: "p@2",
+    since: 7,
     said: { title: "t", author: "eve", origin: { kind: "person", ref: "r" }, remarks: ["good"] },
     rows: [
       { key: 'check:"x"', change: "looser", before: "from low", after: "from high" },

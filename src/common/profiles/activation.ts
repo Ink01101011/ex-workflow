@@ -74,6 +74,39 @@ function targetsOf(book: PromotionBook, id: string): StoredVersion[] {
     .filter((v) => used.includes(refOf(v.profile)));
 }
 
+/**
+ * The position of the act that made the version active which act `before` found, or the present one:
+ * it tells two times of one version apart. Undefined when none was active.
+ */
+export function sinceOf(book: PromotionBook, id: string, before = Infinity): number | undefined {
+  let since: number | undefined;
+  for (const act of book.acts) {
+    if (act.seq >= before) break;
+    if (act.act === "baseline") {
+      if (act.active.some((ref) => ref.startsWith(`${id}@`))) since = act.seq;
+    } else if (act.act === "activate") {
+      if (act.id === id) since = act.seq;
+    } else if (act.act === "rollback" && act.id === id)
+      since = act.to === null ? undefined : act.seq;
+  }
+  return since;
+}
+
+/**
+ * Who does not decide about going to this version: its author, when rows get looser or when a
+ * rollback left it before. Undefined when any person may; nobody knows who wrote the baseline.
+ */
+export function barredFrom(
+  book: PromotionBook,
+  target: StoredVersion | null,
+  looser: readonly string[],
+): string | undefined {
+  if (target === null || target.author === null) return undefined;
+  const ref = refOf(target.profile);
+  const left = book.acts.some((a) => a.act === "rollback" && a.from === ref);
+  return left || looser.length > 0 ? target.author : undefined;
+}
+
 /** The version to go back to; null when none is asked for and there is none left. */
 export function targetOf(
   book: PromotionBook,
