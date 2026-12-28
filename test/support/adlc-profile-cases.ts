@@ -1,14 +1,8 @@
 // The shared cases of practice profiles (#63): part of adlc-case-runner.ts, compiled with it.
 import type { LogEvent } from "../../src/common/adlc/evidence-book.ts";
 import type { Checked } from "../../src/common/adlc/types.ts";
-import {
-  barredFrom,
-  dependentsOf,
-  harnessIssue,
-  sinceOf,
-  targetOf,
-  versionSet,
-} from "../../src/common/profiles/activation.ts";
+import { dependentsOf, harnessIssue, versionSet } from "../../src/common/profiles/activation.ts";
+import { barredFrom, sinceOf, targetOf } from "../../src/common/profiles/rollback.ts";
 import { readPlanBook } from "../../src/common/profiles/book.ts";
 import { candidateText, readCandidate, versionText } from "../../src/common/profiles/candidate.ts";
 import { guidanceChanges, loosenedTo, rowChanges } from "../../src/common/profiles/dry-run.ts";

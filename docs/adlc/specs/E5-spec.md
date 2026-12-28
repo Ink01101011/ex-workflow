@@ -343,7 +343,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | PE8 | A crash or `inconclusive` held-out run, then a good one | Approval is possible | E5-1 |
 | PE9 | Every step called twice | The same state object, no event | E5-1, E5-2 |
 | PE10 | The dry run says what then happens, and what happened before | `loosened` is what `approveCandidate` asks; `items` is what a new `recordPlan` gives; the harness of each new check, tries on all bases, runs without a verdict and approvals taken back are in the view | E5-2 |
-| PE11 | Shared cases for `readCandidate`, `candidateText`, `loosened`, `readPromotionBook`, the version set and its targets (`activation.ts`), the changes of `dry-run.ts` | Equal on Node and Python | E5-1 |
+| PE11 | Shared cases for `readCandidate`, `candidateText`, `loosened`, `readPromotionBook`, the version set (`activation.ts`), its targets and who may not go there (`rollback.ts`), the changes of `dry-run.ts` | Equal on Node and Python | E5-1 |
 | PE12 | A state without the book; an item without a candidate | As before, byte for byte | E5-1 |
 | PE13 | The runtime on the fake host with a promotion job | The item passes its gate and is approved | E5-1 |
 

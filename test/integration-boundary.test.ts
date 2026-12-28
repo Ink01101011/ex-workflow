@@ -202,13 +202,13 @@ const outsideSrc = (file: string, text: string) =>
   );
 /** Every file of the promotion; the other profile files are those of D1. */
 const PROMOTION =
-  /[/\\](candidate|loosened|promotion|activation|dry-run|profile-(candidate|promotion(\.fixtures)?|approval(-[a-z]+)?|versions|impact))\.ts$/;
+  /[/\\](candidate|loosened|promotion|activation|rollback|dry-run|profile-(candidate|promotion(\.fixtures)?|approval(-[a-z]+)?|versions|impact))\.ts$/;
 const promotion = walk(SRC).filter(
   (f) => isProfiles(f) && !f.endsWith(".test.ts") && PROMOTION.test(f),
 );
 
 test("NE39: the files of the promotion import files of src/ only, and never the runtime", () => {
-  assert.equal(promotion.length, 14, promotion.join());
+  assert.equal(promotion.length, 15, promotion.join());
   for (const file of promotion) {
     const text = readFileSync(file, "utf8");
     assert.deepEqual(

@@ -4,15 +4,8 @@
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
 import type { Checked, Rejection, RejectionCode, Timestamp } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
-import {
-  barredFrom,
-  dependentsOf,
-  harnessIssue,
-  holdsSet,
-  sinceOf,
-  targetOf,
-  versionSet,
-} from "../common/profiles/activation.ts";
+import { dependentsOf, harnessIssue, holdsSet, versionSet } from "../common/profiles/activation.ts";
+import { barredFrom, sinceOf, targetOf } from "../common/profiles/rollback.ts";
 import { union } from "../common/profiles/combine.ts";
 import { loosenedTo } from "../common/profiles/dry-run.ts";
 import {

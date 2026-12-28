@@ -3,7 +3,7 @@
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
 import { readEvidenceBook, type EvidenceBook } from "../common/adlc/evidence-book.ts";
 import type { Checked, Digest, Rejection, RejectionCode } from "../common/adlc/types.ts";
-import { barredFrom, targetOf } from "../common/profiles/activation.ts";
+import { barredFrom, targetOf } from "../common/profiles/rollback.ts";
 import { candidateText, readCandidate, type Candidate } from "../common/profiles/candidate.ts";
 import { sorted, union } from "../common/profiles/combine.ts";
 import {

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import type { Checked, Digest } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
 import { instructionLine, PROMOTION_KINDS, type Candidate } from "../common/profiles/candidate.ts";
-import { sinceOf } from "../common/profiles/activation.ts";
+import { sinceOf } from "../common/profiles/rollback.ts";
 import { loosened } from "../common/profiles/loosened.ts";
 import { presentOf, PROMOTION_KEY, type Act } from "../common/profiles/promotion.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
