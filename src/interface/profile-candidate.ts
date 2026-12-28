@@ -101,7 +101,8 @@ function baseline<N extends string>(
     const text = versionText(own);
     if (!text.ok) return text;
     const said = Object.hasOwn(texts, ref) ? texts[ref] : undefined;
-    if (said?.text !== text.value || !DIGEST.test(said.digest))
+    const digest: unknown = said?.digest;
+    if (said?.text !== text.value || typeof digest !== "string" || !DIGEST.test(digest))
       return no("wrong-artifact", "/texts", `no digest of the text of ${quoted(ref)} is given`);
     versions.push({ ...own, digest: said.digest, author: null });
   }

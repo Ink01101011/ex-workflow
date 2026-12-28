@@ -199,7 +199,7 @@ The options are: the three checks at every level, `review: { kind: "candidate-re
 - An item has any number of approvals while it is not active; the last one counts.
 - When the last one was taken back, `given.revocation` has to be the position of that revocation (`grant-denied` `/given/revocation`). While the last one stands it may be left out, and any other position is refused. The message says who took it back and why, for the person to read.
 
-**`revokeApproval(state, { item, approval, by, reason }, now)`**: closed input, `by` and `reason` are text a reader sees in full → this revocation is there: the state as it is → `by` is a person: not `human`, `system` or a role (`grant-denied` `/by`) → the item has an approval (`unknown-key` `/item`) → the item was not activated (`unsupported-transition` `/item`: use `rollBack`) → `approval` is the position of the last approval (`stale-evidence` `/approval`) and it was not taken back by somebody else (`unsupported-transition` `/approval`) → write `candidate.revoked`. It asks nothing about the candidate or the site, so it works when everything else is stale. After it `candidateView` says `stale`. Another candidate needs another item, as after any approval.
+**`revokeApproval(state, { item, approval, by, reason }, now)`**: closed input, `item` is a text (`invalid-shape` `/item`: a list of one text is the same key), `by` and `reason` are text a reader sees in full → this revocation is there: the state as it is → `by` is a person: not `human`, `system` or a role (`grant-denied` `/by`) → the item has an approval (`unknown-key` `/item`) → the item was not activated (`unsupported-transition` `/item`: use `rollBack`) → `approval` is the position of the last approval (`stale-evidence` `/approval`) and it was not taken back by somebody else (`unsupported-transition` `/approval`) → write `candidate.revoked`. It asks nothing about the candidate or the site, so it works when everything else is stale. After it `candidateView` says `stale`. Another candidate needs another item, as after any approval.
 
 ## 6. Acts (`src/interface/profile-versions.ts`)
 
@@ -296,7 +296,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | NE5 | An instruction without its constraint; the constraint without the reference; another digest in the text | Refused | `readCandidate` | E5-1 `candidate.test.ts` |
 | NE6 | A version that is not higher, also one of a version that was removed | Refused | `recordCandidate` | E5-1 `profile-candidate.test.ts` |
 | NE7 | A candidate that clashes with another active profile; the other became active after the record | Refused at the record; at the activation | clash check | E5-1, E5-2 |
-| NE8 | A record while the item is `awaiting_human`, is closed, is a question or has an approval | Refused | `recordCandidate` | E5-1 `profile-candidate.test.ts` |
+| NE8 | A record while the item is `awaiting_human`, is closed, is a question or has an approval. A list of one text, a number or an object in the place of any text of any entry function | Refused | `recordCandidate` | E5-1 `profile-candidate.test.ts`, `test/adlc-wrong-types.test.ts` |
 | NE9 | The book is malformed, lacks a record of the log, has an edited one, or has acts that cannot follow | Every function refuses | `readPromotionBook` | E5-1 `promotion.test.ts` |
 | NE10 | A second baseline; a candidate without one | Refused | baseline check | E5-1 `profile-candidate.test.ts` |
 | NE11 | Each single change of section 3 | Its name in `loosened` | `loosened` | E5-1 `loosened.test.ts` |

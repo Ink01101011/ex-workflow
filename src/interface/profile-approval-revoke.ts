@@ -35,6 +35,8 @@ export function revokeApproval<N extends string>(
   const said = wordOf(input, ["item", "approval"]);
   if (!said.ok) return said;
   const { item, approval, by, reason } = said.value as RevocationInput;
+  // a list of one text is the same key, and the log would say another thing than the book
+  if (typeof item !== "string") return no("invalid-shape", "/item", "not the id of an item");
   if (!Number.isSafeInteger(approval))
     return no("invalid-shape", "/approval", "not the position of an approval");
   const read = promotionBook(state);
