@@ -262,7 +262,7 @@ function changeOf(
   const target = targetOf(book, id, to);
   if (!target.ok) return target;
   const next = target.value?.profile ?? null;
-  const barred = barredFrom(book, target.value, loosenedTo(present.version.profile, next));
+  const barred = barredFrom(book, present.version.profile, target.value);
   const not = barred === undefined ? [] : [barred];
   return accept({ id, next, not, complete: true, problems: [] });
 }

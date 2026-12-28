@@ -9856,8 +9856,7 @@
               "since": 7,
               "to": "it is active now, was never active or is withdrawn",
               "none": "no profile of the site would be active",
-              "barred": null,
-              "barredWithRows": null,
+              "barred": [null, null, null, null],
               "harness": null,
               "dependents": []
             },
@@ -9866,8 +9865,7 @@
               "since": 7,
               "to": "it is active now, was never active or is withdrawn",
               "none": "no profile of the site would be active",
-              "barred": "eve",
-              "barredWithRows": "eve",
+              "barred": ["eve", "eve", "eve", "eve"],
               "harness": null,
               "dependents": []
             }
@@ -10381,8 +10379,7 @@
               "since": 6,
               "to": "allowed",
               "none": "there is a version to go back to: fix@1",
-              "barred": null,
-              "barredWithRows": null,
+              "barred": [null, null, null, null],
               "harness": null,
               "dependents": []
             },
@@ -10391,8 +10388,7 @@
               "since": 6,
               "to": "it is active now, was never active or is withdrawn",
               "none": "there is a version to go back to: fix@1",
-              "barred": null,
-              "barredWithRows": "eve",
+              "barred": [null, "eve", null, "eve"],
               "harness": null,
               "dependents": []
             },
@@ -10401,8 +10397,7 @@
               "since": 2,
               "to": "it is active now, was never active or is withdrawn",
               "none": "allowed",
-              "barred": null,
-              "barredWithRows": null,
+              "barred": [null, null, null, null],
               "harness": null,
               "dependents": []
             }
@@ -10944,8 +10939,7 @@
               "since": 7,
               "to": "it is active now, was never active or is withdrawn",
               "none": "there is a version to go back to: fix@2",
-              "barred": null,
-              "barredWithRows": null,
+              "barred": [null, null, null, null],
               "harness": null,
               "dependents": []
             },
@@ -10954,8 +10948,7 @@
               "since": 7,
               "to": "allowed",
               "none": "there is a version to go back to: fix@2",
-              "barred": "eve",
-              "barredWithRows": "eve",
+              "barred": ["eve", "eve", "eve", "eve"],
               "harness": null,
               "dependents": []
             },
@@ -10964,8 +10957,7 @@
               "since": 2,
               "to": "it is active now, was never active or is withdrawn",
               "none": "allowed",
-              "barred": null,
-              "barredWithRows": null,
+              "barred": [null, null, null, null],
               "harness": null,
               "dependents": []
             }
@@ -11535,8 +11527,7 @@
               "since": 8,
               "to": "allowed",
               "none": "there is a version to go back to: fix@1",
-              "barred": null,
-              "barredWithRows": null,
+              "barred": [null, null, null, null],
               "harness": null,
               "dependents": []
             },
@@ -11545,8 +11536,7 @@
               "since": 8,
               "to": "it is active now, was never active or is withdrawn",
               "none": "there is a version to go back to: fix@1",
-              "barred": "eve",
-              "barredWithRows": "eve",
+              "barred": ["eve", "eve", "eve", "eve"],
               "harness": null,
               "dependents": []
             },
@@ -11555,8 +11545,7 @@
               "since": 2,
               "to": "it is active now, was never active or is withdrawn",
               "none": "allowed",
-              "barred": null,
-              "barredWithRows": null,
+              "barred": [null, null, null, null],
               "harness": null,
               "dependents": []
             }

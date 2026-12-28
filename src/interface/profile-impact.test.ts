@@ -177,6 +177,13 @@ test("PE10: a rollback: the rows it asks for, and its author when there are some
   assert.deepEqual(refusals(run(r, { id: "bug-fix", to: null })), ["unsupported-transition /to"]);
 });
 
+test("PE10: the author of guidance that would come back is not the one who decides", () => {
+  const r = go(begin().toPass(candidateOf(V2)).approve()).twin("T-2", 200);
+  go(r.toPass(candidateOf(V3)).approve({ rows: [ROW] }));
+  const impact = must(run(r, { id: "bug-fix", to: "bug-fix@2" }));
+  assert.deepEqual([impact.loosened, impact.approver.not], [[], ["eve"]]);
+});
+
 test("PE10: a rollback to nothing leaves an open item without a profile for its class", () => {
   const r = go(begin().toPass(candidateOf(V2)).approve());
   const said = { ref: "bug-fix@1", by: "kk", reason: "a hole" };

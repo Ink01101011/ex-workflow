@@ -195,8 +195,18 @@ test("PE5: after a rollback to 1 a candidate 3 on the base 1 is active, and the 
   assert.deepEqual(acts(at.s)[1], two);
 });
 
-test("PE6: the author may go back to a version that is as strict or stricter", () => {
+test("NE32: the author does not bring back guidance that another version took away", () => {
   const at = new Site().with(V2).with(V3, [ROW]);
+  const back: Partial<RollbackInput> = { from: "bug-fix@3", to: "bug-fix@2", rows: [] };
+  const refused = at.back({ ...back, by: "eve" });
+  assert.deepEqual(refusals(refused), ["grant-denied /by"]);
+  assert.match(JSON.stringify(refused), /brings guidance/);
+  assert.equal(present(at.rolled({ ...back, by: "ann" }).s), "bug-fix@2");
+});
+
+test("PE6: the author may go back to a version that only adds guardrails", () => {
+  const check = { kind: "check" as const, evidence: "package-check" };
+  const at = new Site().with(nextOf(BUG, [check])).with(V3, ["check:package-check"]);
   const back = { from: "bug-fix@3", to: "bug-fix@2", rows: [], by: "eve" };
   assert.equal(present(at.rolled(back).s), "bug-fix@2");
 });

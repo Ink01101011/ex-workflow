@@ -156,7 +156,7 @@ Keep this order. The act in the state is the truth and the binding is a copy, so
 
 ## Go back
 
-A rollback needs no gate, so it is fast. It needs a person, a reason and the rows that get looser. When there are any, the author of the older version does not decide. Nor does the author of a version that was rolled back before: another person has to bring it back.
+A rollback needs no gate, so it is fast. It needs a person, a reason and the rows that get looser. The author of the version you go to does not decide when there are such rows, when it brings back guidance that the present one lacks, or when it was rolled back before: then another person has to. The dry run says who may not, in `approver.not`.
 
 ```ts
 const plan = must(dryRun(state, { id: "bug-fix", to: "bug-fix@1" }, users, site));
