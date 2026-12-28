@@ -1,5 +1,6 @@
 // Compares mapping.json with both sides (#66): the names in src/ and test/, and the names in the model.
 // It reads names, not behaviour. Used by scripts/check-formal.mjs and by test/adlc-formal.test.ts.
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
@@ -61,6 +62,32 @@ function namesOfModel(tla) {
   };
 }
 
+/**
+ * What makes a property true by its own guard: a definition of the protocol that a safety property uses, or
+ * a guard that reads the notes of the model.
+ */
+function circlesIn(tla) {
+  const text = tla.replace(/\\\*.*$/gm, "").replace(/"[^"]*"/g, '""');
+  const [protocol, rest = ""] = text.split("(* Safety.");
+  const safety = rest.split("(* Liveness")[0];
+  const defined = all(protocol, /^([A-Z]\w*)(?:\([^)]*\))? ==/gm).filter((n) => n !== "Attempts");
+  const forms = ["Outcomes", "Statuses", "Grants"];
+  const used = defined.filter((n) => !forms.includes(n) && new RegExp(`\\b${n}\\b`).test(safety));
+  // `watch'` and what builds its next value may name it
+  const read = protocol
+    .split("\n")
+    .filter((line) => /\bwatch\b(?!')/.test(line))
+    .filter((line) => !/watch' =|UNCHANGED|\/\\ watch = |^vars ==|^ {2}watch\b|^Use\(/.test(line));
+  return [
+    ...used.map((n) => `a safety property uses "${n}" of the protocol`),
+    ...read.map((line) => `a guard may read the notes: ${line.trim()}`),
+  ];
+}
+
+/** What a configuration may say. Every other section could make a run look at less than it seems to. */
+const SECTIONS =
+  "SPECIFICATION SYMMETRY CHECK_DEADLOCK CONSTANTS CONSTRAINT INVARIANTS PROPERTIES".split(" ");
+
 /** The sections of a TLC configuration, by their first word; comments are left out. */
 function sectionsOf(cfg) {
   const words = cfg
@@ -76,22 +103,41 @@ function sectionsOf(cfg) {
   return sections;
 }
 
+const CONSTANT = /(\w+)\s*=\s*(\{[^{}]*\}|\w+)/g;
+const constantsIn = (cfg) => (sectionsOf(cfg).CONSTANTS ?? []).join(" ");
+
+/** The constants of a configuration, but for None, which stands for itself. */
+export function boundsOf(cfg) {
+  const found = [...constantsIn(cfg).matchAll(CONSTANT)].map(([, name, value]) => [name, value]);
+  return Object.fromEntries(found.filter(([name]) => name !== "None"));
+}
+
+/** What stands in a configuration that nobody would see in its result. `more`: sections that are expected. */
+export function strangeIn(cfg, more = []) {
+  const known = [...SECTIONS, ...more];
+  const sections = Object.keys(sectionsOf(cfg)).filter((name) => !known.includes(name));
+  const rest = constantsIn(cfg).replace(CONSTANT, "").trim();
+  return [
+    ...(rest ? [`"${rest}" is no constant with a value`] : []),
+    ...sections.map((name) => `the section "${name}" is not known here`),
+    ...(cfg.includes("<-") ? ["a definition is replaced with <-"] : []),
+    ...(cfg.includes("(*") ? ["a comment (* *) may hide a section"] : []),
+  ];
+}
+
 /** The invariants and properties that a configuration checks. */
 export function propertiesOf(cfg) {
-  const { INVARIANT, INVARIANTS, PROPERTY, PROPERTIES } = sectionsOf(cfg);
-  return [INVARIANT, INVARIANTS, PROPERTY, PROPERTIES].flatMap((names) => names ?? []);
+  const { INVARIANTS = [], PROPERTIES = [] } = sectionsOf(cfg);
+  return [...INVARIANTS, ...PROPERTIES];
 }
 
 /** The state constraints of a configuration: what lies behind them is not looked at. */
-export function constraintsOf(cfg) {
-  const { CONSTRAINT, CONSTRAINTS } = sectionsOf(cfg);
-  return [CONSTRAINT, CONSTRAINTS].flatMap((names) => names ?? []);
-}
+export const constraintsOf = (cfg) => sectionsOf(cfg).CONSTRAINT ?? [];
 
 /** Every difference between the mapping, the code, the tests and the model; none is `[]`. */
 export function driftOf(root, read = readFrom(root)) {
   const mapping = JSON.parse(read(`${FORMAL}/mapping.json`));
-  const { actions, variables, vocabulary, refusals, rules, properties, liveness } = mapping;
+  const { actions, variables, vocabulary, refusals, rules } = mapping;
   const problems = [];
   const parsed = new Map();
   const texts = new Map();
@@ -158,15 +204,26 @@ export function driftOf(root, read = readFrom(root)) {
     ...differences("model variable", Object.keys(variables), model.variables),
     ...differences("model rule", Object.keys(rules), model.rules),
   );
-  for (const [config, names] of [
-    ["Lifecycle.cfg", properties],
-    ["Retry.cfg", properties],
-    ["Ends.cfg", liveness],
-  ]) {
+  if (createHash("sha256").update(tla).digest("hex") !== mapping.model.sha256)
+    problems.push(
+      "Lifecycle.tla is not the model of the mapping: read what changed, then pin its sha256",
+    );
+  for (const [config, pinned] of Object.entries(mapping.configurations)) {
     const cfg = read(`${FORMAL}/${config}`);
-    problems.push(...differences(`${config}: property`, Object.keys(names), propertiesOf(cfg)));
-    if (!/^\s*Off = \{\}$/m.test(cfg)) problems.push(`${config} leaves rules out`);
+    const { SPECIFICATION, SYMMETRY = [] } = sectionsOf(cfg);
+    const said = { specification: SPECIFICATION, symmetry: SYMMETRY, bounds: boundsOf(cfg) };
+    problems.push(
+      ...differences(`${config}: property`, Object.keys(mapping[pinned.checks]), propertiesOf(cfg)),
+      ...differences(`${config}: constraint`, pinned.constraints, constraintsOf(cfg)),
+      ...strangeIn(cfg).map((what) => `${config}: ${what}`),
+      ...Object.entries(said)
+        .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(pinned[key]))
+        .map(
+          ([key, value]) => `${config}: ${key} is ${JSON.stringify(value)}, which is not pinned`,
+        ),
+    );
   }
+  problems.push(...circlesIn(tla));
   return [...new Set(problems)];
 }
 

@@ -8,13 +8,20 @@
 // or EXWF_TLA_JAR instead of --jar. A result never says more than "holds within these bounds".
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { BROKEN, configOf, fixtureOf, textOf } from "../docs/adlc/formal/broken.mjs";
-import { constraintsOf, driftOf, propertiesOf } from "../docs/adlc/formal/drift.mjs";
+import { BROKEN, changesOf, configOf } from "../docs/adlc/formal/broken.mjs";
+import {
+  boundsOf,
+  constraintsOf,
+  driftOf,
+  propertiesOf,
+  strangeIn,
+} from "../docs/adlc/formal/drift.mjs";
+import { fixtureOf, textOf } from "../docs/adlc/formal/traces.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FORMAL = path.join(ROOT, "docs/adlc/formal");
@@ -32,15 +39,6 @@ export const EXIT = {
 
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const number = (text) => (text === undefined ? undefined : Number(text.replaceAll(",", "")));
-
-/** The constants of a configuration as they are written there. */
-function boundsOf(cfg) {
-  return Object.fromEntries(
-    [...cfg.matchAll(/^\s+(\w+) = (.+)$/gm)]
-      .filter(([, name]) => name !== "None")
-      .map(([, name, value]) => [name, value.trim()]),
-  );
-}
 
 /** One run of TLC in a folder of its own, killed at the limit. */
 function runTool([command, ...before], args, limitMs) {
@@ -108,16 +106,30 @@ function judge(run, seen, pinned) {
   return { status: "tool-failure", reason: `TLC ended with code ${run.code} and no result` };
 }
 
+/** A run of the files of a recorded result gives the same number of states, or one of the two is wrong. */
+function sameAsBefore(verdict, seen, { model, config }, recorded) {
+  const file = path.join(recorded, config.file.replace(/\.cfg$/, ".json"));
+  if (verdict.status !== "holds-within-bounds" || !existsSync(file)) return verdict;
+  const before = JSON.parse(readFileSync(file, "utf8"));
+  const same = before.model.sha256 === model.sha256 && before.config.sha256 === config.sha256;
+  if (!same || before.distinctStates === seen.distinctStates) return verdict;
+  const reason = `${seen.distinctStates} states, and ${before.distinctStates} in the recorded run`;
+  return { status: "tool-failure", reason };
+}
+
 /**
- * One check. `model` is a module of docs/adlc/formal; `more` are arguments for TLC, and `onOutput` gets
- * what it printed. `java` is the command and its first arguments, `tool` what the jar has to be; both and
- * `drift` are given by tests. The command line always uses the pinned tool and the real comparison.
+ * One check. `model` is a module of docs/adlc/formal; `more` are arguments for TLC.
+ * `java` is the command and its first arguments, `tool` what the jar has to be; both and
+ * `drift` are given by tests. The command line always uses the pinned jar and the real comparison; the Java
+ * is what --java names, and the result says which command it was and what TLC says of it. `expects`:
+ * sections of the configuration that are not plain. `recorded`: the folder of the recorded results.
  */
 export async function checkFormal({
   jar,
   model = MODEL,
   more = [],
-  onOutput = () => {},
+  expects = [],
+  recorded = path.join(FORMAL, "results"),
   config = path.join(FORMAL, "Lifecycle.cfg"),
   java = ["java"],
   workers = 4,
@@ -134,12 +146,14 @@ export async function checkFormal({
     bounds: boundsOf(cfg),
     constraints: constraintsOf(cfg),
     checked: propertiesOf(cfg),
-    tool: { name: tool.name, release: tool.release, sha256: tool.sha256 },
+    tool: { name: tool.name, release: tool.release, sha256: tool.sha256, command: java[0] },
     limits: { workers, heapMb, limitS },
   };
   const problems = drift();
   if (problems.length)
     return { ...result, status: "model-drift", reason: "the mapping is behind", problems };
+  const strange = strangeIn(cfg, expects);
+  if (strange.length) return { ...result, reason: "the configuration is not a plain one", strange };
   if (!result.checked.length) return { ...result, reason: "the configuration checks nothing" };
   if (!jar) return { ...result, reason: "no jar: give --jar or EXWF_TLA_JAR; see tool.json" };
   let found;
@@ -172,9 +186,8 @@ export async function checkFormal({
       model,
     ];
     const run = await runTool(java, args, limitS * 1000);
-    onOutput(run.output);
     const seen = readOutput(run.output);
-    const verdict = judge(run, seen, tool.version);
+    const verdict = sameAsBefore(judge(run, seen, tool.version), seen, result, recorded);
     return {
       ...result,
       ...verdict,
@@ -192,12 +205,16 @@ export async function checkFormal({
   }
 }
 
-/** The part of the output that is the counterexample, without what differs from run to run. */
-const traceIn = (output) =>
-  output
-    .slice(output.indexOf("Error: "))
-    .split(/^(?:[\d,]+ states generated|"CounterExample written)/m)[0]
-    .trim();
+/** A counterexample to read: how to get it, what the broken model is, and the steps as TLC names them. */
+const pageOf = (name, { reason, steps }) =>
+  [
+    `$ node scripts/check-formal.mjs --broken ${name}`,
+    "Lifecycle.cfg with:",
+    ...changesOf(BROKEN[name]).map((line) => `  ${line}`),
+    `${reason} after:`,
+    ...steps.map((step, k) => `  ${k + 1}. ${step}`),
+    "",
+  ].join("\n");
 
 /**
  * Runs broken models, one after the other and each with one worker: the shortest counterexample is then
@@ -218,31 +235,26 @@ export async function checkBroken({ names = Object.keys(BROKEN), record, ...opti
       const config = path.join(scratch, `${name}.cfg`);
       const dump = path.join(scratch, `${name}.json`);
       writeFileSync(config, cfg);
-      let output = "";
       const result = await checkFormal({
         ...options,
         drift: () => problems,
         config,
         model: "Broken.tla",
+        expects: ["ACTION_CONSTRAINT"],
         workers: 1,
-        onOutput: (text) => (output = text),
-        more: ["-difftrace", "-dumpTrace", "json", dump],
+        more: ["-dumpTrace", "json", dump],
       });
       const { status, reason, broken, steps } = result;
       // only a violated model names what is broken
       const ok = broken === BROKEN[name].breaks;
       results.push({ name, ok, status, reason, broken, steps });
       if (!ok || !record) continue;
-      const fixture = fixtureOf(name, models, JSON.parse(readFileSync(dump, "utf8")));
-      const command = `node scripts/check-formal.mjs --broken ${name}`;
-      writeFileSync(
-        path.join(record, "docs/adlc/formal/counterexamples", `${name}.txt`),
-        `$ ${command}\n\n${cfg.trim()}\n\n${traceIn(output)}\n`,
-      );
-      writeFileSync(
-        path.join(record, "test/fixtures/adlc/formal", `${name}.json`),
-        `${textOf(fixture)}\n`,
-      );
+      const { step } = BROKEN[name].product;
+      const fixture = fixtureOf(name, step, models, JSON.parse(readFileSync(dump, "utf8")));
+      const page = path.join(record, "docs/adlc/formal/counterexamples", `${name}.txt`);
+      writeFileSync(page, pageOf(name, result));
+      const file = path.join(record, "test/fixtures/adlc/formal", `${name}.json`);
+      writeFileSync(file, textOf(fixture));
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });

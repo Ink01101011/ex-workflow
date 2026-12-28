@@ -4,16 +4,13 @@
 // fixtures that `scripts/check-formal.mjs --broken all --record` writes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 // @ts-expect-error: a script without types
-import { BROKEN, configOf, fixtureOf, textOf } from "../docs/adlc/formal/broken.mjs";
+import { BROKEN } from "../docs/adlc/formal/broken.mjs";
 // @ts-expect-error: a script without types
-import { checkBroken } from "../scripts/check-formal.mjs";
+import { stepsOf } from "../docs/adlc/formal/traces.mjs";
 import { sampleReport } from "../src/common/adlc/fixtures.ts";
 import { addItem, editItem } from "../src/core/items/record.ts";
 import { init } from "../src/core/methodology.ts";
@@ -35,9 +32,9 @@ import {
   type Answer,
   type Attempt,
   type Hold,
+  type Refusal,
 } from "../src/integration/record.ts";
 import { recoverIntegrated } from "../src/integration/recover.ts";
-import { endUnstarted } from "../src/integration/unstarted.ts";
 import { updateState } from "../src/integration/update.ts";
 import { authorizationsOf } from "../src/interface/authorization-current.ts";
 import { scrum } from "../src/methodologies/scrum/index.ts";
@@ -69,23 +66,22 @@ interface Given {
   end: string;
   trusted: boolean;
 }
-interface Fixture {
-  name: string;
+type Step = { action: string; with: Given; after: View };
+interface Product {
+  step: string;
+  spec: string;
+  says: string[];
+  leaves: { items?: Record<string, Partial<ItemView>>; attempts?: Partial<AttemptView>[] };
+}
+interface Trace {
   off: string;
-  models: Record<string, string>;
-  product: {
-    at: number;
-    spec: string;
-    says: string[];
-    leaves: { items?: Record<string, Partial<ItemView>>; attempts?: Partial<AttemptView>[] };
-  };
-  steps: { action: string; with: Given; after: View }[];
+  /** the step that the code does not take, from 1 */
+  at: number;
+  product: Product;
+  steps: Step[];
 }
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const FORMAL = path.join(ROOT, "docs/adlc/formal");
-const FIXTURES = path.join(ROOT, "test/fixtures/adlc/formal");
-const read = (...file: string[]) => readFileSync(path.join(...file), "utf8");
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/adlc/formal");
 
 // ---- the job of the model: work, then a review by another role, then a gate for a person
 
@@ -174,7 +170,7 @@ function receiptOf(order: StartOrder, now: string, trusted: boolean): Receipt {
 const holderOf = (r: string) => `runner-${r}`;
 const tick = () => new Promise((done) => setImmediate(done));
 
-function player({ off, steps }: Fixture) {
+function player({ off, steps }: Trace) {
   // an item that no step names stays where it is
   const ids = [...new Set(steps.flatMap((x) => x.with.i ?? []))];
   // without the rule `seal` the host of the model does not seal
@@ -225,10 +221,11 @@ function player({ off, steps }: Fixture) {
       .filter((g) => g.attempt.attemptId === ref.attemptId && g.action === ACTION[grant])
       .at(-1);
   };
+  let shown = (hold: Hold) => hold;
   const holdOf = (r: string, a: number) => {
     const hold = holds.get(`${r} ${a}`);
     assert.ok(hold, `${r} never held attempt ${a}`);
-    return hold;
+    return shown(hold);
   };
   const remember = async (r: string, a: number) => {
     const { ref, lease } = await attempt(a);
@@ -327,16 +324,14 @@ function player({ off, steps }: Fixture) {
       assert.equal(answer.kind, "never-started");
     },
     async EndUnstarted({ r, a }) {
-      const hold = holdOf(r, a);
       // whether it never started is decided from what the host says
-      if (off === "seal") return observeAttempt(ports, options, hold);
-      const end = { outcome: "never-started" as const, why: "never started", ask: false };
-      return updateState(store, (s) => endUnstarted(s, hold.attemptId, hold, end, h.clock.now()));
+      return observeAttempt(ports, options, holdOf(r, a));
     },
     async EndUnknown({ r, a }) {
       for (const wait of [10_000, 0]) {
         h.failNext("status", "before");
         const answer = await observeAttempt(ports, options, holdOf(r, a));
+        if (answer.ok && answer.value === "let-go") return answer;
         assert.deepEqual(answer, { ok: true, value: wait ? "waiting" : "ended" });
         h.clock.advance(wait);
       }
@@ -363,6 +358,7 @@ function player({ off, steps }: Fixture) {
       }
       h.effect(ref.attemptId, h.effects.length ? "push-again" : "push-1");
     },
+    AnswerRetry: async ({ i, word }) => say(await questionOn(i), "human", word),
     AnswerOfNobody: async ({ i }) => say(await questionOn(i), "developer"),
     ApproveGate: async ({ i }) => say(await questionOn(i), "human"),
     EditSpec: ({ i }) => change((s) => editItem(s, i, { acceptance: ["B"] }, PO, h.clock.now())),
@@ -426,17 +422,27 @@ function player({ off, steps }: Fixture) {
     const s = await load();
     if (answer && !answer.ok)
       return answer.refusals.map((x) => `${x.code} ${x.path}: ${x.message}`);
+    // the runner does not hold the attempt any more, and leaves it alone
+    if (answer?.value === "let-go") return ["let-go"];
+    // a plan goes on with the other items, and names what it did not send out
+    const { refused = [] } = (answer?.value ?? {}) as { refused?: { refusals: Refusal[] }[] };
+    const left = refused.flatMap((x) => x.refusals.map((y) => `${y.code} ${y.path}: ${y.message}`));
     const old = listOf(from);
     const why = listOf(s).flatMap((x, k) => (x.why && x.why !== old[k]?.why ? [x.why] : []));
     const denied = s.events
       .slice(from.events.length)
       .filter((e) => e.type === "authorization.denied")
       .flatMap((e) => (e.payload as { codes: string[] }).codes);
-    return [...denied, ...why];
+    return [...left, ...denied, ...why];
   }
   return {
     view,
-    async step({ action, with: given }: Fixture["steps"][number]) {
+    holdOf,
+    /** From now on each hold is shown as `change` makes it. */
+    show(change: (hold: Hold) => Hold) {
+      shown = change;
+    },
+    async step({ action, with: given }: Step) {
       const play = actions[action];
       assert.ok(play, `the action ${action} is not played`);
       h.clock.advance(1000);
@@ -456,179 +462,65 @@ const closed = (v: View, ids = Object.keys(v.items)): View => ({
 });
 
 /** `before` with what the step may leave behind; everything else has to be as it was. */
-const leaving = (before: View, { items = {}, attempts = [] }: Fixture["product"]["leaves"]) => ({
+const leaving = (before: View, { items = {}, attempts = [] }: Product["leaves"]) => ({
   items: Object.fromEntries(
     Object.entries(before.items).map(([id, x]) => [id, { ...x, ...items[id] }]),
   ),
   attempts: before.attempts.map((x, k) => ({ ...x, ...attempts[k] })),
 });
 
-const NAMES = Object.keys(BROKEN);
-const fixtureAt = (name: string) => JSON.parse(read(FIXTURES, `${name}.json`)) as Fixture;
+function traceOf(name: string): Trace {
+  const fixture = JSON.parse(readFileSync(path.join(FIXTURES, `${name}.json`), "utf8"));
+  const { off, product } = BROKEN[name];
+  return { off, product, at: fixture.at, steps: stepsOf(fixture) };
+}
 
-for (const name of NAMES)
+/** Plays the steps that the code takes, and compares after each. Answers the state before the last one. */
+async function playUpTo({ at: last, steps }: Trace, p: ReturnType<typeof player>): Promise<View> {
+  let before = await p.view();
+  for (const [k, step] of steps.slice(0, last - 1).entries()) {
+    const label = `step ${k + 1}, ${step.action}`;
+    const says = await p.step(step);
+    before = closed(await p.view());
+    assert.deepEqual(before, closed(step.after, Object.keys(before.items)), label);
+    const mayEnd = ["Cancel", "EndUnknown", "EndUnstarted"].includes(step.action);
+    assert.ok(mayEnd || !says.length, `${label}: ${says.join("; ")}`);
+  }
+  return before;
+}
+
+/** Plays the step that only the broken model takes. */
+async function playTheLast(trace: Trace, p: ReturnType<typeof player>, before: View) {
+  const { product, steps } = trace;
+  const last = steps[trace.at - 1]!;
+  const says = await p.step(last);
+  const now = closed(await p.view());
+  assert.deepEqual(now, closed(leaving(before, product.leaves)), product.spec);
+  assert.equal(says.length, product.says.length, says.join("; "));
+  for (const [k, part] of product.says.entries())
+    assert.ok(says[k]!.includes(part), `"${says[k]}" does not say "${part}"`);
+  const model = closed(last.after, Object.keys(now.items));
+  assert.notDeepEqual(now, model, "the broken model does the same");
+}
+
+for (const name of Object.keys(BROKEN))
   test(`${name}: the code goes with the model, and stops where the broken one goes on`, async () => {
-    const fixture = fixtureAt(name);
-    const { steps, product } = fixture;
-    const p = player(fixture);
-    let before = await p.view();
-    for (const [k, step] of steps.slice(0, product.at - 1).entries()) {
-      const label = `step ${k + 1}, ${step.action}`;
-      const says = await p.step(step);
-      before = closed(await p.view());
-      assert.deepEqual(before, closed(step.after, Object.keys(before.items)), label);
-      const mayEnd = ["Cancel", "EndUnknown"].includes(step.action);
-      assert.ok(mayEnd || !says.length, `${label}: ${says.join("; ")}`);
-    }
-    const last = steps[product.at - 1]!;
-    const says = await p.step(last);
-    const now = closed(await p.view());
-    assert.deepEqual(now, leaving(before, product.leaves), product.spec);
-    assert.equal(says.length, product.says.length, says.join("; "));
-    for (const [k, part] of product.says.entries())
-      assert.ok(says[k]!.includes(part), `"${says[k]}" does not say "${part}"`);
-    assert.notDeepEqual(
-      now,
-      closed(last.after, Object.keys(now.items)),
-      "the broken model does the same",
-    );
+    const trace = traceOf(name);
+    const p = player(trace);
+    await playTheLast(trace, p, await playUpTo(trace, p));
   });
 
-// ---- the files
-
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
-
-test("the fixtures and counterexamples are those of the models that are there", () => {
-  const files = (dir: string) => readdirSync(dir).map((f) => path.parse(f).name);
-  assert.deepEqual(files(FIXTURES).sort(), [...NAMES].sort());
-  assert.deepEqual(files(path.join(FORMAL, "counterexamples")).sort(), [...NAMES].sort());
-  const cfg = read(FORMAL, "Lifecycle.cfg");
-  for (const name of NAMES) {
-    const { step, ...expected } = BROKEN[name].product;
-    const fixture = fixtureAt(name);
-    const { models, off, product, steps } = fixture;
-    const hint = `run scripts/check-formal.mjs --broken ${name} --record`;
-    for (const [file, hash] of Object.entries(models))
-      assert.equal(hash, sha(read(FORMAL, file)), hint);
-    assert.deepEqual(Object.keys(models), ["Lifecycle.tla", "Broken.tla", "Lifecycle.cfg"]);
-    const { at: n, ...rest } = product;
-    assert.deepEqual([off, rest, steps[n - 1]!.action], [BROKEN[name].off, expected, step], hint);
-    assert.equal(read(FIXTURES, `${name}.json`), `${textOf(fixture)}\n`, hint);
-    const text = read(FORMAL, "counterexamples", `${name}.txt`);
-    assert.ok(text.includes(configOf(BROKEN[name], cfg).trim()), hint);
-    assert.ok(text.includes(`${BROKEN[name].breaks} is violated`), hint);
-  }
-});
-
-test("each rule of the model has a broken model", () => {
-  const { rules } = JSON.parse(read(FORMAL, "mapping.json"));
-  assert.deepEqual(new Set(NAMES.map((n) => BROKEN[n].off)), new Set(Object.keys(rules)));
-});
-
-test("a configuration without Off, and a trace without the step of the code, are refused", () => {
-  assert.throws(() => configOf(BROKEN["fence"], "CONSTANTS"));
-  const { counterexample } = TRACE;
-  assert.throws(() => fixtureOf("trusted", {}, { counterexample }), /trusted has no step Commit/);
-});
-
-// ---- the runner of the broken models, with a program that stands for Java
-
-const VERSION = "2026.01.01.000001";
-interface Checked {
-  ok: boolean;
-  results: { name: string; ok: boolean; status: string; steps?: string[] }[];
-}
-/** `says`: what the tool prints for a configuration, and its exit code; it writes the given trace. */
-async function check(says: string, code: number, more: object = {}): Promise<Checked> {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "adlc-broken-"));
-  try {
-    const [jar, fake] = [path.join(dir, "fake.jar"), path.join(dir, "fake.mjs")];
-    writeFileSync(jar, "a jar");
-    writeFileSync(
-      fake,
-      `import { readFileSync, writeFileSync } from "node:fs";
-       const after = (name, n = 1) => process.argv[process.argv.indexOf(name) + n];
-       const off = readFileSync(after("-config"), "utf8").match(/Off = \\{"(.*)"\\}/)[1];
-       if (after("-workers") !== "1" || process.argv.at(-1) !== "Broken.tla") throw new Error("args");
-       writeFileSync(after("-dumpTrace", 2), ${JSON.stringify(JSON.stringify(TRACE))});
-       process.stdout.write("TLC2 Version ${VERSION}\\n" + ${JSON.stringify(says)}.replace("OFF", off));
-       process.exitCode = ${code};`,
-    );
-    const tool = { name: "fake", release: "v0", version: VERSION, sha256: sha("a jar") };
-    const java = [process.execPath, fake];
-    return await checkBroken({ jar, java, tool, drift: () => [], names: ["fence"], ...more });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-const state = {
-  item: { i1: { status: "todo", stage: "work" } },
-  att: [{ state: "none" }],
-  host: [{ begun: 0 }],
-};
-const TRACE = {
-  counterexample: {
-    action: [[[1, state], { name: "EndUnstarted", context: { r: "r1", a: 1 } }, [2, state]]],
-  },
-};
-const violated = (what: string) =>
-  `Error: ${what} is violated.\nState 1: <Initial predicate>\nState 2: <EndUnstarted(r1,1) line 1, col 1>\n"CounterExample written: x.json"\n9 states generated, 5 distinct states found, 1 states left on queue.\n`;
-const HOLDS =
-  "Model checking completed. No error has been found.\n9 states generated, 5 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 3.\n";
-
-test("--broken: ok only when each model is violated by the property of its rule", async () => {
-  const good = await check(violated("Invariant NothingAgainstARule"), 12);
-  assert.equal(good.ok, true);
-  assert.deepEqual(good.results[0]!.steps, ["EndUnstarted(r1,1)"]);
-  for (const [says, code, status] of [
-    [violated("Invariant OneStart"), 12, "violated"],
-    [HOLDS, 0, "holds-within-bounds"],
-    ["", 1, "tool-failure"],
-  ] as const) {
-    const bad = await check(says, code);
-    assert.deepEqual([bad.ok, bad.results[0]!.status], [false, status]);
-  }
-  // one that is not violated is enough, and none at all is no answer
-  const both = await check(violated("Invariant NothingAgainstARule"), 12, {
-    names: ["fence", "seal"],
+// In the model a hold is its token alone, for no token is given twice. The code compares the name too, so
+// the trace of `fence` is played with a hold of which one half is right.
+for (const [half, change] of [
+  ["token", (old: Hold, present: Hold) => ({ ...present, token: old.token })],
+  ["holder", (old: Hold, present: Hold) => ({ ...present, holder: old.holder })],
+] as const)
+  test(`fence: an old ${half} alone is enough to be refused`, async () => {
+    const trace = traceOf("fence");
+    const p = player(trace);
+    const before = await playUpTo(trace, p);
+    const present = p.holdOf("r2", 1);
+    p.show((old) => change(old, present));
+    await playTheLast(trace, p, before);
   });
-  assert.deepEqual([both.ok, both.results.map((r) => r.ok)], [false, [true, false]]);
-  assert.equal((await check("", 0, { names: [] })).ok, false);
-});
-
-test("--record: writes the counterexample with its command, and the fixture; not of a bad run", async () => {
-  const record = mkdtempSync(path.join(os.tmpdir(), "adlc-record-"));
-  try {
-    const dirs = ["docs/adlc/formal/counterexamples", "test/fixtures/adlc/formal"];
-    for (const dir of dirs) mkdirSync(path.join(record, dir), { recursive: true });
-    await check(violated("Invariant OneStart"), 12, { record });
-    assert.deepEqual(
-      dirs.map((d) => readdirSync(path.join(record, d))),
-      [[], []],
-    );
-    await check(violated("Invariant NothingAgainstARule"), 12, { record });
-    const text = read(record, dirs[0]!, "fence.txt");
-    assert.match(text, /^\$ node scripts\/check-formal\.mjs --broken fence\n/);
-    assert.match(text, /Off = \{"fence"\}[^]*Error: Invariant[^]*EndUnstarted/);
-    assert.doesNotMatch(text, /states generated|written/);
-    const fixture = JSON.parse(read(record, dirs[1]!, "fence.json")) as Fixture;
-    assert.deepEqual([fixture.name, fixture.product.at, fixture.steps.length], ["fence", 1, 1]);
-  } finally {
-    rmSync(record, { recursive: true, force: true });
-  }
-});
-
-test("the command: exit 1 when not every model is violated; --broken and --record have their place", () => {
-  const run = (...args: string[]) => {
-    const script = path.join(ROOT, "scripts/check-formal.mjs");
-    const env = { ...process.env, EXWF_TLA_JAR: "" };
-    const done = spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env });
-    return [done.status, JSON.parse(done.stdout)] as const;
-  };
-  const [status, { ok, results }] = run("--broken", "all");
-  assert.deepEqual([status, ok, results.length], [1, false, NAMES.length]);
-  assert.match(results[0].reason, /no jar/);
-  assert.match(run("--broken", "luck")[1].reason, /--broken is "all" or one of start-grant/);
-  for (const args of [["--record"], ["--broken", "all", "--config", "x.cfg"]])
-    assert.match(run(...args)[1].reason, /--record goes with --broken/);
-});

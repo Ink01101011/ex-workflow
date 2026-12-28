@@ -1,0 +1,15 @@
+$ node scripts/check-formal.mjs --broken effect-grant-cancelled
+Lifecycle.cfg with:
+  Off = {"effect-grant"}
+  ACTION_CONSTRAINT YesBeforeTheCancel
+  PROPERTIES CancelledIsNotUsed, and nothing else is checked
+CancelledIsNotUsed does not hold after:
+  1. Dispatch(r1,i1,1,x)
+  2. Decide(1,"start")
+  3. Launch(r1,1)
+  4. Send(1)
+  5. HostStart(1)
+  6. AskEffect(1)
+  7. Decide(1,"effect")
+  8. Cancel(1)
+  9. PermitEffect(1)

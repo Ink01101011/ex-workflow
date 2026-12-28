@@ -1,202 +1,21 @@
 {
   "name": "late-replaces",
-  "off": "late-replaces",
-  "breaks": "OneCharge",
+  "at": 8,
   "models": {
-    "Lifecycle.tla": "8f8ee42b385fc803670dd5c9b98351f43512691cee0417174ce49197ff1f0332",
-    "Broken.tla": "7491d62185c4a1b077e2c912a342df4945dde1de682601f3339aef0ae7aec796",
-    "Lifecycle.cfg": "e7eb11d14b0add1ed165c06f1f02efaf40c8f0ced07d97d8db9ddaa8ac68c1e0"
+    "Lifecycle.tla": "bb519b4690577556672f9ad6059428ff8ff4f02d6cc629bd1c1ce0899f474dbd",
+    "Broken.tla": "84ccc21528e8770129f8f9291e2796bf2f2bc319d04870c6dea3ded388a4036b",
+    "Lifecycle.cfg": "36803a4fa79f2f94afb0ed0cd1ee65d05a7f51601a0ac63e67a00ef555c4f3af"
   },
-  "product": {
-    "at": 8,
-    "spec": "C3 I2, I8, X25: a late receipt corrects the line and adds none",
-    "says": [],
-    "leaves": { "attempts": [{ "receipt": true, "charges": 1 }] }
-  },
+  "items": ["i1", "i2"],
+  "attempts": 2,
   "steps": [
-    {
-      "action": "Dispatch",
-      "with": { "r": "r1", "i": "i1", "a": 1, "who": "x" },
-      "after": {
-        "items": {
-          "i1": { "status": "in_progress", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "issued",
-            "outcome": "none",
-            "start": "requested",
-            "effect": "none",
-            "receipt": false,
-            "charges": 0,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "Decide",
-      "with": { "a": 1, "grant": "start", "word": "issued" },
-      "after": {
-        "items": {
-          "i1": { "status": "in_progress", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "issued",
-            "outcome": "none",
-            "start": "issued",
-            "effect": "none",
-            "receipt": false,
-            "charges": 0,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "Launch",
-      "with": { "r": "r1", "a": 1 },
-      "after": {
-        "items": {
-          "i1": { "status": "in_progress", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "running",
-            "outcome": "none",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": false,
-            "charges": 0,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "EndUnknown",
-      "with": { "r": "r1", "a": 1 },
-      "after": {
-        "items": {
-          "i1": { "status": "awaiting_human", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "ended",
-            "outcome": "unknown",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": false,
-            "charges": 1,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "Send",
-      "with": { "a": 1 },
-      "after": {
-        "items": {
-          "i1": { "status": "awaiting_human", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "ended",
-            "outcome": "unknown",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": false,
-            "charges": 1,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "HostStart",
-      "with": { "a": 1 },
-      "after": {
-        "items": {
-          "i1": { "status": "awaiting_human", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "ended",
-            "outcome": "unknown",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": false,
-            "charges": 1,
-            "begun": 1,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "HostEnd",
-      "with": { "a": 1, "end": "completed", "trusted": true, "known": true },
-      "after": {
-        "items": {
-          "i1": { "status": "awaiting_human", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "ended",
-            "outcome": "unknown",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": false,
-            "charges": 1,
-            "begun": 1,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "BookLate",
-      "with": { "a": 1 },
-      "after": {
-        "items": {
-          "i1": { "status": "awaiting_human", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "ended",
-            "outcome": "unknown",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": true,
-            "charges": 2,
-            "begun": 1,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    }
+    "Dispatch(r=r1, i=i1, a=1, who=x) => 1.state=issued, 1.start=requested, i1.status=in_progress",
+    "Decide(a=1, grant=start, word=issued) => 1.start=issued",
+    "Launch(r=r1, a=1) => 1.state=running, 1.start=consumed",
+    "EndUnknown(r=r1, a=1) => 1.state=ended, 1.outcome=unknown, 1.charges=1, i1.status=awaiting_human",
+    "Send(a=1)",
+    "HostStart(a=1) => 1.begun=1",
+    "HostEnd(a=1, end=completed, trusted=true, known=true)",
+    "BookLate(a=1) => 1.receipt=true, 1.charges=2"
   ]
 }

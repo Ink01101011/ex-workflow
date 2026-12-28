@@ -6,7 +6,8 @@
         "src/integration/launch.ts#askStart",
         "src/integration/attempts.ts#issueRecordedAttempt",
         "src/interface/authorization.ts#requestAuthorization",
-        "src/interface/evidence-state.ts#recordDispatch"
+        "src/interface/evidence-state.ts#recordDispatch",
+        "src/integration/admission.ts#actorProblem"
       ],
       "tests": [
         {
@@ -16,6 +17,10 @@
         {
           "file": "test/adlc-races.e2e.test.ts",
           "title": "X15: two runners at one job: each run is started once, by one of them"
+        },
+        {
+          "file": "src/integration/launch.test.ts",
+          "title": "X48: an actor of a lost attempt under another role is not dispatched, and others are"
         }
       ],
       "events": ["authorization.requested", "evidence.dispatched"]
@@ -57,6 +62,10 @@
         {
           "file": "src/integration/launch.test.ts",
           "title": "X43: a rejection blocks the item with its note and never starts"
+        },
+        {
+          "file": "src/integration/unstarted.test.ts",
+          "title": "X7: the fourth unstarted attempt in a row asks a person, still without a charge"
         }
       ],
       "events": ["authorization.superseded", "blocker.raised"]
@@ -110,7 +119,9 @@
     "EndUnstarted": {
       "code": [
         "src/integration/unstarted.ts#endUnstarted",
-        "src/integration/attempts.ts#endAttempt"
+        "src/integration/attempts.ts#endAttempt",
+        "src/integration/observe.ts#observeAttempt",
+        "src/integration/questions.ts#askPerson"
       ],
       "tests": [
         {
@@ -120,9 +131,13 @@
         {
           "file": "test/adlc-recovery.e2e.test.ts",
           "title": "X4: dies after the launch, before the start: sealed, nothing charged, planned again"
+        },
+        {
+          "file": "src/integration/observe.test.ts",
+          "title": "an attempt that never started is asked about when a cancel was requested"
         }
       ],
-      "events": ["item.released"]
+      "events": ["item.released", "pending.raised"]
     },
     "EndUnknown": {
       "code": [
@@ -235,6 +250,10 @@
         {
           "file": "src/integration/effect.test.ts",
           "title": "requestEffect asks once: the same again names the open or approved grant"
+        },
+        {
+          "file": "src/integration/effect.test.ts",
+          "title": "a request whose question was closed by a plain hand, or whose grant is spent, is asked anew"
         }
       ],
       "events": ["authorization.requested"]
@@ -480,12 +499,6 @@
         "src/interface/evidence-state.ts#SubjectInput.artifactDigest"
       ]
     },
-    "item.author": {
-      "code": [
-        "src/interface/evidence-state.ts#DispatchInput.worker",
-        "src/integration/record.ts#Attempt.actor"
-      ]
-    },
     "item.evidence": {
       "code": [
         "src/interface/evidence-state.ts#TrustedItem.report",
@@ -592,9 +605,9 @@
       "code": [],
       "note": "a bound of the model"
     },
-    "bad": {
+    "watch": {
       "code": [],
-      "note": "a note of the model for its own invariant"
+      "note": "what was seen of each attempt; only the invariants read it"
     }
   },
   "vocabulary": {
@@ -674,22 +687,133 @@
     "late-replaces": "C3 I2, I8: a late receipt corrects the line and adds none",
     "trusted": "C5 section 3: the evidence comes from a trusted host",
     "current": "C5 section 3: it is about the present text and artifact",
-    "independent": "C5 section 3: its actor is not the author"
+    "independent": "C5 section 3: its actor did no work on the item; C3 X48: who worked and gave no accepted report is not sent to review"
   },
   "properties": {
     "TypeOK": "the variables keep their form",
-    "EvidenceBehindSuccess": "no accepted result without evidence that is trusted, current and independent",
-    "NothingAgainstARule": "no start and no effect without a current grant; no end under an old token",
+    "EvidenceBehindSuccess": "nothing waits at its gate or is done without evidence that is trusted and of nobody who worked on it; at the end it is current",
+    "EndedByItsHolder": "C3 I7: the runner that got the lease last writes the end",
+    "StartHasWord": "C3 I5: a person said yes to the text that was sent out, and it was the text of the item at the start",
+    "EffectHasWord": "C3 I5, C5 section 5: the same for an effect",
     "OneStart": "C3 I3: one start for each attempt",
     "OneEffect": "one effect for each attempt",
     "NoEffectWithoutUse": "C3 I5: no effect before its permit is stored",
     "StartOnlyAfterLaunch": "C3 I4: no start before its launch is stored",
     "OneCharge": "C3 I2, I8: one charge for a run that began, none for one that never did",
+    "ChargedMayHaveRun": "C3 I2, I8: what is charged ran, or nobody knows yet that it did not",
     "NoRetryWithoutAPerson": "C3 I3: after an unknown or bad end nothing starts without the word of a person",
-    "AcknowledgedIsCommitted": "C3 I10",
+    "FourthUnstartedAsks": "C3 D5, X7: after four in a row that never started a person is asked",
+    "RejectedStays": "C3 X43: after a refused start the item waits for a person",
+    "AcknowledgedIsCommitted": "C3 I10: no receipt is acknowledged before it is in the state",
+    "CleanSuccess": "C3 X22, X44: accepted is only what completed, with a known end of its effect; a review also is of the present text and artifact",
+    "NoUseAfterCancel": "C5 section 5: an attempt that is to stop gets no permit",
     "EndIsFinal": "C3 I12: a finished attempt never changes its end"
   },
   "liveness": {
     "EveryRunEnds": "a run that was launched does not stay open, if the host and a runner go on"
+  },
+  "configurations": {
+    "Lifecycle.cfg": {
+      "checks": "properties",
+      "constraints": [],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1, i2}",
+        "Runners": "{r1, r2}",
+        "Actors": "{x, y}",
+        "MaxAttempts": "2",
+        "MaxTrouble": "1",
+        "Off": "{}"
+      }
+    },
+    "Retry.cfg": {
+      "checks": "properties",
+      "constraints": ["NoEffects"],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1, r2}",
+        "Actors": "{x, y}",
+        "MaxAttempts": "3",
+        "MaxTrouble": "1",
+        "Off": "{}"
+      }
+    },
+    "Effects.cfg": {
+      "checks": "properties",
+      "constraints": ["EffectsInTheLast"],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1}",
+        "Actors": "{x}",
+        "MaxAttempts": "3",
+        "MaxTrouble": "1",
+        "Off": "{}"
+      }
+    },
+    "Trouble.cfg": {
+      "checks": "properties",
+      "constraints": [],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1, r2}",
+        "Actors": "{x}",
+        "MaxAttempts": "2",
+        "MaxTrouble": "2",
+        "Off": "{}"
+      }
+    },
+    "Runners.cfg": {
+      "checks": "properties",
+      "constraints": [],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1, r2, r3}",
+        "Actors": "{x}",
+        "MaxAttempts": "2",
+        "MaxTrouble": "2",
+        "Off": "{}"
+      }
+    },
+    "Unstarted.cfg": {
+      "checks": "properties",
+      "constraints": ["OnlyUnstarted"],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1}",
+        "Actors": "{x}",
+        "MaxAttempts": "5",
+        "MaxTrouble": "0",
+        "Off": "{}"
+      }
+    },
+    "Ends.cfg": {
+      "checks": "liveness",
+      "constraints": [],
+      "specification": ["FairSpec"],
+      "symmetry": [],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1, r2}",
+        "Actors": "{x}",
+        "MaxAttempts": "2",
+        "MaxTrouble": "1",
+        "Off": "{}"
+      }
+    }
+  },
+  "model": {
+    "file": "Lifecycle.tla",
+    "sha256": "bb519b4690577556672f9ad6059428ff8ff4f02d6cc629bd1c1ce0899f474dbd"
   }
 }
