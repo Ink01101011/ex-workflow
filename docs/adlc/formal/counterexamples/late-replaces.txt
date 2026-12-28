@@ -1,0 +1,12 @@
+$ node scripts/check-formal.mjs --broken late-replaces
+Lifecycle.cfg with:
+  Off = {"late-replaces"}
+OneCharge does not hold after:
+  1. Dispatch(r1,i1,1,x)
+  2. Decide(1,"start")
+  3. Launch(r1,1)
+  4. EndUnknown(r1,1)
+  5. Send(1)
+  6. HostStart(1)
+  7. HostEnd(1)
+  8. BookLate(1)

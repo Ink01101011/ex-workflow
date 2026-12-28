@@ -1,0 +1,8 @@
+$ node scripts/check-formal.mjs --broken only-delivered
+Lifecycle.cfg with:
+  Off = {"only-delivered"}
+ReviewedIsDelivered does not hold after:
+  1. Dispatch(r1,i1,1,x)
+  2. Decide(1,"start")
+  3. Launch(r1,1)
+  4. EndUnknown(r1,1)

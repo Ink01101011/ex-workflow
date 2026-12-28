@@ -1,0 +1,22 @@
+{
+  "name": "effect-grant-edited",
+  "at": 9,
+  "models": {
+    "Lifecycle.tla": "93bded008f84344fccc4912e3b8de600e668ecfbe318721387a9267fad45848a",
+    "Broken.tla": "84ccc21528e8770129f8f9291e2796bf2f2bc319d04870c6dea3ded388a4036b",
+    "Lifecycle.cfg": "d78a1f84f0c9745408ad65a2d3f514d2c496007c7cc7106794aa34fb1d7edd58"
+  },
+  "items": ["i1", "i2"],
+  "attempts": 2,
+  "steps": [
+    "Dispatch(r=r1, i=i1, a=1, who=x) => 1.state=issued, 1.start=requested, i1.status=in_progress",
+    "Decide(a=1, grant=start, word=issued) => 1.start=issued",
+    "Launch(r=r1, a=1) => 1.state=running, 1.start=consumed",
+    "Send(a=1)",
+    "HostStart(a=1) => 1.begun=1",
+    "AskEffect(a=1) => 1.effect=requested",
+    "Decide(a=1, grant=effect, word=issued) => 1.effect=issued",
+    "EditSpec(i=i1)",
+    "PermitEffect(a=1) => 1.effect=consumed"
+  ]
+}

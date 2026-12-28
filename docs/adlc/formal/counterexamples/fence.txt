@@ -1,0 +1,10 @@
+$ node scripts/check-formal.mjs --broken fence
+Lifecycle.cfg with:
+  Off = {"fence"}
+EndedByItsHolder does not hold after:
+  1. Dispatch(r1,i1,1,x)
+  2. Decide(1,"start")
+  3. Launch(r1,1)
+  4. Seal(r1,1)
+  5. TakeOver(r2,1)
+  6. EndUnstarted(r1,1)

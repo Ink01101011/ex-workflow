@@ -1,0 +1,10 @@
+$ node scripts/check-formal.mjs --broken start-grant
+Lifecycle.cfg with:
+  Off = {"start-grant"}
+  ACTION_CONSTRAINT RevokesWhatWasGiven
+  PROPERTIES RevokedIsNotUsed, and nothing else is checked
+RevokedIsNotUsed does not hold after:
+  1. Dispatch(r1,i1,1,x)
+  2. Decide(1,"start")
+  3. Revoke(1,"start")
+  4. Launch(r1,1)

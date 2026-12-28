@@ -1,0 +1,19 @@
+$ node scripts/check-formal.mjs --broken current-commit
+Lifecycle.cfg with:
+  Off = {"current"}
+  ACTION_CONSTRAINT NewCommitAtTheGate
+EvidenceBehindSuccess does not hold after:
+  1. Dispatch(r1,i1,1,x)
+  2. Decide(1,"start")
+  3. Launch(r1,1)
+  4. Send(1)
+  5. HostStart(1)
+  6. HostEnd(1)
+  7. Commit(r1,1)
+  8. Dispatch(r1,i1,2,y)
+  9. Send(2)
+  10. HostStart(2)
+  11. HostEnd(2)
+  12. Commit(r1,2)
+  13. NewSubject(i1)
+  14. ApproveGate(i1)
