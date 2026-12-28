@@ -24,6 +24,7 @@ The [project README](../../README.md) has the short version: what it is, install
 - [CLI reference](cli.md): `exwf`.
 - [The integrated runtime](integrated.md) (experimental): run the work on your host, and what the host must provide.
 - [Practice profiles](profiles.md) (experimental): the checks a task needs, the same in every methodology.
+- [Promote a new version of a profile](promotion.md) (experimental): prove it, approve it, activate it, and go back.
 - [Errors](errors.md)
 - [JSON Schema](schema.md)
 

@@ -22,6 +22,7 @@ import {
   withdrawVersion,
   type RollbackInput,
 } from "./profile-versions.ts";
+import { withProfiles } from "./profiles.ts";
 import { candidateOf, nextOf, PromotionRun } from "./profile-promotion.fixtures.ts";
 import { bindingOf, BUG as BUG_ITEM, HARNESS, must, NOW, Run, site } from "./profiles.fixtures.ts";
 
@@ -166,6 +167,10 @@ test("PE4: an item keeps the version it was planned with, and a new item has the
   assert.deepEqual(refOfPlan(old.s), ["bug-fix@1"]);
   assert.ok(!must(planOf(old.s, "T-1"))!.plan.requirements.some((r) => r.key === "check:fuzz-run"));
   assert.deepEqual(refOfPlan(job(at.binding).s), ["bug-fix@2"]);
+  // it ends on the checks of version 1, under the binding that has version 2
+  old.m = withProfiles(kanban.plain(), at.binding);
+  old.toGate().proof("low", ["test-run", "regression-test"]).finish();
+  assert.equal(old.item.status, "done");
 });
 
 test("PE5: after a rollback to 1 a candidate 3 on the base 1 is active, and the record of 2 is the same", () => {
@@ -197,7 +202,10 @@ test("PE7: a version can be withdrawn while an item uses it: it is listed, and t
   assert.equal(done.added, true);
   at.s = done.state;
   at.store();
-  assert.deepEqual(planProblems(users[1]!.s, users[1]!.item, at.binding), []);
+  const [, user] = users;
+  user!.m = withProfiles(kanban.plain(), at.binding);
+  user!.toGate().proof("low", ["test-run", "regression-test"]).finish();
+  assert.equal(user!.item.status, "done");
   const again = must(withdrawVersion(at.s, word, states, NOW));
   assert.equal(again.state, at.s);
   assert.deepEqual([again.added, again.items], [false, done.items]);

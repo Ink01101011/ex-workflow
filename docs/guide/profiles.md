@@ -124,4 +124,6 @@ const options: IntegratedOptions = {
 - **The unwrapped methodology is not guarded.** `profilePasses(state, binding)` lists every pass that went around the plan.
 - **Waterfall** keeps its phase gates; they are not the gates of a binding. **Experimentation** starts a candidate with `next()` and not with the ceremony `start`.
 
+To replace a version by a better one, with proof and a way back, see [promotion](promotion.md).
+
 The whole design is in [D1-spec](../adlc/specs/D1-spec.md).

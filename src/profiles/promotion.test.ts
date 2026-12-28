@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { sampleReport } from "../common/adlc/fixtures.ts";
 import type { Digest } from "../common/adlc/types.ts";
 import { answerPending } from "../integration/answer.ts";
@@ -11,6 +12,7 @@ import { fakeHost, memoryStore } from "../integration/fake-host.ts";
 import type { IntegratedOptions } from "../integration/options.ts";
 import type { HostPorts, Receipt, StartOrder } from "../integration/ports.ts";
 import { runIntegrated } from "../integration/run.ts";
+import { updateState } from "../integration/update.ts";
 import { promotionOptions, withPromotion } from "../interface/profile-promotion.ts";
 import {
   candidateOf,
@@ -19,9 +21,11 @@ import {
   PromotionRun,
   promotionSite,
 } from "../interface/profile-promotion.fixtures.ts";
-import { HARNESS, site } from "../interface/profiles.fixtures.ts";
+import { bindingOf, HARNESS, must, site } from "../interface/profiles.fixtures.ts";
+import { promotionBook } from "../interface/profile-candidate.ts";
 import { drive } from "../methodologies/drive/index.ts";
 import { methodologyFactory } from "../registry.ts";
+import * as entry from "./index.ts";
 
 const { flowOf } = site(methodologyFactory, drive, readFileSync);
 const NOW = "2026-12-28T00:00:00.000Z";
@@ -140,4 +144,110 @@ test("PE13: without the held-out run the runtime opens no gate", async () => {
     });
   assert.equal((await b.events("gate.trusted")).length, 0);
   assert.notEqual((await b.store.load()).state.items["T-1"]!.status, "done");
+});
+
+// ---- the acts through the store of the runtime (NE30, NE31)
+
+const LINE = { kind: "constraint" as const, text: "Say what broke." };
+/** Two approved candidates of one profile on one base, and a host with a store. */
+function site2() {
+  const flow = flowOf("kanban");
+  const bug = flow.examples.find((p) => p.id === "bug-fix")!;
+  const one = new PromotionRun(flow, sha).baseline().toPass(candidateOf(nextOf(bug, [LINE])));
+  const two = one
+    .approve()
+    .twin("T-2", 200)
+    .toPass(candidateOf(nextOf(bug, [], 2)))
+    .approve();
+  const store = memoryStore(two.s);
+  const binding = bindingOf(flow);
+  const activate = (item: string) =>
+    updateState<string, any>(store, (state) => {
+      const done = entry.activateCandidate(state, { item, binding }, two.site, NOW);
+      if (!done.ok) return { answer: { ok: true, value: done.rejections[0]!.path } } as any;
+      const { added, state: next } = done.value;
+      const answer = { ok: true, value: added ? "added" : "there" };
+      return (added ? { answer, state: next } : { answer }) as any;
+    });
+  const acts = async () => must(promotionBook((await store.load()).state)).acts.map((a) => a.act);
+  return { store, binding, activate, acts };
+}
+const said = (answer: unknown) => (answer as { value: string }).value;
+
+test("NE30: two writers at the store of the runtime: one act, for one item and for two", async () => {
+  for (const [a, b, other] of [
+    ["T-1", "T-1", "there"],
+    ["T-1", "T-2", "/base"],
+    ["T-2", "T-1", "/base"],
+  ] as const) {
+    const s = site2();
+    const all = await Promise.all([s.activate(a), s.activate(b)]);
+    assert.deepEqual(new Set(all.map(said)), new Set(["added", other]));
+    assert.deepEqual(await s.acts(), ["baseline", "activate"]);
+    assert.equal(s.store.writes, 1);
+  }
+});
+
+for (const when of ["before", "after"] as const)
+  test(`NE31: the save of an act fails ${when} it wrote: one act, and the binding follows`, async () => {
+    const s = site2();
+    s.store.failNext(when);
+    assert.equal(said(await s.activate("T-1")), when === "before" ? "added" : "there");
+    assert.deepEqual(await s.acts(), ["baseline", "activate"]);
+    // the host died before it stored the binding: the next start derives it again
+    const first = must(entry.bindingFor((await s.store.load()).state, s.binding));
+    assert.deepEqual(must(entry.bindingFor((await s.store.load()).state, first.binding)), first);
+    assert.ok(first.binding.active.includes("bug-fix@2"));
+  });
+
+// ---- the guide
+
+test("the examples of the guide run, one after the other, with the entry alone", () => {
+  const guide = readFileSync(new URL("../../docs/guide/promotion.md", import.meta.url), "utf8");
+  const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]!);
+  assert.equal(blocks.length, 7);
+  const named = [...blocks[0]!.matchAll(/^ {2}(?:type )?(\w+),$/gm)].map((m) => m[1]!);
+  for (const name of named.filter((n) => /^[a-z]/.test(n))) assert.ok(name in entry, name);
+  const flow = flowOf("kanban");
+  // the site of the guide
+  const own = promotionSite(flow, { trustedHosts: ["host-1"] });
+  const r = new PromotionRun(flow, sha, { site: own });
+  const given: Record<string, unknown> = {
+    ...entry,
+    kanban: flow.plain,
+    harness: HARNESS,
+    sha256: sha,
+    now: NOW,
+    users: [],
+    binding: bindingOf(flow),
+    state: r.s,
+  };
+  const body = blocks
+    .map((block) => block.replace(/^import [\s\S]*? from ".*";$/gm, ""))
+    .join("\nstate = yield { state, binding, site };\n");
+  const { outputText } = ts.transpileModule(
+    `function* guide() {${body}\nreturn { state, binding };}`,
+    {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+    },
+  );
+  const make = new Function(...Object.keys(given), `${outputText}\nreturn guide();`);
+  const steps = make(...Object.values(given)) as Generator<any, any, unknown>;
+  const active: string[] = [];
+  let step = steps.next();
+  for (let n = 1; !step.done; n++) {
+    assert.ok(entry.promotionOptions(step.value.site));
+    active.push(step.value.binding.active.find((ref: string) => ref.startsWith("bug-fix@")));
+    r.s = step.value.state;
+    // after the third block the item goes through its gate
+    if (n === 3) r.toGate().candidateSubject().assess("low").proven().finish().decide();
+    step = steps.next(r.s);
+  }
+  active.push(step.value.binding.active.find((ref: string) => ref.startsWith("bug-fix@")));
+  assert.deepEqual(active, [...Array(5).fill("bug-fix@1"), "bug-fix@2", "bug-fix@1"]);
+  const { acts } = must(promotionBook(step.value.state));
+  assert.deepEqual(
+    acts.map((a) => a.act),
+    ["baseline", "activate", "rollback"],
+  );
 });
