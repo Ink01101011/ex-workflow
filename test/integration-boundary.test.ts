@@ -195,18 +195,27 @@ test("N41: the profiles take the type of the guard from the runtime, and nothing
 /** What a file of the profiles imports besides files of src/. */
 const foreign = (file: string, text: string) =>
   specifiers(file, text).filter((spec) => !spec?.startsWith("."));
+/** What it names by a path that leaves src/. */
+const outsideSrc = (file: string, text: string) =>
+  specifiers(file, text).filter(
+    (spec) => spec?.startsWith(".") && !inside(path.resolve(path.dirname(file), spec), SRC),
+  );
+/** Every file of the promotion; the other profile files are those of D1. */
+const PROMOTION =
+  /[/\\](candidate|loosened|promotion|activation|dry-run|profile-(candidate|promotion(\.fixtures)?|approval(-[a-z]+)?|versions|impact))\.ts$/;
 const promotion = walk(SRC).filter(
-  (f) =>
-    isProfiles(f) &&
-    !f.endsWith(".test.ts") &&
-    /[/\\](candidate|loosened|promotion|profile-(candidate|promotion)(\.fixtures)?)\.ts$/.test(f),
+  (f) => isProfiles(f) && !f.endsWith(".test.ts") && PROMOTION.test(f),
 );
 
 test("NE39: the files of the promotion import files of src/ only, and never the runtime", () => {
-  assert.ok(promotion.length >= 6, promotion.join());
+  assert.equal(promotion.length, 14, promotion.join());
   for (const file of promotion) {
     const text = readFileSync(file, "utf8");
-    assert.deepEqual([...foreign(file, text), ...findings(file, text)], [], file);
+    assert.deepEqual(
+      [...foreign(file, text), ...outsideSrc(file, text), ...findings(file, text)],
+      [],
+      file,
+    );
   }
 });
 
@@ -214,6 +223,9 @@ test("NE39: an import of files, of bantamkit or of the runtime is found, and one
   const file = path.join(SRC, "interface", "profile-promotion.ts");
   for (const spec of ["node:fs", "fs", "bantamkit", "node:crypto"])
     assert.deepEqual(foreign(file, `import "${spec}";`), [spec]);
+  const away = 'const x = await import("../../test/x.ts");';
+  assert.equal(outsideSrc(file, away).length, 1);
+  assert.deepEqual(outsideSrc(file, 'import "./profile-approval.ts";'), []);
   assert.equal(at("interface/profile-promotion.ts", 'import "../integration/run.ts";'), 1);
   for (const [entry, spec] of [
     ["index.ts", "./interface/profile-promotion.ts"],

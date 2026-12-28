@@ -1,8 +1,17 @@
 // The shared cases of practice profiles (#63): part of adlc-case-runner.ts, compiled with it.
 import type { LogEvent } from "../../src/common/adlc/evidence-book.ts";
 import type { Checked } from "../../src/common/adlc/types.ts";
+import {
+  barredFrom,
+  dependentsOf,
+  harnessIssue,
+  sinceOf,
+  targetOf,
+  versionSet,
+} from "../../src/common/profiles/activation.ts";
 import { readPlanBook } from "../../src/common/profiles/book.ts";
 import { candidateText, readCandidate, versionText } from "../../src/common/profiles/candidate.ts";
+import { guidanceChanges, loosenedTo, rowChanges } from "../../src/common/profiles/dry-run.ts";
 import { loosened } from "../../src/common/profiles/loosened.ts";
 import {
   harnessOf,
@@ -100,4 +109,46 @@ export function promotionBookCheck({ promotion: p }: ProfileBase): Outcome {
     since: presentOf(r.value, v.version.profile.id)?.since ?? null,
   }));
   return { result: r, extra: { totals: { versions, harness: harnessOf(r.value) } } };
+}
+
+/** What the acts give and allow: the set of the site, and for each version who may go to it. */
+export function versionSetCheck({ promotion: p }: ProfileBase): Outcome {
+  const r = readPromotionBook(p.book, p.log);
+  if (!r.ok) return { result: r, extra: { totals: faults(r) } };
+  const book = r.value;
+  const versions = versionsOf(book).map(({ version }) => {
+    const { id } = version.profile;
+    const ref = `${id}@${version.profile.version}` as const;
+    const to = targetOf(book, id, ref);
+    const none = targetOf(book, id, null);
+    return {
+      ref,
+      since: sinceOf(book, id) ?? null,
+      to: to.ok ? "allowed" : to.rejections[0]!.message,
+      none: none.ok ? "allowed" : none.rejections[0]!.message,
+      barred: barredFrom(book, version, []) ?? null,
+      barredWithRows: barredFrom(book, version, ["check:x"]) ?? null,
+      harness: harnessIssue(book, version) ?? null,
+      dependents: dependentsOf(book, ref),
+    };
+  });
+  const { profiles, active, harness, revision } = versionSet(book);
+  const set = { profiles: profiles.map((x) => `${x.id}@${x.version}`), active, harness, revision };
+  return { result: { ok: true, value: set }, extra: { totals: { set, versions } } };
+}
+
+/** What a person reads of a change: there, back, from nothing and to nothing. */
+export function profileChangeCheck({ promotion: p }: ProfileBase): Outcome {
+  const change = (from: Profile | null, to: Profile | null) => ({
+    rows: rowChanges(from, to),
+    guidance: guidanceChanges(from, to),
+    loosened: from === null ? [] : loosenedTo(from, to),
+  });
+  const totals = {
+    there: change(p.present, p.next),
+    back: change(p.next, p.present),
+    fresh: change(null, p.next),
+    away: change(p.present, null),
+  };
+  return { result: { ok: true, value: totals.there }, extra: { totals } };
 }

@@ -52,6 +52,8 @@ import {
   planCheck,
   profileCheck,
   promotionBookCheck,
+  versionSetCheck,
+  profileChangeCheck,
   versionTextCheck,
   type ProfileBase,
 } from "./adlc-profile-cases.ts";
@@ -113,6 +115,8 @@ export interface Case {
     | "version-text"
     | "loosened"
     | "promotion-book"
+    | "version-set"
+    | "profile-change"
     | "recover-step"
     | "ingest";
   /** of the flow checks of C3 and the profiles: why the recorded answer is right */
@@ -329,6 +333,10 @@ function dispatchCheck(c: Case, b: Base): Outcome {
       return loosenedCheck(b.practice);
     case "promotion-book":
       return promotionBookCheck(b.practice);
+    case "version-set":
+      return versionSetCheck(b.practice);
+    case "profile-change":
+      return profileChangeCheck(b.practice);
     case "recover-step":
       return recoverCheck(c.input!);
     case "ingest":

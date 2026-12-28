@@ -2,6 +2,7 @@
 // P13), on the fake host with a fake clock: this does not show that a real host enforces anything.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { sampleReport } from "../common/adlc/fixtures.ts";
 import type { Digest } from "../common/adlc/types.ts";
@@ -19,6 +20,8 @@ import { updateState } from "../integration/update.ts";
 import { verifyAgain } from "../integration/verify.ts";
 import { PROFILES_KEY } from "../interface/profile-plan.ts";
 import type { ProfileBinding } from "../interface/profile-binding.ts";
+import { candidateOf, nextOf, PromotionRun } from "../interface/profile-promotion.fixtures.ts";
+import { activateCandidate, bindingFor } from "../interface/profile-versions.ts";
 import { withProfiles } from "../interface/profiles.ts";
 import {
   BUG,
@@ -40,6 +43,7 @@ type State = WorkflowState<any>;
 const { flowOf } = site(methodologyFactory, drive, readFileSync);
 const NOW = "2026-12-27T00:00:00.000Z";
 const COMMIT = "1".repeat(40);
+const sha = (text: string): Digest => `sha256:${createHash("sha256").update(text).digest("hex")}`;
 const ARTIFACT: Digest = `sha256:${"e".repeat(64)}`;
 const CHECKS = ["test-run", "regression-test", "package-check", "rollback-check"];
 const REVIEWS = ["code-review", "security-review"];
@@ -251,6 +255,33 @@ test("P13: another plan for the item gives its next attempt another profile revi
   assert.deepEqual(first, again);
   assert.equal(first.length, 2);
   first.forEach((digest, n) => assert.notEqual(digest, high[n]));
+});
+
+test("PE4: an attempt of an item planned before the promotion has the revision of before, a new item another", async () => {
+  const job = jobOf("kanban", [LOW]);
+  const { flow } = job;
+  const alone = bench(job);
+  await work(alone);
+  const before = attemptsOf(await load(alone)).map((a) => a.profileRevision);
+
+  const bug = flow.examples.find((p) => p.id === "bug-fix")!;
+  const next = nextOf(bug, [{ kind: "constraint", text: "Say what broke." }]);
+  const r = new PromotionRun(flow, sha).baseline(job.binding).toPass(candidateOf(next)).approve();
+  const own = { item: r.id, binding: job.binding };
+  const { state } = must(activateCandidate(r.s, own, r.site, NOW));
+  const { binding } = must(bindingFor(state, job.binding));
+  assert.ok(binding.active.includes("bug-fix@2"));
+  const revisions = async (s: State) => {
+    const b = bench({ ...job, binding }, { state: s });
+    await work(b);
+    const end = await load(b);
+    assert.equal(end.items["T-1"]!.status, "done");
+    return attemptsOf(end).map((a) => a.profileRevision);
+  };
+  assert.deepEqual(await revisions(opened(job)), before);
+  const after = await revisions(opened({ ...job, binding }));
+  assert.equal(after.length, before.length);
+  after.forEach((digest, n) => assert.notEqual(digest, before[n]));
 });
 
 // ---- N39: options that are not those of the job

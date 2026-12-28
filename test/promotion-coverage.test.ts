@@ -71,27 +71,3 @@ test("only the start of the title of a test counts", () => {
   assert.deepEqual(named("a title about NE8: x"), [""]);
   assert.deepEqual(rowsOf("| NE7 | a |\ntext NE8 |\n| N9 | b |\n| PE1 | b |"), ["NE7", "PE1"]);
 });
-
-/** What test/integration-boundary.test.ts asks of the first files of E5, for those that came after. */
-const LATER = /[/](activation|dry-run|profile-(approval|versions|impact))\.ts$/;
-const outside = (file: string, text: string): string[] =>
-  ts
-    .preProcessFile(text)
-    .importedFiles.map((i) => i.fileName)
-    .filter((name) => {
-      if (!name.startsWith(".")) return true;
-      const target = path.posix.join(path.posix.dirname(file), name);
-      return !target.startsWith("src/") || target.startsWith("src/integration/");
-    });
-
-test("NE39: the files of the acts and of the dry run import files of src/ only, never the runtime", () => {
-  const later = all.filter((f) => f.startsWith("src/") && LATER.test(f));
-  assert.equal(later.length, 5, later.join());
-  for (const file of later) assert.deepEqual(outside(file, read(file)), [], file);
-  const at = (text: string) => outside("src/interface/profile-versions.ts", text).length;
-  assert.equal(at('import { readFileSync } from "node:fs";'), 1);
-  assert.equal(at('import type { X } from "bantamkit";'), 1);
-  assert.equal(at('export * from "../integration/run.ts";'), 1);
-  assert.equal(at('const x = await import("../../test/x.ts");'), 1);
-  assert.equal(at('import { standing } from "./profile-approval.ts";'), 0);
-});

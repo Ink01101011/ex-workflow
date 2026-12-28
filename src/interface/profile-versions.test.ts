@@ -490,7 +490,8 @@ test("NE30: one item activated by two at once gives one act in each order of the
   const all = race(at.s, { a: one, b: one });
   assert.equal(all.length, 6);
   for (const { a, b, acts: list } of all) {
-    assert.deepEqual([a, b].filter((x) => x === "added").length, 1);
+    // the loser finds the act of the other one: no refusal, and nothing to repeat
+    assert.deepEqual(new Set([a, b]), new Set(["added", "there"]));
     assert.equal(list, "baseline,activate");
   }
 });
