@@ -69,7 +69,7 @@ test("the configuration of a broken model has its bounds, its lead and its prope
 
 test("a trace: a line holds what changed, and the whole state is built again", () => {
   const change = (more: object, host: object) => ({
-    item: { ...state.item, i2: { status: "todo", stage: "work" } },
+    item: { ...state.item, i2: { status: "todo", stage: "work", subject: 0 } },
     att: [{ ...EMPTY, ...more }, EMPTY],
     host: [{ ...HOST, ...host }, HOST],
   });
@@ -94,8 +94,8 @@ test("a trace: a line holds what changed, and the whole state is built again", (
   const [first, second] = stepsOf(fixture);
   assert.deepEqual(first.with, { a: 1, grant: "start", word: "issued" });
   assert.deepEqual(first.after.items, {
-    i1: { status: "todo", stage: "work" },
-    i2: { status: "todo", stage: "work" },
+    i1: { status: "todo", stage: "work", subject: 0 },
+    i2: { status: "todo", stage: "work", subject: 0 },
   });
   assert.equal(second.after.attempts.length, 1);
   const { receipt, begun, start, charges } = second.after.attempts[0];
@@ -159,7 +159,11 @@ const EMPTY = {
   charges: 0,
 };
 const HOST = { begun: 0, effects: 0, acked: false };
-const state = { item: { i1: { status: "todo", stage: "work" } }, att: [EMPTY], host: [HOST] };
+const state = {
+  item: { i1: { status: "todo", stage: "work", subject: 0 } },
+  att: [EMPTY],
+  host: [HOST],
+};
 const TRACE = {
   counterexample: {
     action: [[[1, state], { name: "EndUnstarted", context: { r: "r1", a: 1 } }, [2, state]]],

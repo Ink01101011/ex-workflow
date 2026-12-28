@@ -2,11 +2,11 @@
   "status": "holds-within-bounds",
   "model": {
     "file": "Lifecycle.tla",
-    "sha256": "9bdba5fb0b5e86fc540efd0d7493f5822babec020a864f4c901f6ce4ae6b6293"
+    "sha256": "93bded008f84344fccc4912e3b8de600e668ecfbe318721387a9267fad45848a"
   },
   "config": {
     "file": "Unstarted.cfg",
-    "sha256": "34c0ded930b9e13cdc5c67f99f7eada3a98cf0a8e6e328c75e26dade955993e8"
+    "sha256": "94fdc0f74f05e90fde013cd2bad4a3fa681ea1a6cebb101536b5198678a07ee4"
   },
   "bounds": {
     "Items": "{i1}",
@@ -32,6 +32,7 @@
     "NoRetryWithoutAPerson",
     "FourthUnstartedAsks",
     "RejectedStays",
+    "ReviewedIsDelivered",
     "AcknowledgedIsCommitted",
     "CleanSuccess",
     "NoUseAfterCancel",

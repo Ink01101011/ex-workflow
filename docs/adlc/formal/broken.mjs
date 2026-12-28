@@ -119,6 +119,32 @@ export const BROKEN = {
       },
     },
   },
+  "only-delivered": {
+    off: "only-delivered",
+    breaks: "ReviewedIsDelivered",
+    product: {
+      step: "EndUnknown",
+      spec: "C3 D4, X9: a lost run delivered nothing, so its item does not go on to the review",
+      says: ["was out of reach for too long"],
+      leaves: {
+        items: { i1: { status: "awaiting_human" } },
+        attempts: [{ state: "ended", outcome: "unknown", charges: 1 }],
+      },
+    },
+  },
+  "new-subject": {
+    off: "new-subject",
+    breaks: "ReviewedIsDelivered",
+    product: {
+      step: "Commit",
+      spec: "C5 section 6: what accepted work delivered is recorded before it is reviewed",
+      says: [],
+      leaves: {
+        items: { i1: { status: "todo", stage: "review", subject: 1 } },
+        attempts: [{ state: "ended", outcome: "accepted", receipt: true, charges: 1 }],
+      },
+    },
+  },
   "persons-word": {
     off: "persons-word",
     breaks: "NoRetryWithoutAPerson",

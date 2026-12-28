@@ -182,6 +182,10 @@
         {
           "file": "test/adlc-recovery.e2e.test.ts",
           "title": "X11: dies after the receipt: committed once"
+        },
+        {
+          "file": "src/integration/report-check.test.ts",
+          "title": "the host's artifact becomes the subject, and the report is checked against it"
         }
       ],
       "events": ["item.completed", "evidence.accepted", "evidence.subject"]
@@ -698,7 +702,9 @@
     "late-replaces": "C3 I2, I8: a late receipt corrects the line and adds none",
     "trusted": "C5 section 3: the evidence comes from a trusted host",
     "current": "C5 section 3: it is about the present text and artifact",
-    "independent": "C5 section 3: its actor did no work on the item; C3 X48: who worked and gave no accepted report is not sent to review"
+    "independent": "C5 section 3: its actor did no work on the item; C3 X48: who worked and gave no accepted report is not sent to review",
+    "only-delivered": "C3 D4, X9: a run whose end is unknown leaves its item where it was, not in review",
+    "new-subject": "C5 section 6: accepted work records what it delivered"
   },
   "properties": {
     "TypeOK": "the variables keep their form",
@@ -715,6 +721,7 @@
     "NoRetryWithoutAPerson": "C3 I3: after an unknown or bad end nothing starts without the word of a person",
     "FourthUnstartedAsks": "C3 D5, X7: after four in a row that never started a person is asked",
     "RejectedStays": "C3 X43: after a refused start the item waits for a person",
+    "ReviewedIsDelivered": "C3 D4, C5 section 6: what is reviewed, waits at its gate or is done has accepted work and a recorded artifact",
     "AcknowledgedIsCommitted": "C3 I10: no receipt is acknowledged before it is in the state",
     "CleanSuccess": "C3 X22, X44: accepted is only what completed, with a known end of its effect; a review also is of the present text and artifact",
     "NoUseAfterCancel": "C5 section 5: an attempt that is to stop gets no permit",
@@ -826,6 +833,6 @@
   },
   "model": {
     "file": "Lifecycle.tla",
-    "sha256": "9bdba5fb0b5e86fc540efd0d7493f5822babec020a864f4c901f6ce4ae6b6293"
+    "sha256": "93bded008f84344fccc4912e3b8de600e668ecfbe318721387a9267fad45848a"
   }
 }
