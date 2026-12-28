@@ -21,7 +21,57 @@ export {
   type DispatchInput,
   type SubjectInput,
 } from "../interface/evidence-state.ts";
+// a new version of a profile, from the proposal to the active version and back (ex-workflow #67)
+export {
+  promotionOptions,
+  withPromotion,
+  type PromotionSite,
+} from "../interface/profile-promotion.ts";
+export {
+  candidateText,
+  readCandidate,
+  versionText,
+  type Candidate,
+  type InstructionRef,
+} from "../common/profiles/candidate.ts";
+export {
+  recordBaseline,
+  recordCandidate,
+  type BaselineInput,
+  type CandidateInput,
+  type HashedText,
+} from "../interface/profile-candidate.ts";
+export { approveCandidate, type ApprovalInput } from "../interface/profile-approval.ts";
+export {
+  activateCandidate,
+  bindingFor,
+  removeVersion,
+  rollBack,
+  withdrawVersion,
+  type Acted,
+  type ActivationInput,
+  type RollbackInput,
+  type VersionInput,
+  type VersionUser,
+} from "../interface/profile-versions.ts";
+export {
+  candidateView,
+  dryRun,
+  impactView,
+  type CandidateWord,
+  type Impact,
+  type ProfileChange,
+} from "../interface/profile-impact.ts";
 
+export type { GuidanceChange, RowChange } from "../common/profiles/dry-run.ts";
+export type {
+  Act,
+  CandidateApproval,
+  CandidateRecord,
+  PromotionBook,
+  StoredVersion,
+  VersionBase,
+} from "../common/profiles/promotion.ts";
 export type { ProfileBinding } from "../interface/profile-binding.ts";
 export type { EvidenceGuard } from "../integration/options.ts";
 export type {

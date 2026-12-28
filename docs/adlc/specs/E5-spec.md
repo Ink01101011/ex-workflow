@@ -344,7 +344,7 @@ Lists of needs. Nobody's format is guessed here.
 - Instruction artifacts by digest: `readInstruction(ref: InstructionRef)`, with the bytes compared with the digest before use.
 - Show `impactView` before the question, and send back the digest that was shown.
 
-**bantamkit #376 (evidence)**: reports of kinds `held-out`, `regression`, `security-check` with the harness digest, and `candidate-review` with the verifier. `kinds` on every dispatch. `failed` only for a verdict; a broken tool is a crash or `inconclusive`, because one failed look ends the candidate. The artifact digest is that of the candidate text.
+**bantamkit #376 (evidence)**: reports of kinds `held-out`, `regression`, `security-check` with the harness digest, and `candidate-review` with the verifier. `kinds` on every dispatch. `failed` only for a verdict; a broken tool is a crash or `inconclusive`, because one failed look ends the candidate. The artifact digest is that of the candidate text. A promotion job has to set `kindsFor` in the options of the runtime: nobody knows what a run without `kinds` was sent for, so an ordinary run on the artifact of a candidate that ends `failed` counts as a failed look of all four kinds and ends that candidate for good.
 
 **bantamkit #377 (enforcement)**: a worker can write neither the state of the promotion job, nor the binding, nor the harnesses, nor the held-out tasks. `human` with an actor only for a person it has authenticated, and the same person always has the same name.
 
