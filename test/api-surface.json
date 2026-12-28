@@ -264,6 +264,7 @@
     "cadence.risk-review",
     "cadence.service-delivery-review",
     "cadence.strategy-review",
+    "candidate.approved",
     "candidate.recorded",
     "ceremony.refine",
     "change.decided",
