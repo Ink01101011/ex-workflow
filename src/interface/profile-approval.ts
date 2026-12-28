@@ -119,7 +119,7 @@ export function standing(
   for (const why of failedLooks(evidence.value, digest))
     wrong("unsupported-transition", "/evidence", `${why}: one failed look ends a candidate`);
   const held = heldWith(book, text.value);
-  for (const why of openLooks(state, evidence.value, held))
+  for (const why of openLooks(state, evidence.value, held, digest))
     wrong(
       "unsupported-transition",
       "/dispatches",

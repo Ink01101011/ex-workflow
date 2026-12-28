@@ -79,20 +79,40 @@ export function unclearLooks(evidence: EvidenceBook, digests: readonly Digest[])
     .filter((look) => look.unclear && look.failed.length === 0).length;
 }
 
+/** The times in which an item stood for the digest: a report on it is stored only then. */
+function stoodFor({ items }: EvidenceBook, digest: Digest): Held[] {
+  return Object.entries(items).flatMap(([item, { subjects }]) =>
+    subjects.flatMap(({ artifactDigest, seq }, i) =>
+      artifactDigest === digest
+        ? [{ item, after: seq, until: subjects[i + 1]?.seq ?? Infinity }]
+        : [],
+    ),
+  );
+}
+
 /**
- * The runs that may have looked at the candidate and have no stored end (V15). A report that was
- * refused, or that comes after the item was closed, is stored nowhere: only the lack of it is seen.
+ * The runs that may have looked at the candidate and have no stored end (V15), on every item that had
+ * it or stood for its digest. A report that was refused, or that comes after the item was closed, is
+ * stored nowhere: only the lack of it is seen. A run for a kind of the gate counts also when it was
+ * sent before that time, for its report can come in it. One without `kinds` does not: it is that of
+ * the worker, who often writes the candidate.
  */
-export function openLooks(state: State, { items }: EvidenceBook, held: readonly Held[]): string[] {
+export function openLooks(
+  state: State,
+  book: EvidenceBook,
+  held: readonly Held[],
+  digest: Digest,
+): string[] {
   const out: string[] = [];
-  for (const { item, after, until } of held) {
-    if (!Object.hasOwn(items, item)) continue;
-    const { dispatches, reports } = items[item]!;
+  const times = [...held, ...stoodFor(book, digest)];
+  for (const [item, { dispatches, reports }] of Object.entries(book.items)) {
+    const own = times.filter((t) => t.item === item);
+    if (own.length === 0) continue;
     const over = endedWithWork(state, item, dispatches);
     for (const { id, kinds, seq } of dispatches) {
-      if (seq < after || seq > until) continue;
-      if (reports.some((r) => r.id === id) || over.includes(id)) continue;
       const gate = kinds?.filter((k) => KINDS.includes(k));
+      if (!own.some((t) => seq < t.until && (gate !== undefined || seq > t.after))) continue;
+      if (reports.some((r) => r.id === id) || over.includes(id)) continue;
       if (gate?.length === 0) continue;
       const sent = gate
         ? `was sent for ${gate.map(quoted).join(", ")}`

@@ -1,20 +1,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { EvidenceBook } from "../common/adlc/evidence-book.ts";
+import type { Digest } from "../common/adlc/types.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { failedLooks, openLooks, unclearLooks, type Held } from "./profile-approval-looks.ts";
 
+const TEXT: Digest = `sha256:${"a".repeat(64)}`;
+const OTHER: Digest = `sha256:${"b".repeat(64)}`;
 type Sent = [id: string, seq: number, role: string, kinds?: string[]];
 type HandIn = [seq: number, role: string];
 /** The runs that are open on an item with these dispatches and these hand-ins. */
-const open = (sent: Sent[], handIns: HandIn[], held: Partial<Held> = {}): string[] => {
+const open = (
+  sent: Sent[],
+  handIns: HandIn[],
+  held?: Partial<Held>,
+  stood: [seq: number, digest: Digest][] = [],
+): string[] => {
   const dispatches = sent.map(([id, seq, role, kinds]) => ({
     id,
     seq,
     worker: { role, actor: id },
     ...(kinds ? { kinds } : {}),
   }));
-  const book = { items: { "T-1": { dispatches, subjects: [], reports: [] } } };
+  const subjects = stood.map(([seq, artifactDigest]) => ({ seq, artifactDigest }));
+  const book = { items: { "T-1": { dispatches, subjects, reports: [] } } };
   const events = handIns.map(([seq, by]) => ({
     seq,
     by,
@@ -22,11 +31,12 @@ const open = (sent: Sent[], handIns: HandIn[], held: Partial<Held> = {}): string
     type: "item.completed",
     payload: { id: "T-1" },
   }));
-  const during = { item: "T-1", after: 0, until: Infinity, ...held };
+  const during = held ? [{ item: "T-1", after: 0, until: Infinity, ...held }] : [];
   return openLooks(
     { events } as unknown as WorkflowState<string>,
     book as unknown as EvidenceBook,
-    [during],
+    during,
+    TEXT,
   ).map((why) => /^run "(.*?)"/.exec(why)![1]!);
 };
 
@@ -69,7 +79,7 @@ const CASES: [string, Sent[], HandIn[], string[]][] = [
 ];
 for (const [name, sent, handIns, expected] of CASES)
   test(`NE17: a run without kinds: ${name}`, () => {
-    assert.deepEqual(open(sent, handIns), expected);
+    assert.deepEqual(open(sent, handIns, {}), expected);
   });
 
 test("NE17: only the runs of the time in which the item had the text count", () => {
@@ -79,6 +89,35 @@ test("NE17: only the runs of the time in which the item had the text count", () 
     ["c", 7, "dev"],
   ];
   assert.deepEqual(open(sent, [], { after: 2, until: 6 }), ["b"]);
+  // with a kind of the gate, also one that was sent before
+  const named = sent.map(([id, seq, role]): Sent => [id, seq, role, ["held-out"]]);
+  assert.deepEqual(open(named, [], { after: 2, until: 6 }), ["a", "b"]);
+});
+
+test("NE17: an item without the candidate counts for the time in which the digest was its subject", () => {
+  const kinds = ["regression"];
+  const sent: Sent[] = [
+    ["a", 1, "dev"],
+    ["b", 2, "qa", kinds],
+    ["c", 4, "dev"],
+    ["d", 5, "qa", kinds],
+    ["e", 7, "dev"],
+    ["f", 8, "qa", kinds],
+  ];
+  assert.deepEqual(open(sent, [], undefined, [[1, OTHER]]), []);
+  assert.deepEqual(
+    open(sent, [], undefined, [
+      [3, TEXT],
+      [6, OTHER],
+    ]),
+    ["b", "c", "d"],
+  );
+  // it is named once, however often the item stood for the text
+  const often: [number, Digest][] = [
+    [3, TEXT],
+    [6, TEXT],
+  ];
+  assert.deepEqual(open(sent, [], {}, often), ["a", "b", "c", "d", "e", "f"]);
 });
 
 test("PE10: a run has a verdict when one kind of the gate failed in it, and none when one was inconclusive", () => {
