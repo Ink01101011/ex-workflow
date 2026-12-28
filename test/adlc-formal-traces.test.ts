@@ -389,7 +389,9 @@ function player({ off, steps }: Trace) {
     const isWorkedOn = (id: string) => list.some((x) => x.ref.itemId === id && !x.outcome);
     const items = ids.map((id) => {
       const { status, stage } = s.items[id]!;
-      const asked = s.pending.some((p) => p.item === id && p.gate === "release");
+      // the question about a run that this gate refused (C3 D18) is one about the run in the model
+      const ofRun = (p: { id: string }) => list.some((x) => x.pending === p.id);
+      const asked = s.pending.some((p) => p.item === id && p.gate === "release" && !ofRun(p));
       const said = status === "review" ? (isWorkedOn(id) ? "in_progress" : "todo") : status;
       return [id, { status: said, stage: stage !== "review" ? "work" : asked ? "gate" : "review" }];
     });

@@ -20,7 +20,7 @@ CONSTANTS
   Off,          \* rules that are left out; {} is the protocol (E4-2 uses the others)
   None
 
-Rules == {"start-grant", "effect-grant", "effect-once", "fence", "ack-after-commit",
+Rules == {"start-grant", "effect-grant", "effect-text", "effect-once", "fence", "ack-after-commit",
           "ask-after-unknown", "persons-word", "trusted", "current", "independent", "seal",
           "late-replaces", "end-is-final"}
 ASSUME Off \subseteq Rules /\ None \notin Items \cup Runners \cup Actors
@@ -270,7 +270,8 @@ AnswerOfNobody(i) ==
 \* After a refusal or a revoke it may be asked again: that is a new grant.
 AskEffect(a) ==
   /\ att[a].state = "running" /\ att[a].role = "worker" /\ host[a].run = "running"
-  /\ att[a].effect \in {"none", "rejected", "revoked"} /\ ~att[a].cancel /\ SameText(a)
+  /\ att[a].effect \in {"none", "rejected", "revoked"} /\ ~att[a].cancel
+  /\ Rule("effect-text", SameText(a))
   /\ att' = [att EXCEPT ![a].effect = "requested"]
   /\ UNCHANGED <<item, host, hold, order, trouble, watch>>
 
@@ -474,6 +475,9 @@ NoUseAfterCancel ==
   [][\A a \in Attempts : (att[a].effect # "consumed" /\ att'[a].effect = "consumed") => ~att[a].cancel]_vars
 
 \* An attempt that has ended never gets another end.
+AsksOnItsText ==
+  [][\A a \in Attempts : (att[a].effect # "requested" /\ att'[a].effect = "requested") =>
+       item[att[a].item].spec = att[a].spec]_vars
 EndIsFinal ==
   [][\A a \in Attempts : att[a].state = "ended" =>
        att'[a].state = "ended" /\ att'[a].outcome = att[a].outcome]_vars

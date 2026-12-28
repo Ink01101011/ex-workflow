@@ -1,0 +1,20 @@
+{
+  "name": "effect-text",
+  "at": 7,
+  "models": {
+    "Lifecycle.tla": "9bdba5fb0b5e86fc540efd0d7493f5822babec020a864f4c901f6ce4ae6b6293",
+    "Broken.tla": "84ccc21528e8770129f8f9291e2796bf2f2bc319d04870c6dea3ded388a4036b",
+    "Lifecycle.cfg": "b4a9c5fef46f0d70d3168c1a41fc20967fe79b6a1f2b4877a1dea5c1cba0c334"
+  },
+  "items": ["i1", "i2"],
+  "attempts": 2,
+  "steps": [
+    "Dispatch(r=r1, i=i1, a=1, who=x) => 1.state=issued, 1.start=requested, i1.status=in_progress",
+    "Decide(a=1, grant=start, word=issued) => 1.start=issued",
+    "Launch(r=r1, a=1) => 1.state=running, 1.start=consumed",
+    "Send(a=1)",
+    "HostStart(a=1) => 1.begun=1",
+    "EditSpec(i=i1)",
+    "AskEffect(a=1) => 1.effect=requested"
+  ]
+}
