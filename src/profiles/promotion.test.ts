@@ -100,7 +100,7 @@ function bench(name: string, kinds: string[], digestOf = sha) {
 const ALL = [...CHECKS, "candidate-review"];
 
 for (const name of ["kanban", "scrum", "waterfall"])
-  test(`PE13: ${name}: the runtime takes a candidate to a person, and the person opens the gate`, async () => {
+  test(`PE13: ${name}: the runtime takes a candidate to a person, the gate opens, and it is approved`, async () => {
     const b = bench(name, ALL);
     const waits = await runIntegrated(b.ports, b.options);
     assert.equal(waits.status, "waiting", JSON.stringify(waits));
@@ -119,6 +119,12 @@ for (const name of ["kanban", "scrum", "waterfall"])
     const passes = await b.events("gate.trusted");
     assert.ok(passes.length >= 1);
     for (const e of passes) assert.equal((e.payload as any).subject.artifactDigest, sha(b.r.text));
+
+    // the approval stands on the state that the runtime left
+    b.r.s = (await b.store.load()).state;
+    b.r.approve();
+    const [approved] = b.r.events("candidate.approved");
+    assert.deepEqual([approved!.by, approved!.digest], ["kk", sha(b.r.text)]);
   });
 
 test("PE13: without the held-out run the runtime opens no gate", async () => {
