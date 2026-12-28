@@ -44,7 +44,17 @@ import type {
 import { negotiateContractVersion } from "../../src/common/adlc/version.ts";
 import { readContractDocument, type ContractDocumentName } from "../../src/schema/adlc.ts";
 import { ingestCheck, type IngestStep } from "./adlc-ingest-cases.ts";
-import { planBookCheck, planCheck, profileCheck, type ProfileBase } from "./adlc-profile-cases.ts";
+import {
+  candidateCheck,
+  candidateTextCheck,
+  loosenedCheck,
+  planBookCheck,
+  planCheck,
+  profileCheck,
+  promotionBookCheck,
+  versionTextCheck,
+  type ProfileBase,
+} from "./adlc-profile-cases.ts";
 import { recoverCheck, type RecoverInput } from "./adlc-recover-cases.ts";
 
 const LEDGER_TIME = "2026-12-18T00:10:00.000Z";
@@ -98,6 +108,11 @@ export interface Case {
     | "profile"
     | "plan"
     | "plan-book"
+    | "candidate"
+    | "candidate-text"
+    | "version-text"
+    | "loosened"
+    | "promotion-book"
     | "recover-step"
     | "ingest";
   /** of the flow checks of C3 and the profiles: why the recorded answer is right */
@@ -304,6 +319,16 @@ function dispatchCheck(c: Case, b: Base): Outcome {
       return planCheck(b.practice);
     case "plan-book":
       return planBookCheck(b.practice);
+    case "candidate":
+      return candidateCheck(b.practice);
+    case "candidate-text":
+      return candidateTextCheck(b.practice);
+    case "version-text":
+      return versionTextCheck(b.practice);
+    case "loosened":
+      return loosenedCheck(b.practice);
+    case "promotion-book":
+      return promotionBookCheck(b.practice);
     case "recover-step":
       return recoverCheck(c.input!);
     case "ingest":

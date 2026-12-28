@@ -1,7 +1,7 @@
 // Test support for promotion jobs (ADLC E5, #67): one item with a candidate, taken through each of
 // the six methodologies by a fake host. The digest function comes from the test: nothing here hashes.
-import { COMMIT } from "../common/adlc/fixtures.ts";
-import type { Digest } from "../common/adlc/types.ts";
+import { COMMIT, sampleAttempt, sampleDispatch, sampleReport } from "../common/adlc/fixtures.ts";
+import type { Checked, Digest } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
 import {
   candidateText,
@@ -10,7 +10,10 @@ import {
   type Candidate,
 } from "../common/profiles/candidate.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
-import { recordSubject } from "./evidence-state.ts";
+import { addItem } from "../core/items/record.ts";
+import { approveCandidate, type ApprovalInput } from "./profile-approval.ts";
+import { acceptExecution, recordSubject } from "./evidence-state.ts";
+import type { WorkflowState } from "../core/types.ts";
 import type { ProfileBinding } from "./profile-binding.ts";
 import {
   promotionBook,
@@ -22,6 +25,7 @@ import { withPromotion, type PromotionSite } from "./profile-promotion.ts";
 import {
   AUDITOR,
   bindingOf,
+  FEATURE,
   GATE,
   HARNESS,
   HOSTS,
@@ -127,6 +131,63 @@ export class PromotionRun extends Run {
       this.evidence(kind, kind === PROMOTION_KINDS.review ? reviewer : undefined, (e) =>
         Object.assign(e, { artifactDigest }),
       );
+    return this;
+  }
+  /** The whole way to a passed gate, at the lowest risk. */
+  toPass(candidate: unknown, reviewer = AUDITOR): this {
+    this.candidate(candidate).toGate().candidateSubject().assess("low");
+    return this.proven(undefined, reviewer).finish().decide();
+  }
+  /** What the person was shown, who approves and why, with no row that gets looser. */
+  word(over: Partial<ApprovalInput> = {}): ApprovalInput {
+    const given = { text: this.text, digest: this.sha(this.text) };
+    return { item: this.id, given, by: "kk", reason: "it is better", rows: [], ...over };
+  }
+  tryApprove(over: Partial<ApprovalInput> = {}, site = this.site): Checked<WorkflowState<any>> {
+    return approveCandidate(this.s, this.word(over), site, NOW);
+  }
+  approve(over: Partial<ApprovalInput> = {}): this {
+    this.s = deepFreeze(must(this.tryApprove(over)));
+    return this;
+  }
+  /** Another item of a kanban job, in the present state of this one. */
+  twin(id: string, attempts: number): PromotionRun {
+    const by = "service-request-manager";
+    const twin = Object.create(PromotionRun.prototype) as PromotionRun;
+    Object.assign(twin, this, { id, attempts });
+    const s = addItem(this.s, { id, title: "x", weight: 1, ...FEATURE }, by, NOW);
+    twin.s = deepFreeze(this.m.ceremonies.replenishment!(s, { by, now: NOW, items: [id] }).state);
+    return twin;
+  }
+  /** One run for the candidate that ended like this; without `result` it brought no evidence. */
+  ended(
+    attemptId: string,
+    outcome: string,
+    { kinds, result }: { kinds?: string[]; result?: string } = {},
+  ): this {
+    type Loose = Record<string, any>;
+    const d = sampleDispatch() as unknown as Loose;
+    const a = sampleAttempt() as unknown as Loose;
+    const r = sampleReport() as unknown as Loose;
+    for (const x of [d.identity, r.identity])
+      Object.assign(x, this.worker, { attemptId, itemId: this.id });
+    Object.assign(a.ref, { attemptId, itemId: this.id });
+    d.brief.item.id = this.id;
+    d.reservation.key = `run-1/d-1/${attemptId}`;
+    d.revisions.workflowRevision = `seq:${this.s.events.at(-1)!.seq}`;
+    if (outcome === "crashed") {
+      r.state = outcome;
+      delete r.result;
+    } else r.result = outcome;
+    const [e] = r.evidence as [Loose];
+    const artifactDigest = this.sha(this.text);
+    const kind = kinds?.[0] ?? PROMOTION_KINDS.heldOut;
+    Object.assign(e, { kind, attemptId, artifactDigest, harnessDigest: HARNESS, result });
+    delete e.verifier;
+    if (result === undefined) r.evidence = [];
+    this.sent(this.worker, attemptId, kinds);
+    const ctx = { dispatch: d, attempt: a, trustedHosts: HOSTS };
+    this.s = deepFreeze(must(acceptExecution(this.s, r as never, ctx as never, NOW)).state);
     return this;
   }
 }
