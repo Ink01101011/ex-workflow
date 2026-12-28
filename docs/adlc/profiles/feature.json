@@ -1,0 +1,14 @@
+{
+  "id": "feature",
+  "version": 1,
+  "title": "Add behaviour that somebody asked for",
+  "applies": { "classes": ["feature"] },
+  "practices": [
+    { "kind": "acceptance" },
+    { "kind": "grounding", "optional": true },
+    { "kind": "check", "evidence": "test-run" },
+    { "kind": "record", "evidence": "design-alternatives", "from": "medium", "optional": true },
+    { "kind": "review", "evidence": "code-review", "from": "medium" },
+    { "kind": "choice", "topic": "behaviour", "value": "change" }
+  ]
+}

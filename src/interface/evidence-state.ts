@@ -39,7 +39,7 @@ import { isOpen } from "../core/items/dependents.ts";
 import { addEvidence } from "../core/items/evidence.ts";
 import { appendEvent } from "../core/state.ts";
 import type { WorkItem, WorkflowState } from "../core/types.ts";
-import { changesConfig, sameData } from "./config-events.ts";
+import { changesConfig, changesPlan, sameData } from "./config-events.ts";
 import { independentIn } from "./evidence-independence.ts";
 import { readExt, writeExt } from "./ext.ts";
 
@@ -342,7 +342,8 @@ function factsOf(
 ): Checked<StandingFacts> {
   const facts: StandingFacts = { subjects, reworked: [], edited: [], config: [], changes: [] };
   for (const { type, seq, payload } of state.events) {
-    if (changesConfig({ type, payload })) facts.config.push(seq);
+    if (changesConfig({ type, payload }) || changesPlan({ type, payload }, id))
+      facts.config.push(seq);
     if (!["item.rework", "gate.failed", "item.edited", "repo.changed"].includes(type)) continue;
     const bad = () =>
       no("invalid-shape", `/events/${seq}`, `the payload of this ${type} event is malformed`);
@@ -367,13 +368,13 @@ function factsOf(
 /**
  * All evidence of the item, oldest first, judged for a gate on `stage`, and beside it the runs that
  * did not succeed: such a run may have brought no evidence at all. A run sent only for `reviewKind`
- * does not make its worker an author; without it everyone sent into an author's run is one.
+ * (one kind or a list) does not make its worker an author; without it everyone sent into an author's run is one.
  */
 export function trustedEvidence(
   state: WorkflowState<string>,
   item: WorkItem,
   stage: string,
-  reviewKind?: string,
+  reviewKind?: string | readonly string[],
 ): Checked<{ subject?: ArtifactSubject; items: TrustedItem[]; failed: FailedRun[] }> {
   const book = bookOf(state);
   if (!book.ok) return book;

@@ -1,0 +1,14 @@
+{
+  "id": "investigation",
+  "version": 1,
+  "title": "Answer an open question about the system",
+  "applies": { "classes": ["investigation"] },
+  "practices": [
+    { "kind": "acceptance" },
+    { "kind": "grounding" },
+    { "kind": "check", "evidence": "reproduction" },
+    { "kind": "record", "evidence": "findings" },
+    { "kind": "review", "evidence": "findings-review", "from": "medium" },
+    { "kind": "advice", "text": "Say what would show that the answer is wrong." }
+  ]
+}

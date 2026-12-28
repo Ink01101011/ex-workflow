@@ -21,6 +21,7 @@ import type { Event, Methodology, WorkItem, WorkflowState } from "../core/types.
 import { copyOf } from "./authorization-input.ts";
 import { EVIDENCE_KEY } from "./evidence-state.ts";
 import { readExt } from "./ext.ts";
+import { planOf } from "./profile-plan.ts";
 
 type WorkerActor = Pick<AttemptIdentity, "actor" | "role">;
 
@@ -87,12 +88,16 @@ export function currentTexts<N extends string>(
     // a hook of the methodology or `facts` failed: what is current is not known (D27)
     return refuse([denied("/current/brief", "the brief of the state cannot be made")]);
   }
-  const profile = profileText({
-    methodology: state.methodology,
-    config: state.config,
-    agreements: state.agreements,
-    stages: state.stages,
-  });
+  const plan = planOf(state, itemId);
+  const profile = plan.ok
+    ? profileText({
+        methodology: state.methodology,
+        config: state.config,
+        agreements: state.agreements,
+        stages: state.stages,
+        practices: plan.value?.plan,
+      })
+    : plan;
   if (brief.ok && profile.ok) return accept({ brief: brief.value, profile: profile.value });
   return refuse([...under("/current/brief", brief), ...under("/current/profile", profile)]);
 }
@@ -202,7 +207,7 @@ export function authorizationsOf(
 
 const denied = (path: string, why: string): Rejection => rejection("grant-denied", path, why);
 
-function under(prefix: string, checked: Checked<string>): Rejection[] {
+function under(prefix: string, checked: Checked<unknown>): Rejection[] {
   if (checked.ok) return [];
   return checked.rejections.map((r) =>
     rejection(r.code, r.path === "/" ? prefix : `${prefix}${r.path}`, r.message),

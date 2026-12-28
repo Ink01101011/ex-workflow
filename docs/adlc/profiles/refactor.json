@@ -1,0 +1,14 @@
+{
+  "id": "refactor",
+  "version": 1,
+  "title": "Change the shape and keep the behaviour",
+  "applies": { "classes": ["refactor"] },
+  "practices": [
+    { "kind": "acceptance" },
+    { "kind": "check", "evidence": "test-run" },
+    { "kind": "check", "evidence": "behaviour-comparison", "from": "medium" },
+    { "kind": "review", "evidence": "code-review", "from": "medium" },
+    { "kind": "choice", "topic": "behaviour", "value": "keep" },
+    { "kind": "constraint", "text": "Do not change a test together with the code it covers." }
+  ]
+}

@@ -34,7 +34,7 @@ import { driveFacts } from "./facts.ts";
 import { at, lostUsage, optionsFixture } from "./fixtures.ts";
 import { planLaunch, type LaunchPlan, type PlanInput } from "./launch.ts";
 import { nodeDigest } from "./node-ports.ts";
-import type { IntegratedOptions } from "./options.ts";
+import type { EvidenceGuard, IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts } from "./ports.ts";
 import {
   readRecord,
@@ -381,6 +381,62 @@ test("an approval from a clock that is ahead waits, and is not thrown away", () 
   const approved = answer(go(kanbanBoard(["T-1"]), options, 1).state, options, 9);
   assert.equal(planned(approved, options, 8, { places: 0 }).state, undefined);
   assert.equal(go(approved, options, 9, { places: 0 }).plan.orders.length, 1);
+});
+
+/** Options with a guard that says `why` to every start of T-1. */
+const guarded = (why: string[], options: IntegratedOptions = optionsFixture()) => ({
+  ...options,
+  evidence: {
+    guard: {
+      text: "g",
+      trustedHosts: options.trustedHosts,
+      wrap: (m) => m,
+      passes: () => [],
+      startProblems: (_state, itemId) => (itemId === "T-1" ? why : []),
+      reviewKinds: () => [],
+      policy: (base) => base,
+    } satisfies EvidenceGuard,
+  },
+});
+
+test("X70: a start that the guard refuses keeps nothing, and the other items go on", () => {
+  const board = kanbanBoard();
+  const refused = go(board, guarded(["no plan"]), 1, { places: 2 });
+  assert.deepEqual(lives(refused.state), ["T-2 running"]);
+  assert.deepEqual(
+    refused.plan.refused.map((x) => [x.item, codes(x.refusals), x.refusals[0]!.message]),
+    [["T-1", ["engine-refused /plan"], "no plan"]],
+  );
+  assert.equal(statuses(refused.state)[0], "todo");
+  // alone, it writes nothing, however often it is planned
+  assert.equal(planned(kanbanBoard(["T-1"]), guarded(["no plan"]), 1).state, undefined);
+  const { state } = go(refused.state, guarded([]), 2);
+  assert.deepEqual(lives(state), ["T-2 running", "T-1 running"]);
+});
+
+test("X70: a start that waited is asked about again: its reservation and its grant are given back", () => {
+  const options = granted();
+  const asked = go(kanbanBoard(["T-1"]), guarded([], options), 1).state;
+  // whether the person has answered or not
+  for (const s of [asked, answer(asked, options, 2)]) {
+    const { state, plan } = go(s, guarded(["no plan"], options), 3);
+    assert.deepEqual([plan.orders, plan.asked, lives(state)], [[], [], ["T-1 denied"]]);
+    assert.deepEqual(
+      plan.denied.map((d) => codes(d.refusals)),
+      [["engine-refused /plan"]],
+    );
+    assert.equal(heldTokens(recordIn(state)), 0);
+    assert.ok(grantsOf(state).every((g) => g !== "requested" && g !== "issued"));
+    assert.deepEqual([state.pending, state.accounting, statuses(state)], [[], [], ["todo"]]);
+    assert.equal(planned(state, guarded(["no plan"], options), 4).state, undefined);
+    // it goes on: asked for again, as every start is
+    const next = go(state, guarded([], options), 5).state;
+    const run = go(answer(next, options, 6), guarded([], options), 7);
+    assert.deepEqual(
+      [run.plan.orders.length, lives(run.state)],
+      [1, ["T-1 denied", "T-1 running"]],
+    );
+  }
 });
 
 test("the grant is for the action the operator names now", () => {

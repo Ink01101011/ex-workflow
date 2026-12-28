@@ -18,6 +18,7 @@ import { currentOf } from "./current.ts";
 import type { DigestPort } from "./ports.ts";
 import {
   readRecord,
+  refused,
   writeRecord,
   type Answer,
   type Attempt,
@@ -102,6 +103,17 @@ export function closeStale<N extends string>(
   return closed.ok ? cancelStarted(closed.value.state, closed.value.superseded, now) : state;
 }
 
+const OTHER_TEXT =
+  "the item or its setup was changed after this run began, so it takes no new effect and has to end; the next run begins on the present text";
+
+/** The text on which the attempt began, when it is not the present one: an approval of that is no approval of this work. */
+const textChanged = (attempt: Attempt, { brief, profile }: Current) =>
+  attempt.inputDigest !== brief.digest
+    ? "inputDigest"
+    : attempt.profileRevision !== profile.digest
+      ? "profileRevision"
+      : undefined;
+
 /** Asks for a grant for the attempt. Its id counts the grants of the attempt: no two are equal. */
 export function askGrant<N extends string>(
   state: WorkflowState<N>,
@@ -115,6 +127,8 @@ export function askGrant<N extends string>(
   if (!book.ok) return from(book.rejections);
   const current = currentOf(state, setup, attempt, now, sha256);
   if (!current.ok) return from(current.rejections);
+  const old = attempt.state === "running" ? textChanged(attempt, current.value) : undefined;
+  if (old) return refused("grant-denied", `/attempt/${old}`, OTHER_TEXT);
   const key = accountingKey(ref);
   const grantId = `${ref.attemptId}.g${book.value.filter((r) => accountingKey(r.attempt) === key).length + 1}`;
   const { action, resource, by } = ask;

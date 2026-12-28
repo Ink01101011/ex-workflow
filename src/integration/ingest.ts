@@ -6,12 +6,12 @@ import type { AttemptRef, ContractId, Digest, Timestamp } from "../common/adlc/t
 import { fail } from "../core/errors.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { readExt, writeExt } from "../interface/ext.ts";
-import { untrustedPasses } from "../interface/untrusted-passes.ts";
 import { noteRefused } from "./attempts.ts";
 import { chargeLate, settleLeft } from "./charge.ts";
-import { setupOf } from "./current.ts";
+import { guardRules, setupOf } from "./current.ts";
 import { endRun, endVerify } from "./end-run.ts";
 import { checkLease } from "./fence.ts";
+import { guardDigest, guardProblems, passProblems } from "./guard.ts";
 import type { IntegratedOptions, UseInput } from "./options.ts";
 import type { DigestPort, HostPorts, Receipt } from "./ports.ts";
 import {
@@ -77,15 +77,6 @@ function store<N extends string>(state: WorkflowState<N>, attempt: Attempt): Wor
 const unreadable = (read: Answer<unknown>) =>
   new TypeError(`the record cannot be read: ${read.ok ? "none" : JSON.stringify(read.refusals)}`);
 
-/** Which guard the stored position belongs to: another guard has to look at the whole log again. */
-function guardOf<N extends string>(
-  { evidence, trustedHosts }: IntegratedOptions<N>,
-  sha256: DigestPort["sha256"],
-): Digest | undefined {
-  const text = canonicalJson({ evidence, trustedHosts });
-  return text.ok ? sha256(text.value) : undefined;
-}
-
 const lastSeq = (state: WorkflowState<string>) => state.events.at(-1)?.seq ?? 0;
 /** A position that is still to come would hide every pass until then. */
 const isAhead = (state: WorkflowState<string>, { trustSince = 0 }: { trustSince?: number }) =>
@@ -112,7 +103,7 @@ export function trustStart<N extends string>(
   const upTo = stored?.upTo;
   if (typeof upTo !== "number" || !Number.isSafeInteger(upTo) || upTo < 0 || upTo > last)
     return own;
-  return stored?.guard === guardOf(options, sha256) ? Math.max(own, upTo) : own;
+  return stored?.guard === guardDigest(options, sha256) ? Math.max(own, upTo) : own;
 }
 
 /** After a clean answer the next question starts here; after another one the plan has to stop (D10). */
@@ -121,11 +112,10 @@ function moveTrust<N extends string>(
   options: IntegratedOptions<N>,
   sha256: DigestPort["sha256"],
 ): WorkflowState<N> {
-  const { evidence, trustedHosts } = options;
-  if (evidence === "none" || isAhead(state, options)) return state;
+  if (options.evidence === "none" || isAhead(state, options)) return state;
   const since = trustStart(state, options, sha256);
-  if (untrustedPasses(state, { ...evidence, trustedHosts }, since).length) return state;
-  const guard = guardOf(options, sha256);
+  if (passProblems(state, options, since).length) return state;
+  const guard = guardDigest(options, sha256);
   const upTo = lastSeq(state);
   return guard === undefined ? state : writeExt(state, TRUST_KEY, { upTo, guard });
 }
@@ -148,6 +138,9 @@ export function decideIngest<N extends string>(
   if (typeof digest !== "string" || !DIGEST.test(digest))
     return { answer: refused("invalid-shape", "/digest", "not a sha256 digest") };
   if (before.receipt === digest || before.late === digest) return answer("already");
+  // the receipt stays with the host until the options are those of this job
+  const wrong = guardProblems(state, options);
+  if (wrong.length) return { answer: { ok: false, refusals: wrong } };
   const copy = plainCopy(input.receipt);
   const receipt = (copy.ok ? (copy.value ?? {}) : {}) as Receipt;
   const use: UseInput<N> = { options, now, sha256 };
@@ -201,7 +194,7 @@ export function decideIngest<N extends string>(
   const done =
     attempt.purpose === "verify"
       ? endVerify(ready, hold, end, now)
-      : endRun(ready, methodology, hold, end, now);
+      : endRun(ready, methodology, hold, end, now, guardRules(options, now));
   if (!done.answer.ok) return { answer: done.answer };
   return answer("committed", moveTrust(done.state!, options, sha256));
 }

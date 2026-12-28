@@ -1,0 +1,16 @@
+{
+  "id": "release",
+  "version": 1,
+  "title": "Hand a version to its users",
+  "applies": { "classes": ["release"] },
+  "practices": [
+    { "kind": "acceptance" },
+    { "kind": "check", "evidence": "test-run" },
+    { "kind": "check", "evidence": "package-check" },
+    { "kind": "check", "evidence": "rollback-check", "from": "high" },
+    { "kind": "review", "evidence": "code-review" },
+    { "kind": "approval", "by": "human", "from": "medium" },
+    { "kind": "action", "action": "package.publish", "issuer": "human", "use": "once", "maxTtlMs": 600000 },
+    { "kind": "constraint", "text": "Release only the commit that was checked." }
+  ]
+}

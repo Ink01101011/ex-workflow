@@ -13,6 +13,7 @@ import {
 import type { Checked, DispatchEnvelope, ExecutionReport } from "../common/adlc/types.ts";
 import { recordRepoChange } from "../common/context/repo-change.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
+import { sampleProfile } from "../common/profiles/fixtures.ts";
 import { complete } from "../core/complete.ts";
 import { decide, raisePending } from "../core/gates.ts";
 import { freshEvidence } from "../core/items/evidence.ts";
@@ -33,6 +34,7 @@ import {
   trustedEvidence,
 } from "./evidence-state.ts";
 import { readExt, writeExt } from "./ext.ts";
+import { recordPlan } from "./profile-plan.ts";
 
 type Loose = Record<string, any>;
 const T0 = "2026-12-18T00:00:00.000Z";
@@ -539,6 +541,26 @@ test("a config change makes evidence stale; lessons and other events do not", ()
   assert.deepEqual(stale(next), [["config-changed"]]);
   for (const payload of [{}, null, "x"])
     assert.deepEqual(stale(appendEvent(s, "lesson.added", "human", payload, NOW)), [[]]);
+});
+
+test("N19: evidence from before another plan of the item is stale, that of a plan of another item is not", () => {
+  const s = accepted();
+  const plan = (from: WorkflowState, item: string, reason: string) => {
+    const { status } = from.items[item]!;
+    const to = (x: WorkflowState, now: typeof status): WorkflowState => ({
+      ...x,
+      items: { ...x.items, [item]: { ...x.items[item]!, status: now } },
+    });
+    const operator = { by: "human", reason, class: "bug-fix" as const };
+    const source = { profiles: [sampleProfile()], active: ["sample@1"] };
+    const input = { item, by: "human", operator };
+    // only the plan is under test: no transition of the item is in the log
+    return to(value(recordPlan(to(from, "review"), input, source, () => [], NOW)).state, status);
+  };
+  const a = plan(s, "T-1", "a");
+  assert.deepEqual(stale(a), [["config-changed"]]);
+  assert.equal(plan(a, "T-1", "a").events.length, a.events.length, "the same plan writes no event");
+  assert.deepEqual(stale(plan(s, "T-2", "a")), [[]]);
 });
 
 test("a malformed event that could hide a change refuses the judgement", () => {

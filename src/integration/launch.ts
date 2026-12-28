@@ -11,7 +11,6 @@ import type { Brief, Methodology, WorkflowState } from "../core/types.ts";
 import { authorizationsOf, type AuthorizationSetup } from "../interface/authorization-current.ts";
 import { consumeAuthorization } from "../interface/authorization.ts";
 import { recordDispatch } from "../interface/evidence-state.ts";
-import { untrustedPasses } from "../interface/untrusted-passes.ts";
 import {
   actorProblem,
   heldTokens,
@@ -24,11 +23,13 @@ import { blockerProblems, openBlockers } from "./blocked.ts";
 import { settleLeft } from "./charge.ts";
 import { currentOf, envelopeOf, setupOf, workersOfItem } from "./current.ts";
 import { askGrant, closeStale } from "./grants.ts";
+import { guardProblems, passProblems, startProblems } from "./guard.ts";
 import { trustStart } from "./ingest.ts";
 import { ATTEMPT_MS } from "./limits.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts, DigestPort, IdPort, StartOrder } from "./ports.ts";
 import { settleAnswers } from "./questions.ts";
+import { capProblem } from "./role-caps.ts";
 import {
   instantAfter,
   readRecord,
@@ -236,7 +237,10 @@ function advance<N extends string>(
   const attempt = record.attempts[attemptId]!;
   const { ref, actor, inputDigest, profileRevision } = attempt;
   // `next()` of an older release, or of another hand, may have started its item
-  const blocked = blockerProblems(state.items[ref.itemId]!);
+  const blocked = [
+    ...blockerProblems(state.items[ref.itemId]!),
+    ...startProblems(state, input.options, ref.itemId),
+  ];
   if (blocked.length) return deny(state, context, attempt, blocked);
   const book = authorizationsOf(state, ref.itemId);
   const grant = book.ok ? book.value.find((r) => r.grantId === attempt.startGrant) : undefined;
@@ -295,6 +299,8 @@ function dispatch<N extends string>(
   const { input, setup, lane } = context;
   const { options, now, newId, sha256 } = input;
   const item = state.items[brief.item.id]!;
+  const unplanned = startProblems(state, options, item.id);
+  if (unplanned.length) return no(unplanned);
   const need = options.startGrant(brief);
   if (need && !lane)
     return no(
@@ -389,15 +395,29 @@ function dispatchNew<N extends string>(
   const stored = read.ok ? read.value : undefined;
   const held = withHeldTokens(setup.methodology, heldTokens(stored));
   const out = new Map<string, Refusal[]>();
+  // the planner does not see the checks that are under way, and each takes a place of its role
+  const full = new Map<string, Skipped>();
   const planner: Methodology<unknown, N> = {
     ...held,
-    candidates: (s) => held.candidates(s).filter((i) => !out.has(i.id) && !openBlockers(i).length),
+    candidates: (s) =>
+      held
+        .candidates(s)
+        .filter((i) => !out.has(i.id) && !full.has(i.id) && !openBlockers(i).length),
   };
   const workflowRevision = `seq:${lastOf(state)}`;
   for (;;) {
     // nothing of a try that met a refusal is kept: its item was never dispatched
     const planned = next(withoutGrantQuestions(state), planner, { max, now: input.now });
-    const { briefs, skipped, reason } = planned;
+    const { briefs } = planned;
+    const taken = briefs.some(({ item, role }, n) => {
+      const later = briefs.slice(n).map((b) => b.item.id);
+      const detail = capProblem(planned.state, stored, role, later);
+      if (detail) full.set(item.id, { id: item.id, reason: "resource-cap", detail });
+      return detail !== undefined;
+    });
+    if (taken) continue;
+    const skipped = [...planned.skipped, ...full.values()];
+    const reason = full.size ? "wip-full" : planned.reason;
     const rest = { skipped, ...(reason ? { reason } : {}) };
     const notes = [...out].map(([id, refusals]): [string, Step<N>] => [id, no(refusals)]);
     // a plan that starts nothing is not written: the loop asks often
@@ -442,23 +462,10 @@ export function planLaunch<N extends string>(
   const { options, facts, now } = input;
   if (instantAfter(now, 0) === undefined)
     return { answer: refused("invalid-shape", "/now", "the clock gave no UTC instant") };
-  const host = hostProblems(facts, options);
-  if (host.length) return { answer: { ok: false, refusals: host } };
-  const { evidence, trustedHosts } = options;
-  const trustFrom = trustStart(state, options, input.sha256);
-  const passes =
-    evidence === "none" ? [] : untrustedPasses(state, { ...evidence, trustedHosts }, trustFrom);
-  if (passes.length)
-    return {
-      answer: {
-        ok: false,
-        refusals: passes.map(({ item, gate, seq }) => ({
-          code: "untrusted-pass" as const,
-          path: `/events/${seq}`,
-          message: `item "${item}" passed gate "${gate}" at seq:${seq} without trusted evidence`,
-        })),
-      },
-    };
+  const early = [...guardProblems(state, options), ...hostProblems(facts, options)];
+  if (early.length) return { answer: { ok: false, refusals: early } };
+  const passes = passProblems(state, options, trustStart(state, options, input.sha256));
+  if (passes.length) return { answer: { ok: false, refusals: passes } };
   const read = readRecord(state);
   if (!read.ok) return { answer: read };
   const grants = authorizationsOf(state);

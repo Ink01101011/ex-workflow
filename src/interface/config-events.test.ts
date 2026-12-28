@@ -15,12 +15,21 @@ import { investigation } from "../methodologies/investigation/index.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import { scrum } from "../methodologies/scrum/index.ts";
 import { waterfall } from "../methodologies/waterfall/index.ts";
-import { changesConfig, changesDrive } from "./config-events.ts";
+import { changesConfig, changesDrive, changesPlan } from "./config-events.ts";
 
 const T0 = "2026-12-27T00:00:00.000Z";
 const says = (type: string, payload: unknown) => changesConfig({ type, payload });
 
 // ---- the rule, event by event ------------------------------------------
+
+test("N20: a plan is recorded for one item; one that cannot be read may be for any", () => {
+  const plan = (payload: unknown, type = "profile.resolved") => changesPlan({ type, payload }, "A");
+  assert.equal(plan({ item: "A" }), true);
+  assert.equal(plan({ item: "B" }), false);
+  for (const payload of [null, undefined, [], "B", {}, { item: 1 }])
+    assert.equal(plan(payload), true, JSON.stringify(payload));
+  assert.equal(plan({ item: "A" }, "item.edited"), false);
+});
 
 test("config.changed always counts, also with a payload that cannot be read", () => {
   assert.equal(says("config.changed", { changed: [] }), true);

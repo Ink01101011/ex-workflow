@@ -11,7 +11,7 @@ import { addItem, editItem, getItem } from "../core/items/record.ts";
 import { appendEvent, createState } from "../core/state.ts";
 import type { Role, Stage, WorkflowState } from "../core/types.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
-import { independentIn } from "./evidence-independence.ts";
+import { assessorIn, independentIn } from "./evidence-independence.ts";
 import { EVIDENCE_KEY, recordDispatch, recordSubject } from "./evidence-state.ts";
 import { readExt } from "./ext.ts";
 
@@ -96,7 +96,7 @@ const may = (
   s: WorkflowState,
   reviewer: WorkerActor,
   item = getItem(s, "T-1"),
-  kind: string | undefined = "review",
+  kind: string | string[] | undefined = "review",
 ) => {
   const entry = readExt<EvidenceBook>(s, EVIDENCE_KEY)?.items["T-1"];
   return independentIn(
@@ -106,6 +106,28 @@ const may = (
     kind,
   )(reviewer);
 };
+
+/** May this role lower the risk of the item? */
+const lowers = (s: WorkflowState, id: string, kind: string | string[] = "review") =>
+  assessorIn(
+    deepFreeze(s),
+    getItem(s, "T-1"),
+    readExt<EvidenceBook>(s, EVIDENCE_KEY)!.items["T-1"]!,
+    kind,
+  )(id);
+
+test("a run that was sent only for kinds of the list makes nobody an author", () => {
+  const run = work(start(), "dev", DEV);
+  const both = send(run, QA, ["review", "security-review"]);
+  const list = ["review", "security-review"];
+  assert.equal(may(both, QA, undefined, list), true);
+  assert.equal(may(both, QA, undefined, "review"), false, "one kind of the two is not all");
+  assert.equal(may(both, QA, undefined, ["review"]), false);
+  assert.equal(may(both, QA, undefined, []), false);
+  assert.equal(may(send(run, QA, ["review"]), QA, undefined, list), true);
+  assert.equal(may(send(run, QA, ["review", "test-run"]), QA, undefined, list), false);
+  assert.equal(may(send(run, QA, []), QA, undefined, list), false);
+});
 
 test("a registered role and an actor that made nothing are independent", () => {
   const s = work(deliver(toVerify(work(start(), "dev", DEV)), DEV), "qa", QA);
@@ -377,4 +399,46 @@ test("N122: a run that still counts is not read from the place of another one", 
   // the two transitions after the second run are not in the log
   assert.equal(may(lacking(lacking(s, lost), lost), LEAD), false);
   assert.equal(may(lacking(lacking(s, lost), lost), QA), false);
+});
+
+test("N126: the roles of authors, helpers and deliverers do not lower the risk", () => {
+  const run = work(start(), "dev", DEV, who("agent-9", "ops"));
+  const s = deliver(toVerify(run), who("agent-10", "lead"));
+  assert.deepEqual(
+    ["dev", "ops", "lead", "qa", "human"].map((id) => lowers(s, id)),
+    [false, false, false, true, true],
+  );
+  const sent = send(work(start(), "dev", DEV), QA, ["review"]);
+  assert.equal(lowers(sent, "qa"), true);
+  assert.equal(lowers(sent, "qa", "audit"), false);
+});
+
+test("N127: when the runs of the authors are not known, whoever was at work or sent lowers nothing", () => {
+  // the run of dev has no record of its worker
+  const run = send(move(start(), { status: "in_progress" }, "dev"), QA, ["review"]);
+  const s = deliver(toVerify(run), who("agent-10", "lead"));
+  assert.equal(may(s, who("agent-11", "ops")), false, "nobody may review");
+  assert.deepEqual(
+    ["dev", "qa", "lead", "ops", "human"].map((id) => lowers(s, id)),
+    [false, false, false, true, true],
+  );
+});
+
+test("N132: a role that the actor of a maker had on this item does not lower the risk", () => {
+  const built = deliver(toVerify(work(start(), "dev", DEV)), who("agent-10", "lead"));
+  assert.equal(lowers(built, "qa"), true);
+  // the author, the deliverer, and another actor who was sent under the role of the author
+  const second = send(built, who("agent-12", "dev"));
+  for (const actor of [DEV.actor, "agent-10", "agent-12"]) {
+    const s = send(second, who(actor, "qa"), ["review"]);
+    assert.equal(lowers(s, "qa"), false, actor);
+    // also when an independent actor has the role as well, for an assessment names no actor
+    assert.equal(lowers(send(s, QA), "qa"), false, actor);
+    assert.equal(lowers(s, "ops"), true, "another role leads out");
+    assert.equal(lowers(s, "human"), true, "or a person");
+  }
+  assert.equal(lowers(send(second, QA), "qa"), true);
+  // before the work too
+  const early = send(start(), who(DEV.actor, "ops"));
+  assert.equal(lowers(toVerify(work(early, "dev", DEV)), "ops"), false);
 });

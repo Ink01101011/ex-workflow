@@ -1,17 +1,40 @@
 // ADLC C3 (ex-workflow #62, docs/adlc/specs/C3-spec.md section 12): what the operator sets. Types only.
 import type { AuthorizationPolicy } from "../common/adlc/authorization-policy.ts";
 import type { Timestamp } from "../common/adlc/types.ts";
-import type { Brief, Role, WorkItem } from "../core/types.ts";
+import type { Brief, Methodology, Role, WorkItem, WorkflowState } from "../core/types.ts";
 import type { AuthorizationSetup } from "../interface/authorization-current.ts";
 import type { TrustedEvidenceOptions } from "../interface/trusted-evidence-options.ts";
 import type { DigestPort } from "./ports.ts";
 import type { MethodologyAt } from "./record.ts";
 
+/**
+ * What guards the gates of a job, for a guard that asks more than the settings of `withTrustedEvidence`
+ * can say. `profileGuard` of `ex-workflow/profiles` makes one.
+ */
+export interface EvidenceGuard<N extends string = string> {
+  /** Canonical text of all it decides by; a change makes the runtime look at old passes again. */
+  text: string;
+  /** the same hosts as in the options, or nothing starts */
+  trustedHosts: readonly string[];
+  wrap(methodology: Methodology<unknown, N>): Methodology<unknown, N>;
+  /** the passes after `since` that nobody confirmed */
+  passes(state: WorkflowState<N>, since: number): { item: string; gate: string; seq: number }[];
+  /**
+   * Why no run may start for this item now, empty when one may: what its gate would ask for is not
+   * settled any more. Each message says what leads out. Asked at every start, not only the first.
+   */
+  startProblems(state: WorkflowState<N>, itemId: string): string[];
+  /** Kinds that count as a review for this item. */
+  reviewKinds(state: WorkflowState<N>, itemId: string): string[];
+  policy(base: AuthorizationPolicy): AuthorizationPolicy;
+}
+
 export interface IntegratedOptions<N extends string = string> {
   /** not wrapped; the runtime does that (D17) */
   methodologyAt: MethodologyAt<N>;
   trustedHosts: string[];
-  evidence: Omit<TrustedEvidenceOptions, "trustedHosts"> | "none";
+  /** a job whose items have plans of profiles needs a guard */
+  evidence: Omit<TrustedEvidenceOptions, "trustedHosts"> | "none" | { guard: EvidenceGuard<N> };
   /** event position up to which a person has looked at untrusted passes; default 0 */
   trustSince?: number;
   policy: AuthorizationPolicy;

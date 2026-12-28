@@ -1,0 +1,14 @@
+{
+  "id": "bug-fix",
+  "version": 1,
+  "title": "Fix a reported fault",
+  "applies": { "classes": ["bug-fix"] },
+  "practices": [
+    { "kind": "acceptance" },
+    { "kind": "check", "evidence": "regression-test" },
+    { "kind": "check", "evidence": "test-run" },
+    { "kind": "review", "evidence": "code-review", "from": "medium" },
+    { "kind": "choice", "topic": "test-order", "value": "test-first" },
+    { "kind": "advice", "text": "Name the cause, not only the symptom." }
+  ]
+}
