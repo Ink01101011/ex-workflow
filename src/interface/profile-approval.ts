@@ -118,7 +118,8 @@ export function standing(
     wrong("stale-evidence", "/base", "another version became active: record the candidate again");
   for (const why of failedLooks(evidence.value, digest))
     wrong("unsupported-transition", "/evidence", `${why}: one failed look ends a candidate`);
-  for (const why of openLooks(state, evidence.value, heldWith(book, text.value)))
+  const held = heldWith(book, text.value);
+  for (const why of openLooks(state, evidence.value, held))
     wrong(
       "unsupported-transition",
       "/dispatches",
@@ -154,8 +155,9 @@ export function standing(
   }
   if (out.length) return refuse(out);
   const rows = present ? loosened(present.version.profile, profile) : [];
-  // the reports of the pass are in the entry of the item
-  const hands = handsIn(evidence.value.items[itemId]!, author);
+  const { items } = evidence.value;
+  const entries = held.flatMap((h) => (Object.hasOwn(items, h.item) ? [items[h.item]!] : []));
+  const hands = union([author], entries.flatMap(handsIn));
   return accept({ book, record, digest, pass: pass.seq, reports: pass.reports, rows, hands });
 }
 
@@ -199,18 +201,14 @@ function passOf(
 }
 
 /**
- * Everyone who had a hand in the candidate or its evidence, by name: wider than the makers of C5
- * D41a, which are compared by role, and a person has none.
+ * Everyone who had a hand in an item or its evidence, by name: wider than the makers of C5 D41a,
+ * which are compared by role, and a person has none.
  */
-function handsIn({ dispatches, subjects, reports }: ItemEvidence, author: string): string[] {
-  return union(
-    [author, ...dispatches.map((d) => d.worker.actor)],
-    [
-      ...subjects.map((x) => x.by.actor),
-      ...reports.flatMap((r) => r.evidence.map((e) => e.verifier.actor)),
-    ],
-  );
-}
+const handsIn = ({ dispatches, subjects, reports }: ItemEvidence): string[] => [
+  ...dispatches.map((d) => d.worker.actor),
+  ...subjects.map((x) => x.by.actor),
+  ...reports.flatMap((r) => r.evidence.map((e) => e.verifier.actor)),
+];
 
 /** Records that a person approves the present candidate of an item. The same again changes nothing. */
 export function approveCandidate<N extends string>(

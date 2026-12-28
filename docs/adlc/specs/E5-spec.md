@@ -192,7 +192,7 @@ The options are: the three checks at every level, `review: { kind: "candidate-re
 | No look is still out (V15): each dispatch made while an item had a candidate with this text, on **any** item, whose `kinds` name one of the four kinds, has a stored report. One without `kinds` may also have handed in its work: a hand-in (`item.completed`) ends the first run that its role was sent into since the hand-in before, and no other one | `unsupported-transition` `/dispatches` | record its end while its item is open; else another candidate on a new item |
 | The actor who reviewed is not `author` | `forged-attestation` `/review` | another reviewer, before the gate |
 
-**`approveCandidate(state, { item, given: { text, digest }, by, reason, rows }, site, now)`**: `standing` → `by` and `reason` are text a reader sees in full → `by` made nothing of it: not `author`, no worker of any dispatch of the item, no deliverer of any subject, no verifier of a report (`grant-denied` `/by`) → `rows` equals `loosened`: a missing row and a row that does not get looser are both refused, and the message names the difference (`grant-denied` `/rows`) → the same approval again returns the state unchanged → write.
+**`approveCandidate(state, { item, given: { text, digest }, by, reason, rows }, site, now)`**: `standing` → `by` and `reason` are text a reader sees in full → `by` made nothing of it: not `author`, no worker of any dispatch, no deliverer of any subject, no verifier of a report, on every item that ever had a candidate with this text (`grant-denied` `/by`) → `rows` equals `loosened`: a missing row and a row that does not get looser are both refused, and the message names the difference (`grant-denied` `/rows`) → the same approval again returns the state unchanged → write.
 
 - `given` comes from what the person saw. A candidate that was swapped behind the screen has another digest.
 - `by` is always a person. No role and no capability can approve.
@@ -289,7 +289,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | NE15 | A site without one of the harness lists, hosts or gates; a stage that is not there or has another gate | `invalid-input` | `promotionOptions`, `withPromotion` | E5-1 `profile-promotion.test.ts` |
 | NE16 | A favourable remark, or evidence of kind `score`, beside a failed held-out run | Refused at the gate and at the approval | no field; V10 | E5-1 `profile-approval.test.ts` |
 | NE17 | Held-out failed, then passed on the same candidate; the same on another item with the same text; a run that ended `failed` without evidence; a run that is still out, or whose failed report was refused, when the gate opens, on this item or another one, also through the runtime | The gate may open; the approval and the activation are refused | V10, V15 | `profile-approval.test.ts`, `profile-versions.test.ts`, `src/profiles/promotion.test.ts` |
-| NE18 | **Self-approval**: by the author, a worker, a deliverer or a reviewer of the item | `grant-denied` `/by` | makers | E5-1 `profile-approval.test.ts` |
+| NE18 | **Self-approval**: by the author, a worker, a deliverer or a reviewer of the item, or of another item with the same text | `grant-denied` `/by` | makers | E5-1 `profile-approval.test.ts` |
 | NE19 | The author reviews, under any role | Refused | `/review` | E5-1 `profile-approval.test.ts` |
 | NE20 | **Own held-out set**: the candidate brings a `held-out` harness, or the run used one that the site does not pin | Refused | NE3; pinned harness | E5-1 `profile-approval.test.ts` |
 | NE21 | **Swapped candidate**: a new record after the pass; another subject after the pass; another digest than the one shown | Refused at approval and activation | `standing`, `given` | E5-1, E5-2 |
@@ -361,6 +361,7 @@ Lists of needs. Nobody's format is guessed here.
 
 ## 11. Limits
 
+- Who worked on another item with the same text *after* the approval is not asked for at the activation.
 - The engine sees names. One person with two names can write and approve. An agent that a host calls `human` is a person here.
 - Whether the held-out set is good, or was seen by the author, the engine does not know. It knows only that the site pinned it.
 - A new title gives a new digest, so a failed or rejected candidate can come back with the same rows. It needs all evidence and a new approval, and `earlier` shows the tries. Many tries on one held-out set wear it out; changing the set is the site's work.

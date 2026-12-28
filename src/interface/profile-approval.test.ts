@@ -278,6 +278,14 @@ test("NE17: a run belongs to the candidate that the item had when it was sent", 
     .assess("low");
   back.proven().finish().decide();
   assert.deepEqual(tried(back), [OPEN]);
+  // sent for another text in between
+  const between = started()
+    .candidate(NEXT)
+    .toGate()
+    .candidate({ ...NEXT, author: "adam" });
+  between.sent(AUDITOR, "b-1", [HELD_OUT]).candidate(NEXT).candidateSubject().assess("low");
+  between.proven().finish().decide();
+  assert.deepEqual(tried(between), []);
 });
 
 test("NE18: who wrote, worked on, delivered or reviewed the candidate cannot approve it", () => {
@@ -302,6 +310,30 @@ test("NE18: who wrote, worked on, delivered or reviewed the candidate cannot app
   seen.finish().decide();
   assert.deepEqual(tried(seen, { by: "looker" }), ["grant-denied /by"]);
   assert.deepEqual(tried(seen), []);
+});
+
+test("NE18: a hand in the same text on another item is one in this candidate", () => {
+  const first = passed();
+  const second = first.twin("T-2", 100).candidate(NEXT).toGate();
+  second.candidateSubject(undefined, { role: "dev", actor: "bringer" }).candidateSubject();
+  second.sent({ role: "assessor", actor: "sent" }, "s-1", ["notes"]);
+  second.evidence(PROMOTION_KINDS.review, AUDITOR, (e) => {
+    e.artifactDigest = sha(second.text);
+    e.verifier = { actor: "rita", role: "code-auditor", hostId: "host-1" };
+  });
+  first.s = second.s;
+  for (const by of ["bringer", "sent", "rita"])
+    assert.deepEqual(tried(first, { by }), ["grant-denied /by"], by);
+  assert.deepEqual(tried(first), []);
+  // whoever worked on another text has no hand in this one
+  const other = passed();
+  const adam = other
+    .twin("T-2", 100)
+    .candidate({ ...NEXT, author: "adam" })
+    .toGate();
+  adam.sent({ role: "assessor", actor: "sent" }, "s-1", ["notes"]);
+  other.s = adam.s;
+  assert.deepEqual(tried(other, { by: "sent" }), []);
 });
 
 test("NE18: a role, human and system are no names of a person", () => {
