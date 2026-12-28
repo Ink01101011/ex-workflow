@@ -34,4 +34,16 @@ NewCommitAtTheGate ==
   \A i \in Items :
     /\ item'[i].spec = item[i].spec
     /\ item'[i].subject # item[i].subject => item[i].stage # "review"
+
+\* About a worker that failed: only the check before the dispatch sees it, for it gave no evidence. One
+\* that was sealed never began.
+FailedIsNoReviewer ==
+  [][\A a, b \in Attempts :
+       /\ a < b /\ att[a].role = "worker" /\ att[a].outcome = "unknown" /\ ~att[a].sealed
+       /\ att[b].role = None /\ att'[b].role = "reviewer" /\ att'[b].item = att[a].item
+       => att'[b].actor # att[a].actor]_vars
+OneFailsOneDelivers ==
+  \A a \in Attempts :
+    /\ att'[a].role = "worker" => (a > 1 => att'[a].actor # att'[1].actor)
+    /\ (att[a].outcome = "none" /\ att'[a].outcome # "none") => host[a].begun = 1
 =============================================================================

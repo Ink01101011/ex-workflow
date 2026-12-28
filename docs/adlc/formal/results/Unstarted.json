@@ -16,9 +16,7 @@
     "MaxTrouble": "0",
     "Off": "{}"
   },
-  "constraints": [
-    "OnlyUnstarted"
-  ],
+  "constraints": ["OnlyUnstarted"],
   "checked": [
     "TypeOK",
     "EvidenceBehindSuccess",
@@ -43,6 +41,7 @@
     "name": "TLC (tla2tools.jar)",
     "release": "v1.8.0",
     "sha256": "660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8",
+    "command": "java",
     "version": "2026.12.27.014309",
     "java": "Eclipse Adoptium 25.0.5"
   },

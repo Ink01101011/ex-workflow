@@ -1,156 +1,19 @@
 {
   "name": "end-is-final",
-  "off": "end-is-final",
-  "breaks": "EndIsFinal",
+  "at": 6,
   "models": {
     "Lifecycle.tla": "bb519b4690577556672f9ad6059428ff8ff4f02d6cc629bd1c1ce0899f474dbd",
-    "Broken.tla": "0c7efd377afeb96f3843ed4ea9f8cdf17c9eaabd51ef4b1098224fc3d1529a15",
+    "Broken.tla": "84ccc21528e8770129f8f9291e2796bf2f2bc319d04870c6dea3ded388a4036b",
     "Lifecycle.cfg": "36803a4fa79f2f94afb0ed0cd1ee65d05a7f51601a0ac63e67a00ef555c4f3af"
   },
-  "product": {
-    "at": 6,
-    "spec": "C3 I12: an attempt that has ended gets no other end",
-    "says": ["let-go"],
-    "leaves": {}
-  },
+  "items": ["i1", "i2"],
+  "attempts": 2,
   "steps": [
-    {
-      "action": "Dispatch",
-      "with": { "r": "r1", "i": "i1", "a": 1, "who": "x" },
-      "after": {
-        "items": {
-          "i1": { "status": "in_progress", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "issued",
-            "outcome": "none",
-            "start": "requested",
-            "effect": "none",
-            "receipt": false,
-            "charges": 0,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "Decide",
-      "with": { "a": 1, "grant": "start", "word": "issued" },
-      "after": {
-        "items": {
-          "i1": { "status": "in_progress", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "issued",
-            "outcome": "none",
-            "start": "issued",
-            "effect": "none",
-            "receipt": false,
-            "charges": 0,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "Launch",
-      "with": { "r": "r1", "a": 1 },
-      "after": {
-        "items": {
-          "i1": { "status": "in_progress", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "running",
-            "outcome": "none",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": false,
-            "charges": 0,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "Seal",
-      "with": { "r": "r1", "a": 1 },
-      "after": {
-        "items": {
-          "i1": { "status": "in_progress", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "running",
-            "outcome": "none",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": false,
-            "charges": 0,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "EndUnstarted",
-      "with": { "r": "r1", "a": 1 },
-      "after": {
-        "items": {
-          "i1": { "status": "todo", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "ended",
-            "outcome": "never-started",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": false,
-            "charges": 0,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    },
-    {
-      "action": "EndUnknown",
-      "with": { "r": "r1", "a": 1 },
-      "after": {
-        "items": {
-          "i1": { "status": "awaiting_human", "stage": "work" },
-          "i2": { "status": "todo", "stage": "work" }
-        },
-        "attempts": [
-          {
-            "state": "ended",
-            "outcome": "unknown",
-            "start": "consumed",
-            "effect": "none",
-            "receipt": false,
-            "charges": 1,
-            "begun": 0,
-            "effects": 0,
-            "acked": false
-          }
-        ]
-      }
-    }
+    "Dispatch(r=r1, i=i1, a=1, who=x) => 1.state=issued, 1.start=requested, i1.status=in_progress",
+    "Decide(a=1, grant=start, word=issued) => 1.start=issued",
+    "Launch(r=r1, a=1) => 1.state=running, 1.start=consumed",
+    "Seal(r=r1, a=1)",
+    "EndUnstarted(r=r1, a=1) => 1.state=ended, 1.outcome=never-started, i1.status=todo",
+    "EndUnknown(r=r1, a=1) => 1.outcome=unknown, 1.charges=1, i1.status=awaiting_human"
   ]
 }

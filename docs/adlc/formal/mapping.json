@@ -715,31 +715,105 @@
   "configurations": {
     "Lifecycle.cfg": {
       "checks": "properties",
-      "constraints": []
+      "constraints": [],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1, i2}",
+        "Runners": "{r1, r2}",
+        "Actors": "{x, y}",
+        "MaxAttempts": "2",
+        "MaxTrouble": "1",
+        "Off": "{}"
+      }
     },
     "Retry.cfg": {
       "checks": "properties",
-      "constraints": ["NoEffects"]
+      "constraints": ["NoEffects"],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1, r2}",
+        "Actors": "{x, y}",
+        "MaxAttempts": "3",
+        "MaxTrouble": "1",
+        "Off": "{}"
+      }
     },
     "Effects.cfg": {
       "checks": "properties",
-      "constraints": ["EffectsInTheLast"]
+      "constraints": ["EffectsInTheLast"],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1}",
+        "Actors": "{x}",
+        "MaxAttempts": "3",
+        "MaxTrouble": "1",
+        "Off": "{}"
+      }
     },
     "Trouble.cfg": {
       "checks": "properties",
-      "constraints": []
+      "constraints": [],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1, r2}",
+        "Actors": "{x}",
+        "MaxAttempts": "2",
+        "MaxTrouble": "2",
+        "Off": "{}"
+      }
     },
     "Runners.cfg": {
       "checks": "properties",
-      "constraints": []
+      "constraints": [],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1, r2, r3}",
+        "Actors": "{x}",
+        "MaxAttempts": "2",
+        "MaxTrouble": "2",
+        "Off": "{}"
+      }
     },
     "Unstarted.cfg": {
       "checks": "properties",
-      "constraints": ["OnlyUnstarted"]
+      "constraints": ["OnlyUnstarted"],
+      "specification": ["Spec"],
+      "symmetry": ["Symmetry"],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1}",
+        "Actors": "{x}",
+        "MaxAttempts": "5",
+        "MaxTrouble": "0",
+        "Off": "{}"
+      }
     },
     "Ends.cfg": {
       "checks": "liveness",
-      "constraints": []
+      "constraints": [],
+      "specification": ["FairSpec"],
+      "symmetry": [],
+      "bounds": {
+        "Items": "{i1}",
+        "Runners": "{r1, r2}",
+        "Actors": "{x}",
+        "MaxAttempts": "2",
+        "MaxTrouble": "1",
+        "Off": "{}"
+      }
     }
+  },
+  "model": {
+    "file": "Lifecycle.tla",
+    "sha256": "bb519b4690577556672f9ad6059428ff8ff4f02d6cc629bd1c1ce0899f474dbd"
   }
 }

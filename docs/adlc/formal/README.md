@@ -26,6 +26,7 @@ code itself; the link to the code is the mapping below, and a person has to judg
 | `results/`         | the recorded result of each configuration                                   |
 | `Broken.tla`       | the same model, with what leads TLC to a longer counterexample              |
 | `broken.mjs`       | the broken models: the rule that is off, what breaks, what the code does    |
+| `traces.mjs`       | a counterexample as one line for each step, and back to whole states        |
 | `counterexamples/` | what TLC found for each broken model, with the command                      |
 
 Each configuration has its own bounds, and together they are not one run with the largest of each:
@@ -37,7 +38,8 @@ changed spec or a new subject. The bound counts all of them together.
 ## Run it
 
 It is opt-in: not in `pnpm run ci`, and no part of the package. It needs Java (tried with 25) and the jar of
-`tool.json`, which you download yourself. A jar with another sha256 is refused.
+`tool.json`, which you download yourself. A jar with another sha256 is refused. Java itself is not pinned: it is the
+`java` of the path or what `--java` names, and `tool` in the result says which command and which Java it was.
 
 ```sh
 export EXWF_TLA_JAR=/path/to/tla2tools.jar
@@ -49,15 +51,20 @@ node scripts/check-formal.mjs --config docs/adlc/formal/Ends.cfg
 Options: `--jar`, `--java`, `--workers` (4), `--heap-mb` (4096), `--limit-s` (600). It prints one JSON
 result:
 
-| `status`              | Exit | Meaning                                                                   |
-| --------------------- | ---- | ------------------------------------------------------------------------- |
-| `holds-within-bounds` | 0    | every state within the bounds was looked at, and every property holds     |
-| `violated`            | 1    | a property does not hold: `broken` names it, `steps` lead to it           |
-| `inconclusive`        | 2    | the time or memory limit came first; this is no good result               |
-| `tool-failure`        | 3    | no Java, no jar, wrong hash or version, a parse error, or no clear answer |
-| `model-drift`         | 4    | the mapping does not fit the code or the model; TLC was not started       |
+| `status`              | Exit | Meaning                                                                                                                                                         |
+| --------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `holds-within-bounds` | 0    | every state within the bounds was looked at, and every property holds                                                                                           |
+| `violated`            | 1    | a property does not hold: `broken` names it, `steps` lead to it                                                                                                 |
+| `inconclusive`        | 2    | the time or memory limit came first; this is no good result                                                                                                     |
+| `tool-failure`        | 3    | no Java, no jar, wrong hash or version, a parse error, no clear answer, a configuration that is not plain, or another number of states than in the recorded run |
+| `model-drift`         | 4    | the mapping does not fit the code or the model; TLC was not started                                                                                             |
 
-After a change of the model or a configuration, store the results again; a test compares the hashes:
+A configuration is plain when it has only the sections that the recorded ones have, and replaces no definition with
+`<-`: an `ACTION_CONSTRAINT` or a `VIEW` would make TLC look at less, and its output would not say so. The bounds of the
+recorded configurations and the sha256 of the model are pinned in `mapping.json`. So a property that is changed to
+`TRUE`, or a step that is never taken any more, is a drift until a person has read the change and pinned it.
+
+After a change of the model or a configuration, pin it, then store the results again; a test compares the hashes:
 
 ```sh
 node scripts/check-formal.mjs --config docs/adlc/formal/Retry.cfg > docs/adlc/formal/results/Retry.json
@@ -69,13 +76,13 @@ TLC 2026.12.27.014309 (release v1.8.0), Eclipse Temurin 25.0.5, 4 workers, 4 GB,
 
 | Configuration   | Bounds                                                                       | States     | Distinct  | Depth | Time  | Status              |
 | --------------- | ---------------------------------------------------------------------------- | ---------- | --------- | ----- | ----- | ------------------- |
-| `Lifecycle.cfg` | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                          | 26,426,317 | 8,175,791 | 32    | 104 s | holds-within-bounds |
-| `Retry.cfg`     | 1 item, 2 runners, 2 actors, 3 attempts, 1 trouble, no effects               | 18,554,582 | 6,990,555 | 33    | 99 s  | holds-within-bounds |
-| `Effects.cfg`   | 1 item, 1 runner, 1 actor, 3 attempts, 1 trouble, an effect in the last only | 3,552,503  | 1,379,310 | 37    | 15 s  | holds-within-bounds |
-| `Trouble.cfg`   | 1 item, 2 runners, 1 actor, 2 attempts, 2 troubles                           | 15,081,665 | 5,683,724 | 33    | 56 s  | holds-within-bounds |
-| `Runners.cfg`   | 1 item, 3 runners, 1 actor, 2 attempts, 2 troubles                           | 17,648,969 | 6,669,518 | 33    | 82 s  | holds-within-bounds |
+| `Lifecycle.cfg` | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                          | 26,426,317 | 8,175,791 | 32    | 116 s | holds-within-bounds |
+| `Retry.cfg`     | 1 item, 2 runners, 2 actors, 3 attempts, 1 trouble, no effects               | 18,554,582 | 6,990,555 | 33    | 133 s | holds-within-bounds |
+| `Effects.cfg`   | 1 item, 1 runner, 1 actor, 3 attempts, 1 trouble, an effect in the last only | 3,552,503  | 1,379,310 | 37    | 17 s  | holds-within-bounds |
+| `Trouble.cfg`   | 1 item, 2 runners, 1 actor, 2 attempts, 2 troubles                           | 15,081,665 | 5,683,724 | 33    | 80 s  | holds-within-bounds |
+| `Runners.cfg`   | 1 item, 3 runners, 1 actor, 2 attempts, 2 troubles                           | 17,648,969 | 6,669,518 | 33    | 112 s | holds-within-bounds |
 | `Unstarted.cfg` | 1 item, 1 runner, 1 actor, 5 attempts, 0 trouble, no run begins              | 60,664     | 17,669    | 41    | 1 s   | holds-within-bounds |
-| `Ends.cfg`      | 1 item, 2 runners, 1 actor, 2 attempts, 1 trouble                            | 3,420,200  | 1,461,036 | 31    | 64 s  | holds-within-bounds |
+| `Ends.cfg`      | 1 item, 2 runners, 1 actor, 2 attempts, 1 trouble                            | 3,420,200  | 1,461,036 | 31    | 91 s  | holds-within-bounds |
 
 The figures and hashes are in `results/`. A constraint is part of the bounds: what lies behind it is not
 looked at, and each result names it. Three larger bounds were tried with the model as it was first and did
@@ -117,7 +124,8 @@ What the properties do **not** show:
 
 Only one liveness property is there: liveness needs the space without symmetry, which is up to 8 times
 larger for `Lifecycle.cfg`, so it has bounds of its own. `EveryRunEnds`
-assumes that the host starts and ends what it was sent, and that some runner always goes on. Nothing is assumed of a person. Without the second assumption TLC finds a run that stays open.
+assumes that the host starts and ends what it was sent, and that some runner always goes on. Nothing is assumed of a person. Without these assumptions (`SPECIFICATION Spec`) TLC finds a run that
+stays open: it was sent, a runner asked to seal it, and nobody goes on.
 
 Each rule of the protocol has a name in `Rules`. `Off` leaves rules out, so a broken model is one
 changed line of a configuration. With any one of the 13 rules off, TLC finds a violation within the
@@ -148,7 +156,7 @@ for 28, within small bounds. The other 6 break no property:
 
 ### Broken models and the code
 
-Each of the 18 broken models is `Lifecycle.cfg` with one rule off. TLC has to find a violation of the
+Each of the 19 broken models is `Lifecycle.cfg` with one rule off. TLC has to find a violation of the
 expected property in each, else the command ends with exit 1:
 
 ```sh
@@ -159,17 +167,35 @@ node scripts/check-formal.mjs --broken all --record   # after a change of a mode
 It takes about half a minute. One worker is always used, so the counterexample is the same in every run.
 
 `test/adlc-formal-traces.test.ts` (normal suite, no Java) plays each counterexample from
-`test/fixtures/adlc/formal/` on the real code with the fake host. After each step the state of the code is
-the one of the model. Then comes the step that only the broken model takes: there the test compares what
-the code refuses, with its code, and what is stored. With the guard of the rule taken out of the code, each
-of the 18 is red.
+`test/fixtures/adlc/formal/` on the real code with the fake host. A fixture has one line for each step, with
+what the step chose and what it changed; the test builds the whole state from them, and compares it with the code after
+each step. Then comes the step that only the broken model takes: there the test compares what the code refuses, with
+its code, and what is stored. `test/adlc-formal-broken.test.ts` compares the files with the models.
+
+The guards were taken out of the code one at a time, and each half of a compound one alone. For these a trace is red:
+the status of a grant, the cancel before an effect, the token and the holder of a hold, the acknowledgement after the
+write, the question after an unknown end, the person's name, the seal, the effect key, the trusted host, the actor of a
+reviewer at the dispatch and at the commit, the edit and the other commit in evidence, and the correction of a late charge.
+
+For these no trace is red, so the traces are no evidence for them:
+
+- **Defence in depth**, where another guard still refuses. Whether the text of a grant is old is seen by its digest and
+  by the changes since; a trace is red only without both. That a finished attempt stays finished is checked first by the
+  lease, which is gone (red without it), and again by `recoverStep`, by the hold in `endAttempt` and by the table of
+  states. A second effect with one key is stopped by the key, and without it by the used grant: the trace is red then
+  only because the refusal has another code.
+- The fence of an effect (`authorizeEffect`), which the model does not have, and the role of a reviewer, which is always
+  another one in the model. They have tests of their own.
 
 - One trace is one order of steps, the shortest that TLC finds. The test says that the code stops there; it
   says nothing about other orders.
 - `lead` in `broken.mjs` leaves steps out, so that TLC shows another order than the shortest one: a revoke of
-  a grant that was given, an edit or another commit at the gate. It adds no step.
-- `property` in `broken.mjs` asks for one reason alone (revoked, old text, cancelled). These three are in
-  `Broken.tla`, and hold for the right model with 1 item.
+  a grant that was given, a yes before the cancel, an edit or another commit at the gate. It adds no step.
+- `property` in `broken.mjs` asks for one reason alone. The three about a grant (revoked, old text, cancelled) hold for
+  the right model with 1 item and 2 attempts, the one about a worker that failed with 1 item, 1 runner, 3 attempts and
+  no effects. They are in `Broken.tla`. `bounds` are other ones than those of `Lifecycle.cfg`.
+- In the model a hold is only its token. The code compares the name of the holder too, so the trace of `fence` is
+  played twice more, with a hold of which one half is right. That is no order that TLC found: no token is given twice.
 - A model step can be less than one call here. In the fake host an order arrives and starts in one act, and
   a runner that acknowledges without a commit is played as one that reads a receipt it does not hold.
 
@@ -196,7 +222,8 @@ the rule `persons-word`.
 ## What is left out
 
 - The outcomes `verified` and `left`, the statuses `review` and `dropped`: no verification at an open
-  gate, no move of an item by another hand, no rework after a rejected gate. A blocked item stays blocked.
+  gate, no move of an item by another hand, no rework after a rejected gate, and no `rework` as the verdict of a
+  reviewer, which returns an item to its queue without a person. A blocked item stays blocked.
 - Time: deadlines, the expiry of a grant, grace times, clocks that are ahead.
 - Money and places: reservations, budgets, capacity, tokens. A charge is only counted.
 - Grants of many uses and more than one effect in a run. A review needs no start grant here.
@@ -211,11 +238,16 @@ but looks at a sample of long orders. This one looks at every order, of a smalle
 
 Found by playing steps on the code. A looser model hides no run of the code; a stricter one does.
 
-| Where       | The model                                                                             | The code                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `Decide`    | looser: a person may say yes to an old text or after a cancel, and the use is refused | refuses the yes itself                                                                       |
-| `AskEffect` | **stricter**: only while the item has the text that was sent out                      | a run that goes on after an edit can ask for an effect, get a yes to the new text and use it |
-| `EditSpec`  | looser: stops nobody, and a `Cancel` may come at any time                             | a plan may ask for the cancel of a run whose used grant is out of date                       |
+| Where          | The model                                                                             | The code                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `Decide`       | looser: a person may say yes to an old text or after a cancel, and the use is refused | refuses the yes itself                                                                       |
+| `AskEffect`    | **stricter**: only while the item has the text that was sent out                      | a run that goes on after an edit can ask for an effect, get a yes to the new text and use it |
+| `Seal`         | looser: a runner whose hold is old may still seal                                     | compares the lease first                                                                     |
+| `PermitEffect` | looser: does not ask who holds the attempt                                            | compares the fence                                                                           |
+| `Deny`         | looser: a start that is refused, and the end of its attempt, are two steps            | one write                                                                                    |
+| `Cancel`       | looser: only notes that the run is to stop                                            | also tells the host, which may seal at once                                                  |
+| `SealLate`     | **stricter**: one step                                                                | writes the token, asks the host, then writes again                                           |
+| `EditSpec`     | looser: stops nobody, and a `Cancel` may come at any time                             | a plan may ask for the cancel of a run whose used grant is out of date                       |
 
 So `EffectHasWord` says nothing about an effect that is asked for after an edit. Whether the code should
 allow it is not decided here.

@@ -43,7 +43,7 @@ async function check(program: string, more: Record<string, unknown> = {}): Promi
     writeFileSync(fake, program);
     const tool = { name: "fake", release: "v0", version: VERSION, sha256: sha("a jar") };
     const java = [process.execPath, fake];
-    return await checkFormal({ jar, java, tool, drift: () => [], ...more });
+    return await checkFormal({ jar, java, tool, drift: () => [], recorded: dir, ...more });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -70,8 +70,8 @@ test("holds-within-bounds: the whole space was searched; the result says of what
     Off: "{}",
   });
   assert.ok((result.checked as string[]).includes("NoRetryWithoutAPerson"));
-  const { version, java } = result.tool as Record<string, string>;
-  assert.deepEqual([version, java], [VERSION, "Vendor 25.0.5"]);
+  const { version, java, command } = result.tool as Record<string, string>;
+  assert.deepEqual([version, java, command], [VERSION, "Vendor 25.0.5", process.execPath]);
 });
 
 test("the tool gets the limits, the jar, the configuration and a folder outside the repository", async () => {
@@ -178,6 +178,48 @@ test("tool-failure: a configuration that checks nothing", async () => {
   }
 });
 
+test("tool-failure: a configuration that would look at less than it seems to", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "adlc-formal-"));
+  try {
+    const config = path.join(dir, "Small.cfg");
+    const good = say(HEAD + DONE + COUNT + DEPTH);
+    for (const [more, what] of [
+      ["ACTION_CONSTRAINT Init", 'the section "ACTION_CONSTRAINT" is not known here'],
+      ["VIEW Init", 'the section "VIEW" is not known here'],
+      ["CONSTANT OneEffect <- OneStart", 'the section "CONSTANT" is not known here'],
+    ] as const) {
+      writeFileSync(config, `${read(CFG)}\n${more}\n`);
+      const { status, strange } = await check(good, { config });
+      assert.equal(status, "tool-failure");
+      assert.ok((strange as string[]).includes(what), what);
+    }
+    writeFileSync(config, `${read(CFG)}\nACTION_CONSTRAINT Init\n`);
+    const expects = ["ACTION_CONSTRAINT"];
+    assert.equal((await check(good, { config, expects })).status, "holds-within-bounds");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("tool-failure: another number of states than in the recorded run of the same files", async () => {
+  const recorded = mkdtempSync(path.join(os.tmpdir(), "adlc-recorded-"));
+  try {
+    const good = say(HEAD + DONE + COUNT + DEPTH);
+    const before = async (distinctStates: number, model = sha(read(TLA))) => {
+      const config = { sha256: sha(read(CFG)) };
+      const old = { model: { sha256: model }, config, distinctStates };
+      writeFileSync(path.join(recorded, "Lifecycle.json"), JSON.stringify(old));
+      return check(good, { recorded });
+    };
+    assert.equal((await before(610)).status, "holds-within-bounds");
+    const { status, reason } = await before(5);
+    assert.deepEqual([status, reason], ["tool-failure", "610 states, and 5 in the recorded run"]);
+    assert.equal((await before(5, "another")).status, "holds-within-bounds");
+  } finally {
+    rmSync(recorded, { recursive: true, force: true });
+  }
+});
+
 test("model-drift: named, and the tool is not started", async () => {
   const result = await check(say(HEAD + DONE + COUNT + DEPTH), { drift: () => ["x is gone"] });
   assert.equal(result.status, "model-drift");
@@ -222,6 +264,11 @@ test("the mapping names what the code, the tests and the model have", () => {
 
 const TLA = `${FORMAL}/Lifecycle.tla`;
 const MAPPING = `${FORMAL}/mapping.json`;
+const CFG = `${FORMAL}/Lifecycle.cfg`;
+const OTHER_MODEL =
+  "Lifecycle.tla is not the model of the mapping: read what changed, then pin its sha256";
+const withBounds = (more: Record<string, string>) =>
+  JSON.stringify({ ...JSON.parse(read(MAPPING)).configurations["Lifecycle.cfg"].bounds, ...more });
 const TYPES = "src/common/adlc/types.ts";
 const RECORD = "src/integration/record.ts";
 for (const [name, file, from, to, problem] of [
@@ -378,7 +425,72 @@ for (const [name, file, from, to, problem] of [
     `${FORMAL}/Lifecycle.cfg`,
     "Off = {}",
     'Off = {"fence"}',
-    "Lifecycle.cfg leaves rules out",
+    `Lifecycle.cfg: bounds is ${withBounds({ Off: '{"fence"}' })}, which is not pinned`,
+  ],
+  [
+    "smaller bounds",
+    CFG,
+    "MaxAttempts = 2",
+    "MaxAttempts = 0",
+    `Lifecycle.cfg: bounds is ${withBounds({ MaxAttempts: "0" })}, which is not pinned`,
+  ],
+  [
+    "a specification without fairness",
+    `${FORMAL}/Ends.cfg`,
+    /SPECIFICATION \w+/,
+    "SPECIFICATION Spec",
+    'Ends.cfg: specification is ["Spec"], which is not pinned',
+  ],
+  ["no symmetry", CFG, /SYMMETRY \w+\n/, "", "Lifecycle.cfg: symmetry is [], which is not pinned"],
+  [
+    "a constraint on steps",
+    CFG,
+    "CONSTANTS",
+    "ACTION_CONSTRAINT Init\nCONSTANTS",
+    'Lifecycle.cfg: the section "ACTION_CONSTRAINT" is not known here',
+  ],
+  [
+    "a view",
+    CFG,
+    "CONSTANTS",
+    "VIEW Init\nCONSTANTS",
+    'Lifecycle.cfg: the section "VIEW" is not known here',
+  ],
+  [
+    "another definition for a property",
+    CFG,
+    "CONSTANTS",
+    "CONSTANTS\n  OneEffect <- OneStart",
+    "Lifecycle.cfg: a definition is replaced with <-",
+  ],
+  [
+    "a value for a property, however it is written",
+    CFG,
+    "CONSTANTS",
+    "CONSTANTS\nOneEffect=TRUE",
+    `Lifecycle.cfg: bounds is ${JSON.stringify({ OneEffect: "TRUE", ...JSON.parse(withBounds({})) })}, which is not pinned`,
+  ],
+  [
+    "a constant that cannot be read",
+    CFG,
+    "Off = {}",
+    "Off = {} [x]",
+    'Lifecycle.cfg: "[x]" is no constant with a value',
+  ],
+  [
+    "a comment over more than one line",
+    CFG,
+    "CONSTANTS",
+    "(* x *)\nCONSTANTS",
+    "Lifecycle.cfg: a comment (* *) may hide a section",
+  ],
+  ["a property that is always true", TLA, /^OneEffect ==.*$/m, "OneEffect == TRUE", OTHER_MODEL],
+  [
+    "a step that is never taken",
+    TLA,
+    /^Commit\(r, a\) ==$/m,
+    "Commit(r, a) == FALSE /\\",
+    OTHER_MODEL,
   ],
 ] as const)
   test(`drift: ${name}`, () => {
