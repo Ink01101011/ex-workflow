@@ -103,6 +103,12 @@ State what your adapter really does, computed by the adapter and not set by the 
 - Show a person the questions of `RunResult.pending`, not those of `state.pending`: only the first ones say when a grant is `advisory`, that is, when your host does not enforce the answer.
 - Pass the name `human` only for a person that you have authenticated. The runtime cannot check it.
 
+## A guarded gate that refuses, and an edit
+
+When a guarded gate refuses a finished run, the question is about that gate. Approve asks the gate again and starts nothing; while it refuses you get `engine-refused` with the reasons. Call `verifyAgain` for a new look, or answer with `again: true` to pay for a new run. `verifyAgain` works in Scrum with an open iteration and in Kanban, not in `drive`. A run does not start while the plan of its item does not hold: record a new plan or give the right binding.
+
+After an edit of the item a run that works takes no new effect; let it end or cancel it.
+
 ## Limits
 
 - A fake host proves decisions, not enforcement.
