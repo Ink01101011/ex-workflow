@@ -73,11 +73,17 @@ function circlesIn(tla) {
   const defined = all(protocol, /^([A-Z]\w*)(?:\([^)]*\))? ==/gm).filter((n) => n !== "Attempts");
   const forms = ["Outcomes", "Statuses", "Grants"];
   const used = defined.filter((n) => !forms.includes(n) && new RegExp(`\\b${n}\\b`).test(safety));
-  // `watch'` and what builds its next value may name it
-  const read = protocol
-    .split("\n")
-    .filter((line) => /\bwatch\b(?!')/.test(line))
-    .filter((line) => !/watch' =|UNCHANGED|\/\\ watch = |^vars ==|^ {2}watch\b|^Use\(/.test(line));
+  // `watch'` and what builds its next value may name it. Only these parts of a line are left out, so
+  // a guard beside one of them is seen; a value of more than one line is not one of them.
+  const read = protocol.split("\n").filter((line) =>
+    /\b(?:watch|Use)\b/.test(
+      line
+        .replace(/\bwatch' = .*?(?= \/\\ |$)/g, "")
+        .replace(/\bUNCHANGED (?:<<[^>]*>>|watch\b)/g, "")
+        .replace(/^vars == <<[^>]*>>$|^ {2}watch *$|^Use\(a, grant\) == .*$/, "")
+        .replace("/\\ watch = [a \\in Attempts |-> NotSeen]", ""),
+    ),
+  );
   return [
     ...used.map((n) => `a safety property uses "${n}" of the protocol`),
     ...read.map((line) => `a guard may read the notes: ${line.trim()}`),

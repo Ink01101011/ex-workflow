@@ -4,7 +4,7 @@
 // each step back. Used by scripts/check-formal.mjs and by test/adlc-formal-traces.test.ts.
 import { isDeepStrictEqual } from "node:util";
 
-const ITEM = { status: "todo", stage: "work" };
+const ITEM = { status: "todo", stage: "work", subject: 0 };
 const ATTEMPT = {
   state: "none",
   outcome: "none",

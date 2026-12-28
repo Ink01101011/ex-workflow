@@ -421,6 +421,27 @@ for (const [name, file, from, to, problem] of [
     "a guard may read the notes: /\\ ~att[a].cancel /\\ watch[a].ender = None",
   ],
   [
+    "a guard that reads the notes, on a line with a part that may name them",
+    TLA,
+    "  /\\ UNCHANGED <<item, host, trouble>>\n",
+    "  /\\ watch[a].said.start > 0 /\\ UNCHANGED <<item, host, trouble>>\n",
+    "a guard may read the notes: /\\ watch[a].said.start > 0 /\\ UNCHANGED <<item, host, trouble>>",
+  ],
+  [
+    "a guard that reads the notes, before their next value",
+    TLA,
+    "  /\\ watch' = [watch EXCEPT ![a].last = r]\n",
+    "  /\\ watch[a].last # r /\\ watch' = [watch EXCEPT ![a].last = r]\n",
+    "a guard may read the notes: /\\ watch[a].last # r /\\ watch' = [watch EXCEPT ![a].last = r]",
+  ],
+  [
+    "a guard that reads the notes by way of a definition",
+    TLA,
+    "  /\\ ~att[a].cancel\n",
+    '  /\\ ~att[a].cancel /\\ Use(a, "start").last = None\n',
+    'a guard may read the notes: /\\ ~att[a].cancel /\\ Use(a, "").last = None',
+  ],
+  [
     "a rule that is off in the real configuration",
     `${FORMAL}/Lifecycle.cfg`,
     "Off = {}",

@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { BROKEN } from "../docs/adlc/formal/broken.mjs";
 // @ts-expect-error: a script without types
 import { stepsOf } from "../docs/adlc/formal/traces.mjs";
+import { readEvidenceBook } from "../src/common/adlc/evidence-book.ts";
 import { sampleReport } from "../src/common/adlc/fixtures.ts";
 import { addItem, editItem } from "../src/core/items/record.ts";
 import { init } from "../src/core/methodology.ts";
@@ -37,10 +38,17 @@ import {
 import { recoverIntegrated } from "../src/integration/recover.ts";
 import { updateState } from "../src/integration/update.ts";
 import { authorizationsOf } from "../src/interface/authorization-current.ts";
+import { EVIDENCE_KEY } from "../src/interface/evidence-state.ts";
+import { readExt } from "../src/interface/ext.ts";
 import { scrum } from "../src/methodologies/scrum/index.ts";
 
 type State = WorkflowState<string>;
-type ItemView = { status: string; stage: string };
+type ItemView = {
+  status: string;
+  stage: string;
+  /** how many commits or artifacts were recorded for it */
+  subject: number;
+};
 type AttemptView = {
   state: string;
   outcome: string;
@@ -386,6 +394,8 @@ function player({ off, steps }: Trace) {
       charged,
       "the ledger and the lines differ",
     );
+    const book = readEvidenceBook(readExt(s, EVIDENCE_KEY), s.events);
+    assert.ok(book.ok, "the evidence book is invalid");
     const isWorkedOn = (id: string) => list.some((x) => x.ref.itemId === id && !x.outcome);
     const items = ids.map((id) => {
       const { status, stage } = s.items[id]!;
@@ -393,7 +403,9 @@ function player({ off, steps }: Trace) {
       const ofRun = (p: { id: string }) => list.some((x) => x.pending === p.id);
       const asked = s.pending.some((p) => p.item === id && p.gate === "release" && !ofRun(p));
       const said = status === "review" ? (isWorkedOn(id) ? "in_progress" : "todo") : status;
-      return [id, { status: said, stage: stage !== "review" ? "work" : asked ? "gate" : "review" }];
+      const subject = book.value.items[id]?.subjects.length ?? 0;
+      const place = stage !== "review" ? "work" : asked ? "gate" : "review";
+      return [id, { status: said, stage: place, subject }];
     });
     const attempts = list.map((x): AttemptView => {
       const { ref, state, outcome = "none" } = x;

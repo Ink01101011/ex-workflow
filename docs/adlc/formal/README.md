@@ -76,13 +76,13 @@ TLC 2026.12.27.014309 (release v1.8.0), Eclipse Temurin 25.0.5, 2 workers, 4 GB,
 
 | Configuration   | Bounds                                                                       | States     | Distinct  | Depth | Time  | Status              |
 | --------------- | ---------------------------------------------------------------------------- | ---------- | --------- | ----- | ----- | ------------------- |
-| `Lifecycle.cfg` | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                          | 26,426,317 | 8,175,791 | 32    | 237 s | holds-within-bounds |
-| `Retry.cfg`     | 1 item, 2 runners, 2 actors, 3 attempts, 1 trouble, no effects               | 18,554,582 | 6,990,555 | 33    | 182 s | holds-within-bounds |
+| `Lifecycle.cfg` | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                          | 26,426,317 | 8,175,791 | 32    | 192 s | holds-within-bounds |
+| `Retry.cfg`     | 1 item, 2 runners, 2 actors, 3 attempts, 1 trouble, no effects               | 18,554,582 | 6,990,555 | 33    | 199 s | holds-within-bounds |
 | `Effects.cfg`   | 1 item, 1 runner, 1 actor, 3 attempts, 1 trouble, an effect in the last only | 3,552,503  | 1,379,310 | 37    | 29 s  | holds-within-bounds |
-| `Trouble.cfg`   | 1 item, 2 runners, 1 actor, 2 attempts, 2 troubles                           | 15,081,665 | 5,683,724 | 33    | 99 s  | holds-within-bounds |
-| `Runners.cfg`   | 1 item, 3 runners, 1 actor, 2 attempts, 2 troubles                           | 17,648,969 | 6,669,518 | 33    | 145 s | holds-within-bounds |
+| `Trouble.cfg`   | 1 item, 2 runners, 1 actor, 2 attempts, 2 troubles                           | 15,081,665 | 5,683,724 | 33    | 117 s | holds-within-bounds |
+| `Runners.cfg`   | 1 item, 3 runners, 1 actor, 2 attempts, 2 troubles                           | 17,648,969 | 6,669,518 | 33    | 155 s | holds-within-bounds |
 | `Unstarted.cfg` | 1 item, 1 runner, 1 actor, 5 attempts, 0 trouble, no run begins              | 60,664     | 17,669    | 41    | 1 s   | holds-within-bounds |
-| `Ends.cfg`      | 1 item, 2 runners, 1 actor, 2 attempts, 1 trouble                            | 3,420,200  | 1,461,036 | 31    | 104 s | holds-within-bounds |
+| `Ends.cfg`      | 1 item, 2 runners, 1 actor, 2 attempts, 1 trouble                            | 3,420,200  | 1,461,036 | 31    | 115 s | holds-within-bounds |
 
 The figures and hashes are in `results/`. A constraint is part of the bounds: what lies behind it is not
 looked at, and each result names it. Three larger bounds were tried with the model as it was first and did
@@ -104,6 +104,7 @@ not end in 10 minutes, so nothing is said about them: `Retry.cfg` with effects, 
 | `NoRetryWithoutAPerson`                      | after an unknown, cancelled or not accepted end, or a cancel of a run that never started, nothing starts without a person's word                                                     |
 | `FourthUnstartedAsks`                        | nor after four attempts in a row that never started                                                                                                                                  |
 | `RejectedStays`                              | nor after a person refused the start                                                                                                                                                 |
+| `ReviewedIsDelivered`                        | an item is reviewed, waits at its gate or is done only after accepted work on it, with a recorded artifact                                                                           |
 | `AcknowledgedIsCommitted`                    | a receipt is acknowledged only after it is in the state                                                                                                                              |
 | `AsksOnItsText`                              | a run asks for an effect only while the item has the text the run began on                                                                                                           |
 | `EndIsFinal`                                 | a finished attempt never changes its end                                                                                                                                             |
@@ -111,18 +112,21 @@ not end in 10 minutes, so nothing is said about them: `Retry.cfg` with effects, 
 
 A property that is true because its own guard is true shows nothing. So the variable `watch` holds what
 happened (who got the lease last, who wrote the end, which text a person said yes to), no guard reads it, and
-no safety property uses a definition that the protocol uses. `drift.mjs` checks both by name.
+no safety property uses a definition that the protocol uses. `drift.mjs` checks both by name, and looks at every part of
+a line but the next value of `watch` and `UNCHANGED`.
 
 What the properties do **not** show:
 
 - `OneStart`, `NoEffectWithoutUse` and `StartOnlyAfterLaunch` have no named rule and no broken model. They
   restate what is assumed of the host and of the order of two writes; they are violated only when that is
   changed.
-- `AsksOnItsText` says what its rule says, about the step itself. With 1 item no other property breaks without that rule, for the
-  use of the grant is refused by `effect-grant`: the text is no longer the one that was sent out.
+- `AsksOnItsText`, `NoUseAfterCancel` and `CleanSuccess` say what their guard says, about the step itself: they show that
+  the guard is there, not that it is the right one. Without the rule `effect-text` no other property breaks, with 1 item:
+  the use of the grant is refused by `effect-grant`, for the text is no longer the one that was sent out.
 - In some configurations a property has nothing to look at: `EffectHasWord`, `AsksOnItsText`, `OneEffect`,
   `NoEffectWithoutUse` and `NoUseAfterCancel` in `Retry.cfg` and `Unstarted.cfg`; `FourthUnstartedAsks`
-  everywhere but in `Unstarted.cfg`. With 1 actor (`Effects.cfg`, `Trouble.cfg`, `Runners.cfg`) no review is
+  everywhere but in `Unstarted.cfg`; `EndedByItsHolder` with 1 runner (`Effects.cfg`, `Unstarted.cfg`);
+  `AcknowledgedIsCommitted`, `CleanSuccess` and `ReviewedIsDelivered` in `Unstarted.cfg`, where no run begins. With 1 actor (`Effects.cfg`, `Trouble.cfg`, `Runners.cfg`) no review is
   independent, so no item reaches its gate.
 
 Only one liveness property is there: liveness needs the space without symmetry, which is up to 8 times
@@ -131,7 +135,7 @@ assumes that the host starts and ends what it was sent, and that some runner alw
 stays open: it was sent, a runner asked to seal it, and nobody goes on.
 
 Each rule of the protocol has a name in `Rules`. `Off` leaves rules out: one changed line of a
-configuration. With any one of the 14 rules off, TLC finds a violation within the
+configuration. With any one of the 16 rules off, TLC finds a violation within the
 bounds of `Lifecycle.cfg`: no rule is there for nothing.
 
 | Rule off                            | What breaks               |
@@ -145,11 +149,11 @@ bounds of `Lifecycle.cfg`: no rule is there for nothing.
 | `ack-after-commit`                  | `AcknowledgedIsCommitted` |
 | `ask-after-unknown`, `persons-word` | `NoRetryWithoutAPerson`   |
 | `seal`, `late-replaces`             | `OneCharge`               |
+| `only-delivered`, `new-subject`     | `ReviewedIsDelivered`     |
 | `trusted`, `independent`            | `EvidenceBehindSuccess`   |
 | `current`                           | `CleanSuccess`            |
 
-The model was also changed by hand in 34 ways, each a part of a guard or of a step. TLC finds a violation
-for 28, within small bounds. The other 6 break no property:
+Some parts of guards have no name in `Rules`. Taken out of the model by hand, with small bounds, these break no property:
 
 - Everybody who was sent to work on the item is refused at the commit of a review, and who gave no accepted
   report is not sent to review at all. With either one weakened alone nothing breaks; with both,
@@ -160,7 +164,7 @@ for 28, within small bounds. The other 6 break no property:
 
 ### Broken models and the code
 
-Each of the 20 broken models has exactly one word in `Off`, and no other rule or step of the model is changed. 12 are
+Each of the 22 broken models has exactly one word in `Off`, and no other rule or step of the model is changed. 14 are
 `Lifecycle.cfg` with that word and nothing else. The other 8 also change what TLC looks at, so for them "the rule is
 off" is not all: 6 check one property of `Broken.tla` in place of all those of `Lifecycle.cfg`, 6 have a constraint that
 leaves steps out (`lead`), and 1 has other bounds. The first lines of each file in `counterexamples/` say which. One rule
@@ -182,15 +186,17 @@ its code, and what is stored. `test/adlc-formal-broken.test.ts` compares the fil
 
 The guards were taken out of the code one at a time, and each half of a compound one alone. For these a trace is red:
 the status of a grant, the text of a run that asks for an effect, the cancel before an effect, the token and the holder of a hold, the acknowledgement after the
-write, the question after an unknown end, the person's name, the seal, the effect key, the trusted host, the actor of a
+write, the question after an unknown end, the place of its item, the subject of accepted work, the person's name, the seal, the effect key, the trusted host, the actor of a
 reviewer at the dispatch and at the commit, the edit and the other commit in evidence, and the correction of a late charge.
 
 For these no trace is red, so the traces are no evidence for them:
 
 - **Defence in depth**, where another guard still refuses. Whether the text of a grant is old is seen by its digest and
-  by the changes since; a trace is red only without both. That a finished attempt stays finished is checked first by the
-  lease, which is gone (red without it), and again by `recoverStep`, by the hold in `endAttempt` and by the table of
-  states. A second effect with one key is stopped by the key, and without it by the used grant: the trace is red then
+  by the changes since; a trace is red only without both. That a finished attempt stays finished is checked by the
+  lease, which is gone, by `recoverStep`, by the hold in `endAttempt` and by the table of states. The trace `end-is-final`
+  is no evidence for the lease: without the check of it in `checkLease` the end that is stored does not change, and the
+  trace is red only because the call answers something else. When the end does not take the lease away, it is red one step
+  earlier, because a finished attempt with a lease is an invalid record and nothing is written. A second effect with one key is stopped by the key, and without it by the used grant: the trace is red then
   only because the refusal has another code.
 - The fence of an effect (`authorizeEffect`), which the model does not have, and the role of a reviewer, which is always
   another one in the model. They have tests of their own. So has the

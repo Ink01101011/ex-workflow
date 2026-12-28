@@ -22,7 +22,7 @@ CONSTANTS
 
 Rules == {"start-grant", "effect-grant", "effect-text", "effect-once", "fence", "ack-after-commit",
           "ask-after-unknown", "persons-word", "trusted", "current", "independent", "seal",
-          "late-replaces", "end-is-final"}
+          "late-replaces", "end-is-final", "only-delivered", "new-subject"}
 ASSUME Off \subseteq Rules /\ None \notin Items \cup Runners \cup Actors
 
 \* A guard of the protocol. A rule that is off lets everything pass.
@@ -211,7 +211,9 @@ EndUnknown(r, a) ==
   /\ IF host[a].run = "lost" THEN UNCHANGED trouble ELSE Trouble
   /\ LET i == att[a].item IN
      /\ att' = [att EXCEPT ![a] = Ended(a, "unknown", TRUE)]
-     /\ item' = [item EXCEPT ![i] = IF "ask-after-unknown" \in Off THEN Queued(i) ELSE Asked(i, a)]
+     /\ item' = [item EXCEPT ![i] =
+          IF "ask-after-unknown" \in Off THEN Queued(i)
+          ELSE [Asked(i, a) EXCEPT !.stage = IF "only-delivered" \in Off THEN "review" ELSE @]]
   /\ EndedBy(r, a)
   /\ UNCHANGED <<host, hold, order>>
 
@@ -230,7 +232,8 @@ Commit(r, a) ==
      /\ item' = [item EXCEPT ![i] =
           IF ~accepted THEN Asked(i, a)
           ELSE IF att[a].role = "worker"
-               THEN [@ EXCEPT !.status = "todo", !.stage = "review", !.subject = @ + 1]
+               THEN [@ EXCEPT !.status = "todo", !.stage = "review",
+                              !.subject = IF "new-subject" \in Off THEN @ ELSE @ + 1]
                ELSE [@ EXCEPT !.status = "awaiting_human", !.stage = "gate",
                               !.evidence = EvidenceOf(a)]]
   /\ EndedBy(r, a)
@@ -459,6 +462,13 @@ RejectedStays ==
     (a < b /\ att[b].state # "none" /\ att[a].item = att[b].item) =>
       att[a].start # "rejected" \/ att[a].answer = "approve"
 
+\* What is reviewed, waits at its gate or is done was delivered: work on it was accepted, and it has an artifact.
+ReviewedIsDelivered ==
+  \A i \in Items : item[i].stage # "work" =>
+    /\ item[i].subject > 0
+    /\ \E a \in Attempts :
+         att[a].item = i /\ att[a].role = "worker" /\ att[a].outcome = "accepted"
+
 AcknowledgedIsCommitted == \A a \in Attempts : host[a].acked => att[a].receipt
 
 \* Accepted is only what completed, with a known end of its effect; a review also is about the text and the
@@ -474,10 +484,12 @@ CleanSuccess ==
 NoUseAfterCancel ==
   [][\A a \in Attempts : (att[a].effect # "consumed" /\ att'[a].effect = "consumed") => ~att[a].cancel]_vars
 
-\* An attempt that has ended never gets another end.
+\* An effect is asked for only while the item has the text that was sent out.
 AsksOnItsText ==
   [][\A a \in Attempts : (att[a].effect # "requested" /\ att'[a].effect = "requested") =>
        item[att[a].item].spec = att[a].spec]_vars
+
+\* An attempt that has ended never gets another end.
 EndIsFinal ==
   [][\A a \in Attempts : att[a].state = "ended" =>
        att'[a].state = "ended" /\ att'[a].outcome = att[a].outcome]_vars
