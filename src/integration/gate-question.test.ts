@@ -22,6 +22,7 @@ import { changedSince, gateAsked, leaveGate } from "./gate-question.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts, Receipt, StartOrder } from "./ports.ts";
 import { readRecord, type Answer, type Attempt } from "./record.ts";
+import { dispatchReady } from "./dispatch.ts";
 import { runIntegrated } from "./run.ts";
 import { verifyAgain } from "./verify.ts";
 
@@ -808,3 +809,114 @@ test("X79: another verification that is under way takes a place of the role", as
     assert.equal(second.ok ? 1 : 0, count, JSON.stringify(second));
   }
 });
+
+// ---- X82: the places of a role are one count for work and for checks
+
+const MAKER: Record<Name, string> = { kanban: "worker", scrum: "developer" };
+/** T-1 waits at its gate, the others are ready; the role that checks and the one that works share a machine. */
+async function shared(name: Name, cap: number, ids: string[]) {
+  const rest = ids.slice(1);
+  let start = board(name, {}, ids);
+  for (const id of rest) start = raiseBlocker(start, id, "later", "human", "human", at(0));
+  const b = await refused(name, start);
+  await write(b, (s) => {
+    let next = s;
+    for (const id of rest) next = clearBlocker(next, id, `${id}-b1`, "human", b.h.clock.now());
+    const [maker, qa] = [next.roles[MAKER[name]]!, next.roles["qa"]!];
+    const roles = {
+      ...next.roles,
+      [maker.id]: { ...maker, resourceClass: "gpu", maxConcurrent: cap },
+      qa: { ...qa, resourceClass: "gpu" },
+    };
+    return { ...next, roles };
+  });
+  for (const id of ids) b.h.script(id, "hang");
+  return b;
+}
+const launched = async (b: Bench) => {
+  const sent = await dispatchReady(b.ports, b.options, "h-2");
+  assert.ok(sent.ok, JSON.stringify(sent));
+  return sent.value;
+};
+const items = (sent: { orders: StartOrder[] }) =>
+  sent.orders.map((o) => o.envelope.identity.itemId);
+
+for (const name of ["kanban", "scrum"] as const) {
+  test(`X82: ${name}: a check takes the place of its role: no card starts beside it until it ends`, async () => {
+    const b = await shared(name, 1, ["T-1", "T-2"]);
+    assert.deepEqual(codes(await verify(b)), ["ok"]);
+    const checking = await load(b);
+    const full = await launched(b);
+    assert.deepEqual([items(full), full.refused, full.reason], [[], [], "wip-full"]);
+    const [skipped] = full.skipped.filter((x) => x.id === "T-2");
+    assert.deepEqual(
+      [skipped!.reason, skipped!.detail],
+      ["resource-cap", 'resource class "gpu" is at its cap of 1'],
+    );
+    assert.equal(b.h.starts.length, 2);
+    assert.deepEqual(await load(b), checking);
+    // the check ends, and the card starts
+    b.h.script("T-2", brings());
+    b.h.finish(attempts(checking).at(-1)!.ref.attemptId, brings());
+    b.h.clock.advance(300_000);
+    await run(b);
+    assert.deepEqual(items({ orders: b.h.starts }), ["T-1", "T-1", "T-2"]);
+    // two places: the card starts beside the check
+    const two = await shared(name, 2, ["T-1", "T-2"]);
+    assert.deepEqual(codes(await verify(two)), ["ok"]);
+    assert.deepEqual(items(await launched(two)), ["T-2"]);
+  });
+
+  test(`X82: ${name}: a card at work takes the place of its role: no check starts beside it`, async () => {
+    const b = await shared(name, 1, ["T-1", "T-2"]);
+    assert.deepEqual(items(await launched(b)), ["T-2"]);
+    const before = await load(b);
+    const said = await verify(b);
+    assert.deepEqual(codes(said), ["over-budget /item"]);
+    assert.ok(!said.ok && /"gpu" is at its cap of 1/.test(said.refusals[0]!.message));
+    assert.deepEqual(await load(b), before);
+    const two = await shared(name, 2, ["T-1", "T-2"]);
+    assert.deepEqual(items(await launched(two)), ["T-2"]);
+    assert.deepEqual(codes(await verify(two)), ["ok"]);
+  });
+
+  test(`X82: ${name}: beside one check the first of two cards gets the place that is left`, async () => {
+    const b = await shared(name, 2, ["T-1", "T-2", "T-3"]);
+    assert.deepEqual(codes(await verify(b)), ["ok"]);
+    // the one that starts when there is one place and no check
+    const first = items(await launched(await shared(name, 1, ["T-1", "T-2", "T-3"])));
+    assert.equal(first.length, 1);
+    assert.deepEqual(items(await launched(b)), first);
+  });
+
+  test(`X82: ${name}: a check and a start at once, and a death at each write: never two on one place`, async () => {
+    for (const order of [0, 1]) {
+      const b = await shared(name, 1, ["T-1", "T-2"]);
+      const acts = [() => verify(b), () => dispatchReady(b.ports, b.options, "h-2")];
+      await Promise.all((order ? acts : acts.reverse()).map((act) => act()));
+      assert.equal(b.h.starts.length, 2, `order ${order}`);
+    }
+    let deaths = 0;
+    for (const first of ["check", "card"])
+      for (const when of ["before", "after"] as const)
+        for (let n = 1; ; n++) {
+          const b = await shared(name, 1, ["T-1", "T-2"]);
+          const act = async (by: Bench) => {
+            const start = () => dispatchReady(by.ports, by.options, "h-2");
+            if (first === "check") await verify(by);
+            await start();
+            if (first === "card") await verify(by);
+          };
+          const dying = mortal(b, n, when);
+          const whole = act(dying.b).then(() => "ended" as const);
+          const ended = await Promise.race([dying.died, whole]);
+          if (ended === "died") deaths++;
+          await act(b);
+          const open = attempts(await load(b)).filter((a) => a.state === "running");
+          const at = `${first}, ${when} write ${n}`;
+          assert.deepEqual([open.length, b.h.starts.length <= 2], [1, true], at);
+          if (ended === "ended") break;
+        }
+    assert.ok(deaths >= 4, String(deaths));
+  });
+}
