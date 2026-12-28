@@ -5,7 +5,7 @@ import { readEvidenceBook, type EvidenceBook } from "../common/adlc/evidence-boo
 import type { Checked, Digest, Rejection, RejectionCode } from "../common/adlc/types.ts";
 import { barredFrom, targetOf } from "../common/profiles/rollback.ts";
 import { candidateText, readCandidate, type Candidate } from "../common/profiles/candidate.ts";
-import { sorted, union } from "../common/profiles/combine.ts";
+import { sorted } from "../common/profiles/combine.ts";
 import {
   guidanceChanges,
   loosenedTo,
@@ -30,7 +30,8 @@ import type { WorkItem, WorkflowState } from "../core/types.ts";
 import { EVIDENCE_KEY } from "./evidence-state.ts";
 import { readExt } from "./ext.ts";
 import { standing } from "./profile-approval.ts";
-import { failedLooks, heldWith, unclearLooks } from "./profile-approval-looks.ts";
+import { revocationsOf } from "./profile-approval-revoke.ts";
+import { failedLooks, heldWith, openLooks, unclearLooks } from "./profile-approval-looks.ts";
 import { clashes, promotionBook, recordCandidate, rejectedOn } from "./profile-candidate.ts";
 import { planOf } from "./profile-plan.ts";
 import type { PromotionSite } from "./profile-promotion.ts";
@@ -68,7 +69,7 @@ export interface Impact {
   earlier: Tries & { ever: Tries };
   /** Runs that ended without a verdict: at this text, and at every other candidate of this id. */
   unclear: { own: number; others: number };
-  /** Approvals of this text that somebody took back, on any item. */
+  /** Approvals of this text that somebody took back, on any item, the last one last. */
   revocations: ({ item: string } & CandidateRevocation)[];
   /** What would be refused now. */
   problems: Rejection[];
@@ -84,6 +85,7 @@ export type CandidateWord =
   | "proposed"
   | "in validation"
   | "waiting for a person"
+  | `waiting for run ${string}`
   | "rejected"
   | "passed"
   | "approved"
@@ -262,7 +264,7 @@ function changeOf(
   const target = targetOf(book, id, to);
   if (!target.ok) return target;
   const next = target.value?.profile ?? null;
-  const barred = barredFrom(book, target.value, loosenedTo(present.version.profile, next));
+  const barred = barredFrom(book, present.version.profile, target.value);
   const not = barred === undefined ? [] : [barred];
   return accept({ id, next, not, complete: true, problems: [] });
 }
@@ -361,18 +363,6 @@ function unclearOf(
   };
 }
 
-function revocationsOf(book: PromotionBook, text: string): Impact["revocations"] {
-  const { revocations = {} } = book;
-  const items = union(
-    heldWith(book, text).map((held) => held.item),
-    [],
-  );
-  // an item with an approval keeps its candidate, so all of them are of this text
-  return items
-    .filter((item) => Object.hasOwn(revocations, item))
-    .flatMap((item) => revocations[item]!.map((r) => ({ item, ...r })));
-}
-
 /** Did a person reject it, or did a look at it fail? For the reader: `standing` decides. */
 function endOf(
   state: State,
@@ -424,10 +414,18 @@ export function candidateView(
     if (!stands.ok || (approval && approval.pass !== stands.value.pass)) return accept("stale");
     return accept(approval ? "approved" : "passed");
   }
-  if (item.status === "awaiting_human") return accept("waiting for a person");
   const { subjects } = Object.hasOwn(evidence.value.items, itemId)
     ? evidence.value.items[itemId]!
     : { subjects: [] };
+  if (item.status === "awaiting_human") {
+    // the gate stays shut until the end of each is stored
+    const digest = subjects.at(-1)?.artifactDigest;
+    const out = openLooks(state, evidence.value, heldWith(book, text.value), digest);
+    if (out.length === 0) return accept("waiting for a person");
+    return accept<CandidateWord>(
+      `waiting for run ${out.map((look) => quoted(look.run)).join(", ")}`,
+    );
+  }
   const looked = subjects.some((x) => x.seq > record.seq);
   return accept(looked || item.status !== "todo" ? "in validation" : "proposed");
 }

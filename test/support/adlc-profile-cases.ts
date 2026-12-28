@@ -17,7 +17,7 @@ import {
 } from "../../src/common/profiles/promotion.ts";
 import { readProfile } from "../../src/common/profiles/read.ts";
 import { resolvePlan, type ResolveInput } from "../../src/common/profiles/resolve.ts";
-import type { Profile } from "../../src/common/profiles/types.ts";
+import type { Practice, Profile } from "../../src/common/profiles/types.ts";
 import { planView } from "../../src/common/profiles/view.ts";
 
 /** The promotion of a profile (#67). */
@@ -115,13 +115,20 @@ export function versionSetCheck({ promotion: p }: ProfileBase): Outcome {
     const ref = `${id}@${version.profile.version}` as const;
     const to = targetOf(book, id, ref);
     const none = targetOf(book, id, null);
+    const { practices } = version.profile;
+    const from = (rows: Practice[]): Profile => ({ ...version.profile, practices: rows });
+    const more = from([...practices, { kind: "check", evidence: "one-more" }]);
+    const less = from(practices.filter((x) => x.kind !== "check"));
+    const bare = from(
+      practices.filter((x) => x.kind === "check" || x.kind === "review" || x.kind === "action"),
+    );
     return {
       ref,
       since: sinceOf(book, id) ?? null,
       to: to.ok ? "allowed" : to.rejections[0]!.message,
       none: none.ok ? "allowed" : none.rejections[0]!.message,
-      barred: barredFrom(book, version, []) ?? null,
-      barredWithRows: barredFrom(book, version, ["check:x"]) ?? null,
+      // from a version that is the same, has a check more, a check less, and no guidance
+      barred: [version.profile, more, less, bare].map((x) => barredFrom(book, x, version) ?? null),
       harness: harnessIssue(book, version) ?? null,
       dependents: dependentsOf(book, ref),
     };

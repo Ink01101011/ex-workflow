@@ -9,6 +9,8 @@ import { sinceOf } from "../common/profiles/rollback.ts";
 import { loosened } from "../common/profiles/loosened.ts";
 import { presentOf, PROMOTION_KEY, type Act } from "../common/profiles/promotion.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
+import { dropItem } from "../core/items/drop.ts";
+import { releaseItem } from "../core/items/release.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { drive } from "../methodologies/drive/index.ts";
 import { methodologyFactory } from "../registry.ts";
@@ -195,10 +197,29 @@ test("PE5: after a rollback to 1 a candidate 3 on the base 1 is active, and the 
   assert.deepEqual(acts(at.s)[1], two);
 });
 
-test("PE6: the author may go back to a version that is as strict or stricter", () => {
+test("NE32: the author does not bring back guidance that another version took away", () => {
   const at = new Site().with(V2).with(V3, [ROW]);
+  const back: Partial<RollbackInput> = { from: "bug-fix@3", to: "bug-fix@2", rows: [] };
+  const refused = at.back({ ...back, by: "eve" });
+  assert.deepEqual(refusals(refused), ["grant-denied /by"]);
+  assert.match(JSON.stringify(refused), /brings guidance/);
+  assert.equal(present(at.rolled({ ...back, by: "ann" }).s), "bug-fix@2");
+});
+
+test("PE6: the author may go back to a version that only adds guardrails", () => {
+  const check = { kind: "check" as const, evidence: "package-check" };
+  const at = new Site().with(nextOf(BUG, [check])).with(V3, ["check:package-check"]);
   const back = { from: "bug-fix@3", to: "bug-fix@2", rows: [], by: "eve" };
   assert.equal(present(at.rolled(back).s), "bug-fix@2");
+});
+
+test("PE6: advice that goes away is no new guidance, and advice that comes back is", () => {
+  const advice: Practice = { kind: "advice", text: "Read the log first." };
+  const at = new Site().with(nextOf(BUG)).with(nextOf(BUG, [advice], 2));
+  at.rolled({ from: "bug-fix@3", to: "bug-fix@2", rows: [], by: "eve" });
+  const other = new Site().with(nextOf(BUG, [advice])).with(nextOf(BUG, [], 2));
+  const back: Partial<RollbackInput> = { from: "bug-fix@3", to: "bug-fix@2", rows: [] };
+  assert.deepEqual(refusals(other.back({ ...back, by: "eve" })), ["grant-denied /by"]);
 });
 
 test("PE6: another person may go forward to a version that was rolled back, its author may not", () => {
@@ -403,13 +424,14 @@ test("NE17: a run sent after the approval for the same text blocks the activatio
 test("NE17: a lost run blocks the text on every item, and a higher version is the way that works", () => {
   const at = new Site();
   const candidate = candidateOf(V2);
-  const first = at.r.candidate(candidate).toGate().candidateSubject().assess("low");
-  first.sent(first.worker, "b-1", [PROMOTION_KINDS.heldOut]).proven().finish().decide();
-  const open = ["unsupported-transition /dispatches"];
-  assert.deepEqual(refusals(first.tryApprove()), open);
+  const first = at.r.candidate(candidate).toGate().candidateSubject();
+  first.sent(first.worker, "b-1", [PROMOTION_KINDS.heldOut]);
+  const gone = { item: "T-1", by: "human", reason: "its host is gone" };
+  first.s = releaseItem(first.s, first.m, gone, NOW).state;
+  first.s = deepFreeze(dropItem(first.s, first.m, gone, NOW).state);
   // the same text on a new item does not help
-  const second = first.twin("T-2", 200).toPass(candidate);
-  assert.deepEqual(refusals(second.tryApprove()), open);
+  const second = first.twin("T-2", 200);
+  assert.throws(() => second.toPass(candidate), /b-1" on item "T-1"/);
   const third = second.twin("T-3", 300).toPass(candidateOf(nextOf(BUG, [LINE], 2)));
   at.r = third.approve();
   at.activate();

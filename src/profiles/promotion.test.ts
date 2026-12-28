@@ -57,6 +57,7 @@ const receiptOf =
     }));
     const report = {
       ...base,
+      result,
       identity,
       inputDigest: revisions.inputDigest,
       reportedBy: { hostId: "fake-host" },
@@ -151,6 +152,12 @@ test("PE13: without the held-out run the runtime opens no gate", async () => {
 /** The gate waits for a person, and a second run is sent, for these kinds, that does not end. */
 async function withSecondRun(kinds: string[] | undefined) {
   const b = bench("kanban", ALL);
+  const orders: StartOrder[] = [];
+  const start = (order: StartOrder) => {
+    orders.push(order);
+    return b.host.runner.start(order);
+  };
+  b.ports.runner = { ...b.host.runner, start };
   const waits = await runIntegrated(b.ports, b.options);
   assert.equal(waits.status, "waiting");
   b.host.script("T-1", "hang");
@@ -170,33 +177,74 @@ async function withSecondRun(kinds: string[] | undefined) {
     const word = { pendingId: id, decision: "approve" as const, by: "human", note: "ok" };
     const said = await answerPending(b.ports, options, word);
     b.r.s = (await b.store.load()).state;
-    return said.ok;
+    return said.ok ? [] : said.refusals.map((x) => x.message);
   };
-  const tried = () => {
-    const done = b.r.tryApprove();
-    return done.ok ? [] : done.rejections.map((x) => `${x.code} ${x.path}`);
+  const { attemptId } = run.value.ref;
+  /** The attempt ends at its host like this, and the runtime sees it. */
+  const ends = async (end: Parameters<typeof b.host.finish>[1]) => {
+    b.host.finish(attemptId, end);
+    b.host.clock.advance(1000);
+    await runIntegrated(b.ports, options);
+    b.r.s = (await b.store.load()).state;
+    return b.r.events("evidence.accepted").some((e) => e.id.endsWith(attemptId));
   };
-  return { b, options, attemptId: run.value.ref.attemptId, open, tried };
+  /** The host says that it was lost: a report without a verdict, stored by the host itself. */
+  const lost = () =>
+    updateState<string, any>(b.store, (state) => {
+      const { envelope } = orders.find((o) => o.envelope.identity.attemptId === attemptId)!;
+      const { report } = receiptOf([], sha(b.r.text))(orders.at(-1)!) as { report: any };
+      const { result: _r, handoff: _h, ...rest } = report;
+      const { runId, dispatchId, itemId } = envelope.identity;
+      const ref = { runId, dispatchId, itemId, attemptId };
+      const attempt = { ref, state: "running" as const, at: envelope.issuedAt };
+      const crashed = { ...rest, state: "crashed" };
+      const ctx = { dispatch: envelope, attempt, trustedHosts: ["fake-host"] };
+      const done = entry.acceptExecution(state, crashed, ctx, b.host.clock.now());
+      return done.ok
+        ? { answer: { ok: true, value: true }, state: done.value.state }
+        : ({ answer: { ok: false, refusals: done.rejections } } as any);
+    });
+  return { b, options, attemptId, open, ends, lost };
 }
 
-for (const [kinds, expected] of [
-  [["held-out"], ["unsupported-transition /dispatches"]],
-  [undefined, ["unsupported-transition /dispatches"]],
-  [["notes"], []],
+for (const [kinds, shut] of [
+  [["held-out"], true],
+  [undefined, true],
+  [["notes"], false],
 ] as const)
-  test(`NE17: a second run of the runtime for ${kinds ?? "nobody knows what"} is out when the gate opens`, async () => {
+  test(`NE17: a second run of the runtime for ${kinds ?? "nobody knows what"} is out: the gate is ${shut ? "shut" : "open"}`, async () => {
     const at = await withSecondRun(kinds && [...kinds]);
-    assert.ok(await at.open());
-    assert.equal(at.b.r.item.status, "done");
-    assert.deepEqual(at.tried(), expected);
-    // its report comes too late to be stored, so the refusal stays
-    at.b.host.finish(at.attemptId, receiptOf(["held-out"], sha(at.b.r.text), "failed"));
-    at.b.host.clock.advance(1000);
-    await runIntegrated(at.b.ports, at.options);
-    at.b.r.s = (await at.b.store.load()).state;
-    assert.ok(!at.b.r.events("evidence.accepted").some((e) => e.id.endsWith(at.attemptId)));
-    assert.deepEqual(at.tried(), expected);
+    const refused = await at.open();
+    assert.equal(refused.length, shut ? 1 : 0, refused.join());
+    assert.equal(at.b.r.item.status, shut ? "awaiting_human" : "done");
+    if (!shut) return;
+    assert.ok(refused[0]!.includes(at.attemptId), refused[0]);
+    // nothing is lost: the failed report is stored, and it says no
+    assert.ok(await at.ends(receiptOf(["held-out"], sha(at.b.r.text), "failed")));
+    assert.match((await at.open()).join(), /held-out/);
+    assert.equal(at.b.r.passed, false);
   });
+
+test("NE17: the runtime lost a look: the host records its end, a new look runs, and the gate opens", async () => {
+  const at = await withSecondRun(["held-out"]);
+  const { b, attemptId } = at;
+  assert.equal(await at.ends("lose"), false);
+  // the runtime knows only that nobody knows; the gate waits for the word of the host
+  assert.match((await at.open()).join(), new RegExp(attemptId));
+  const stored = await at.lost();
+  assert.ok(stored.ok, JSON.stringify(stored));
+  b.host.script("T-1", receiptOf(["held-out"], sha(b.r.text)));
+  const again = await verifyAgain(b.ports, at.options, {
+    item: "T-1",
+    role: "auditor",
+    by: "human",
+  });
+  assert.ok(again.ok, JSON.stringify(again));
+  await runIntegrated(b.ports, at.options);
+  assert.deepEqual(await at.open(), []);
+  assert.equal(b.r.item.status, "done");
+  b.r.approve();
+});
 
 // ---- the acts through the store of the runtime (NE30, NE31)
 

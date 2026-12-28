@@ -92,7 +92,7 @@ The item now goes through the job like any other. Its artifact is the text of th
 
 **One failed look ends a candidate.** Trying again until it passes would make the held-out set worthless. A crash or an `inconclusive` run is no verdict and may run again. So set `kindsFor` in the options of the runtime for a promotion job: a run that was sent without `kinds` and ends `failed` counts against all four.
 
-**A run that is still out blocks too.** When a run was sent for one of the four kinds and its end is not stored, the approval and the activation are refused with `/dispatches`: its report could be the failed one. Wait for every run, or store that it crashed or was cancelled, *before* the gate is passed. A closed item takes no report any more, and then this text is blocked on every item. The way on is a new text: record the same rows under a higher version, on a new item, and prove that one.
+**A run that is still out blocks too.** When a run was sent for one of the four kinds and its end is not stored, nobody can open the gate, and `candidateView` says `waiting for run "…"`: its report could be the failed one. Wait for it. A run that is lost needs your word, because the runtime does not know what it saw: store a report with the state `crashed` with `acceptExecution`, then send a new run. A run that goes out later, or on another item with this text, stops the approval and the activation in the same way (`/dispatches`). A closed item takes no report any more, and then this text is blocked on every item. The way on is a new text: record the same rows under a higher version, on a new item, and prove that one.
 
 ## Look, then approve
 
@@ -137,7 +137,7 @@ const word = { item: "T-1", approval, by: "kk", reason: "one case was missed" };
 const revoked = must(revokeApproval(state, word, now)); // save it in place of `state`
 ```
 
-To approve again, show everything again, the withdrawal with it, and add its position as `given.revocation`. After the activation the way back is `rollBack`.
+To approve this text again, on this item or another one, show everything again, the withdrawal with it, and add its position as `given.revocation`: that is `impact.revocations.at(-1)!.seq`. After the activation the way back is `rollBack`.
 
 ## Activate
 
@@ -156,7 +156,7 @@ Keep this order. The act in the state is the truth and the binding is a copy, so
 
 ## Go back
 
-A rollback needs no gate, so it is fast. It needs a person, a reason and the rows that get looser. When there are any, the author of the older version does not decide. Nor does the author of a version that was rolled back before: another person has to bring it back.
+A rollback needs no gate, so it is fast. It needs a person, a reason and the rows that get looser. The author of the version you go to does not decide when there are such rows, when it brings back guidance that the present one lacks, or when it was rolled back before: then another person has to. The dry run says who may not, in `approver.not`.
 
 ```ts
 const plan = must(dryRun(state, { id: "bug-fix", to: "bug-fix@1" }, users, site));

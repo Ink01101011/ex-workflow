@@ -170,9 +170,10 @@ function activate<N extends string>(
 
 /**
  * Goes back to a version that was active before. It needs no gate, so it is fast; what gets looser is
- * named. The author of that version does not decide then, nor when it was rolled back before. Two profiles that ask for opposite
- * things after it do not stop it: `clashes` lists the classes that get no new plan. Nor does a job
- * that cannot be read: `items` lists the open items that keep the version it leaves.
+ * named. The author of that version does not decide then, nor when it brings guidance back or was
+ * rolled back before. Two profiles that ask for opposite things after it do not stop it: `clashes`
+ * lists the classes that get no new plan. Nor does a job that cannot be read: `items` lists the open
+ * items that keep the version it leaves.
  */
 export function rollBack<N extends string>(
   state: WorkflowState<N>,
@@ -225,11 +226,11 @@ export function rollBack<N extends string>(
     const looser = loosenedTo(present.version.profile, target.value?.profile ?? null);
     if (rows.length !== looser.length || !looser.every((row) => rows.includes(row)))
       return no("grant-denied", "/rows", `these get looser: ${looser.map(quoted).join(", ")}`);
-    if (barredFrom(book, target.value, looser) === by)
+    if (barredFrom(book, present.version.profile, target.value) === by)
       return no(
         "grant-denied",
         "/by",
-        `${quoted(by)} wrote that version, and it is looser or was rolled back before`,
+        `${quoted(by)} wrote that version, and it is looser, brings guidance or was rolled back before`,
       );
     const done = written(state, book, act, now, (a) =>
       appendEvent(state, "promotion.rollback", by, a, now),

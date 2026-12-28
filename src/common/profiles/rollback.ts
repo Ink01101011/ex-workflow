@@ -2,6 +2,7 @@
 // not decide about it, and since when the version that it leaves is active.
 import { accept, refuse, rejection } from "../adlc/checked.ts";
 import type { Checked, RejectionCode } from "../adlc/types.ts";
+import { guidanceChanges, loosenedTo } from "./dry-run.ts";
 import { versionsOf, type PromotionBook, type StoredVersion } from "./promotion.ts";
 import type { Profile, ProfileRef } from "./types.ts";
 
@@ -39,18 +40,22 @@ export function sinceOf(book: PromotionBook, id: string, before = Infinity): num
 }
 
 /**
- * Who does not decide about going to this version: its author, when rows get looser or when a
- * rollback left it before. Undefined when any person may; nobody knows who wrote the baseline.
+ * Who does not decide about going from the present version to this one: its author, when rows get
+ * looser, when it brings guidance that the present one lacks, or when a rollback left it before.
+ * Undefined when any person may; nobody knows who wrote the baseline.
  */
 export function barredFrom(
   book: PromotionBook,
+  present: Profile,
   target: StoredVersion | null,
-  looser: readonly string[],
 ): string | undefined {
   if (target === null || target.author === null) return undefined;
   const ref = refOf(target.profile);
   const left = book.acts.some((a) => a.act === "rollback" && a.from === ref);
-  return left || looser.length > 0 ? target.author : undefined;
+  const brings = guidanceChanges(present, target.profile).some((g) => g.change === "new");
+  return left || brings || loosenedTo(present, target.profile).length > 0
+    ? target.author
+    : undefined;
 }
 
 /** The version to go back to; null when none is asked for and there is none left. */

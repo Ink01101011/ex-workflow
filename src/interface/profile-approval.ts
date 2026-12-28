@@ -24,6 +24,7 @@ import { sameData } from "./config-events.ts";
 import { EVIDENCE_KEY, trustedEvidence } from "./evidence-state.ts";
 import { readExt, writeExt } from "./ext.ts";
 import { failedLooks, heldWith, openLooks } from "./profile-approval-looks.ts";
+import { revocationsOf } from "./profile-approval-revoke.ts";
 import { personIssue } from "./profile-approval-word.ts";
 import { promotionBook, rejectedOn, type HashedText } from "./profile-candidate.ts";
 import { promotionOptions, type PromotionSite } from "./profile-promotion.ts";
@@ -50,8 +51,8 @@ export interface Standing {
 export interface ApprovalInput {
   item: string;
   /**
-   * The text and the digest that the person was shown, and the position of the revocation when the
-   * approval before was taken back: the person has to see that too.
+   * The text and the digest that the person was shown, and the position of the last revocation when
+   * an approval of this text was taken back, on any item: the person has to see that too.
    */
   given: HashedText & { revocation?: number };
   /** The name of a person whom the host has authenticated. */
@@ -119,7 +120,7 @@ export function standing(
   for (const why of failedLooks(evidence.value, digest))
     wrong("unsupported-transition", "/evidence", `${why}: one failed look ends a candidate`);
   const held = heldWith(book, text.value);
-  for (const why of openLooks(state, evidence.value, held))
+  for (const { why } of openLooks(state, evidence.value, held, digest))
     wrong(
       "unsupported-transition",
       "/dispatches",
@@ -167,12 +168,18 @@ const backBy = ({ by, reason }: CandidateRevocation): string =>
   `${quoted(by)} took the approval back: ${quoted(reason)}`;
 
 /** Why the screen that the person saw is from before a revocation, or names one that is not there. */
-function unseen(book: PromotionBook, item: string, revocation: unknown): string | undefined {
-  const last = lastRevocation(book, item);
+function unseen(
+  book: PromotionBook,
+  item: string,
+  { text, revocation }: ApprovalInput["given"],
+): string | undefined {
+  const last = revocationsOf(book, text).at(-1);
   if (last && revocation === last.seq) return undefined;
-  const stands = !last || last.approval !== book.approvals[item]!.at(-1)!.seq;
+  const own = Object.hasOwn(book.approvals, item) ? book.approvals[item]!.at(-1) : undefined;
+  // given after it, by a person who saw it
+  const stands = !last || (own !== undefined && own.seq > last.seq);
   if (stands) return revocation === undefined ? undefined : "there is no such revocation";
-  return `${backBy(last)}. Show everything again, this too, and give its position ${last.seq}`;
+  return `${backBy(last)} on item ${quoted(last.item)}. Show everything again, this too, and give its position ${last.seq}`;
 }
 
 /**
@@ -239,7 +246,7 @@ function approve<N extends string>(
   const stands = standing(state, itemId, site, given);
   if (!stands.ok) return stands;
   const { book, record, digest, pass, reports, rows: looser, hands } = stands.value;
-  const old = unseen(book, itemId, given.revocation);
+  const old = unseen(book, itemId, given);
   if (old !== undefined) return no("grant-denied", "/given/revocation", old);
   const name = textIssue(by, MAX_NAME);
   if (name !== undefined) return no("invalid-shape", "/by", name);

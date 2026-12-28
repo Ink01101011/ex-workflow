@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Checked, Digest } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
+import { PROMOTION_KINDS } from "../common/profiles/candidate.ts";
 import { PROMOTION_KEY } from "../common/profiles/promotion.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
 import { next as start } from "../core/brief.ts";
@@ -177,6 +178,13 @@ test("PE10: a rollback: the rows it asks for, and its author when there are some
   assert.deepEqual(refusals(run(r, { id: "bug-fix", to: null })), ["unsupported-transition /to"]);
 });
 
+test("PE10: the author of guidance that would come back is not the one who decides", () => {
+  const r = go(begin().toPass(candidateOf(V2)).approve()).twin("T-2", 200);
+  go(r.toPass(candidateOf(V3)).approve({ rows: [ROW] }));
+  const impact = must(run(r, { id: "bug-fix", to: "bug-fix@2" }));
+  assert.deepEqual([impact.loosened, impact.approver.not], [[], ["eve"]]);
+});
+
 test("PE10: a rollback to nothing leaves an open item without a profile for its class", () => {
   const r = go(begin().toPass(candidateOf(V2)).approve());
   const said = { ref: "bug-fix@1", by: "kk", reason: "a hole" };
@@ -312,6 +320,16 @@ test("PE10: an approval that was taken back is shown, with its position, on ever
   assert.ok(r.tryApprove({ given }).ok);
   const two = r.twin("T-2", 200).candidate(candidateOf(V2));
   assert.deepEqual(must(run(two, shown(two))).revocations, expected);
+  // the last one is the one that a new approval names, whatever the names of the items
+  const early = r.twin("A-1", 300).toPass(candidateOf(V2));
+  early.approve({ given: { ...early.word().given, revocation: seq } });
+  const again = must(promotionBook(early.s)).approvals["A-1"]![0]!.seq;
+  const later = { ...said, item: "A-1", approval: again };
+  early.s = deepFreeze(must(revokeApproval(early.s, later, NOW)));
+  assert.deepEqual(
+    must(run(early, shown(early))).revocations.map((x) => x.item),
+    ["T-1", "A-1"],
+  );
   two.candidate(candidateOf(V3));
   assert.deepEqual(must(run(two, shown(two))).revocations, []);
 });
@@ -425,6 +443,20 @@ test("PE1: the word of a candidate follows its way to the active version and out
   assert.equal(word(two), "withdrawn");
   two.s = deepFreeze(must(removeVersion(two.s, said, [], NOW)).state);
   assert.equal(word(two), "removed");
+});
+
+test("NE17: a person cannot open the gate while a look is out, and the word says which", () => {
+  const r = begin().candidate(candidateOf(V2)).toGate().candidateSubject().assess("low");
+  const kinds = [PROMOTION_KINDS.heldOut];
+  r.proven().sent(r.worker, "b-1", kinds).sent(r.worker, "b-2", kinds).finish();
+  assert.equal(word(r), 'waiting for run "run-1/d-1/b-1", "run-1/d-1/b-2"');
+  assert.throws(() => r.decide(), /b-1/);
+  r.ended("b-1", "crashed", { kinds });
+  assert.equal(word(r), 'waiting for run "run-1/d-1/b-2"');
+  r.ended("b-2", "crashed", { kinds });
+  assert.equal(word(r), "waiting for a person");
+  r.ended("b-3", "succeeded", { kinds, result: "succeeded" });
+  assert.equal(word(r.decide()), "passed");
 });
 
 test("NE17: a failed look is a rejection, and a dropped item is a proposal that was withdrawn", () => {

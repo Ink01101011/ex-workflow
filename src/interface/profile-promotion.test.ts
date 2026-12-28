@@ -4,8 +4,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Digest } from "../common/adlc/types.ts";
 import { recordRepoChange } from "../common/context/repo-change.ts";
+import { PROMOTION_KEY } from "../common/profiles/promotion.ts";
 import { WorkflowError } from "../core/errors.ts";
 import { init } from "../core/methodology.ts";
+import { appendEvent } from "../core/state.ts";
 import { drive } from "../methodologies/drive/index.ts";
 import { methodologyFactory } from "../registry.ts";
 import { PROMOTION_KINDS, promotionOptions, withPromotion } from "./profile-promotion.ts";
@@ -18,6 +20,7 @@ import {
   type PromotionSetup,
 } from "./profile-promotion.fixtures.ts";
 import { AUDITOR, GATE, HARNESS, HOSTS, NOW, site, type Flow } from "./profiles.fixtures.ts";
+import { withTrustedEvidence } from "./trusted-evidence.ts";
 
 type Loose = Record<string, any>;
 const { FLOWS, flowOf } = site(methodologyFactory, drive, readFileSync);
@@ -118,6 +121,85 @@ test("NE13: evidence from a host that the site does not name, or that is stale, 
   const again = ready(kanban).proven();
   again.candidate(candidateOf(nextOf(kanban.examples[0]!), { author: "adam" })).candidateSubject();
   refused(again, "another candidate");
+});
+
+for (const flow of FLOWS)
+  test(`NE17: ${flow.name}: a look that is out keeps the gate shut, and its report can still come`, () => {
+    const kinds = [PROMOTION_KINDS.heldOut];
+    const r = ready(flow).proven();
+    const { worker } = r;
+    r.sent(worker, "b-1", kinds).finish();
+    assert.equal(r.item.status, "awaiting_human");
+    const waits = r.s;
+    assert.throws(
+      () => r.decide(),
+      (e) =>
+        code(e) === "gate-unmet" &&
+        /"run-1\/d-1\/b-1" on item "[^"]+" was sent for "held-out"/.test((e as Error).message),
+    );
+    // nothing was written: the question is there, and the failed report is stored
+    assert.equal(r.s, waits);
+    r.ended("b-1", "failed", { kinds, result: "failed" });
+    assert.throws(() => r.decide(), /held-out/);
+    // a person can say no at any time
+    r.s = waits;
+    r.decide("human", "reject");
+    assert.equal(r.passed, false);
+    // it is lost: its end is recorded, and a new look brings what it did not
+    r.s = waits;
+    r.ended("b-1", "crashed", { kinds });
+    r.ended("b-2", "succeeded", { kinds, result: "succeeded" }).decide();
+    assert.equal(r.passed, true);
+  });
+
+test("NE17: a look that is out on another item with the text keeps the gate shut too", () => {
+  const r = ready(kanban).proven().finish();
+  const other = r.twin("T-2", 100).candidate(candidateOf(nextOf(kanban.examples[0]!)));
+  other.next().sent(AUDITOR, "b-1", [PROMOTION_KINDS.heldOut]);
+  r.s = other.s;
+  assert.throws(() => r.decide(), /b-1" on item "T-2"/);
+});
+
+test("NE17: a gate that the policy of the runtime opens around it asks for the looks too", () => {
+  const around: PromotionSetup["methodology"] = (plain, own) =>
+    withTrustedEvidence(withPromotion(plain, own), promotionOptions(own));
+  const r = ready(kanban, { methodology: around }).proven();
+  r.sent(r.worker, "b-1", [PROMOTION_KINDS.heldOut]).finish();
+  assert.throws(() => r.decide(), /b-1/);
+});
+
+test("NE17: what the methodology writes after a pass does not hide it", () => {
+  const talks: PromotionSetup["methodology"] = (plain, own) =>
+    withPromotion(
+      {
+        ...plain,
+        afterDecide: (state, entry, _d, by, _n, now) =>
+          appendEvent(state, "item.note", by, { id: entry.item }, now),
+      },
+      own,
+    );
+  const r = ready(kanban, { methodology: talks }).proven();
+  r.sent(r.worker, "b-1", [PROMOTION_KINDS.heldOut]).finish();
+  assert.throws(() => r.decide(), /b-1/);
+});
+
+test("NE9, NE17: with a book that cannot be read no gate opens; an item without a candidate has no looks", () => {
+  const r = ready(kanban).proven().finish();
+  const broken = structuredClone(r.s) as Loose;
+  broken.ext[PROMOTION_KEY].candidates["T-1"][0].by = "somebody";
+  r.s = broken as typeof r.s;
+  assert.throws(
+    () => r.decide(),
+    (e) => code(e) === "gate-unmet" && /cannot be read/.test((e as Error).message),
+  );
+  const text = sha("an ordinary piece of work");
+  const plain = new PromotionRun(kanban, sha).baseline().toGate().candidateSubject(text);
+  for (const kind of KINDS)
+    plain.evidence(kind, kind === PROMOTION_KINDS.review ? AUDITOR : undefined, (e) =>
+      Object.assign(e, { artifactDigest: text }),
+    );
+  plain.assess("low").finish().decide();
+  assert.equal(plain.passed, true);
 });
 
 test("NE15: a site that leaves something out, or has more, is refused", () => {
