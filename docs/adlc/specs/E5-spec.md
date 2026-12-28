@@ -343,7 +343,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | PE8 | A crash or `inconclusive` held-out run, then a good one | Approval is possible | E5-1 |
 | PE9 | Every step called twice | The same state object, no event | E5-1, E5-2 |
 | PE10 | The dry run says what then happens, and what happened before | `loosened` is what `approveCandidate` asks; `items` is what a new `recordPlan` gives; the harness of each new check, tries on all bases, runs without a verdict and approvals taken back are in the view | E5-2 |
-| PE11 | Shared cases for `readCandidate`, `candidateText`, `loosened`, `readPromotionBook` | Equal on Node and Python | E5-1 |
+| PE11 | Shared cases for `readCandidate`, `candidateText`, `loosened`, `readPromotionBook`, the version set and its targets (`activation.ts`), the changes of `dry-run.ts` | Equal on Node and Python | E5-1 |
 | PE12 | A state without the book; an item without a candidate | As before, byte for byte | E5-1 |
 | PE13 | The runtime on the fake host with a promotion job | The item passes its gate and is approved | E5-1 |
 
@@ -365,7 +365,7 @@ Lists of needs. Nobody's format is guessed here.
 
 **bantamkit #374 (host SDK)**
 - Store the promotion job's state with compare-and-swap, as for any job. One promotion job for each site.
-- `storeBinding(binding: ProfileBinding, revision: number): "stored" | "older"`, atomic; it refuses a revision that is not higher. At every start: `bindingFor`, then store when it is behind.
+- `storeBinding(binding: ProfileBinding, revision: number): "stored" | "older"`, atomic; it refuses a revision that is not higher. At every start: `bindingFor`, then store when it is behind. It takes only `profiles`, `active` and `harness` from the binding and merges them into the site fields that are stored now: `bindingFor` was called with a copy, and another field, such as `trustedHosts`, may have changed since. A change of the site alone moves no revision, so it needs a way of its own, under the same lock.
 - `profiles`, `active` and `harness` are never edited by hand after the baseline.
 - `sha256(text: string): Digest` over UTF-8.
 - `jobStates(): WorkflowState[]`: all jobs of the site, for `users`. A job left out can lose a version it uses; its item is then refused (D1 N22), not weakened.
@@ -374,7 +374,7 @@ Lists of needs. Nobody's format is guessed here.
 
 **bantamkit #376 (evidence)**: reports of kinds `held-out`, `regression`, `security-check` with the harness digest, and `candidate-review` with the verifier. `kinds` on every dispatch. `failed` only for a verdict; a broken tool is a crash or `inconclusive`, because one failed look ends the candidate. The artifact digest is that of the candidate text. A promotion job has to set `kindsFor` in the options of the runtime: nobody knows what a run without `kinds` was sent for, so an ordinary run on the artifact of a candidate that ends `failed` counts as a failed look of all four kinds and ends that candidate for good.
 
-**bantamkit #377 (enforcement)**: a worker can write neither the state of the promotion job, nor the binding, nor the harnesses, nor the held-out tasks. `human` with an actor only for a person it has authenticated, and the same person always has the same name.
+**bantamkit #377 (enforcement)**: a worker can write neither the state of the promotion job, nor the binding, nor the harnesses, nor the held-out tasks. `human` with an actor only for a person it has authenticated, and the same person always has the same name: in Unicode NFC, with one spelling for each person, compared before it is given to the engine. The words `human` and `system` are no names in any case (`Human`, `SYSTEM`). The engine compares names code point by code point and folds nothing.
 
 ## 11. Limits
 
