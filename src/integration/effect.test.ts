@@ -431,14 +431,39 @@ test("a used grant that is stale stops the run instead of being asked again, in 
   assert.equal(store.writes, 1);
   const after = await loaded(store);
   assert.deepEqual([grants(after), attemptIn(after).cancel!.by], [["superseded"], "system"]);
-  // an unused one that is stale stops nothing: a new one is asked for
+  // an unused one that is stale stops nothing, and is over
   const fresh = memoryStore(editItem(state, "T-1", { acceptance: ["B"] }, SRM, at(6)));
-  value(await requestEffect(portsOn(fresh, 7), many, askFor(state)));
+  const late = await requestEffect(portsOn(fresh, 7), many, askFor(state));
+  assert.deepEqual(codes(late), ["grant-denied /attempt/inputDigest"]);
   const asked = await loaded(fresh);
-  assert.deepEqual(
-    [grants(asked), attemptIn(asked).cancel],
-    [["superseded", "requested"], undefined],
+  assert.deepEqual([grants(asked), attemptIn(asked).cancel], [["superseded"], undefined]);
+});
+
+test("X81: a run that began on another text gets no effect: not a new one, and not one approved before", async () => {
+  const before = await running();
+  const ask = askFor(before);
+  const { state, request } = await approved();
+  const edited = (s: State) => editItem(s, "T-1", { acceptance: ["B"] }, SRM, at(6));
+  // approved for the text of the run: over with the edit (C5 D11)
+  const used = await authorizeEffect(portsOn(memoryStore(edited(state)), 7), options, request);
+  assert.ok(codes(used)[0]!.startsWith("grant-denied "), JSON.stringify(used));
+  const store = memoryStore(edited(before));
+  const said = await requestEffect(portsOn(store, 7), options, ask);
+  assert.deepEqual(codes(said), ["grant-denied /attempt/inputDigest"]);
+  assert.ok(
+    !said.ok &&
+      /has to end; the next run begins on the present text/.test(said.refusals[0]!.message),
   );
+  assert.equal(store.writes, 0);
+  // the same for the profile it began under
+  const other = withAttempt(before, { profileRevision: `sha256:${"0".repeat(64)}` });
+  assert.deepEqual(codes(await requestEffect(portsOn(memoryStore(other), 7), options, ask)), [
+    "grant-denied /attempt/profileRevision",
+  ]);
+  // what leads out beside the end of the run: the text it began on
+  const { acceptance } = before.items["T-1"]!;
+  const back = memoryStore(editItem(edited(before), "T-1", { acceptance }, SRM, at(7)));
+  assert.deepEqual(codes(await requestEffect(portsOn(back, 8), options, ask)), ["ok"]);
 });
 
 test("a cancel that a person asked for is kept when a used grant goes stale", async () => {
