@@ -398,6 +398,22 @@ test("NE17: a run sent after the approval for the same text blocks the activatio
   assert.deepEqual(refusals(at.try("T-1")), ["unsupported-transition /evidence"]);
 });
 
+test("NE17: a lost run blocks the text on every item, and a higher version is the way that works", () => {
+  const at = new Site();
+  const candidate = candidateOf(V2);
+  const first = at.r.candidate(candidate).toGate().candidateSubject().assess("low");
+  first.sent(first.worker, "b-1", [PROMOTION_KINDS.heldOut]).proven().finish().decide();
+  const open = ["unsupported-transition /dispatches"];
+  assert.deepEqual(refusals(first.tryApprove()), open);
+  // the same text on a new item does not help
+  const second = first.twin("T-2", 200).toPass(candidate);
+  assert.deepEqual(refusals(second.tryApprove()), open);
+  const third = second.twin("T-3", 300).toPass(candidateOf(nextOf(BUG, [LINE], 2)));
+  at.r = third.approve();
+  at.activate();
+  assert.equal(present(at.s), "bug-fix@3");
+});
+
 test("NE28: the base moved between approval and activation, also when it came back", () => {
   const at = new Site();
   at.approved(candidateOf(V2));
