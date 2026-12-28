@@ -154,6 +154,12 @@ test("NE27: a withdrawal on another item with this text has to be seen too", () 
   ]);
   r.approve({ given: { ...r.word().given, revocation: last } });
   assert.equal(must(revokeApproval(r.s, word1, LATER)), r.s);
+  // also when it is on the item that had the first one
+  r.s = must(back(r));
+  const third = r.s.events.at(-1)!.seq;
+  const by = (revocation: number) => ({ given: { ...r.word().given, revocation } });
+  assert.deepEqual(refusals(r.tryApprove(by(last))), ["grant-denied /given/revocation"]);
+  assert.ok(r.tryApprove(by(third)).ok);
   // another text was never taken back
   const other = r.twin("T-3", 300).toPass({ ...NEXT, author: "adam" });
   assert.deepEqual(refusals(other.tryApprove()), []);

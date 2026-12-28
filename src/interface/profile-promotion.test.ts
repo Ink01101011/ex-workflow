@@ -4,8 +4,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Digest } from "../common/adlc/types.ts";
 import { recordRepoChange } from "../common/context/repo-change.ts";
+import { PROMOTION_KEY } from "../common/profiles/promotion.ts";
 import { WorkflowError } from "../core/errors.ts";
 import { init } from "../core/methodology.ts";
+import { appendEvent } from "../core/state.ts";
 import { drive } from "../methodologies/drive/index.ts";
 import { methodologyFactory } from "../registry.ts";
 import { PROMOTION_KINDS, promotionOptions, withPromotion } from "./profile-promotion.ts";
@@ -164,6 +166,40 @@ test("NE17: a gate that the policy of the runtime opens around it asks for the l
   const r = ready(kanban, { methodology: around }).proven();
   r.sent(r.worker, "b-1", [PROMOTION_KINDS.heldOut]).finish();
   assert.throws(() => r.decide(), /b-1/);
+});
+
+test("NE17: what the methodology writes after a pass does not hide it", () => {
+  const talks: PromotionSetup["methodology"] = (plain, own) =>
+    withPromotion(
+      {
+        ...plain,
+        afterDecide: (state, entry, _d, by, _n, now) =>
+          appendEvent(state, "item.note", by, { id: entry.item }, now),
+      },
+      own,
+    );
+  const r = ready(kanban, { methodology: talks }).proven();
+  r.sent(r.worker, "b-1", [PROMOTION_KINDS.heldOut]).finish();
+  assert.throws(() => r.decide(), /b-1/);
+});
+
+test("NE9, NE17: with a book that cannot be read no gate opens; an item without a candidate has no looks", () => {
+  const r = ready(kanban).proven().finish();
+  const broken = structuredClone(r.s) as Loose;
+  broken.ext[PROMOTION_KEY].candidates["T-1"][0].by = "somebody";
+  r.s = broken as typeof r.s;
+  assert.throws(
+    () => r.decide(),
+    (e) => code(e) === "gate-unmet" && /cannot be read/.test((e as Error).message),
+  );
+  const text = sha("an ordinary piece of work");
+  const plain = new PromotionRun(kanban, sha).baseline().toGate().candidateSubject(text);
+  for (const kind of KINDS)
+    plain.evidence(kind, kind === PROMOTION_KINDS.review ? AUDITOR : undefined, (e) =>
+      Object.assign(e, { artifactDigest: text }),
+    );
+  plain.assess("low").finish().decide();
+  assert.equal(plain.passed, true);
 });
 
 test("NE15: a site that leaves something out, or has more, is refused", () => {
