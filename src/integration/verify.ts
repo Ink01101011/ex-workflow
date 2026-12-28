@@ -8,9 +8,9 @@ import { runOf } from "../core/items/requeue.ts";
 import { atWork } from "../core/items/running.ts";
 import { waitsSince } from "../core/items/waiting.ts";
 import { stageOf } from "../core/items/stage.ts";
-import { openIteration, resourceCapsFor } from "../core/planner.ts";
+import { openIteration } from "../core/planner.ts";
 import { roleOf } from "../core/roles/lookup.ts";
-import type { Iteration, Methodology, Role, WorkItem, WorkflowState } from "../core/types.ts";
+import type { Iteration, Methodology, WorkItem, WorkflowState } from "../core/types.ts";
 import { independentIn } from "../interface/evidence-independence.ts";
 import { EVIDENCE_KEY, recordDispatch } from "../interface/evidence-state.ts";
 import { readExt } from "../interface/ext.ts";
@@ -44,6 +44,7 @@ import {
   type IntegratedRecord,
   type Refusal,
 } from "./record.ts";
+import { capProblem } from "./role-caps.ts";
 import { updateState } from "./update.ts";
 
 type Ask = { item: string; role: string; by: string };
@@ -103,35 +104,19 @@ function budgetProblems<N extends string>(
   return left.wallclockMs === 0 ? over("the wall-clock budget is spent") : [];
 }
 
-/**
- * The limits of the planner where no iteration has a budget: the places of the stage and those of the
- * role. The item keeps its place in the column; each check that is under way takes one of its role.
- */
+/** The limit of the planner where no iteration has a budget: the places of the stage; its own card has one. */
 function flowProblems<N extends string>(
   state: WorkflowState<N>,
   methodology: Methodology<unknown, N>,
-  record: IntegratedRecord,
   item: WorkItem,
-  role: Role,
 ): Refusal[] {
   const { wipCounts = ["in_progress"], wipLimitOf } = methodology.plannerOptions(state);
   const stage = stageOf(state, item.stage);
-  const checks = openIn(record).filter((a) => a.purpose === "verify");
   const others = Object.values(state.items).filter((i) => i.id !== item.id);
   const taken = others.filter((i) => i.stage === stage.id && wipCounts.includes(i.status)).length;
   const limit = wipLimitOf ? wipLimitOf(stage, item) : stage.wipLimit;
-  if (limit !== undefined && taken >= limit)
-    return over(`stage "${stage.id}" is at its WIP limit of ${limit}`);
-  const classOf = (id: string | undefined) => {
-    const r = id === undefined ? undefined : roleOf(state, id);
-    return r && (r.resourceClass ?? r.id);
-  };
-  const own = classOf(role.id)!;
-  const busy = [...others.filter(atWork), ...checks].filter((x) => classOf(x.role) === own).length;
-  const caps = resourceCapsFor(state);
-  const cap = Object.hasOwn(caps, own) ? caps[own]! : undefined;
-  return cap !== undefined && busy >= cap
-    ? over(`resource class "${own}" is at its cap of ${cap}`)
+  return limit !== undefined && taken >= limit
+    ? over(`stage "${stage.id}" is at its WIP limit of ${limit}`)
     : [];
 }
 
@@ -260,8 +245,10 @@ function decideVerify<N extends string>(
   const iteration = carrierOf(state, item);
   const tooMuch = iteration
     ? budgetProblems(state, setup.methodology, record, iteration, reservation.tokens)
-    : flowProblems(state, setup.methodology, record, item, role);
+    : flowProblems(state, setup.methodology, item);
   if (tooMuch.length) return refusal(tooMuch);
+  const full = capProblem(state, record, role);
+  if (full) return refusal(over(full));
 
   const attempt = {
     ...draft,

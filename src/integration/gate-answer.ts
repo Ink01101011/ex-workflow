@@ -28,8 +28,9 @@ export function approveAtGate<N extends string>(
   { id, by, note }: Word,
   now: Timestamp,
 ): WorkflowState<N> {
-  const at = moveItem(state, itemId, { status: "in_progress" }, "system", now);
-  const item = at.items[itemId]!;
+  // the trial is no run: a recorded move would be one that nobody is known to have done
+  const item = { ...state.items[itemId]!, status: "in_progress" as const };
+  const at = { ...state, items: { ...state.items, [itemId]: item } };
   const as = item.role ?? role;
   const handoff = {
     item: itemId,
