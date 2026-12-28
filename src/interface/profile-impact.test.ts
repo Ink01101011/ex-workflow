@@ -319,6 +319,16 @@ test("PE10: an approval that was taken back is shown, with its position, on ever
   assert.ok(r.tryApprove({ given }).ok);
   const two = r.twin("T-2", 200).candidate(candidateOf(V2));
   assert.deepEqual(must(run(two, shown(two))).revocations, expected);
+  // the last one is the one that a new approval names, whatever the names of the items
+  const early = r.twin("A-1", 300).toPass(candidateOf(V2));
+  early.approve({ given: { ...early.word().given, revocation: seq } });
+  const again = must(promotionBook(early.s)).approvals["A-1"]![0]!.seq;
+  const later = { ...said, item: "A-1", approval: again };
+  early.s = deepFreeze(must(revokeApproval(early.s, later, NOW)));
+  assert.deepEqual(
+    must(run(early, shown(early))).revocations.map((x) => x.item),
+    ["T-1", "A-1"],
+  );
   two.candidate(candidateOf(V3));
   assert.deepEqual(must(run(two, shown(two))).revocations, []);
 });

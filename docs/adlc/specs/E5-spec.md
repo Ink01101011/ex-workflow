@@ -199,7 +199,7 @@ The options are: the three checks at every level, `review: { kind: "candidate-re
 - `given` comes from what the person saw. A candidate that was swapped behind the screen has another digest.
 - `by` is always a person. No role and no capability can approve.
 - An item has any number of approvals while it is not active; the last one counts.
-- When the last one was taken back, `given.revocation` has to be the position of that revocation (`grant-denied` `/given/revocation`). While the last one stands it may be left out, and any other position is refused. The message says who took it back and why, for the person to read.
+- When an approval of this text was taken back, on **any** item, `given.revocation` has to be the position of the last such revocation (`grant-denied` `/given/revocation`). When the last approval of the item itself came after it, it may be left out, and any other position is refused. The message says on which item it was, who took it back and why, and its position, for the person to read. `dryRun` gives them in this order: the last one of `revocations` is the one to name.
 
 **`revokeApproval(state, { item, approval, by, reason }, now)`**: closed input, `item` is a text (`invalid-shape` `/item`: a list of one text is the same key), `by` and `reason` are text a reader sees in full → this revocation is there: the state as it is → `by` is a person: not `human`, `system` or a role (`grant-denied` `/by`) → the item has an approval (`unknown-key` `/item`) → the item was not activated (`unsupported-transition` `/item`: use `rollBack`) → `approval` is the position of the last approval (`stale-evidence` `/approval`) and it was not taken back by somebody else (`unsupported-transition` `/approval`) → write `candidate.revoked`. It asks nothing about the candidate or the site, so it works when everything else is stale. After it `candidateView` says `stale`. Another candidate needs another item, as after any approval.
 
@@ -272,7 +272,7 @@ export interface Impact {
   earlier: { failed: number; rejected: number; ever: { failed: number; rejected: number } };
   /** Runs that ended without a verdict: at this text, and at every other candidate of this id. */
   unclear: { own: number; others: number };
-  /** Approvals of this text that somebody took back (V16), on any item. */
+  /** Approvals of this text that somebody took back (V16), on any item, the last one last. */
   revocations: ({ item: string } & CandidateRevocation)[];
   /** What `standing` would refuse now. */
   problems: Rejection[];
@@ -317,7 +317,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | NE24 | A person rejected it; then the gate opens on the same text, there or on another item; the same text is recorded again | Refused | rejection check | E5-1 `profile-approval`, `profile-candidate` |
 | NE25 | A rework, an edit, `repo.changed` or a config change after the pass; the site pins another harness or drops a host | Refused | stale reports, settings | E5-1 `profile-approval.test.ts` |
 | NE26 | The gate was passed with the plain methodology, by `moveItem`, or under weaker options | Refused | `gate.trusted` with equal settings | E5-1 `profile-approval.test.ts` |
-| NE27 | No approval, or one that was taken back: activation. Taken back by no person, for another approval, twice, or after the activation. Approved again from a screen of before | Refused | approval check, V16 | `profile-versions.test.ts`, `profile-approval-revoke.test.ts` |
+| NE27 | No approval, or one that was taken back: activation. Taken back by no person, for another approval, twice, or after the activation. Approved again from a screen of before, on the same item or on another one with this text | Refused | approval check, V16 | `profile-versions.test.ts`, `profile-approval-revoke.test.ts` |
 | NE28 | **Base moved** between approval and activation; also A, B, A | `stale-evidence` `/base` | base with `since` | E5-2 `profile-versions.test.ts` |
 | NE29 | **Replayed approval**: activation again after a rollback; the approval of one item for another | Unchanged, not active; refused | one act for an item | E5-2 `profile-versions.test.ts` |
 | NE30 | **Two activations at once**: one item twice; two items with one base; each order of the saves | One act | compare-and-swap, `/base` | E5-2 `profile-versions.test.ts` |

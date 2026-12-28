@@ -3,7 +3,12 @@
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
 import type { Checked, RejectionCode, Timestamp } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
-import { PROMOTION_KEY, type CandidateRevocation } from "../common/profiles/promotion.ts";
+import { candidateText } from "../common/profiles/candidate.ts";
+import {
+  PROMOTION_KEY,
+  type CandidateRevocation,
+  type PromotionBook,
+} from "../common/profiles/promotion.ts";
 import { appendEvent } from "../core/state.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { writeExt } from "./ext.ts";
@@ -22,6 +27,19 @@ export interface RevocationInput {
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const no = (code: RejectionCode, path: string, message: string) =>
   refuse<never>([rejection(code, path, message)]);
+
+/** The approvals of a text that were taken back, on every item, the last one last. */
+export function revocationsOf(
+  { candidates, revocations = {} }: PromotionBook,
+  text: string,
+): ({ item: string } & CandidateRevocation)[] {
+  // an item with an approval keeps its candidate, so all of its revocations are of one text
+  const all = Object.entries(revocations).flatMap(([item, own]) => {
+    const said = candidateText(candidates[item]!.at(-1)!);
+    return said.ok && said.value === text ? own.map((r) => ({ item, ...r })) : [];
+  });
+  return all.sort((a, b) => a.seq - b.seq);
+}
 
 /**
  * Records that a person takes the last approval of an item back, before its activation. The same again

@@ -361,6 +361,11 @@ test("NE18: a hand in the same text on another item is one in this candidate", (
   for (const by of ["bringer", "sent", "rita"])
     assert.deepEqual(tried(first, { by }), ["grant-denied /by"], by);
   assert.deepEqual(tried(first), []);
+  // and so is a hand on an earlier item, when the later one is approved
+  const last = second.twin("T-3", 200).toPass(NEXT);
+  for (const by of ["bringer", "sent", "rita"])
+    assert.deepEqual(tried(last, { by }), ["grant-denied /by"], by);
+  assert.deepEqual(tried(last), []);
   // whoever worked on another text has no hand in this one
   const other = passed();
   const adam = other

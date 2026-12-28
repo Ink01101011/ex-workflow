@@ -137,7 +137,7 @@ const word = { item: "T-1", approval, by: "kk", reason: "one case was missed" };
 const revoked = must(revokeApproval(state, word, now)); // save it in place of `state`
 ```
 
-To approve again, show everything again, the withdrawal with it, and add its position as `given.revocation`. After the activation the way back is `rollBack`.
+To approve this text again, on this item or another one, show everything again, the withdrawal with it, and add its position as `given.revocation`: that is `impact.revocations.at(-1)!.seq`. After the activation the way back is `rollBack`.
 
 ## Activate
 

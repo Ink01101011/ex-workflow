@@ -132,6 +132,41 @@ test("NE27: a new approval needs a screen that shows the withdrawal", () => {
   assert.deepEqual(refusals(r.tryApprove(seen(seq))), ["grant-denied /given/revocation"]);
 });
 
+test("NE27: a withdrawal on another item with this text has to be seen too", () => {
+  const r = approved();
+  const word1 = word(r);
+  r.s = must(back(r));
+  const { seq } = r.s.events.at(-1)!;
+  const two = r.twin("T-2", 200).toPass(NEXT);
+  const seen = (revocation: number) => ({ given: { ...two.word().given, revocation } });
+  assert.deepEqual(refusals(two.tryApprove()), ["grant-denied /given/revocation"]);
+  assert.match(messages(two.tryApprove()), new RegExp(`"ann" .*missed.* on item "T-1".*${seq}`));
+  assert.deepEqual(refusals(two.tryApprove(seen(seq - 1))), ["grant-denied /given/revocation"]);
+  two.approve(seen(seq));
+  // it stands, and was given after the withdrawal: a repeated call changes nothing
+  assert.equal(must(two.tryApprove()), two.s);
+  // the last one counts, wherever it was
+  two.s = must(back(two));
+  const last = two.s.events.at(-1)!.seq;
+  r.s = two.s;
+  assert.deepEqual(refusals(r.tryApprove({ given: { ...r.word().given, revocation: seq } })), [
+    "grant-denied /given/revocation",
+  ]);
+  r.approve({ given: { ...r.word().given, revocation: last } });
+  assert.equal(must(revokeApproval(r.s, word1, LATER)), r.s);
+  // another text was never taken back
+  const other = r.twin("T-3", 300).toPass({ ...NEXT, author: "adam" });
+  assert.deepEqual(refusals(other.tryApprove()), []);
+});
+
+test("NE27: an approval of before a withdrawal on another item has not seen it", () => {
+  const r = approved();
+  const two = r.twin("T-2", 200).toPass(NEXT).approve();
+  r.s = two.s;
+  two.s = must(back(r));
+  assert.deepEqual(refusals(two.tryApprove({ by: "ann" })), ["grant-denied /given/revocation"]);
+});
+
 test("NE27: a withdrawal that was never there is not named", () => {
   const r = new PromotionRun(kanban, sha).baseline().toPass(NEXT);
   const given = { ...r.word().given, revocation: 7 };

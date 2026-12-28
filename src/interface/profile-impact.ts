@@ -5,7 +5,7 @@ import { readEvidenceBook, type EvidenceBook } from "../common/adlc/evidence-boo
 import type { Checked, Digest, Rejection, RejectionCode } from "../common/adlc/types.ts";
 import { barredFrom, targetOf } from "../common/profiles/rollback.ts";
 import { candidateText, readCandidate, type Candidate } from "../common/profiles/candidate.ts";
-import { sorted, union } from "../common/profiles/combine.ts";
+import { sorted } from "../common/profiles/combine.ts";
 import {
   guidanceChanges,
   loosenedTo,
@@ -30,7 +30,8 @@ import type { WorkItem, WorkflowState } from "../core/types.ts";
 import { EVIDENCE_KEY } from "./evidence-state.ts";
 import { readExt } from "./ext.ts";
 import { standing } from "./profile-approval.ts";
-import { failedLooks, heldWith, unclearLooks } from "./profile-approval-looks.ts";
+import { revocationsOf } from "./profile-approval-revoke.ts";
+import { failedLooks, unclearLooks } from "./profile-approval-looks.ts";
 import { clashes, promotionBook, recordCandidate, rejectedOn } from "./profile-candidate.ts";
 import { planOf } from "./profile-plan.ts";
 import type { PromotionSite } from "./profile-promotion.ts";
@@ -68,7 +69,7 @@ export interface Impact {
   earlier: Tries & { ever: Tries };
   /** Runs that ended without a verdict: at this text, and at every other candidate of this id. */
   unclear: { own: number; others: number };
-  /** Approvals of this text that somebody took back, on any item. */
+  /** Approvals of this text that somebody took back, on any item, the last one last. */
   revocations: ({ item: string } & CandidateRevocation)[];
   /** What would be refused now. */
   problems: Rejection[];
@@ -359,18 +360,6 @@ function unclearOf(
       others.filter((digest) => !own.includes(digest)),
     ),
   };
-}
-
-function revocationsOf(book: PromotionBook, text: string): Impact["revocations"] {
-  const { revocations = {} } = book;
-  const items = union(
-    heldWith(book, text).map((held) => held.item),
-    [],
-  );
-  // an item with an approval keeps its candidate, so all of them are of this text
-  return items
-    .filter((item) => Object.hasOwn(revocations, item))
-    .flatMap((item) => revocations[item]!.map((r) => ({ item, ...r })));
 }
 
 /** Did a person reject it, or did a look at it fail? For the reader: `standing` decides. */
