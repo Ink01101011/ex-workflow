@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import type { Checked, Digest } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
 import { instructionLine, PROMOTION_KINDS, type Candidate } from "../common/profiles/candidate.ts";
+import { sinceOf } from "../common/profiles/activation.ts";
 import { loosened } from "../common/profiles/loosened.ts";
 import { presentOf, PROMOTION_KEY, type Act } from "../common/profiles/promotion.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
@@ -279,6 +280,7 @@ test("PE7: a withdrawal and a rollback are written when a job cannot be read, an
   const items = { ...good, items: { "T-1": null } } as unknown as State;
   const cases: [unknown, string[], unknown[]][] = [
     [undefined, ["/users"], []],
+    [[{ ...good, items: "" }], ["/users/0"], []],
     [[null, good, plans, items], ["/users/0", "/users/2", "/users/3"], [{ job: 1, item: "T-1" }]],
   ];
   for (const [users, paths, open] of cases) {
@@ -643,6 +645,7 @@ test("NE34: to nothing only when no earlier version is left, with every row and 
   assert.deepEqual(refusals(at.back({ ...none, rows: rows.slice(1) })), ["grant-denied /rows"]);
   at.rolled(none);
   assert.equal(present(at.s), undefined);
+  assert.equal(sinceOf(must(promotionBook(at.s)), "bug-fix"), undefined);
   assert.ok(!at.binding.active.some((ref) => ref.startsWith("bug-fix@")));
   assert.ok(at.binding.profiles.some((p) => p.id === "bug-fix" && p.version === 2));
   // closed, not open: a new item of the class gets no plan

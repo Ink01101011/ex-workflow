@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Checked, Digest } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
+import { PROMOTION_KEY } from "../common/profiles/promotion.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
 import { next as start } from "../core/brief.ts";
 import { moveItem } from "../core/items/move.ts";
@@ -275,6 +276,13 @@ test("PE10: runs that ended without a verdict are counted, at this candidate and
   assert.deepEqual(must(run(two, shown(two))).unclear, { own: 1, others: 5 });
 });
 
+test("PE10: a run at an artifact that two candidates stood for is counted once, for this one", () => {
+  const first = begin().candidate(candidateOf(V2)).toGate().candidateSubject(OTHER);
+  const r = first.twin("T-2", 200).candidate(candidateOf(V3)).toGate().candidateSubject(OTHER);
+  r.ended("b-1", "crashed", { kinds: [CHECKS[0]!] });
+  assert.deepEqual(must(run(r, shown(r))).unclear, { own: 1, others: 0 });
+});
+
 test("PE10: the list of who may not approve says when it is not complete", () => {
   const complete = (i: Checked<Impact>) => must(i).approver.complete;
   const says = (i: Checked<Impact>) => impactView(must(i)).some((l) => l.includes("not complete"));
@@ -477,6 +485,22 @@ test("PE10: the word of the operator stays in the plan that is tried", () => {
   const impact = must(run(begin(), { candidate: candidateOf(V2) }, [user.s]));
   assert.deepEqual(impact.items, [{ job: 0, item: "T-1", more: [], less: [] }]);
   assert.ok(impactView(impact).includes("open items with the same rows: 1"));
+});
+
+test("NE38: a book or a candidate that cannot be read is named by its own path", () => {
+  const r = begin().candidate(candidateOf(V2));
+  const change = { candidate: candidateOf(V2) };
+  const paths = (x: Checked<unknown>) => (x.ok ? [] : x.rejections.map((e) => e.path));
+  for (const key of [PROMOTION_KEY, EVIDENCE_KEY]) {
+    const s = { ...r.s, ext: { ...r.s.ext, [key]: { version: 7 } } } as State;
+    for (const answer of [dryRun(s, change, [], r.site), candidateView(s, r.id, r.site)])
+      assert.ok(paths(answer).length > 0 && !paths(answer).includes("/"), paths(answer).join());
+  }
+  const bad = run(r, { candidate: { ...candidateOf(V2), author: 7 } as never });
+  assert.ok(
+    paths(bad).some((p) => p.endsWith("/author")),
+    paths(bad).join(),
+  );
 });
 
 test("NE38: an evidence book that cannot be read gives no answer", () => {
