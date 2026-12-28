@@ -1,5 +1,5 @@
 // ADLC E5 (ex-workflow #67, docs/adlc/specs/E5-spec.md section 1): the promotion book: candidates,
-// approvals and the acts that say which versions exist and are active. The state file is input like
+// approvals, revocations and the acts that say which versions exist and are active. The state file is input like
 // any other: the book is copied once, checked, compared with the log and played from its first act.
 import { canonicalJson } from "../adlc/canonical.ts";
 import { accept, refuse, rejection } from "../adlc/checked.ts";
@@ -37,6 +37,15 @@ export interface CandidateApproval {
   reason: string;
   /** Exactly the rows that get looser, sorted. */
   rows: string[];
+  seq: number;
+  at: Timestamp;
+}
+/** A person took an approval back. */
+export interface CandidateRevocation {
+  /** Position of the approval. */
+  approval: number;
+  by: string;
+  reason: string;
   seq: number;
   at: Timestamp;
 }
@@ -84,6 +93,8 @@ export interface PromotionBook {
   version: 1;
   candidates: Record<string, CandidateRecord[]>;
   approvals: Record<string, CandidateApproval[]>;
+  /** Only when there is one: a book of before is read and written as it was. */
+  revocations?: Record<string, CandidateRevocation[]>;
   acts: Act[];
 }
 
@@ -117,11 +128,13 @@ export function readPromotionBook(
   if (!isObject(b))
     return refuse([rejection("invalid-shape", "/book", "the promotion book is not an object")]);
   const out: Rejection[] = [];
-  closed(b, ["version", "candidates", "approvals", "acts"], [], "/book", out);
+  closed(b, ["version", "candidates", "approvals", "acts"], ["revocations"], "/book", out);
   if (b.version !== 1)
     out.push(rejection("invalid-shape", "/book/version", "the version of the book is unknown"));
   itemsProblems(b.candidates, "/book/candidates", candidateProblems, out);
   itemsProblems(b.approvals, "/book/approvals", approvalProblems, out);
+  if (Object.hasOwn(b, "revocations"))
+    itemsProblems(b.revocations, "/book/revocations", revocationProblems, out);
   for (const [i, act] of list(b.acts, "/book/acts", out).entries())
     actProblems(act, `/book/acts/${i}`, out);
   if (out.length) return refuse(out);
@@ -186,6 +199,7 @@ interface Played {
 type Entry =
   | { seq: number; path: string; candidate: CandidateRecord; item: string }
   | { seq: number; path: string; approval: CandidateApproval; item: string }
+  | { seq: number; path: string; revocation: CandidateRevocation; item: string }
   | { seq: number; path: string; act: Act };
 
 function entriesOf(book: PromotionBook): Entry[] {
@@ -196,6 +210,10 @@ function entriesOf(book: PromotionBook): Entry[] {
   for (const item of Object.keys(book.approvals))
     for (const [i, approval] of book.approvals[item]!.entries())
       out.push({ seq: approval.seq, path: `/book/approvals/${item}/${i}`, approval, item });
+  const { revocations = {} } = book;
+  for (const item of Object.keys(revocations))
+    for (const [i, revocation] of revocations[item]!.entries())
+      out.push({ seq: revocation.seq, path: `/book/revocations/${item}/${i}`, revocation, item });
   for (const [i, act] of book.acts.entries())
     out.push({ seq: act.seq, path: `/book/acts/${i}`, act });
   // no Array#toSorted: the tests run on Node 18
@@ -207,7 +225,8 @@ function entriesOf(book: PromotionBook): Entry[] {
 function play(book: PromotionBook, out: Rejection[]): Played {
   const now: Played = { stored: new Map(), present: new Map() };
   const latest = new Map<string, CandidateRecord>();
-  const approved = new Map<number, { approval: CandidateApproval; item: string }>();
+  /** The last approval of each item, while nobody took it back. */
+  const approved = new Map<string, CandidateApproval>();
   const active: string[] = [];
   for (const entry of entriesOf(book)) {
     let why: string | undefined;
@@ -222,14 +241,20 @@ function play(book: PromotionBook, out: Rejection[]): Played {
       const of = latest.get(item);
       if (of?.seq !== approval.candidate || !same(of.base, approval.base))
         why = "it is of another candidate than the last one of the item";
-      approved.set(approval.seq, { approval, item });
+      approved.set(item, approval);
+    } else if ("revocation" in entry) {
+      const { revocation, item } = entry;
+      if (active.includes(item)) why = "the item was activated before";
+      else if (approved.get(item)?.seq !== revocation.approval)
+        why = "it is not of the last approval of the item, or that was taken back before";
+      approved.delete(item);
     } else if (entry.act.act === "activate") {
       const { act } = entry;
-      const of = approved.get(act.approval);
+      const of = approved.get(act.item);
       if (active.includes(act.item)) why = "the item was activated before";
-      else if (of?.item !== act.item || of.approval.candidate !== latest.get(act.item)?.seq)
+      else if (of?.seq !== act.approval || of.candidate !== latest.get(act.item)?.seq)
         why = "the item has no such approval";
-      else if (!same(act.version, versionIn(latest.get(act.item)!, of.approval.digest)))
+      else if (!same(act.version, versionIn(latest.get(act.item)!, of.digest)))
         why = "its version is not the one that was approved";
       else why = step(now, act);
       active.push(act.item);
@@ -358,6 +383,13 @@ function approvalProblems(v: Obj, at: string, out: Rejection[]): void {
       out.push(rejection("invalid-shape", `${at}/reports/${i}`, "not the id of a report"));
   wordProblems(v, at, out);
   rowsProblems(v.rows, `${at}/rows`, out);
+  placeProblems(v, at, out);
+}
+
+function revocationProblems(v: Obj, at: string, out: Rejection[]): void {
+  closed(v, ["approval", "by", "reason", "seq", "at"], [], at, out);
+  positionProblems(v.approval, `${at}/approval`, out);
+  wordProblems(v, at, out);
   placeProblems(v, at, out);
 }
 
@@ -490,6 +522,8 @@ function eventOf(entry: Entry): { type: string; payload: unknown } {
     return { type: "candidate.recorded", payload: { item: entry.item, ...entry.candidate } };
   if ("approval" in entry)
     return { type: "candidate.approved", payload: { item: entry.item, ...entry.approval } };
+  if ("revocation" in entry)
+    return { type: "candidate.revoked", payload: { item: entry.item, ...entry.revocation } };
   return { type: `promotion.${entry.act.act}`, payload: entry.act };
 }
 

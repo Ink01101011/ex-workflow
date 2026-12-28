@@ -42,6 +42,7 @@ export {
   type HashedText,
 } from "../interface/profile-candidate.ts";
 export { approveCandidate, type ApprovalInput } from "../interface/profile-approval.ts";
+export { revokeApproval, type RevocationInput } from "../interface/profile-approval-revoke.ts";
 export {
   activateCandidate,
   bindingFor,
@@ -68,6 +69,7 @@ export type {
   Act,
   CandidateApproval,
   CandidateRecord,
+  CandidateRevocation,
   PromotionBook,
   StoredVersion,
   VersionBase,

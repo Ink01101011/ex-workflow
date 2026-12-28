@@ -14,16 +14,17 @@ import {
   PROMOTION_KEY,
   type CandidateApproval,
   type CandidateRecord,
+  type CandidateRevocation,
   type PromotionBook,
 } from "../common/profiles/promotion.ts";
 import { MAX_NAME, MAX_TEXT, quoted, textIssue } from "../common/profiles/text.ts";
-import { isReserved } from "../core/errors.ts";
 import { appendEvent } from "../core/state.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { sameData } from "./config-events.ts";
 import { EVIDENCE_KEY, trustedEvidence } from "./evidence-state.ts";
 import { readExt, writeExt } from "./ext.ts";
 import { failedLooks, heldWith, openLooks } from "./profile-approval-looks.ts";
+import { personIssue } from "./profile-approval-word.ts";
 import { promotionBook, rejectedOn, type HashedText } from "./profile-candidate.ts";
 import { promotionOptions, type PromotionSite } from "./profile-promotion.ts";
 import {
@@ -48,8 +49,11 @@ export interface Standing {
 }
 export interface ApprovalInput {
   item: string;
-  /** The text and the digest that the person was shown. */
-  given: HashedText;
+  /**
+   * The text and the digest that the person was shown, and the position of the revocation when the
+   * approval before was taken back: the person has to see that too.
+   */
+  given: HashedText & { revocation?: number };
   /** The name of a person whom the host has authenticated. */
   by: string;
   reason: string;
@@ -100,6 +104,8 @@ export function standing(
   if (given ? given.text !== text.value : approval?.candidate !== record.seq)
     return no("wrong-artifact", "/subject", "the candidate is another one than the one shown");
   const digest = given ? given.digest : approval!.digest;
+  const taken = given ? undefined : lastRevocation(book, itemId);
+  if (taken && taken.approval === approval!.seq) wrong("grant-denied", "/approval", backBy(taken));
   if (item.status === "dropped")
     wrong("unsupported-transition", "/item/status", `item "${itemId}" is dropped`);
   const rejected = rejectedOn(state, book, text.value);
@@ -151,6 +157,20 @@ export function standing(
   // the reports of the pass are in the entry of the item
   const hands = handsIn(evidence.value.items[itemId]!, author);
   return accept({ book, record, digest, pass: pass.seq, reports: pass.reports, rows, hands });
+}
+
+const lastRevocation = ({ revocations = {} }: PromotionBook, item: string) =>
+  Object.hasOwn(revocations, item) ? revocations[item]!.at(-1) : undefined;
+const backBy = ({ by, reason }: CandidateRevocation): string =>
+  `${quoted(by)} took the approval back: ${quoted(reason)}`;
+
+/** Why the screen that the person saw is from before a revocation, or names one that is not there. */
+function unseen(book: PromotionBook, item: string, revocation: unknown): string | undefined {
+  const last = lastRevocation(book, item);
+  if (last && revocation === last.seq) return undefined;
+  const stands = !last || last.approval !== book.approvals[item]!.at(-1)!.seq;
+  if (stands) return revocation === undefined ? undefined : "there is no such revocation";
+  return `${backBy(last)}. Show everything again, this too, and give its position ${last.seq}`;
 }
 
 /**
@@ -221,14 +241,16 @@ function approve<N extends string>(
   const stands = standing(state, itemId, site, given);
   if (!stands.ok) return stands;
   const { book, record, digest, pass, reports, rows: looser, hands } = stands.value;
+  const old = unseen(book, itemId, given.revocation);
+  if (old !== undefined) return no("grant-denied", "/given/revocation", old);
   const name = textIssue(by, MAX_NAME);
   if (name !== undefined) return no("invalid-shape", "/by", name);
   const why = textIssue(reason, MAX_TEXT);
   if (why !== undefined) return no("invalid-shape", "/reason", why);
   if (typeof now !== "string" || !INSTANT.test(now) || Number.isNaN(Date.parse(now)))
     return no("invalid-shape", "/now", "not a UTC instant");
-  if (isReserved(by) || Object.hasOwn(state.roles, by))
-    return no("grant-denied", "/by", `${quoted(by)} is not the name of a person`);
+  const person = personIssue(state, by);
+  if (person !== undefined) return no("grant-denied", "/by", person);
   if (hands.includes(by))
     return no("grant-denied", "/by", `${quoted(by)} wrote, delivered, checked or reviewed it`);
   if (!Array.isArray(rows)) return no("invalid-shape", "/rows", "not a list of rows");
@@ -249,7 +271,8 @@ function approve<N extends string>(
   };
   const own = Object.hasOwn(book.approvals, itemId) ? book.approvals[itemId]! : [];
   const last = own.at(-1);
-  if (last) {
+  // one that was taken back is given anew
+  if (last && lastRevocation(book, itemId)?.approval !== last.seq) {
     const { seq: _seq, at: _at, ...said } = last;
     if (sameData(said, approval)) return accept(state);
   }

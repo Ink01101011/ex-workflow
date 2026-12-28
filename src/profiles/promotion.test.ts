@@ -257,7 +257,7 @@ for (const when of ["before", "after"] as const)
 test("the examples of the guide run, one after the other, with the entry alone", () => {
   const guide = readFileSync(new URL("../../docs/guide/promotion.md", import.meta.url), "utf8");
   const blocks = [...guide.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]!);
-  assert.equal(blocks.length, 7);
+  assert.equal(blocks.length, 8);
   const named = [...blocks[0]!.matchAll(/^ {2}(?:type )?(\w+),$/gm)].map((m) => m[1]!);
   for (const name of named.filter((n) => /^[a-z]/.test(n))) assert.ok(name in entry, name);
   const flow = flowOf("kanban");
@@ -296,7 +296,7 @@ test("the examples of the guide run, one after the other, with the entry alone",
     step = steps.next(r.s);
   }
   active.push(step.value.binding.active.find((ref: string) => ref.startsWith("bug-fix@")));
-  assert.deepEqual(active, [...Array(5).fill("bug-fix@1"), "bug-fix@2", "bug-fix@1"]);
+  assert.deepEqual(active, [...Array(6).fill("bug-fix@1"), "bug-fix@2", "bug-fix@1"]);
   const { acts } = must(promotionBook(step.value.state));
   assert.deepEqual(
     acts.map((a) => a.act),

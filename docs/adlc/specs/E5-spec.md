@@ -37,6 +37,7 @@ This spec binds units E5-1 and E5-2. Experimental and opt-in. A site without a p
 | V13 | A rollback names the rows that get looser and, when there are any, its person is not the author of the version it goes back to | Else a rollback would be the way round V8. A rollback to a version that is as strict needs only a reason, so it is fast | No check at a rollback; a new held-out run for one |
 | V14 | A withdrawn version stays for the open items that use it; the answer lists them | Ruling 7. A person decides about each: go on, or a new plan | Taking it away: every open item would stop |
 | V15 | A look that is still out blocks the approval and the activation, on any item with this text | The report of a run that ends after the item is closed, or while another subject is recorded, is refused and stored nowhere. Two held-out runs, one of them good, then hide the failed one | Closed items that take reports: the gate has passed, and C5 has no way back. Waiting for a time: a clock is no evidence |
+| V16 | A person can take an approval back until the activation; anyone but a role may, the author too | It only makes things stricter. Whoever approved and then learns more has no other way: the gate is passed, and the next step needs no person (V11). A new approval names the withdrawal, so a screen from before it, or a call that is sent again, brings nothing back | Only the approver: that person may be away. Dropping the item: it is `done` |
 
 **Shortest example that V1 works**: the item `todo` has a recorded candidate (proposed), is worked on (`in_progress`, checks run), waits at the gate (`awaiting_human`), is `done` (gate passed) or `blocked` (`gate.failed`, rejected). Nothing in core learned a new state.
 
@@ -47,7 +48,7 @@ This spec binds units E5-1 and E5-2. Experimental and opt-in. A site without a p
 | waiting for a person | the open gate question | `pending` |
 | rejected | `gate.failed` after the record, or a failed look (V10) | log, evidence book |
 | passed | `gate.trusted` for its digest | log |
-| approved | an approval that still holds | promotion book |
+| approved | an approval that still holds and was not taken back | promotion book |
 | stale | passed or approved, and section 5 finds a problem | derived |
 | active, replaced, rolled back, withdrawn, removed | the acts | promotion book |
 
@@ -101,8 +102,12 @@ export type Act = { seq: number; at: Timestamp } & (
       rows: string[]; withdraw: boolean }
   | { act: "withdraw"; ref: ProfileRef; by: string; reason: string }
   | { act: "remove"; ref: ProfileRef; by: string; reason: string });
+/** `approval` is the position of the approval that is taken back. */
+export interface CandidateRevocation { approval: number; by: string; reason: string; seq: number; at: Timestamp }
 export interface PromotionBook { version: 1; candidates: Record<string, CandidateRecord[]>;
-  approvals: Record<string, CandidateApproval[]>; acts: Act[] }
+  approvals: Record<string, CandidateApproval[]>;
+  /** Only when there is one: a book of before is read and written as it was. */
+  revocations?: Record<string, CandidateRevocation[]>; acts: Act[] }
 ```
 
 `candidateText(record)` is `canonicalJson({ adlc: "candidate", v: 1, base, candidate })`. `versionText(version)` is the same with `adlc: "version"` over `profile`, `checks`, `instructions`; the baseline uses it. The host hashes both and gives `{ text, digest }` as in C5 D25: the engine compares the text with its own.
@@ -118,7 +123,7 @@ export interface PromotionBook { version: 1; candidates: Record<string, Candidat
 | A kind in `checks` that no `check` row of the profile names, that is reserved, or is one of the four kinds of section 4; no digest | `invalid-shape` |
 | An instruction without its `constraint`, a `constraint` that starts with `instruction ` and has no reference, an id twice | `invalid-shape` |
 
-**The reader** `readPromotionBook(value, log)` works as `readPlanBook`: one strict copy, closed keys, order by position, and every record equals the event at its `seq` and every such event has its record. Events: `candidate.recorded`, `candidate.approved`, and `promotion.<act>`. Beyond the shape it refuses acts that cannot follow each other: a first act that is no baseline, a second baseline, a `from` that was not active, a version stored twice, two activations of one item.
+**The reader** `readPromotionBook(value, log)` works as `readPlanBook`: one strict copy, closed keys, order by position, and every record equals the event at its `seq` and every such event has its record. Events: `candidate.recorded`, `candidate.approved`, `candidate.revoked`, and `promotion.<act>`. Beyond the shape it refuses acts that cannot follow each other: a first act that is no baseline, a second baseline, a `from` that was not active, a version stored twice, two activations of one item, an activation whose approval was revoked. It refuses a revocation that is not of the last approval of its item, or that comes a second time or after the activation.
 
 ## 2. Recording (`src/interface/profile-candidate.ts`)
 
@@ -180,6 +185,7 @@ The options are: the three checks at every level, `review: { kind: "candidate-re
 | Its text was not rejected: no `gate.failed` between this record and the next one of its item, on **any** item with the same text | `unsupported-transition` `/candidate` | another candidate |
 | The base of the record is the present version, with the same `since` | `stale-evidence` `/base` | record the candidate again: new text, new evidence |
 | The last `gate.trusted` of the item with a gate of the site and with settings equal to those of `promotionOptions` came after the record. One with other settings confirms nothing and hides nothing | `stale-evidence` `/pass` | pass the gate; when the item is done, a new item |
+| Without `given` (the activation): the last approval of the item was not taken back (V16) | `grant-denied` `/approval` | show the person everything again and approve again |
 | The digest given is that of the text, and the subject of the pass and the present subject have it | `wrong-artifact` `/subject` | record the subject, run again |
 | None of the reports of the pass is stale (`trustedEvidence`) | `stale-evidence` `/evidence` | as for `/pass` |
 | No failed look (V10) at this digest, on any item: evidence of the four kinds that says `failed`, or a run sent for one that ended `failed` | `unsupported-transition` `/evidence` | another candidate |
@@ -191,6 +197,9 @@ The options are: the three checks at every level, `review: { kind: "candidate-re
 - `given` comes from what the person saw. A candidate that was swapped behind the screen has another digest.
 - `by` is always a person. No role and no capability can approve.
 - An item has any number of approvals while it is not active; the last one counts.
+- When the last one was taken back, `given.revocation` has to be the position of that revocation (`grant-denied` `/given/revocation`). While the last one stands it may be left out, and any other position is refused. The message says who took it back and why, for the person to read.
+
+**`revokeApproval(state, { item, approval, by, reason }, now)`**: closed input, `by` and `reason` are text a reader sees in full → this revocation is there: the state as it is → `by` is a person: not `human`, `system` or a role (`grant-denied` `/by`) → the item has an approval (`unknown-key` `/item`) → the item was not activated (`unsupported-transition` `/item`: use `rollBack`) → `approval` is the position of the last approval (`stale-evidence` `/approval`) and it was not taken back by somebody else (`unsupported-transition` `/approval`) → write `candidate.revoked`. It asks nothing about the candidate or the site, so it works when everything else is stale. After it `candidateView` says `stale`. Another candidate needs another item, as after any approval.
 
 ## 6. Acts (`src/interface/profile-versions.ts`)
 
@@ -289,7 +298,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | NE24 | A person rejected it; then the gate opens on the same text, there or on another item; the same text is recorded again | Refused | rejection check | E5-1 `profile-approval`, `profile-candidate` |
 | NE25 | A rework, an edit, `repo.changed` or a config change after the pass; the site pins another harness or drops a host | Refused | stale reports, settings | E5-1 `profile-approval.test.ts` |
 | NE26 | The gate was passed with the plain methodology, by `moveItem`, or under weaker options | Refused | `gate.trusted` with equal settings | E5-1 `profile-approval.test.ts` |
-| NE27 | No approval: activation | Refused | approval check | E5-2 `profile-versions.test.ts` |
+| NE27 | No approval, or one that was taken back: activation. Taken back by no person, for another approval, twice, or after the activation. Approved again from a screen of before | Refused | approval check, V16 | `profile-versions.test.ts`, `profile-approval-revoke.test.ts` |
 | NE28 | **Base moved** between approval and activation; also A, B, A | `stale-evidence` `/base` | base with `since` | E5-2 `profile-versions.test.ts` |
 | NE29 | **Replayed approval**: activation again after a rollback; the approval of one item for another | Unchanged, not active; refused | one act for an item | E5-2 `profile-versions.test.ts` |
 | NE30 | **Two activations at once**: one item twice; two items with one base; each order of the saves | One act | compare-and-swap, `/base` | E5-2 `profile-versions.test.ts` |

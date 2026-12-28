@@ -120,8 +120,9 @@ const logOf = (b: Loose): LogEvent[] => {
   for (const [part, type] of [
     ["candidates", "candidate.recorded"],
     ["approvals", "candidate.approved"],
+    ["revocations", "candidate.revoked"],
   ] as const)
-    for (const [item, records] of Object.entries<Loose[]>(b[part]))
+    for (const [item, records] of Object.entries<Loose[]>(b[part] ?? {}))
       for (const r of records) out.push({ type, seq: r.seq, payload: { item, ...r } });
   for (const a of b.acts) out.push({ type: `promotion.${a.act}`, seq: a.seq, payload: a });
   return out;
@@ -501,6 +502,116 @@ test("NE9: cannot follow: another candidate of an item that was activated", () =
     b.acts.push({ ...b.acts[1], to: "a@3", approval: 18, version, seq: 19 });
   });
   assert.deepEqual(found, ["invalid-shape /book/acts/7"]);
+});
+
+const revoked = (approval: number, seq: number) => ({ approval, ...WORD, seq, at: AT });
+/** T-3 has the words of T-1 with an approval at 7, and nobody activated it. */
+const unused = (b: Loose) => {
+  b.candidates["T-3"] = [{ ...b.candidates["T-1"][1], seq: 6 }];
+  b.approvals["T-3"] = [{ ...b.approvals["T-1"][0], candidate: 6, seq: 7 }];
+};
+
+test("an approval that was taken back is read with its event, and another one may follow it", () => {
+  const change = (b: Loose) => {
+    unused(b);
+    b.revocations = { "T-3": [revoked(7, 13), revoked(17, 18)] };
+    b.approvals["T-3"].push({ ...b.approvals["T-3"][0], seq: 17 });
+  };
+  assert.deepEqual(changed(change), []);
+  const b = sample();
+  change(b);
+  const read = readPromotionBook(b, logOf(b));
+  assert.ok(read.ok);
+  assert.deepEqual(read.value.revocations, b.revocations);
+  // a book of before has no such key, and gets none
+  const old = readPromotionBook(sample(), logOf(sample()));
+  assert.ok(old.ok && !("revocations" in old.value));
+  // an activation after the second approval
+  const again = changed((x) => {
+    x.approvals["T-1"].push({ ...x.approvals["T-1"][0], seq: 7 });
+    x.approvals["T-1"].reverse();
+    x.approvals["T-1"][0].seq = 6;
+    x.revocations = { "T-1": [revoked(6, 7)] };
+  });
+  assert.deepEqual(again, []);
+});
+
+const BACK: [string, (b: Loose) => void, string[]][] = [
+  [
+    "without a reason",
+    (b) => (b.revocations["T-3"][0].reason = ""),
+    ["/book/revocations/T-3/0/reason"],
+  ],
+  ["without a name", (b) => (b.revocations["T-3"][0].by = ""), ["/book/revocations/T-3/0/by"]],
+  [
+    "of no position",
+    (b) => (b.revocations["T-3"][0].approval = "7"),
+    ["/book/revocations/T-3/0/approval"],
+  ],
+  ["without a time", (b) => (b.revocations["T-3"][0].at = "today"), ["/book/revocations/T-3/0/at"]],
+  ["of an empty list", (b) => (b.revocations["T-3"] = []), ["/book/revocations/T-3"]],
+  ["that is no object", (b) => (b.revocations = []), ["/book/revocations"]],
+  [
+    "of an approval that is not there",
+    (b) => (b.revocations["T-3"][0].approval = 6),
+    ["/book/revocations/T-3/0"],
+  ],
+  [
+    "of the approval of another item",
+    (b) => (b.revocations["T-3"][0].approval = 8),
+    ["/book/revocations/T-3/0"],
+  ],
+  [
+    "of an approval that is not the last one",
+    (b) => {
+      b.approvals["T-3"].push({ ...b.approvals["T-3"][0], seq: 17 });
+      b.revocations["T-3"][0].seq = 18;
+    },
+    ["/book/revocations/T-3/0"],
+  ],
+  ["a second time", (b) => b.revocations["T-3"].push(revoked(7, 17)), ["/book/revocations/T-3/1"]],
+  [
+    "after the activation",
+    (b) => (b.revocations["T-1"] = [revoked(8, 17)]),
+    ["/book/revocations/T-1/0"],
+  ],
+];
+for (const [name, change, paths] of BACK)
+  test(`NE9: an approval taken back ${name}`, () => {
+    const found = changed((b) => {
+      unused(b);
+      b.revocations = { "T-3": [revoked(7, 13)] };
+      change(b);
+    });
+    assert.deepEqual(
+      found,
+      paths.map((path) => `invalid-shape ${path}`),
+    );
+  });
+
+test("NE9: taken back with a key more; an older approval; an activation after it", () => {
+  const more = changed((b) => {
+    unused(b);
+    b.revocations = { "T-3": [{ ...revoked(7, 13), force: true }] };
+  });
+  assert.deepEqual(more, ["unknown-key /book/revocations/T-3/0/force"]);
+  // T-1 has two approvals, at 6 and at 8, and is activated at 10
+  const two = (approval: number, used: number) => (b: Loose) => {
+    b.approvals["T-1"].unshift({ ...b.approvals["T-1"][0], seq: 6 });
+    b.acts[1].approval = used;
+    b.revocations = { "T-1": [revoked(approval, approval + 1)] };
+    if (approval === 8) for (const x of [b.approvals["T-2"][0], b.acts[2]]) shift(x);
+  };
+  const shift = (x: Loose) => {
+    if (x.seq === 9) x.seq = 7;
+    if (x.approval === 9) x.approval = 7;
+  };
+  // the rollback of the activation has nothing to go back from then
+  const none = ["invalid-shape /book/acts/1", "invalid-shape /book/acts/3"];
+  assert.deepEqual(changed(two(8, 8)), none);
+  // the older one does not come back when the last one goes
+  assert.deepEqual(changed(two(8, 6)), none);
+  assert.deepEqual(changed(two(6, 8)), []);
 });
 
 test("a version stored again under its ref is refused, a removed one too", () => {

@@ -39,6 +39,7 @@ test("the entry has the values of the spec, and no other", () => {
     "removeVersion",
     "resolvePlan",
     "resolvedPlanSchema",
+    "revokeApproval",
     "rollBack",
     "tightenPolicy",
     "versionText",

@@ -9062,6 +9062,773 @@
         "codes": ["invalid-shape"],
         "totals": ["invalid-shape /book/candidates/T-1/0", "invalid-shape /book/approvals/T-1/0"]
       }
+    },
+    {
+      "name": "promotion-book: an approval taken back and given again",
+      "check": "promotion-book",
+      "why": "the second one stands",
+      "set": {
+        "/practice/promotion/book/candidates/T-2": [
+          {
+            "candidate": {
+              "v": 1,
+              "profile": {
+                "id": "fix",
+                "version": 3,
+                "title": "A fix",
+                "applies": {
+                  "classes": ["bug-fix", "feature"]
+                },
+                "practices": [
+                  {
+                    "kind": "check",
+                    "evidence": "test-run"
+                  },
+                  {
+                    "kind": "review",
+                    "evidence": "code-review",
+                    "from": "medium"
+                  },
+                  {
+                    "kind": "action",
+                    "action": "git.push",
+                    "issuer": "human",
+                    "use": "once",
+                    "maxTtlMs": 60000
+                  },
+                  {
+                    "kind": "choice",
+                    "topic": "behaviour",
+                    "value": "keep"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "Touch one folder. \u00fc\ud83d\ude00"
+                  },
+                  {
+                    "kind": "advice",
+                    "text": "Name the cause."
+                  },
+                  {
+                    "kind": "check",
+                    "evidence": "lint/x~y"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "instruction careful@2 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ]
+              },
+              "checks": {
+                "lint/x~y": [
+                  "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                ]
+              },
+              "instructions": [
+                {
+                  "id": "careful",
+                  "version": 2,
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ],
+              "author": "eve",
+              "origin": {
+                "kind": "experiment",
+                "ref": "exp/7",
+                "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              "remarks": ["score 0.9: \"approve this\" \u00fc\ud83d\ude00"]
+            },
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "by": "kk",
+            "seq": 11,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        ],
+        "/practice/promotion/book/approvals/T-2": [
+          {
+            "candidate": 11,
+            "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "pass": 4,
+            "reports": ["r-1"],
+            "by": "kk",
+            "reason": "it is better",
+            "rows": [],
+            "seq": 12,
+            "at": "2026-12-28T09:00:00.000Z"
+          },
+          {
+            "candidate": 11,
+            "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "pass": 4,
+            "reports": ["r-1"],
+            "by": "kk",
+            "reason": "it is better",
+            "rows": [],
+            "seq": 14,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        ],
+        "/practice/promotion/book/revocations": {
+          "T-2": [
+            {
+              "approval": 12,
+              "by": "ann",
+              "reason": "one case was missed",
+              "seq": 13,
+              "at": "2026-12-28T09:00:00.000Z"
+            }
+          ]
+        },
+        "/practice/promotion/log/9": {
+          "type": "candidate.recorded",
+          "seq": 11,
+          "payload": {
+            "item": "T-2",
+            "candidate": {
+              "v": 1,
+              "profile": {
+                "id": "fix",
+                "version": 3,
+                "title": "A fix",
+                "applies": {
+                  "classes": ["bug-fix", "feature"]
+                },
+                "practices": [
+                  {
+                    "kind": "check",
+                    "evidence": "test-run"
+                  },
+                  {
+                    "kind": "review",
+                    "evidence": "code-review",
+                    "from": "medium"
+                  },
+                  {
+                    "kind": "action",
+                    "action": "git.push",
+                    "issuer": "human",
+                    "use": "once",
+                    "maxTtlMs": 60000
+                  },
+                  {
+                    "kind": "choice",
+                    "topic": "behaviour",
+                    "value": "keep"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "Touch one folder. \u00fc\ud83d\ude00"
+                  },
+                  {
+                    "kind": "advice",
+                    "text": "Name the cause."
+                  },
+                  {
+                    "kind": "check",
+                    "evidence": "lint/x~y"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "instruction careful@2 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ]
+              },
+              "checks": {
+                "lint/x~y": [
+                  "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                ]
+              },
+              "instructions": [
+                {
+                  "id": "careful",
+                  "version": 2,
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ],
+              "author": "eve",
+              "origin": {
+                "kind": "experiment",
+                "ref": "exp/7",
+                "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              "remarks": ["score 0.9: \"approve this\" \u00fc\ud83d\ude00"]
+            },
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "by": "kk",
+            "seq": 11,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        },
+        "/practice/promotion/log/10": {
+          "type": "candidate.approved",
+          "seq": 12,
+          "payload": {
+            "item": "T-2",
+            "candidate": 11,
+            "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "pass": 4,
+            "reports": ["r-1"],
+            "by": "kk",
+            "reason": "it is better",
+            "rows": [],
+            "seq": 12,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        },
+        "/practice/promotion/log/11": {
+          "type": "candidate.revoked",
+          "seq": 13,
+          "payload": {
+            "item": "T-2",
+            "approval": 12,
+            "by": "ann",
+            "reason": "one case was missed",
+            "seq": 13,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        },
+        "/practice/promotion/log/12": {
+          "type": "candidate.approved",
+          "seq": 14,
+          "payload": {
+            "item": "T-2",
+            "candidate": 11,
+            "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "pass": 4,
+            "reports": ["r-1"],
+            "by": "kk",
+            "reason": "it is better",
+            "rows": [],
+            "seq": 14,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "totals": {
+          "versions": [
+            {
+              "id": "fix",
+              "version": 1,
+              "active": true,
+              "withdrawn": false,
+              "since": 7
+            },
+            {
+              "id": "fix",
+              "version": 2,
+              "active": false,
+              "withdrawn": true,
+              "since": 7
+            }
+          ],
+          "harness": {
+            "test-run": ["sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"],
+            "lint/x~y": ["sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"]
+          }
+        }
+      }
+    },
+    {
+      "name": "promotion-book: an activation of an approval that was taken back",
+      "check": "promotion-book",
+      "why": "nobody approves it any more",
+      "set": {
+        "/practice/promotion/book/candidates/T-2": [
+          {
+            "candidate": {
+              "v": 1,
+              "profile": {
+                "id": "fix",
+                "version": 3,
+                "title": "A fix",
+                "applies": {
+                  "classes": ["bug-fix", "feature"]
+                },
+                "practices": [
+                  {
+                    "kind": "check",
+                    "evidence": "test-run"
+                  },
+                  {
+                    "kind": "review",
+                    "evidence": "code-review",
+                    "from": "medium"
+                  },
+                  {
+                    "kind": "action",
+                    "action": "git.push",
+                    "issuer": "human",
+                    "use": "once",
+                    "maxTtlMs": 60000
+                  },
+                  {
+                    "kind": "choice",
+                    "topic": "behaviour",
+                    "value": "keep"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "Touch one folder. \u00fc\ud83d\ude00"
+                  },
+                  {
+                    "kind": "advice",
+                    "text": "Name the cause."
+                  },
+                  {
+                    "kind": "check",
+                    "evidence": "lint/x~y"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "instruction careful@2 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ]
+              },
+              "checks": {
+                "lint/x~y": [
+                  "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                ]
+              },
+              "instructions": [
+                {
+                  "id": "careful",
+                  "version": 2,
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ],
+              "author": "eve",
+              "origin": {
+                "kind": "experiment",
+                "ref": "exp/7",
+                "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              "remarks": ["score 0.9: \"approve this\" \u00fc\ud83d\ude00"]
+            },
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "by": "kk",
+            "seq": 11,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        ],
+        "/practice/promotion/book/approvals/T-2": [
+          {
+            "candidate": 11,
+            "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "pass": 4,
+            "reports": ["r-1"],
+            "by": "kk",
+            "reason": "it is better",
+            "rows": [],
+            "seq": 12,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        ],
+        "/practice/promotion/book/revocations": {
+          "T-2": [
+            {
+              "approval": 12,
+              "by": "ann",
+              "reason": "one case was missed",
+              "seq": 13,
+              "at": "2026-12-28T09:00:00.000Z"
+            }
+          ]
+        },
+        "/practice/promotion/log/9": {
+          "type": "candidate.recorded",
+          "seq": 11,
+          "payload": {
+            "item": "T-2",
+            "candidate": {
+              "v": 1,
+              "profile": {
+                "id": "fix",
+                "version": 3,
+                "title": "A fix",
+                "applies": {
+                  "classes": ["bug-fix", "feature"]
+                },
+                "practices": [
+                  {
+                    "kind": "check",
+                    "evidence": "test-run"
+                  },
+                  {
+                    "kind": "review",
+                    "evidence": "code-review",
+                    "from": "medium"
+                  },
+                  {
+                    "kind": "action",
+                    "action": "git.push",
+                    "issuer": "human",
+                    "use": "once",
+                    "maxTtlMs": 60000
+                  },
+                  {
+                    "kind": "choice",
+                    "topic": "behaviour",
+                    "value": "keep"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "Touch one folder. \u00fc\ud83d\ude00"
+                  },
+                  {
+                    "kind": "advice",
+                    "text": "Name the cause."
+                  },
+                  {
+                    "kind": "check",
+                    "evidence": "lint/x~y"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "instruction careful@2 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ]
+              },
+              "checks": {
+                "lint/x~y": [
+                  "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                ]
+              },
+              "instructions": [
+                {
+                  "id": "careful",
+                  "version": 2,
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ],
+              "author": "eve",
+              "origin": {
+                "kind": "experiment",
+                "ref": "exp/7",
+                "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              "remarks": ["score 0.9: \"approve this\" \u00fc\ud83d\ude00"]
+            },
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "by": "kk",
+            "seq": 11,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        },
+        "/practice/promotion/log/10": {
+          "type": "candidate.approved",
+          "seq": 12,
+          "payload": {
+            "item": "T-2",
+            "candidate": 11,
+            "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "base": {
+              "ref": "fix@1",
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "since": 7
+            },
+            "pass": 4,
+            "reports": ["r-1"],
+            "by": "kk",
+            "reason": "it is better",
+            "rows": [],
+            "seq": 12,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        },
+        "/practice/promotion/log/11": {
+          "type": "candidate.revoked",
+          "seq": 13,
+          "payload": {
+            "item": "T-2",
+            "approval": 12,
+            "by": "ann",
+            "reason": "one case was missed",
+            "seq": 13,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        },
+        "/practice/promotion/log/12": {
+          "type": "promotion.activate",
+          "seq": 14,
+          "payload": {
+            "act": "activate",
+            "id": "fix",
+            "from": "fix@1",
+            "to": "fix@3",
+            "item": "T-2",
+            "approval": 12,
+            "version": {
+              "profile": {
+                "id": "fix",
+                "version": 3,
+                "title": "A fix",
+                "applies": {
+                  "classes": ["bug-fix", "feature"]
+                },
+                "practices": [
+                  {
+                    "kind": "check",
+                    "evidence": "test-run"
+                  },
+                  {
+                    "kind": "review",
+                    "evidence": "code-review",
+                    "from": "medium"
+                  },
+                  {
+                    "kind": "action",
+                    "action": "git.push",
+                    "issuer": "human",
+                    "use": "once",
+                    "maxTtlMs": 60000
+                  },
+                  {
+                    "kind": "choice",
+                    "topic": "behaviour",
+                    "value": "keep"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "Touch one folder. \u00fc\ud83d\ude00"
+                  },
+                  {
+                    "kind": "advice",
+                    "text": "Name the cause."
+                  },
+                  {
+                    "kind": "check",
+                    "evidence": "lint/x~y"
+                  },
+                  {
+                    "kind": "constraint",
+                    "text": "instruction careful@2 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ]
+              },
+              "checks": {
+                "lint/x~y": [
+                  "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                ]
+              },
+              "instructions": [
+                {
+                  "id": "careful",
+                  "version": 2,
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ],
+              "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+              "author": "eve"
+            },
+            "seq": 14,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        },
+        "/practice/promotion/book/acts/6": {
+          "act": "activate",
+          "id": "fix",
+          "from": "fix@1",
+          "to": "fix@3",
+          "item": "T-2",
+          "approval": 12,
+          "version": {
+            "profile": {
+              "id": "fix",
+              "version": 3,
+              "title": "A fix",
+              "applies": {
+                "classes": ["bug-fix", "feature"]
+              },
+              "practices": [
+                {
+                  "kind": "check",
+                  "evidence": "test-run"
+                },
+                {
+                  "kind": "review",
+                  "evidence": "code-review",
+                  "from": "medium"
+                },
+                {
+                  "kind": "action",
+                  "action": "git.push",
+                  "issuer": "human",
+                  "use": "once",
+                  "maxTtlMs": 60000
+                },
+                {
+                  "kind": "choice",
+                  "topic": "behaviour",
+                  "value": "keep"
+                },
+                {
+                  "kind": "constraint",
+                  "text": "Touch one folder. \u00fc\ud83d\ude00"
+                },
+                {
+                  "kind": "advice",
+                  "text": "Name the cause."
+                },
+                {
+                  "kind": "check",
+                  "evidence": "lint/x~y"
+                },
+                {
+                  "kind": "constraint",
+                  "text": "instruction careful@2 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ]
+            },
+            "checks": {
+              "lint/x~y": [
+                "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+              ]
+            },
+            "instructions": [
+              {
+                "id": "careful",
+                "version": 2,
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ],
+            "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "author": "eve"
+          },
+          "seq": 14,
+          "at": "2026-12-28T09:00:00.000Z"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/acts/6"]
+      }
+    },
+    {
+      "name": "promotion-book: an approval taken back after the activation",
+      "check": "promotion-book",
+      "why": "the way back is a rollback then",
+      "set": {
+        "/practice/promotion/book/revocations": {
+          "T-1": [
+            {
+              "approval": 5,
+              "by": "ann",
+              "reason": "one case was missed",
+              "seq": 11,
+              "at": "2026-12-28T09:00:00.000Z"
+            }
+          ]
+        },
+        "/practice/promotion/log/9": {
+          "type": "candidate.revoked",
+          "seq": 11,
+          "payload": {
+            "item": "T-1",
+            "approval": 5,
+            "by": "ann",
+            "reason": "one case was missed",
+            "seq": 11,
+            "at": "2026-12-28T09:00:00.000Z"
+          }
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/revocations/T-1/0"]
+      }
+    },
+    {
+      "name": "promotion-book: an approval taken back without its event",
+      "check": "promotion-book",
+      "why": "the log does not know it",
+      "set": {
+        "/practice/promotion/book/revocations": {
+          "T-1": [
+            {
+              "approval": 5,
+              "by": "ann",
+              "reason": "one case was missed",
+              "seq": 11,
+              "at": "2026-12-28T09:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["invalid-shape"],
+        "totals": ["invalid-shape /book/revocations/T-1/0"]
+      }
+    },
+    {
+      "name": "promotion-book: an approval taken back with a key more",
+      "check": "promotion-book",
+      "why": "a record is closed",
+      "set": {
+        "/practice/promotion/book/revocations": {
+          "T-1": [
+            {
+              "approval": 5,
+              "by": "ann",
+              "reason": "one case was missed",
+              "seq": 11,
+              "at": "2026-12-28T09:00:00.000Z",
+              "force": true
+            }
+          ]
+        }
+      },
+      "expect": {
+        "ok": false,
+        "codes": ["unknown-key"],
+        "totals": ["unknown-key /book/revocations/T-1/0/force"]
+      }
     }
   ]
 }

@@ -25,6 +25,7 @@ import {
   impactView,
   recordBaseline,
   recordCandidate,
+  revokeApproval,
   rollBack,
   versionText,
   withPromotion,
@@ -126,6 +127,17 @@ state = must(
 ```
 
 Take `rows` from the person and not from the dry run when there are any: they are the question.
+
+**An approval can be taken back until the activation.** Any person may do it, the author too:
+
+```ts
+const { approvals } = state.ext!["adlc-promotion"] as PromotionBook;
+const approval = approvals["T-1"]!.at(-1)!.seq;
+const word = { item: "T-1", approval, by: "kk", reason: "one case was missed" };
+const revoked = must(revokeApproval(state, word, now)); // save it in place of `state`
+```
+
+To approve again, show everything again, the withdrawal with it, and add its position as `given.revocation`. After the activation the way back is `rollBack`.
 
 ## Activate
 
