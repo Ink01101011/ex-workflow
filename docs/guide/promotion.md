@@ -91,6 +91,8 @@ The item now goes through the job like any other. Its artifact is the text of th
 
 **One failed look ends a candidate.** Trying again until it passes would make the held-out set worthless. A crash or an `inconclusive` run is no verdict and may run again. So set `kindsFor` in the options of the runtime for a promotion job: a run that was sent without `kinds` and ends `failed` counts against all four.
 
+**A run that is still out blocks too.** When a run was sent for one of the four kinds and its end is not stored, the approval and the activation are refused with `/dispatches`: its report could be the failed one. Wait for every run, or store that it crashed or was cancelled, *before* the gate is passed. A closed item takes no report any more; then the way is another candidate on a new item.
+
 ## Look, then approve
 
 `users` are the states of all ordinary jobs of the site. The dry run writes nothing.

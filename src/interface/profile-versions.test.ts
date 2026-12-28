@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Checked, Digest } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
-import { instructionLine, type Candidate } from "../common/profiles/candidate.ts";
+import { instructionLine, PROMOTION_KINDS, type Candidate } from "../common/profiles/candidate.ts";
 import { loosened } from "../common/profiles/loosened.ts";
 import { presentOf, PROMOTION_KEY, type Act } from "../common/profiles/promotion.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
@@ -296,6 +296,22 @@ test("NE27: an approval of another pass or of other rows is none", () => {
     at.s = s;
     assert.deepEqual(refusals(at.try()), expected, JSON.stringify(change));
   }
+});
+
+test("NE17: a run sent after the approval for the same text blocks the activation until its end is stored", () => {
+  const at = new Site();
+  at.approved(candidateOf(V2));
+  const second = at.r.twin("T-2", 100).candidate(candidateOf(V2)).toGate().candidateSubject();
+  const kinds = [PROMOTION_KINDS.heldOut];
+  second.sent(second.worker, "b-1", kinds);
+  at.r = second;
+  assert.deepEqual(refusals(at.try("T-1")), ["unsupported-transition /dispatches"]);
+  const open = at.s;
+  second.ended("b-1", "crashed", { kinds });
+  assert.deepEqual(refusals(at.try("T-1")), []);
+  at.s = open;
+  second.ended("b-1", "failed", { kinds, result: "failed" });
+  assert.deepEqual(refusals(at.try("T-1")), ["unsupported-transition /evidence"]);
 });
 
 test("NE28: the base moved between approval and activation, also when it came back", () => {

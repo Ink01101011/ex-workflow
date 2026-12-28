@@ -2,11 +2,7 @@
 // its gate was passed. The approval names the evidence that opened the gate and judges none of it
 // again; what it stands on is asked here, and asked once more when the version is activated.
 import { accept, refuse, rejection } from "../common/adlc/checked.ts";
-import {
-  readEvidenceBook,
-  type EvidenceBook,
-  type ItemEvidence,
-} from "../common/adlc/evidence-book.ts";
+import { readEvidenceBook, type ItemEvidence } from "../common/adlc/evidence-book.ts";
 import type { Checked, Digest, Rejection, RejectionCode, Timestamp } from "../common/adlc/types.ts";
 import { deepFreeze } from "../common/deep-freeze.ts";
 import { candidateText, PROMOTION_KINDS } from "../common/profiles/candidate.ts";
@@ -27,6 +23,7 @@ import type { WorkflowState } from "../core/types.ts";
 import { sameData } from "./config-events.ts";
 import { EVIDENCE_KEY, trustedEvidence } from "./evidence-state.ts";
 import { readExt, writeExt } from "./ext.ts";
+import { failedLooks, heldWith, openLooks } from "./profile-approval-looks.ts";
 import { promotionBook, rejectedOn, type HashedText } from "./profile-candidate.ts";
 import { promotionOptions, type PromotionSite } from "./profile-promotion.ts";
 import {
@@ -61,7 +58,6 @@ export interface ApprovalInput {
 }
 
 type State = WorkflowState<string>;
-const KINDS: readonly string[] = Object.values(PROMOTION_KINDS);
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const no = (code: RejectionCode, path: string, message: string) =>
   refuse<never>([rejection(code, path, message)]);
@@ -116,6 +112,12 @@ export function standing(
     wrong("stale-evidence", "/base", "another version became active: record the candidate again");
   for (const why of failedLooks(evidence.value, digest))
     wrong("unsupported-transition", "/evidence", `${why}: one failed look ends a candidate`);
+  for (const why of openLooks(state, evidence.value, heldWith(book, text.value)))
+    wrong(
+      "unsupported-transition",
+      "/dispatches",
+      `${why}: record how it ended while the item is open, or bring another candidate on a new item`,
+    );
 
   const pass = passOf(state, itemId, record, settings);
   if (!pass) {
@@ -174,27 +176,6 @@ function passOf(
     return { seq: event.seq, gate, reports: reports as string[], artifact };
   }
   return undefined;
-}
-
-/**
- * The runs that said no to this artifact, on any item, whatever came after them (V10). A crash, a
- * timeout and `inconclusive` say nothing. Nobody knows what a run without `kinds` was sent for, so
- * it was sent for each kind.
- */
-function failedLooks({ items }: EvidenceBook, digest: Digest): string[] {
-  const out: string[] = [];
-  for (const [item, { dispatches, reports }] of Object.entries(items))
-    for (const report of reports) {
-      if (report.artifactDigest !== digest) continue;
-      const kinds = dispatches.find((d) => d.id === report.id)?.kinds;
-      const said = report.evidence.filter((e) => e.result === "failed").map((e) => e.kind);
-      // evidence can say succeeded inside a run that failed
-      const ended = report.outcome === "failed";
-      for (const kind of KINDS)
-        if (said.includes(kind) || (ended && (kinds === undefined || kinds.includes(kind))))
-          out.push(`"${kind}" failed in run "${report.id}" on item "${item}"`);
-    }
-  return out;
 }
 
 /**

@@ -36,6 +36,7 @@ This spec binds units E5-1 and E5-2. Experimental and opt-in. A site without a p
 | V12 | The act in the state is the truth; the binding at the host is a copy with a `revision` | State first: a death after the write loses nothing | Storing the binding first |
 | V13 | A rollback names the rows that get looser and, when there are any, its person is not the author of the version it goes back to | Else a rollback would be the way round V8. A rollback to a version that is as strict needs only a reason, so it is fast | No check at a rollback; a new held-out run for one |
 | V14 | A withdrawn version stays for the open items that use it; the answer lists them | Ruling 7. A person decides about each: go on, or a new plan | Taking it away: every open item would stop |
+| V15 | A look that is still out blocks the approval and the activation, on any item with this text | The report of a run that ends after the item is closed, or while another subject is recorded, is refused and stored nowhere. Two held-out runs, one of them good, then hide the failed one | Closed items that take reports: the gate has passed, and C5 has no way back. Waiting for a time: a clock is no evidence |
 
 **Shortest example that V1 works**: the item `todo` has a recorded candidate (proposed), is worked on (`in_progress`, checks run), waits at the gate (`awaiting_human`), is `done` (gate passed) or `blocked` (`gate.failed`, rejected). Nothing in core learned a new state.
 
@@ -182,6 +183,7 @@ The options are: the three checks at every level, `review: { kind: "candidate-re
 | The digest given is that of the text, and the subject of the pass and the present subject have it | `wrong-artifact` `/subject` | record the subject, run again |
 | None of the reports of the pass is stale (`trustedEvidence`) | `stale-evidence` `/evidence` | as for `/pass` |
 | No failed look (V10) at this digest, on any item: evidence of the four kinds that says `failed`, or a run sent for one that ended `failed` | `unsupported-transition` `/evidence` | another candidate |
+| No look is still out (V15): each dispatch made while an item had a candidate with this text, on **any** item, whose `kinds` name one of the four kinds, has a stored report. One without `kinds` may also have handed in its work: a hand-in (`item.completed`) ends the first run that its role was sent into since the hand-in before, and no other one | `unsupported-transition` `/dispatches` | record its end while its item is open; else another candidate on a new item |
 | The actor who reviewed is not `author` | `forged-attestation` `/review` | another reviewer, before the gate |
 
 **`approveCandidate(state, { item, given: { text, digest }, by, reason, rows }, site, now)`**: `standing` → `by` and `reason` are text a reader sees in full → `by` made nothing of it: not `author`, no worker of any dispatch of the item, no deliverer of any subject, no verifier of a report (`grant-denied` `/by`) → `rows` equals `loosened`: a missing row and a row that does not get looser are both refused, and the message names the difference (`grant-denied` `/rows`) → the same approval again returns the state unchanged → write.
@@ -277,7 +279,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | NE14 | A role decides at the gate, at `low` | Refused | `highRisk` | E5-1 `profile-promotion.test.ts` |
 | NE15 | A site without one of the harness lists, hosts or gates; a stage that is not there or has another gate | `invalid-input` | `promotionOptions`, `withPromotion` | E5-1 `profile-promotion.test.ts` |
 | NE16 | A favourable remark, or evidence of kind `score`, beside a failed held-out run | Refused at the gate and at the approval | no field; V10 | E5-1 `profile-approval.test.ts` |
-| NE17 | Held-out failed, then passed on the same candidate; the same on another item with the same text; a run that ended `failed` without evidence | The gate may open; the approval is refused | V10 | E5-1 `profile-approval.test.ts` |
+| NE17 | Held-out failed, then passed on the same candidate; the same on another item with the same text; a run that ended `failed` without evidence; a run that is still out, or whose failed report was refused, when the gate opens, on this item or another one, also through the runtime | The gate may open; the approval and the activation are refused | V10, V15 | `profile-approval.test.ts`, `profile-versions.test.ts`, `src/profiles/promotion.test.ts` |
 | NE18 | **Self-approval**: by the author, a worker, a deliverer or a reviewer of the item | `grant-denied` `/by` | makers | E5-1 `profile-approval.test.ts` |
 | NE19 | The author reviews, under any role | Refused | `/review` | E5-1 `profile-approval.test.ts` |
 | NE20 | **Own held-out set**: the candidate brings a `held-out` harness, or the run used one that the site does not pin | Refused | NE3; pinned harness | E5-1 `profile-approval.test.ts` |
@@ -357,6 +359,8 @@ Lists of needs. Nobody's format is guessed here.
 - `loosened` compares versions of one profile. That a rule is right, or that a new check is as strong, a person says.
 - Naming rows shows what gets looser against the present version only. Ten small steps are ten approvals.
 - A withdrawn version goes on in open items until a person plans them again (V14).
+- A refused report leaves no trace in the evidence book. The engine sees only that a run was sent and has no stored end, not what it said. A run that the host never recorded as sent is not seen at all.
+- The end of a run that only the runtime knows (`attempts` in its own record: lost, or its evidence was refused) is no stored end here: nobody knows what that run saw. A run without `kinds` is the exception: the runtime hands in for it.
 - After an item is done nothing can be verified again. When its evidence gets stale before the approval or the activation, a new item is needed.
 - Whoever can write the state can write an approval (C5 section 11).
 - Where the profile files lie, and how a change reaches a repository, is the host's. The engine writes no file.

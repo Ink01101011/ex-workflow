@@ -164,6 +164,122 @@ test("NE17: a failed look on another item with the same text counts, and one at 
   assert.deepEqual(tried(other), []);
 });
 
+const OPEN = "unsupported-transition /dispatches";
+const failure = { kinds: [HELD_OUT], result: "failed" };
+
+test("NE17: a run that is still out when the gate opens blocks, for its failed report is refused then", () => {
+  const r = atGate();
+  r.sent(r.worker, "b-1", [HELD_OUT]);
+  const before = r.s;
+  r.proven().finish().decide();
+  assert.equal(r.item.status, "done");
+  assert.throws(() => r.ended("b-1", "failed", failure), /unsupported-transition/);
+  assert.deepEqual(tried(r), [OPEN]);
+  assert.match(messages(r.tryApprove()), /"run-1\/d-1\/b-1" on item "T-1" .*"held-out"/);
+  assert.match(messages(r.tryApprove()), /record how it ended .* another candidate on a new item/);
+  // in time it is stored, and then it says no itself
+  r.s = before;
+  r.ended("b-1", "failed", failure).proven().finish().decide();
+  assert.deepEqual(tried(r), [FAILED]);
+});
+
+test("NE17: a failed report that came under another subject is stored nowhere, and its run blocks", () => {
+  const r = atGate();
+  r.sent(r.worker, "b-1", [HELD_OUT]).candidateSubject(OTHER);
+  assert.throws(() => r.ended("b-1", "failed", failure), /wrong-artifact/);
+  r.candidateSubject().proven();
+  const open = r.s;
+  r.finish().decide();
+  assert.deepEqual(tried(r), [OPEN]);
+  // the way out while the item is open: its end is recorded, and then it says what it found
+  r.s = open;
+  r.ended("b-1", "failed", failure).finish().decide();
+  assert.deepEqual(tried(r), [FAILED]);
+  r.s = open;
+  r.ended("b-1", "crashed", { kinds: [HELD_OUT] })
+    .finish()
+    .decide();
+  assert.deepEqual(tried(r), []);
+});
+
+test("NE17: each of the four kinds blocks, and a run for other kinds or for none does not", () => {
+  for (const [kinds, expected] of [
+    ...[...CHECKS, PROMOTION_KINDS.review].map((k) => [["notes", k], [OPEN]] as const),
+    [["notes"], []],
+    [[], []],
+  ] as const) {
+    const r = atGate();
+    r.sent(AUDITOR, "b-1", [...kinds]);
+    r.proven().finish().decide();
+    assert.deepEqual(tried(r), expected, kinds.join());
+  }
+});
+
+test("NE17: a run without kinds ends with the work of its item; a second one beside it does not", () => {
+  // the run of the ordinary worker has no report of its own
+  const r = passed();
+  const [ordinary] = r.events("evidence.dispatched");
+  assert.equal(ordinary!.kinds, undefined);
+  assert.ok(!r.events("evidence.accepted").some((e) => e.id === ordinary!.id));
+  assert.deepEqual(tried(r), []);
+
+  for (const flow of FLOWS) {
+    const more = started({}, flow).candidate(NEXT).toGate().candidateSubject().assess("low");
+    const { worker } = more;
+    // the same role again, and a helper: the work that is handed in is not theirs
+    more.proven().sent(worker, "b-1").sent({ role: "assessor", actor: "helper" }, "b-2");
+    more.finish().decide();
+    assert.deepEqual(tried(more), [OPEN, OPEN], flow.name);
+    assert.match(messages(more.tryApprove()), /b-1" [^]*b-2" [^]*for nobody said what/);
+  }
+});
+
+test("NE17: the run of a worker that is not over yet is open", () => {
+  // the item goes on behind this gate
+  const r = started({}, flowOf("experimentation")).toPass(NEXT);
+  assert.deepEqual(tried(r), []);
+  r.next().sent({ role: "builder", actor: "agent-builder" }, "b-1");
+  assert.deepEqual(tried(r), [OPEN]);
+});
+
+test("NE17: a run that is out on another item with the same text blocks, one for another text does not", () => {
+  const first = passed().approve();
+  const sent = (author: string) => {
+    const second = first
+      .twin("T-2", 100)
+      .candidate({ ...NEXT, author })
+      .toGate();
+    second.sent(AUDITOR, "b-1", [HELD_OUT]);
+    return second;
+  };
+  const same = sent("eve");
+  assert.deepEqual(refusals(standing(same.s, "T-1", first.site)), [OPEN]);
+  assert.match(messages(standing(same.s, "T-1", first.site)), /on item "T-2"/);
+  // recorded and not begun: nobody was sent for it
+  const idle = first.twin("T-3", 200).candidate(NEXT);
+  assert.deepEqual(refusals(standing(idle.s, "T-1", first.site)), []);
+  const other = sent("adam");
+  assert.deepEqual(refusals(standing(other.s, "T-1", first.site)), []);
+});
+
+test("NE17: a run belongs to the candidate that the item had when it was sent", () => {
+  const r = started()
+    .candidate({ ...NEXT, author: "adam" })
+    .toGate();
+  r.sent(AUDITOR, "b-1", [HELD_OUT]);
+  r.candidate(NEXT).candidateSubject().assess("low").proven().finish().decide();
+  assert.deepEqual(tried(r), []);
+  const back = started().candidate(NEXT).toGate();
+  back.sent(AUDITOR, "b-1", [HELD_OUT]);
+  back
+    .candidate({ ...NEXT, author: "adam" })
+    .candidate(NEXT)
+    .candidateSubject()
+    .assess("low");
+  back.proven().finish().decide();
+  assert.deepEqual(tried(back), [OPEN]);
+});
+
 test("NE18: who wrote, worked on, delivered or reviewed the candidate cannot approve it", () => {
   const r = passed();
   const worker = r.events("evidence.dispatched")[0]!.worker.actor as string;
