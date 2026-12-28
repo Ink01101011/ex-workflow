@@ -1,0 +1,225 @@
+{
+  "name": "effect-grant-cancelled",
+  "off": "effect-grant",
+  "breaks": "CancelledIsNotUsed",
+  "models": {
+    "Lifecycle.tla": "bb519b4690577556672f9ad6059428ff8ff4f02d6cc629bd1c1ce0899f474dbd",
+    "Broken.tla": "0c7efd377afeb96f3843ed4ea9f8cdf17c9eaabd51ef4b1098224fc3d1529a15",
+    "Lifecycle.cfg": "36803a4fa79f2f94afb0ed0cd1ee65d05a7f51601a0ac63e67a00ef555c4f3af"
+  },
+  "product": {
+    "at": 9,
+    "spec": "C5 section 5: a run that is to stop gets no permit",
+    "says": ["grant-denied /attempt/cancel"],
+    "leaves": {}
+  },
+  "steps": [
+    {
+      "action": "Dispatch",
+      "with": { "r": "r1", "i": "i1", "a": 1, "who": "x" },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "issued",
+            "outcome": "none",
+            "start": "requested",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Decide",
+      "with": { "a": 1, "grant": "start", "word": "issued" },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "issued",
+            "outcome": "none",
+            "start": "issued",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Launch",
+      "with": { "r": "r1", "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Send",
+      "with": { "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 0,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "HostStart",
+      "with": { "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "none",
+            "receipt": false,
+            "charges": 0,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "AskEffect",
+      "with": { "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "requested",
+            "receipt": false,
+            "charges": 0,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Decide",
+      "with": { "a": 1, "grant": "effect", "word": "issued" },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "issued",
+            "receipt": false,
+            "charges": 0,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "Cancel",
+      "with": { "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "issued",
+            "receipt": false,
+            "charges": 0,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    },
+    {
+      "action": "PermitEffect",
+      "with": { "a": 1 },
+      "after": {
+        "items": {
+          "i1": { "status": "in_progress", "stage": "work" },
+          "i2": { "status": "todo", "stage": "work" }
+        },
+        "attempts": [
+          {
+            "state": "running",
+            "outcome": "none",
+            "start": "consumed",
+            "effect": "consumed",
+            "receipt": false,
+            "charges": 0,
+            "begun": 1,
+            "effects": 0,
+            "acked": false
+          }
+        ]
+      }
+    }
+  ]
+}

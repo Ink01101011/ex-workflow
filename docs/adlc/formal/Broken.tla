@@ -3,20 +3,35 @@
 (* by `Off`, and what leads TLC to the counterexample that is worth a test. *)
 EXTENDS Lifecycle
 
-\* It does not read the note `bad`: a revoked grant is seen to be used.
-RevokedStaysRevoked ==
+\* Each is about one reason why a grant that was given may not be used; Lifecycle has all three. Alone, one
+\* leads TLC to the counterexample with that reason, for the shortest of StartHasWord has no answer at all.
+Used(a, grant) == att[a][grant] # "consumed" /\ att'[a][grant] = "consumed"
+RevokedIsNotUsed ==
+  [][\A a \in Attempts, grant \in {"start", "effect"} : Used(a, grant) => att[a][grant] # "revoked"]_vars
+OldTextIsNotUsed ==
   [][\A a \in Attempts, grant \in {"start", "effect"} :
-       att[a][grant] = "revoked" => att'[a][grant] = "revoked"]_vars
+       (Used(a, grant) /\ att[a][grant] = "issued") => item[att[a].item].spec = att[a].spec]_vars
+CancelledIsNotUsed ==
+  [][\A a \in Attempts, grant \in {"start", "effect"} :
+       (Used(a, grant) /\ att[a][grant] = "issued") => ~att[a].cancel]_vars
 
-\* These two leave steps out and add none: what is found with them, Lifecycle has too.
-\* The text stays, and another commit comes only when the item waits at its gate.
+\* These leave steps out and add none: what is found with them, Lifecycle has too.
+\* Only a grant that was given is revoked, not a question that is open.
+RevokesWhatWasGiven ==
+  \A a \in Attempts, grant \in {"start", "effect"} :
+    (att[a][grant] # "revoked" /\ att'[a][grant] = "revoked") => att[a][grant] = "issued"
+
+\* A person says yes before a cancel, not after it: the code takes no yes then.
+YesBeforeTheCancel ==
+  \A a \in Attempts : (att[a].effect = "requested" /\ att'[a].effect = "issued") => ~att[a].cancel
+
+\* The item changes only when it waits at its gate: the text, or the commit.
+NewTextAtTheGate ==
+  \A i \in Items :
+    /\ item'[i].spec # item[i].spec => item[i].stage = "gate"
+    /\ item'[i].subject # item[i].subject => item[i].stage = "work"
 NewCommitAtTheGate ==
   \A i \in Items :
     /\ item'[i].spec = item[i].spec
     /\ item'[i].subject # item[i].subject => item[i].stage # "review"
-
-\* What waits at its gate is not changed any more, so evidence is old before it is given.
-ChangesInReview ==
-  \A i \in Items :
-    item[i].stage = "gate" => item'[i].spec = item[i].spec /\ item'[i].subject = item[i].subject
 =============================================================================

@@ -37,7 +37,6 @@ import {
   type Hold,
 } from "../src/integration/record.ts";
 import { recoverIntegrated } from "../src/integration/recover.ts";
-import { endUnstarted } from "../src/integration/unstarted.ts";
 import { updateState } from "../src/integration/update.ts";
 import { authorizationsOf } from "../src/interface/authorization-current.ts";
 import { scrum } from "../src/methodologies/scrum/index.ts";
@@ -327,16 +326,14 @@ function player({ off, steps }: Fixture) {
       assert.equal(answer.kind, "never-started");
     },
     async EndUnstarted({ r, a }) {
-      const hold = holdOf(r, a);
       // whether it never started is decided from what the host says
-      if (off === "seal") return observeAttempt(ports, options, hold);
-      const end = { outcome: "never-started" as const, why: "never started", ask: false };
-      return updateState(store, (s) => endUnstarted(s, hold.attemptId, hold, end, h.clock.now()));
+      return observeAttempt(ports, options, holdOf(r, a));
     },
     async EndUnknown({ r, a }) {
       for (const wait of [10_000, 0]) {
         h.failNext("status", "before");
         const answer = await observeAttempt(ports, options, holdOf(r, a));
+        if (answer.ok && answer.value === "let-go") return answer;
         assert.deepEqual(answer, { ok: true, value: wait ? "waiting" : "ended" });
         h.clock.advance(wait);
       }
@@ -426,6 +423,8 @@ function player({ off, steps }: Fixture) {
     const s = await load();
     if (answer && !answer.ok)
       return answer.refusals.map((x) => `${x.code} ${x.path}: ${x.message}`);
+    // the runner does not hold the attempt any more, and leaves it alone
+    if (answer?.value === "let-go") return ["let-go"];
     const old = listOf(from);
     const why = listOf(s).flatMap((x, k) => (x.why && x.why !== old[k]?.why ? [x.why] : []));
     const denied = s.events
@@ -477,13 +476,13 @@ for (const name of NAMES)
       const says = await p.step(step);
       before = closed(await p.view());
       assert.deepEqual(before, closed(step.after, Object.keys(before.items)), label);
-      const mayEnd = ["Cancel", "EndUnknown"].includes(step.action);
+      const mayEnd = ["Cancel", "EndUnknown", "EndUnstarted"].includes(step.action);
       assert.ok(mayEnd || !says.length, `${label}: ${says.join("; ")}`);
     }
     const last = steps[product.at - 1]!;
     const says = await p.step(last);
     const now = closed(await p.view());
-    assert.deepEqual(now, leaving(before, product.leaves), product.spec);
+    assert.deepEqual(now, closed(leaving(before, product.leaves)), product.spec);
     assert.equal(says.length, product.says.length, says.join("; "));
     for (const [k, part] of product.says.entries())
       assert.ok(says[k]!.includes(part), `"${says[k]}" does not say "${part}"`);
@@ -577,7 +576,7 @@ const HOLDS =
   "Model checking completed. No error has been found.\n9 states generated, 5 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 3.\n";
 
 test("--broken: ok only when each model is violated by the property of its rule", async () => {
-  const good = await check(violated("Invariant NothingAgainstARule"), 12);
+  const good = await check(violated("Invariant EndedByItsHolder"), 12);
   assert.equal(good.ok, true);
   assert.deepEqual(good.results[0]!.steps, ["EndUnstarted(r1,1)"]);
   for (const [says, code, status] of [
@@ -589,7 +588,7 @@ test("--broken: ok only when each model is violated by the property of its rule"
     assert.deepEqual([bad.ok, bad.results[0]!.status], [false, status]);
   }
   // one that is not violated is enough, and none at all is no answer
-  const both = await check(violated("Invariant NothingAgainstARule"), 12, {
+  const both = await check(violated("Invariant EndedByItsHolder"), 12, {
     names: ["fence", "seal"],
   });
   assert.deepEqual([both.ok, both.results.map((r) => r.ok)], [false, [true, false]]);
@@ -606,7 +605,7 @@ test("--record: writes the counterexample with its command, and the fixture; not
       dirs.map((d) => readdirSync(path.join(record, d))),
       [[], []],
     );
-    await check(violated("Invariant NothingAgainstARule"), 12, { record });
+    await check(violated("Invariant EndedByItsHolder"), 12, { record });
     const text = read(record, dirs[0]!, "fence.txt");
     assert.match(text, /^\$ node scripts\/check-formal\.mjs --broken fence\n/);
     assert.match(text, /Off = \{"fence"\}[^]*Error: Invariant[^]*EndUnstarted/);

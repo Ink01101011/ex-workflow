@@ -353,6 +353,27 @@ for (const [name, file, from, to, problem] of [
     'Lifecycle.cfg: property "OneStart" is gone',
   ],
   [
+    "a bound that is not in the mapping",
+    `${FORMAL}/Lifecycle.cfg`,
+    "CONSTANTS",
+    "CONSTRAINT NoEffects\nCONSTANTS",
+    'Lifecycle.cfg: constraint "NoEffects" is not in the mapping',
+  ],
+  [
+    "a property that uses what a guard uses",
+    TLA,
+    "att[a].charges <= 1",
+    "att[a].charges <= 1 /\\ SameText(a)",
+    'a safety property uses "SameText" of the protocol',
+  ],
+  [
+    "a guard that reads the notes of the model",
+    TLA,
+    "  /\\ ~att[a].cancel\n",
+    "  /\\ ~att[a].cancel /\\ watch[a].ender = None\n",
+    "a guard may read the notes: /\\ ~att[a].cancel /\\ watch[a].ender = None",
+  ],
+  [
     "a rule that is off in the real configuration",
     `${FORMAL}/Lifecycle.cfg`,
     "Off = {}",
@@ -381,7 +402,11 @@ test("drift: an event with another name", () => {
 
 // ---- the recorded runs ----------------------------------------------
 
-for (const config of ["Lifecycle.cfg", "Retry.cfg", "Ends.cfg"])
+const { configurations, ...lists } = JSON.parse(read(MAPPING));
+for (const [config, { checks, constraints }] of Object.entries<{
+  checks: "properties" | "liveness";
+  constraints: string[];
+}>(configurations))
   test(`the recorded run of ${config} is of the files that are there, and says no more than it may`, () => {
     const { model, ...result } = JSON.parse(
       read(`${FORMAL}/results/${config.replace(".cfg", ".json")}`),
@@ -395,8 +420,6 @@ for (const config of ["Lifecycle.cfg", "Retry.cfg", "Ends.cfg"])
     assert.equal(result.config.sha256, sha(read(`${FORMAL}/${config}`)));
     assert.equal(result.tool.sha256, JSON.parse(read(`${FORMAL}/tool.json`)).sha256);
     assert.equal(result.bounds.Off, "{}");
-    const { properties, liveness } = JSON.parse(read(MAPPING));
-    const expected = config === "Ends.cfg" ? liveness : properties;
-    assert.deepEqual(result.checked, Object.keys(expected));
-    assert.deepEqual(result.constraints, config === "Retry.cfg" ? ["NoEffects"] : []);
+    assert.deepEqual(result.checked, Object.keys(lists[checks]));
+    assert.deepEqual(result.constraints, constraints);
   });

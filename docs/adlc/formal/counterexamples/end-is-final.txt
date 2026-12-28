@@ -14,23 +14,31 @@ CONSTANTS
 INVARIANTS
   TypeOK
   EvidenceBehindSuccess
-  NothingAgainstARule
+  EndedByItsHolder
+  StartHasWord
+  EffectHasWord
   OneStart
   OneEffect
   NoEffectWithoutUse
   StartOnlyAfterLaunch
   OneCharge
+  ChargedMayHaveRun
   NoRetryWithoutAPerson
+  FourthUnstartedAsks
+  RejectedStays
   AcknowledgedIsCommitted
 PROPERTIES
+  CleanSuccess
+  NoUseAfterCancel
   EndIsFinal
 
 Error: Action property EndIsFinal is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
-/\ bad = {}
 /\ att = << [ item |-> None,
      spec |-> 0,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> None,
      actor |-> None,
@@ -38,14 +46,14 @@ State 1: <Initial predicate>
      outcome |-> "none",
      token |-> 0,
      start |-> "none",
-     effect |-> "none",
-     cancel |-> FALSE,
      receipt |-> FALSE,
      sealed |-> FALSE,
      answer |-> "none",
      charges |-> 0 ],
    [ item |-> None,
      spec |-> 0,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> None,
      actor |-> None,
@@ -53,8 +61,6 @@ State 1: <Initial predicate>
      outcome |-> "none",
      token |-> 0,
      start |-> "none",
-     effect |-> "none",
-     cancel |-> FALSE,
      receipt |-> FALSE,
      sealed |-> FALSE,
      answer |-> "none",
@@ -74,28 +80,36 @@ State 1: <Initial predicate>
      acked |-> FALSE ] >>
 /\ item = ( i1 :>
       [ spec |-> 1,
-        subject |-> 0,
         stage |-> "work",
+        subject |-> 0,
         status |-> "todo",
-        author |-> None,
         evidence |->
             [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
         asked |-> 0 ] @@
   i2 :>
       [ spec |-> 1,
-        subject |-> 0,
         stage |-> "work",
+        subject |-> 0,
         status |-> "todo",
-        author |-> None,
         evidence |->
             [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
         asked |-> 0 ] )
+/\ watch = << [ last |-> None,
+     ender |-> None,
+     said |-> [effect |-> 0, start |-> 0],
+     used |-> [effect |-> <<0, 0>>, start |-> <<0, 0>>] ],
+   [ last |-> None,
+     ender |-> None,
+     said |-> [effect |-> 0, start |-> 0],
+     used |-> [effect |-> <<0, 0>>, start |-> <<0, 0>>] ] >>
 /\ hold = (r1 :> <<0, 0>> @@ r2 :> <<0, 0>>)
 /\ order = <<None, None>>
 
-State 2: <Dispatch(r1,i1,1,x) line 109, col 3 to line 119, col 37 of module Lifecycle>
+State 2: <Dispatch(r1,i1,1,x) line 131, col 3 to line 143, col 32 of module Lifecycle>
 /\ att = << [ item |-> i1,
      spec |-> 1,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> "worker",
      actor |-> x,
@@ -103,14 +117,14 @@ State 2: <Dispatch(r1,i1,1,x) line 109, col 3 to line 119, col 37 of module Life
      outcome |-> "none",
      token |-> 0,
      start |-> "requested",
-     effect |-> "none",
-     cancel |-> FALSE,
      receipt |-> FALSE,
      sealed |-> FALSE,
      answer |-> "none",
      charges |-> 0 ],
    [ item |-> None,
      spec |-> 0,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> None,
      actor |-> None,
@@ -118,34 +132,32 @@ State 2: <Dispatch(r1,i1,1,x) line 109, col 3 to line 119, col 37 of module Life
      outcome |-> "none",
      token |-> 0,
      start |-> "none",
-     effect |-> "none",
-     cancel |-> FALSE,
      receipt |-> FALSE,
      sealed |-> FALSE,
      answer |-> "none",
      charges |-> 0 ] >>
 /\ item = ( i1 :>
       [ spec |-> 1,
-        subject |-> 0,
         stage |-> "work",
+        subject |-> 0,
         status |-> "in_progress",
-        author |-> None,
         evidence |->
             [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
         asked |-> 0 ] @@
   i2 :>
       [ spec |-> 1,
-        subject |-> 0,
         stage |-> "work",
+        subject |-> 0,
         status |-> "todo",
-        author |-> None,
         evidence |->
             [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
         asked |-> 0 ] )
 
-State 3: <Decide(1,"start") line 294, col 3 to line 296, col 56 of module Lifecycle>
+State 3: <Decide(1,"start") line 322, col 3 to line 326, col 51 of module Lifecycle>
 /\ att = << [ item |-> i1,
      spec |-> 1,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> "worker",
      actor |-> x,
@@ -153,14 +165,14 @@ State 3: <Decide(1,"start") line 294, col 3 to line 296, col 56 of module Lifecy
      outcome |-> "none",
      token |-> 0,
      start |-> "issued",
-     effect |-> "none",
-     cancel |-> FALSE,
      receipt |-> FALSE,
      sealed |-> FALSE,
      answer |-> "none",
      charges |-> 0 ],
    [ item |-> None,
      spec |-> 0,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> None,
      actor |-> None,
@@ -168,16 +180,24 @@ State 3: <Decide(1,"start") line 294, col 3 to line 296, col 56 of module Lifecy
      outcome |-> "none",
      token |-> 0,
      start |-> "none",
-     effect |-> "none",
-     cancel |-> FALSE,
      receipt |-> FALSE,
      sealed |-> FALSE,
      answer |-> "none",
      charges |-> 0 ] >>
+/\ watch = << [ last |-> None,
+     ender |-> None,
+     said |-> [effect |-> 0, start |-> 1],
+     used |-> [effect |-> <<0, 0>>, start |-> <<0, 0>>] ],
+   [ last |-> None,
+     ender |-> None,
+     said |-> [effect |-> 0, start |-> 0],
+     used |-> [effect |-> <<0, 0>>, start |-> <<0, 0>>] ] >>
 
-State 4: <Launch(r1,1) line 124, col 3 to line 130, col 38 of module Lifecycle>
+State 4: <Launch(r1,1) line 148, col 3 to line 154, col 38 of module Lifecycle>
 /\ att = << [ item |-> i1,
      spec |-> 1,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> "worker",
      actor |-> x,
@@ -185,14 +205,14 @@ State 4: <Launch(r1,1) line 124, col 3 to line 130, col 38 of module Lifecycle>
      outcome |-> "none",
      token |-> 1,
      start |-> "consumed",
-     effect |-> "none",
-     cancel |-> FALSE,
      receipt |-> FALSE,
      sealed |-> FALSE,
      answer |-> "none",
      charges |-> 0 ],
    [ item |-> None,
      spec |-> 0,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> None,
      actor |-> None,
@@ -200,97 +220,22 @@ State 4: <Launch(r1,1) line 124, col 3 to line 130, col 38 of module Lifecycle>
      outcome |-> "none",
      token |-> 0,
      start |-> "none",
-     effect |-> "none",
-     cancel |-> FALSE,
      receipt |-> FALSE,
      sealed |-> FALSE,
      answer |-> "none",
      charges |-> 0 ] >>
+/\ watch = << [ last |-> r1,
+     ender |-> None,
+     said |-> [effect |-> 0, start |-> 1],
+     used |-> [effect |-> <<0, 0>>, start |-> <<1, 1>>] ],
+   [ last |-> None,
+     ender |-> None,
+     said |-> [effect |-> 0, start |-> 0],
+     used |-> [effect |-> <<0, 0>>, start |-> <<0, 0>>] ] >>
 /\ hold = (r1 :> <<1, 0>> @@ r2 :> <<0, 0>>)
 /\ order = <<r1, None>>
 
-State 5: <EndUnknown(r1,1) line 182, col 3 to line 188, col 36 of module Lifecycle>
-/\ att = << [ item |-> i1,
-     spec |-> 1,
-     subject |-> 0,
-     role |-> "worker",
-     actor |-> x,
-     state |-> "ended",
-     outcome |-> "unknown",
-     token |-> 1,
-     start |-> "consumed",
-     effect |-> "none",
-     cancel |-> FALSE,
-     receipt |-> FALSE,
-     sealed |-> FALSE,
-     answer |-> "none",
-     charges |-> 1 ],
-   [ item |-> None,
-     spec |-> 0,
-     subject |-> 0,
-     role |-> None,
-     actor |-> None,
-     state |-> "none",
-     outcome |-> "none",
-     token |-> 0,
-     start |-> "none",
-     effect |-> "none",
-     cancel |-> FALSE,
-     receipt |-> FALSE,
-     sealed |-> FALSE,
-     answer |-> "none",
-     charges |-> 0 ] >>
-/\ trouble = 1
-/\ item = ( i1 :>
-      [ spec |-> 1,
-        subject |-> 0,
-        stage |-> "work",
-        status |-> "awaiting_human",
-        author |-> None,
-        evidence |->
-            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
-        asked |-> 1 ] @@
-  i2 :>
-      [ spec |-> 1,
-        subject |-> 0,
-        stage |-> "work",
-        status |-> "todo",
-        author |-> None,
-        evidence |->
-            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
-        asked |-> 0 ] )
-
-State 6: <SealLate(1) line 221, col 3 to line 224, col 50 of module Lifecycle>
-/\ att = << [ item |-> i1,
-     spec |-> 1,
-     subject |-> 0,
-     role |-> "worker",
-     actor |-> x,
-     state |-> "ended",
-     outcome |-> "unknown",
-     token |-> 1,
-     start |-> "consumed",
-     effect |-> "none",
-     cancel |-> FALSE,
-     receipt |-> FALSE,
-     sealed |-> TRUE,
-     answer |-> "none",
-     charges |-> 0 ],
-   [ item |-> None,
-     spec |-> 0,
-     subject |-> 0,
-     role |-> None,
-     actor |-> None,
-     state |-> "none",
-     outcome |-> "none",
-     token |-> 0,
-     start |-> "none",
-     effect |-> "none",
-     cancel |-> FALSE,
-     receipt |-> FALSE,
-     sealed |-> FALSE,
-     answer |-> "none",
-     charges |-> 0 ] >>
+State 5: <Seal(r1,1) line 193, col 3 to line 195, col 57 of module Lifecycle>
 /\ host = << [ receipt |-> [end |-> "none", trusted |-> FALSE, known |-> FALSE],
      run |-> "sealed",
      sent |-> FALSE,
@@ -304,10 +249,11 @@ State 6: <SealLate(1) line 221, col 3 to line 224, col 50 of module Lifecycle>
      effects |-> 0,
      acked |-> FALSE ] >>
 
-State 7: <EndUnstarted(r1,1) line 172, col 3 to line 178, col 45 of module Lifecycle>
-/\ bad = {}
+State 6: <EndUnstarted(r1,1) line 199, col 3 to line 205, col 45 of module Lifecycle>
 /\ att = << [ item |-> i1,
      spec |-> 1,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> "worker",
      actor |-> x,
@@ -315,14 +261,14 @@ State 7: <EndUnstarted(r1,1) line 172, col 3 to line 178, col 45 of module Lifec
      outcome |-> "never-started",
      token |-> 1,
      start |-> "consumed",
-     effect |-> "none",
-     cancel |-> FALSE,
      receipt |-> FALSE,
-     sealed |-> TRUE,
+     sealed |-> FALSE,
      answer |-> "none",
      charges |-> 0 ],
    [ item |-> None,
      spec |-> 0,
+     cancel |-> FALSE,
+     effect |-> "none",
      subject |-> 0,
      role |-> None,
      actor |-> None,
@@ -330,8 +276,62 @@ State 7: <EndUnstarted(r1,1) line 172, col 3 to line 178, col 45 of module Lifec
      outcome |-> "none",
      token |-> 0,
      start |-> "none",
-     effect |-> "none",
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 0 ] >>
+/\ item = ( i1 :>
+      [ spec |-> 1,
+        stage |-> "work",
+        subject |-> 0,
+        status |-> "todo",
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] @@
+  i2 :>
+      [ spec |-> 1,
+        stage |-> "work",
+        subject |-> 0,
+        status |-> "todo",
+        evidence |->
+            [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
+        asked |-> 0 ] )
+/\ watch = << [ last |-> r1,
+     ender |-> r1,
+     said |-> [effect |-> 0, start |-> 1],
+     used |-> [effect |-> <<0, 0>>, start |-> <<1, 1>>] ],
+   [ last |-> None,
+     ender |-> None,
+     said |-> [effect |-> 0, start |-> 0],
+     used |-> [effect |-> <<0, 0>>, start |-> <<0, 0>>] ] >>
+
+State 7: <EndUnknown(r1,1) line 210, col 3 to line 216, col 36 of module Lifecycle>
+/\ att = << [ item |-> i1,
+     spec |-> 1,
      cancel |-> FALSE,
+     effect |-> "none",
+     subject |-> 0,
+     role |-> "worker",
+     actor |-> x,
+     state |-> "ended",
+     outcome |-> "unknown",
+     token |-> 1,
+     start |-> "consumed",
+     receipt |-> FALSE,
+     sealed |-> FALSE,
+     answer |-> "none",
+     charges |-> 1 ],
+   [ item |-> None,
+     spec |-> 0,
+     cancel |-> FALSE,
+     effect |-> "none",
+     subject |-> 0,
+     role |-> None,
+     actor |-> None,
+     state |-> "none",
+     outcome |-> "none",
+     token |-> 0,
+     start |-> "none",
      receipt |-> FALSE,
      sealed |-> FALSE,
      answer |-> "none",
@@ -351,21 +351,27 @@ State 7: <EndUnstarted(r1,1) line 172, col 3 to line 178, col 45 of module Lifec
      acked |-> FALSE ] >>
 /\ item = ( i1 :>
       [ spec |-> 1,
-        subject |-> 0,
         stage |-> "work",
-        status |-> "todo",
-        author |-> None,
+        subject |-> 0,
+        status |-> "awaiting_human",
         evidence |->
             [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
         asked |-> 1 ] @@
   i2 :>
       [ spec |-> 1,
-        subject |-> 0,
         stage |-> "work",
+        subject |-> 0,
         status |-> "todo",
-        author |-> None,
         evidence |->
             [spec |-> 0, subject |-> 0, trusted |-> FALSE, actor |-> None],
         asked |-> 0 ] )
+/\ watch = << [ last |-> r1,
+     ender |-> r1,
+     said |-> [effect |-> 0, start |-> 1],
+     used |-> [effect |-> <<0, 0>>, start |-> <<1, 1>>] ],
+   [ last |-> None,
+     ender |-> None,
+     said |-> [effect |-> 0, start |-> 0],
+     used |-> [effect |-> <<0, 0>>, start |-> <<0, 0>>] ] >>
 /\ hold = (r1 :> <<1, 0>> @@ r2 :> <<0, 0>>)
 /\ order = <<r1, None>>

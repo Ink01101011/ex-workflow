@@ -13,8 +13,9 @@
 export const BROKEN = {
   "start-grant": {
     off: "start-grant",
-    property: "RevokedStaysRevoked",
-    breaks: "RevokedStaysRevoked",
+    property: "RevokedIsNotUsed",
+    lead: "RevokesWhatWasGiven",
+    breaks: "RevokedIsNotUsed",
     product: {
       step: "Launch",
       spec: "C3 I5, X28: a grant that was revoked while its run is queued starts nothing",
@@ -25,10 +26,25 @@ export const BROKEN = {
       },
     },
   },
+  "start-grant-edited": {
+    off: "start-grant",
+    property: "OldTextIsNotUsed",
+    breaks: "OldTextIsNotUsed",
+    product: {
+      step: "Launch",
+      spec: "C3 I5, X27: a start for the text of before is not made",
+      says: ["grant-denied", "is superseded"],
+      leaves: {
+        items: { i1: { status: "todo" } },
+        attempts: [{ state: "ended", outcome: "denied", start: "superseded" }],
+      },
+    },
+  },
   "effect-grant": {
     off: "effect-grant",
-    property: "RevokedStaysRevoked",
-    breaks: "RevokedStaysRevoked",
+    property: "RevokedIsNotUsed",
+    lead: "RevokesWhatWasGiven",
+    breaks: "RevokedIsNotUsed",
     product: {
       step: "PermitEffect",
       spec: "C3 I5, C5 section 5: a revoke before the use stops the use",
@@ -36,13 +52,36 @@ export const BROKEN = {
       leaves: {},
     },
   },
+  "effect-grant-edited": {
+    off: "effect-grant",
+    property: "OldTextIsNotUsed",
+    breaks: "OldTextIsNotUsed",
+    product: {
+      step: "PermitEffect",
+      spec: "C3 I5, C5 section 5: a yes to the text of before permits nothing",
+      says: ["grant-denied"],
+      leaves: {},
+    },
+  },
+  "effect-grant-cancelled": {
+    off: "effect-grant",
+    property: "CancelledIsNotUsed",
+    lead: "YesBeforeTheCancel",
+    breaks: "CancelledIsNotUsed",
+    product: {
+      step: "PermitEffect",
+      spec: "C5 section 5: a run that is to stop gets no permit",
+      says: ["grant-denied /attempt/cancel"],
+      leaves: {},
+    },
+  },
   fence: {
     off: "fence",
-    breaks: "NothingAgainstARule",
+    breaks: "EndedByItsHolder",
     product: {
       step: "EndUnstarted",
       spec: "C3 I7, X17: after a takeover the old holder ends nothing",
-      says: ["stale-lease /hold"],
+      says: ["let-go"],
       leaves: {},
     },
   },
@@ -96,9 +135,9 @@ export const BROKEN = {
     off: "end-is-final",
     breaks: "EndIsFinal",
     product: {
-      step: "EndUnstarted",
+      step: "EndUnknown",
       spec: "C3 I12: an attempt that has ended gets no other end",
-      says: ["stale-lease /hold"],
+      says: ["let-go"],
       leaves: {},
     },
   },
@@ -150,6 +189,7 @@ export const BROKEN = {
   },
   current: {
     off: "current",
+    lead: "NewTextAtTheGate",
     breaks: "EvidenceBehindSuccess",
     product: {
       step: "ApproveGate",
@@ -160,8 +200,7 @@ export const BROKEN = {
   },
   "current-in-review": {
     off: "current",
-    lead: "ChangesInReview",
-    breaks: "EvidenceBehindSuccess",
+    breaks: "CleanSuccess",
     product: {
       step: "Commit",
       spec: "C3 X22: a report about the text of before is not accepted",

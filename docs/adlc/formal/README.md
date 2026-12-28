@@ -5,7 +5,7 @@
 [C5-spec](../specs/C5-spec.md) sections 3 to 5, not from the code. TLC, a model checker, goes through
 every order of its steps within small bounds.
 
-**What a good result says**: the rules of the model hold within these bounds. It says nothing about the
+**What a good result says**: the properties below hold for the model within these bounds. It says nothing about the
 code itself; the link to the code is the mapping below, and a person has to judge it.
 
 ## Files
@@ -15,6 +15,10 @@ code itself; the link to the code is the mapping below, and a person has to judg
 | `Lifecycle.tla`    | the model, its safety invariants and one liveness property                  |
 | `Lifecycle.cfg`    | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                         |
 | `Retry.cfg`        | 1 item, 3 attempts, no effects: a review that is done again, two retries    |
+| `Effects.cfg`      | 1 item, 3 attempts, 1 runner, an effect in the last attempt only            |
+| `Trouble.cfg`      | 1 item, 2 attempts, 1 actor, 2 troubles                                     |
+| `Runners.cfg`      | the same with 3 runners                                                     |
+| `Unstarted.cfg`    | 5 attempts of 1 item of which none begins: the fourth asks a person         |
 | `Ends.cfg`         | the liveness property, with 1 item and 1 actor                              |
 | `mapping.json`     | each action, variable, state, refusal code and rule, and what it stands for |
 | `drift.mjs`        | compares `mapping.json` with the code, the tests and the model              |
@@ -23,6 +27,9 @@ code itself; the link to the code is the mapping below, and a person has to judg
 | `Broken.tla`       | the same model, with what leads TLC to a longer counterexample              |
 | `broken.mjs`       | the broken models: the rule that is off, what breaks, what the code does    |
 | `counterexamples/` | what TLC found for each broken model, with the command                      |
+
+Each configuration has its own bounds, and together they are not one run with the largest of each:
+nothing is said about, for example, 3 attempts with 2 troubles.
 
 "Trouble" is a crash, a lost run, a host out of reach for too long, a takeover from a live runner, a
 changed spec or a new subject. The bound counts all of them together.
@@ -60,30 +67,53 @@ node scripts/check-formal.mjs --config docs/adlc/formal/Retry.cfg > docs/adlc/fo
 
 TLC 2026.12.27.014309 (release v1.8.0), Eclipse Temurin 25.0.5, 4 workers, 4 GB, on a laptop.
 
-| Configuration   | Bounds                                                         | States     | Distinct  | Depth | Time | Status              |
-| --------------- | -------------------------------------------------------------- | ---------- | --------- | ----- | ---- | ------------------- |
-| `Lifecycle.cfg` | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble            | 20,012,240 | 6,117,008 | 32    | 66 s | holds-within-bounds |
-| `Retry.cfg`     | 1 item, 2 runners, 2 actors, 3 attempts, 1 trouble, no effects | 17,430,035 | 6,476,668 | 33    | 69 s | holds-within-bounds |
-| `Ends.cfg`      | 1 item, 2 runners, 1 actor, 2 attempts, 1 trouble              | 2,618,877  | 1,097,562 | 31    | 56 s | holds-within-bounds |
+| Configuration   | Bounds                                                                       | States     | Distinct  | Depth | Time  | Status              |
+| --------------- | ---------------------------------------------------------------------------- | ---------- | --------- | ----- | ----- | ------------------- |
+| `Lifecycle.cfg` | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                          | 26,426,317 | 8,175,791 | 32    | 104 s | holds-within-bounds |
+| `Retry.cfg`     | 1 item, 2 runners, 2 actors, 3 attempts, 1 trouble, no effects               | 18,554,582 | 6,990,555 | 33    | 99 s  | holds-within-bounds |
+| `Effects.cfg`   | 1 item, 1 runner, 1 actor, 3 attempts, 1 trouble, an effect in the last only | 3,552,503  | 1,379,310 | 37    | 15 s  | holds-within-bounds |
+| `Trouble.cfg`   | 1 item, 2 runners, 1 actor, 2 attempts, 2 troubles                           | 15,081,665 | 5,683,724 | 33    | 56 s  | holds-within-bounds |
+| `Runners.cfg`   | 1 item, 3 runners, 1 actor, 2 attempts, 2 troubles                           | 17,648,969 | 6,669,518 | 33    | 82 s  | holds-within-bounds |
+| `Unstarted.cfg` | 1 item, 1 runner, 1 actor, 5 attempts, 0 trouble, no run begins              | 60,664     | 17,669    | 41    | 1 s   | holds-within-bounds |
+| `Ends.cfg`      | 1 item, 2 runners, 1 actor, 2 attempts, 1 trouble                            | 3,420,200  | 1,461,036 | 31    | 64 s  | holds-within-bounds |
 
-The figures and hashes are in `results/`. Larger bounds were tried and did not end in
-10 minutes, so nothing is said about them: `Retry.cfg` with effects (more than 40 million distinct states),
-also with 1 runner (57 million), and with 2 troubles (55 million). `Retry.cfg` leaves effects out with the
-constraint `NoEffects`, which its result names.
+The figures and hashes are in `results/`. A constraint is part of the bounds: what lies behind it is not
+looked at, and each result names it. Three larger bounds were tried with the model as it was first and did
+not end in 10 minutes, so nothing is said about them: `Retry.cfg` with effects, also with 1 runner, and with
+2 troubles.
 
 ## What is checked
 
-| Property                                     | In words                                                                                                                                                         |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EvidenceBehindSuccess`                      | an item at its gate has evidence that a trusted host attested and that is not the author's; when it is done, the evidence is about the present text and artifact |
-| `NothingAgainstARule`                        | no start and no effect without a grant that is current in the state its write replaces; no end written under an old token                                        |
-| `OneStart`, `OneEffect`                      | one start and one effect for each attempt                                                                                                                        |
-| `NoEffectWithoutUse`, `StartOnlyAfterLaunch` | the intent is stored before the act                                                                                                                              |
-| `OneCharge`                                  | one charge for a run that began, none for one that is known not to have begun                                                                                    |
-| `NoRetryWithoutAPerson`                      | after an unknown, cancelled or not accepted end nothing starts without a person's word                                                                           |
-| `AcknowledgedIsCommitted`                    | a receipt is acknowledged only after it is in the state                                                                                                          |
-| `EndIsFinal`                                 | a finished attempt never changes its end                                                                                                                         |
-| `EveryRunEnds`                               | liveness: a run that was launched does not stay open                                                                                                             |
+| Property                                     | In words                                                                                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `EvidenceBehindSuccess`                      | an item at its gate has evidence that a trusted host attested and whose actor is nobody whose work on it began; when it is done, the evidence is about the present text and artifact |
+| `CleanSuccess`                               | accepted is only a run that completed, with a known end of its effect; a review also is about the text and artifact of that moment                                                   |
+| `EndedByItsHolder`                           | the runner that writes the end is the one that got the lease last                                                                                                                    |
+| `StartHasWord`, `EffectHasWord`              | at the use, a person had said yes to the text that was sent out, had not taken it back, and the item still had that text                                                             |
+| `NoUseAfterCancel`                           | an attempt that is to stop gets no permit for an effect                                                                                                                              |
+| `OneStart`, `OneEffect`                      | one start and one effect for each attempt                                                                                                                                            |
+| `NoEffectWithoutUse`, `StartOnlyAfterLaunch` | the intent is stored before the act                                                                                                                                                  |
+| `OneCharge`, `ChargedMayHaveRun`             | one charge for a run that began, none for one that is known not to have begun                                                                                                        |
+| `NoRetryWithoutAPerson`                      | after an unknown, cancelled or not accepted end, or a cancel of a run that never started, nothing starts without a person's word                                                     |
+| `FourthUnstartedAsks`                        | nor after four attempts in a row that never started                                                                                                                                  |
+| `RejectedStays`                              | nor after a person refused the start                                                                                                                                                 |
+| `AcknowledgedIsCommitted`                    | a receipt is acknowledged only after it is in the state                                                                                                                              |
+| `EndIsFinal`                                 | a finished attempt never changes its end                                                                                                                                             |
+| `EveryRunEnds`                               | liveness: a run that was launched does not stay open                                                                                                                                 |
+
+A property that is true because its own guard is true shows nothing. So the variable `watch` holds what
+happened (who got the lease last, who wrote the end, which text a person said yes to), no guard reads it, and
+no safety property uses a definition that the protocol uses. `drift.mjs` checks both by name.
+
+What the properties do **not** show:
+
+- `OneStart`, `NoEffectWithoutUse` and `StartOnlyAfterLaunch` have no named rule and no broken model. They
+  restate what is assumed of the host and of the order of two writes; they are violated only when that is
+  changed.
+- In some configurations a property has nothing to look at: `EffectHasWord`, `OneEffect`,
+  `NoEffectWithoutUse` and `NoUseAfterCancel` in `Retry.cfg` and `Unstarted.cfg`; `FourthUnstartedAsks`
+  everywhere but in `Unstarted.cfg`. With 1 actor (`Effects.cfg`, `Trouble.cfg`, `Runners.cfg`) no review is
+  independent, so no item reaches its gate.
 
 Only one liveness property is there: liveness needs the space without symmetry, which is up to 8 times
 larger for `Lifecycle.cfg`, so it has bounds of its own. `EveryRunEnds`
@@ -93,19 +123,32 @@ Each rule of the protocol has a name in `Rules`. `Off` leaves rules out, so a br
 changed line of a configuration. With any one of the 13 rules off, TLC finds a violation within the
 bounds of `Lifecycle.cfg`: no rule is there for nothing.
 
-| Rule off                               | What breaks               |
-| -------------------------------------- | ------------------------- |
-| `start-grant`, `effect-grant`, `fence` | `NothingAgainstARule`     |
-| `effect-once`                          | `OneEffect`               |
-| `end-is-final`                         | `EndIsFinal`              |
-| `ack-after-commit`                     | `AcknowledgedIsCommitted` |
-| `ask-after-unknown`, `persons-word`    | `NoRetryWithoutAPerson`   |
-| `seal`, `late-replaces`                | `OneCharge`               |
-| `trusted`, `current`, `independent`    | `EvidenceBehindSuccess`   |
+| Rule off                            | What breaks               |
+| ----------------------------------- | ------------------------- |
+| `start-grant`                       | `StartHasWord`            |
+| `effect-grant`                      | `EffectHasWord`           |
+| `fence`                             | `EndedByItsHolder`        |
+| `effect-once`                       | `OneEffect`               |
+| `end-is-final`                      | `EndIsFinal`              |
+| `ack-after-commit`                  | `AcknowledgedIsCommitted` |
+| `ask-after-unknown`, `persons-word` | `NoRetryWithoutAPerson`   |
+| `seal`, `late-replaces`             | `OneCharge`               |
+| `trusted`, `independent`            | `EvidenceBehindSuccess`   |
+| `current`                           | `CleanSuccess`            |
+
+The model was also changed by hand in 34 ways, each a part of a guard or of a step. TLC finds a violation
+for 28, within small bounds. The other 6 break no property:
+
+- Everybody who was sent to work on the item is refused at the commit of a review, and who gave no accepted
+  report is not sent to review at all. With either one weakened alone nothing breaks; with both,
+  `EvidenceBehindSuccess` does.
+- An item that waits in the queue has no open attempt, so the check for one is not needed.
+- A runner without a hold may seal, a runner that crashed may still send its order, and a late receipt may be
+  booked again: no property depends on these three.
 
 ### Broken models and the code
 
-Each of the 15 broken models is `Lifecycle.cfg` with one rule off. TLC has to find a violation of the
+Each of the 18 broken models is `Lifecycle.cfg` with one rule off. TLC has to find a violation of the
 expected property in each, else the command ends with exit 1:
 
 ```sh
@@ -119,15 +162,14 @@ It takes about half a minute. One worker is always used, so the counterexample i
 `test/fixtures/adlc/formal/` on the real code with the fake host. After each step the state of the code is
 the one of the model. Then comes the step that only the broken model takes: there the test compares what
 the code refuses, with its code, and what is stored. With the guard of the rule taken out of the code, each
-of the 15 is red.
+of the 18 is red.
 
 - One trace is one order of steps, the shortest that TLC finds. The test says that the code stops there; it
   says nothing about other orders.
-- The bookkeeping of the model itself (`NothingAgainstARule`) is close to the rules `fence`, `start-grant` and
-  `effect-grant`. For these three the played trace is what counts. The two grants are violated by
-  `RevokedStaysRevoked` of `Broken.tla`, which does not read that bookkeeping.
-- `lead` in `broken.mjs` leaves steps out, so that TLC shows another order than the shortest one: an edit
-  before the review is read, another commit at the gate. It adds no step.
+- `lead` in `broken.mjs` leaves steps out, so that TLC shows another order than the shortest one: a revoke of
+  a grant that was given, an edit or another commit at the gate. It adds no step.
+- `property` in `broken.mjs` asks for one reason alone (revoked, old text, cancelled). These three are in
+  `Broken.tla`, and hold for the right model with 1 item.
 - A model step can be less than one call here. In the fake host an order arrives and starts in one act, and
   a runner that acknowledges without a commit is played as one that reads a receipt it does not hold.
 
@@ -141,10 +183,14 @@ the rule `persons-word`.
 - **Host**: it starts a key once and never after it was sealed, its receipt is stored before a run is
   told as finished, a lost run never comes back with a receipt, and it acts once on one permit. What a
   real host owes is in bantamkit #374, #376 and #377; the fake host of the tests is no proof of it.
+- **Unknown**: a host may also have sealed a run while its answer was lost. The end is then unknown and
+  charged until the host is asked again.
 - **Messages**: a start may arrive late, also after a takeover, and any number of times. A receipt may be
   read by any runner, late, and again.
 - **Lease**: it may be taken over at any time, so no clock is trusted. Time itself is not in the model.
 - **Person**: says yes, no or nothing, at any time. Who is a person is given; the host vouches for it.
+- **Text**: `spec` and `subject` count changes. A text that is put back is another one for the model, and so
+  it is for the code (C5 D11): an approval or evidence from before stays dead.
 - **Evidence**: a report of a reviewer is trusted or not, by chance. Digests do not collide.
 
 ## What is left out
@@ -161,39 +207,52 @@ the rule `persons-word`.
 The random-schedule model of #62 (`scripts/model-adlc-recovery.ts`) has clocks, leases and many of these,
 but looks at a sample of long orders. This one looks at every order, of a smaller world.
 
+### Where the code does another thing
+
+Found by playing steps on the code. A looser model hides no run of the code; a stricter one does.
+
+| Where       | The model                                                                             | The code                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `Decide`    | looser: a person may say yes to an old text or after a cancel, and the use is refused | refuses the yes itself                                                                       |
+| `AskEffect` | **stricter**: only while the item has the text that was sent out                      | a run that goes on after an edit can ask for an effect, get a yes to the new text and use it |
+| `EditSpec`  | looser: stops nobody, and a `Cancel` may come at any time                             | a plan may ask for the cancel of a run whose used grant is out of date                       |
+
+So `EffectHasWord` says nothing about an effect that is asked for after an edit. Whether the code should
+allow it is not decided here.
+
 ## The mapping to the code
 
 `mapping.json` holds it as data, with a function in `src/` and a test for each action. In short:
 
-| Action           | Functions                                                                                         | First test                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `Dispatch`       | `planLaunch`, `askStart`, `issueRecordedAttempt`, `requestAuthorization`, `recordDispatch`        | `attempts.test.ts` "a new attempt is issued and its reservation held"                                                 |
-| `Launch`         | `launch`, `launchAttempt`, `consumeAuthorization`                                                 | `launch.test.ts` "X2: a queued attempt waits for its answer, then is launched once after a fresh consume"             |
-| `Deny`           | `deny`, `endUnstarted`, `closeStale`, `supersedeStale`                                            | `launch.test.ts` "X27: the spec changed while queued: denied, not charged, and B is asked as a new attempt"           |
-| `Send`           | `dispatchReady`                                                                                   | `dispatch.test.ts` "X1: a launch that was not saved is no attempt and no start; the next one is"                      |
-| `TakeOver`       | `takeOver`, `nextFence`, `takeOverAll`                                                            | `lease.test.ts` "X17: after a takeover the old hold is stale, and the old holder renews nothing"                      |
-| `Seal`           | `askCancel`, `recoverStep`                                                                        | `observe.test.ts` "X4: an attempt the host does not know is sealed: nothing charged, nobody asked"                    |
-| `EndUnstarted`   | `endUnstarted`, `endAttempt`                                                                      | `attempts.test.ts` "a sealed attempt is free, whatever ends it"                                                       |
-| `EndUnknown`     | `endAsUnknown`, `endRun`, `askPerson`                                                             | `observe.test.ts` "X9, X56: lost, forgotten or not known any more: charged once, asked once"                          |
-| `Commit`         | `decideIngest`, `readReport`, `endRun`, `recordSubject`, `acceptExecution`, `withTrustedEvidence` | `ingest.test.ts` "X16: the same receipt twice is one commit and one `already`, in every methodology"                  |
-| `BookLate`       | `chargeLate`, `readLateUsage`                                                                     | `ingest.test.ts` "X25: usage that arrives after an unknown end corrects the line once"                                |
-| `SealLate`       | `sealEnded`, `nextSeal`, `recordSeal`                                                             | `charge.test.ts` "X57: a seal after the end takes the charge back, once; the turn stays"                              |
-| `Acknowledge`    | `ingestReceipt`, `recoverIntegrated`                                                              | `recover.test.ts` "X13: a commit whose acknowledgement was lost is acknowledged, and nothing is written"              |
-| `AskEffect`      | `requestEffect`, `decideRequest`, `askGrant`                                                      | `effect.test.ts` "requestEffect asks once: the same again names the open or approved grant"                           |
-| `PermitEffect`   | `authorizeEffect`, `decideEffect`, `consumeAuthorization`                                         | `effect.test.ts` "one permit: the grant is consumed and the key stored in one write"                                  |
-| `DoEffect`       | the host                                                                                          | `adlc-recovery.e2e.test.ts` "X44: an effect was permitted and the receipt does not say what became of it"             |
-| `HostStart`      | `RunnerPort.start`                                                                                | `adlc-recovery.e2e.test.ts` "X8: the answer to the start is lost while the run is alive: supervised, one start"       |
-| `HostEnd`        | `ReceiptPort.read`                                                                                | `end-run.test.ts` "which end is accepted, and which one asks a person"                                                |
-| `HostLoses`      | `ReceiptAnswer`                                                                                   | `adlc-recovery.e2e.test.ts` "X53: the host lost its table while an attempt runs: unknown, charged, not planned again" |
-| `Decide`         | `answerPending`, `answerGrant`, `issueAuthorization`                                              | `answer.test.ts` "an approved start grant is issued under the name of the person, and the run starts"                 |
-| `Revoke`         | `revokeGrant`, `decideRevoke`, `revokeAuthorization`                                              | `cancel.test.ts` "revokeGrant: a grant that was not used is closed, and its run goes on"                              |
-| `Cancel`         | `cancelAttempt`, `requestCancel`                                                                  | `cancel.test.ts` "a queued attempt ends: its grant is closed, its item is in its queue, one question, no charge"      |
-| `AnswerRetry`    | `answerEntry`, `settleAnswers`, `personProblems`                                                  | `questions.test.ts` "a lost run is charged once, and approve plans the item again"                                    |
-| `AnswerOfNobody` | `personProblems`, `settleAnswers`                                                                 | `answer.test.ts` "no role, engine or worker answers, for each kind of question"                                       |
-| `ApproveGate`    | `answerPending`, `trustedEvidence`, `independentIn`                                               | `verify.test.ts` "approve is refused, one verification, then it passes once"                                          |
-| `EditSpec`       | `ItemPatch`, `EVIDENCE_ITEM_FIELDS`                                                               | `adlc-races-grants.e2e.test.ts` "against the effect: the state write decides"                                         |
-| `NewSubject`     | `recordSubject`, `recordArtifact`                                                                 | `report-check.test.ts` "a check after the merge does not take integrated back; another commit is a new delivery"      |
-| `Crash`          | `runIntegrated`                                                                                   | `adlc-recovery.e2e.test.ts` "R7: one item: a death before and after every port call and save"                         |
+| Action           | Functions                                                                                                  | First test                                                                                                            |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `Dispatch`       | `planLaunch`, `askStart`, `issueRecordedAttempt`, `requestAuthorization`, `recordDispatch`, `actorProblem` | `attempts.test.ts` "a new attempt is issued and its reservation held"                                                 |
+| `Launch`         | `launch`, `launchAttempt`, `consumeAuthorization`                                                          | `launch.test.ts` "X2: a queued attempt waits for its answer, then is launched once after a fresh consume"             |
+| `Deny`           | `deny`, `endUnstarted`, `closeStale`, `supersedeStale`                                                     | `launch.test.ts` "X27: the spec changed while queued: denied, not charged, and B is asked as a new attempt"           |
+| `Send`           | `dispatchReady`                                                                                            | `dispatch.test.ts` "X1: a launch that was not saved is no attempt and no start; the next one is"                      |
+| `TakeOver`       | `takeOver`, `nextFence`, `takeOverAll`                                                                     | `lease.test.ts` "X17: after a takeover the old hold is stale, and the old holder renews nothing"                      |
+| `Seal`           | `askCancel`, `recoverStep`                                                                                 | `observe.test.ts` "X4: an attempt the host does not know is sealed: nothing charged, nobody asked"                    |
+| `EndUnstarted`   | `observeAttempt`, `endUnstarted`, `endAttempt`, `askPerson`                                                | `attempts.test.ts` "a sealed attempt is free, whatever ends it"                                                       |
+| `EndUnknown`     | `endAsUnknown`, `endRun`, `askPerson`                                                                      | `observe.test.ts` "X9, X56: lost, forgotten or not known any more: charged once, asked once"                          |
+| `Commit`         | `decideIngest`, `readReport`, `endRun`, `recordSubject`, `acceptExecution`, `withTrustedEvidence`          | `ingest.test.ts` "X16: the same receipt twice is one commit and one `already`, in every methodology"                  |
+| `BookLate`       | `chargeLate`, `readLateUsage`                                                                              | `ingest.test.ts` "X25: usage that arrives after an unknown end corrects the line once"                                |
+| `SealLate`       | `sealEnded`, `nextSeal`, `recordSeal`                                                                      | `charge.test.ts` "X57: a seal after the end takes the charge back, once; the turn stays"                              |
+| `Acknowledge`    | `ingestReceipt`, `recoverIntegrated`                                                                       | `recover.test.ts` "X13: a commit whose acknowledgement was lost is acknowledged, and nothing is written"              |
+| `AskEffect`      | `requestEffect`, `decideRequest`, `askGrant`                                                               | `effect.test.ts` "requestEffect asks once: the same again names the open or approved grant"                           |
+| `PermitEffect`   | `authorizeEffect`, `decideEffect`, `consumeAuthorization`                                                  | `effect.test.ts` "one permit: the grant is consumed and the key stored in one write"                                  |
+| `DoEffect`       | the host                                                                                                   | `adlc-recovery.e2e.test.ts` "X44: an effect was permitted and the receipt does not say what became of it"             |
+| `HostStart`      | `RunnerPort.start`                                                                                         | `adlc-recovery.e2e.test.ts` "X8: the answer to the start is lost while the run is alive: supervised, one start"       |
+| `HostEnd`        | `ReceiptPort.read`                                                                                         | `end-run.test.ts` "which end is accepted, and which one asks a person"                                                |
+| `HostLoses`      | `ReceiptAnswer`                                                                                            | `adlc-recovery.e2e.test.ts` "X53: the host lost its table while an attempt runs: unknown, charged, not planned again" |
+| `Decide`         | `answerPending`, `answerGrant`, `issueAuthorization`                                                       | `answer.test.ts` "an approved start grant is issued under the name of the person, and the run starts"                 |
+| `Revoke`         | `revokeGrant`, `decideRevoke`, `revokeAuthorization`                                                       | `cancel.test.ts` "revokeGrant: a grant that was not used is closed, and its run goes on"                              |
+| `Cancel`         | `cancelAttempt`, `requestCancel`                                                                           | `cancel.test.ts` "a queued attempt ends: its grant is closed, its item is in its queue, one question, no charge"      |
+| `AnswerRetry`    | `answerEntry`, `settleAnswers`, `personProblems`                                                           | `questions.test.ts` "a lost run is charged once, and approve plans the item again"                                    |
+| `AnswerOfNobody` | `personProblems`, `settleAnswers`                                                                          | `answer.test.ts` "no role, engine or worker answers, for each kind of question"                                       |
+| `ApproveGate`    | `answerPending`, `trustedEvidence`, `independentIn`                                                        | `verify.test.ts` "approve is refused, one verification, then it passes once"                                          |
+| `EditSpec`       | `ItemPatch`, `EVIDENCE_ITEM_FIELDS`                                                                        | `adlc-races-grants.e2e.test.ts` "against the effect: the state write decides"                                         |
+| `NewSubject`     | `recordSubject`, `recordArtifact`                                                                          | `report-check.test.ts` "a check after the merge does not take integrated back; another commit is a new delivery"      |
+| `Crash`          | `runIntegrated`                                                                                            | `adlc-recovery.e2e.test.ts` "R7: one item: a death before and after every port call and save"                         |
 
 | Variable        | Field                                                                                                                              |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -201,7 +260,6 @@ but looks at a sample of long orders. This one looks at every order, of a smalle
 | `item.stage`    | `WorkItem.stage`                                                                                                                   |
 | `item.spec`     | `Attempt.inputDigest`, `WorkItem.description`, `WorkItem.acceptance`; the digest of the fields that a grant and evidence depend on |
 | `item.subject`  | `SubjectInput.commit`, `SubjectInput.artifactDigest`                                                                               |
-| `item.author`   | `DispatchInput.worker`, `Attempt.actor`                                                                                            |
 | `item.evidence` | `TrustedItem.report`, `TrustedItem.independent`, `TrustedItem.stale`                                                               |
 | `item.asked`    | `PendingHuman.id`, `Attempt.pending`                                                                                               |
 | `att.item`      | `Attempt.ref`                                                                                                                      |
@@ -228,7 +286,7 @@ but looks at a sample of long orders. This one looks at every order, of a smalle
 | `hold`          | `Hold`; in the memory of a runner                                                                                                  |
 | `order`         | `StartOrder`; in the memory of a runner                                                                                            |
 | `trouble`       | a bound of the model                                                                                                               |
-| `bad`           | a note of the model for its own invariant                                                                                          |
+| `watch`         | what was seen of each attempt; only the invariants read it                                                                         |
 
 `test/adlc-formal.test.ts` (in the normal suite, no Java) is red when a function, field, event, refusal
 code or test that the mapping names is gone; when an item status, attempt state, outcome or grant status

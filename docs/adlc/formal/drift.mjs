@@ -61,6 +61,28 @@ function namesOfModel(tla) {
   };
 }
 
+/**
+ * What makes a property true by its own guard: a definition of the protocol that a safety property uses, or
+ * a guard that reads the notes of the model.
+ */
+function circlesIn(tla) {
+  const text = tla.replace(/\\\*.*$/gm, "").replace(/"[^"]*"/g, '""');
+  const [protocol, rest = ""] = text.split("(* Safety.");
+  const safety = rest.split("(* Liveness")[0];
+  const defined = all(protocol, /^([A-Z]\w*)(?:\([^)]*\))? ==/gm).filter((n) => n !== "Attempts");
+  const forms = ["Outcomes", "Statuses", "Grants"];
+  const used = defined.filter((n) => !forms.includes(n) && new RegExp(`\\b${n}\\b`).test(safety));
+  // `watch'` and what builds its next value may name it
+  const read = protocol
+    .split("\n")
+    .filter((line) => /\bwatch\b(?!')/.test(line))
+    .filter((line) => !/watch' =|UNCHANGED|\/\\ watch = |^vars ==|^ {2}watch\b|^Use\(/.test(line));
+  return [
+    ...used.map((n) => `a safety property uses "${n}" of the protocol`),
+    ...read.map((line) => `a guard may read the notes: ${line.trim()}`),
+  ];
+}
+
 /** The sections of a TLC configuration, by their first word; comments are left out. */
 function sectionsOf(cfg) {
   const words = cfg
@@ -91,7 +113,7 @@ export function constraintsOf(cfg) {
 /** Every difference between the mapping, the code, the tests and the model; none is `[]`. */
 export function driftOf(root, read = readFrom(root)) {
   const mapping = JSON.parse(read(`${FORMAL}/mapping.json`));
-  const { actions, variables, vocabulary, refusals, rules, properties, liveness } = mapping;
+  const { actions, variables, vocabulary, refusals, rules } = mapping;
   const problems = [];
   const parsed = new Map();
   const texts = new Map();
@@ -158,15 +180,15 @@ export function driftOf(root, read = readFrom(root)) {
     ...differences("model variable", Object.keys(variables), model.variables),
     ...differences("model rule", Object.keys(rules), model.rules),
   );
-  for (const [config, names] of [
-    ["Lifecycle.cfg", properties],
-    ["Retry.cfg", properties],
-    ["Ends.cfg", liveness],
-  ]) {
+  for (const [config, { checks, constraints }] of Object.entries(mapping.configurations)) {
     const cfg = read(`${FORMAL}/${config}`);
-    problems.push(...differences(`${config}: property`, Object.keys(names), propertiesOf(cfg)));
+    problems.push(
+      ...differences(`${config}: property`, Object.keys(mapping[checks]), propertiesOf(cfg)),
+      ...differences(`${config}: constraint`, constraints, constraintsOf(cfg)),
+    );
     if (!/^\s*Off = \{\}$/m.test(cfg)) problems.push(`${config} leaves rules out`);
   }
+  problems.push(...circlesIn(tla));
   return [...new Set(problems)];
 }
 

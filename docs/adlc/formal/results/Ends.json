@@ -2,7 +2,7 @@
   "status": "holds-within-bounds",
   "model": {
     "file": "Lifecycle.tla",
-    "sha256": "8f8ee42b385fc803670dd5c9b98351f43512691cee0417174ce49197ff1f0332"
+    "sha256": "bb519b4690577556672f9ad6059428ff8ff4f02d6cc629bd1c1ce0899f474dbd"
   },
   "config": {
     "file": "Ends.cfg",
@@ -32,9 +32,9 @@
     "heapMb": 4096,
     "limitS": 600
   },
-  "states": 2618877,
-  "distinctStates": 1097562,
+  "states": 3420200,
+  "distinctStates": 1461036,
   "statesLeft": 0,
   "depth": 31,
-  "seconds": 56
+  "seconds": 64
 }
