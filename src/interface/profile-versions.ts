@@ -8,7 +8,7 @@ import {
   dependentsOf,
   harnessIssue,
   holdsSet,
-  targetsOf,
+  targetOf,
   versionSet,
 } from "../common/profiles/activation.ts";
 import { union } from "../common/profiles/combine.ts";
@@ -25,7 +25,6 @@ import {
 import { MAX_NAME, MAX_TEXT, quoted, textIssue } from "../common/profiles/text.ts";
 import type { ProfileRef, TaskClass } from "../common/profiles/types.ts";
 import { isReserved } from "../core/errors.ts";
-import { isOpen } from "../core/items/dependents.ts";
 import { appendEvent } from "../core/state.ts";
 import type { WorkflowState } from "../core/types.ts";
 import { sameData } from "./config-events.ts";
@@ -33,7 +32,7 @@ import { writeExt } from "./ext.ts";
 import { standing } from "./profile-approval.ts";
 import { profileBinding, type ProfileBinding } from "./profile-binding.ts";
 import { clashes, promotionBook } from "./profile-candidate.ts";
-import { planOf } from "./profile-plan.ts";
+import { openPlans } from "./profile-impact.ts";
 import type { PromotionSite } from "./profile-promotion.ts";
 
 /** `added` is false when the act was there: then `state` is the one that was given. */
@@ -208,8 +207,6 @@ export function rollBack<N extends string>(
       return no("stale-evidence", "/from", "it is not the version that is active now");
     const target = targetOf(book, id, to);
     if (!target.ok) return target;
-    if (target.value === null && others.length === 0)
-      return no("unsupported-transition", "/to", "no profile of the site would be active");
     if (typeof withdraw !== "boolean")
       return no("invalid-shape", "/withdraw", "neither true nor false");
     if (!Array.isArray(rows)) return no("invalid-shape", "/rows", "not a list of rows");
@@ -225,29 +222,6 @@ export function rollBack<N extends string>(
     const next = target.value?.profile;
     return accept({ ...done.value, clashes: next ? clashes(others, next) : [] });
   });
-}
-
-/** The version to go back to; null when there is none left and none is asked for. */
-function targetOf(
-  book: PromotionBook,
-  id: string,
-  to: ProfileRef | null,
-): Checked<StoredVersion | null> {
-  const targets = targetsOf(book, id);
-  if (to === null) {
-    if (targets.length === 0) return accept(null);
-    const names = targets.map(refOf).join(", ");
-    return no("unsupported-transition", "/to", `there is a version to go back to: ${names}`);
-  }
-  const found = targets.find((v) => refOf(v) === to);
-  if (found) return accept(found);
-  if (versionsOf(book).some((v) => v.version.profile.id === id && refOf(v.version) === to))
-    return no(
-      "unsupported-transition",
-      "/to",
-      "it is active now, was never active or is withdrawn",
-    );
-  return no("unknown-key", "/to", "the profile has no such version");
 }
 
 /**
@@ -328,8 +302,11 @@ function idle(
   const read = promotionBook(state);
   if (!read.ok) return read;
   const book = read.value;
-  const items = usersOf(users, ref);
-  if (!items.ok) return items;
+  const plans = openPlans(users);
+  if (!plans.ok) return plans;
+  const items = plans.value
+    .filter(({ plan }) => plan.profiles.includes(ref))
+    .map(({ job, item }) => ({ job, item: item.id }));
   const there = book.acts.some((a) => sameAct(a, act));
   if (!there) {
     const person = personIssue(state, by);
@@ -338,24 +315,7 @@ function idle(
     if (!version) return no("unknown-key", "/ref", "there is no such version");
     if (version.active) return no("unsupported-transition", "/ref", "it is active: use rollBack");
   }
-  return accept({ book, act, there, items: items.value });
-}
-
-/** The open items of all jobs whose plan names the version. A job that cannot be read may use it. */
-function usersOf(users: readonly State[], ref: ProfileRef): Checked<VersionUser[]> {
-  if (!Array.isArray(users))
-    return no("invalid-shape", "/users", "the states of the jobs of the site are missing");
-  const out: VersionUser[] = [];
-  for (const [job, state] of (users as readonly State[]).entries()) {
-    if (!isObject(state) || !isObject(state.items))
-      return no("invalid-shape", `/users/${job}`, "not the state of a job");
-    for (const item of Object.values(state.items)) {
-      const plan = planOf(state, item.id);
-      if (!plan.ok) return no("invalid-shape", `/users/${job}`, "its plans cannot be read");
-      if (isOpen(item) && plan.value?.plan.profiles.includes(ref)) out.push({ job, item: item.id });
-    }
-  }
-  return accept(out);
+  return accept({ book, act, there, items });
 }
 
 /** A closed input with a name and a reason, as a copy. */
