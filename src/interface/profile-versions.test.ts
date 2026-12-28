@@ -213,6 +213,15 @@ test("PE6: the author may go back to a version that only adds guardrails", () =>
   assert.equal(present(at.rolled(back).s), "bug-fix@2");
 });
 
+test("PE6: advice that goes away is no new guidance, and advice that comes back is", () => {
+  const advice: Practice = { kind: "advice", text: "Read the log first." };
+  const at = new Site().with(nextOf(BUG)).with(nextOf(BUG, [advice], 2));
+  at.rolled({ from: "bug-fix@3", to: "bug-fix@2", rows: [], by: "eve" });
+  const other = new Site().with(nextOf(BUG, [advice])).with(nextOf(BUG, [], 2));
+  const back: Partial<RollbackInput> = { from: "bug-fix@3", to: "bug-fix@2", rows: [] };
+  assert.deepEqual(refusals(other.back({ ...back, by: "eve" })), ["grant-denied /by"]);
+});
+
 test("PE6: another person may go forward to a version that was rolled back, its author may not", () => {
   // version 2 only adds guidance, so no row gets looser on the way back to it
   const at = new Site().with(V2).rolled();
