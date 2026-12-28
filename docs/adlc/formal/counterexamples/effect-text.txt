@@ -1,0 +1,11 @@
+$ node scripts/check-formal.mjs --broken effect-text
+Lifecycle.cfg with:
+  Off = {"effect-text"}
+AsksOnItsText does not hold after:
+  1. Dispatch(r1,i1,1,x)
+  2. Decide(1,"start")
+  3. Launch(r1,1)
+  4. Send(1)
+  5. HostStart(1)
+  6. EditSpec(i1)
+  7. AskEffect(1)

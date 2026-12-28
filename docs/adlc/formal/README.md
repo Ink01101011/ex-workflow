@@ -72,17 +72,17 @@ node scripts/check-formal.mjs --config docs/adlc/formal/Retry.cfg > docs/adlc/fo
 
 ## Recorded results
 
-TLC 2026.12.27.014309 (release v1.8.0), Eclipse Temurin 25.0.5, 4 workers, 4 GB, on a laptop.
+TLC 2026.12.27.014309 (release v1.8.0), Eclipse Temurin 25.0.5, 2 workers, 4 GB, on a laptop.
 
 | Configuration   | Bounds                                                                       | States     | Distinct  | Depth | Time  | Status              |
 | --------------- | ---------------------------------------------------------------------------- | ---------- | --------- | ----- | ----- | ------------------- |
-| `Lifecycle.cfg` | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                          | 26,426,317 | 8,175,791 | 32    | 116 s | holds-within-bounds |
-| `Retry.cfg`     | 1 item, 2 runners, 2 actors, 3 attempts, 1 trouble, no effects               | 18,554,582 | 6,990,555 | 33    | 133 s | holds-within-bounds |
-| `Effects.cfg`   | 1 item, 1 runner, 1 actor, 3 attempts, 1 trouble, an effect in the last only | 3,552,503  | 1,379,310 | 37    | 17 s  | holds-within-bounds |
-| `Trouble.cfg`   | 1 item, 2 runners, 1 actor, 2 attempts, 2 troubles                           | 15,081,665 | 5,683,724 | 33    | 80 s  | holds-within-bounds |
-| `Runners.cfg`   | 1 item, 3 runners, 1 actor, 2 attempts, 2 troubles                           | 17,648,969 | 6,669,518 | 33    | 112 s | holds-within-bounds |
+| `Lifecycle.cfg` | 2 items, 2 runners, 2 actors, 2 attempts, 1 trouble                          | 26,426,317 | 8,175,791 | 32    | 237 s | holds-within-bounds |
+| `Retry.cfg`     | 1 item, 2 runners, 2 actors, 3 attempts, 1 trouble, no effects               | 18,554,582 | 6,990,555 | 33    | 182 s | holds-within-bounds |
+| `Effects.cfg`   | 1 item, 1 runner, 1 actor, 3 attempts, 1 trouble, an effect in the last only | 3,552,503  | 1,379,310 | 37    | 29 s  | holds-within-bounds |
+| `Trouble.cfg`   | 1 item, 2 runners, 1 actor, 2 attempts, 2 troubles                           | 15,081,665 | 5,683,724 | 33    | 99 s  | holds-within-bounds |
+| `Runners.cfg`   | 1 item, 3 runners, 1 actor, 2 attempts, 2 troubles                           | 17,648,969 | 6,669,518 | 33    | 145 s | holds-within-bounds |
 | `Unstarted.cfg` | 1 item, 1 runner, 1 actor, 5 attempts, 0 trouble, no run begins              | 60,664     | 17,669    | 41    | 1 s   | holds-within-bounds |
-| `Ends.cfg`      | 1 item, 2 runners, 1 actor, 2 attempts, 1 trouble                            | 3,420,200  | 1,461,036 | 31    | 91 s  | holds-within-bounds |
+| `Ends.cfg`      | 1 item, 2 runners, 1 actor, 2 attempts, 1 trouble                            | 3,420,200  | 1,461,036 | 31    | 104 s | holds-within-bounds |
 
 The figures and hashes are in `results/`. A constraint is part of the bounds: what lies behind it is not
 looked at, and each result names it. Three larger bounds were tried with the model as it was first and did
@@ -105,6 +105,7 @@ not end in 10 minutes, so nothing is said about them: `Retry.cfg` with effects, 
 | `FourthUnstartedAsks`                        | nor after four attempts in a row that never started                                                                                                                                  |
 | `RejectedStays`                              | nor after a person refused the start                                                                                                                                                 |
 | `AcknowledgedIsCommitted`                    | a receipt is acknowledged only after it is in the state                                                                                                                              |
+| `AsksOnItsText`                              | a run asks for an effect only while the item has the text the run began on                                                                                                           |
 | `EndIsFinal`                                 | a finished attempt never changes its end                                                                                                                                             |
 | `EveryRunEnds`                               | liveness: a run that was launched does not stay open                                                                                                                                 |
 
@@ -117,7 +118,9 @@ What the properties do **not** show:
 - `OneStart`, `NoEffectWithoutUse` and `StartOnlyAfterLaunch` have no named rule and no broken model. They
   restate what is assumed of the host and of the order of two writes; they are violated only when that is
   changed.
-- In some configurations a property has nothing to look at: `EffectHasWord`, `OneEffect`,
+- `AsksOnItsText` says what its rule says, about the step itself. With 1 item no other property breaks without that rule, for the
+  use of the grant is refused by `effect-grant`: the text is no longer the one that was sent out.
+- In some configurations a property has nothing to look at: `EffectHasWord`, `AsksOnItsText`, `OneEffect`,
   `NoEffectWithoutUse` and `NoUseAfterCancel` in `Retry.cfg` and `Unstarted.cfg`; `FourthUnstartedAsks`
   everywhere but in `Unstarted.cfg`. With 1 actor (`Effects.cfg`, `Trouble.cfg`, `Runners.cfg`) no review is
   independent, so no item reaches its gate.
@@ -127,14 +130,15 @@ larger for `Lifecycle.cfg`, so it has bounds of its own. `EveryRunEnds`
 assumes that the host starts and ends what it was sent, and that some runner always goes on. Nothing is assumed of a person. Without these assumptions (`SPECIFICATION Spec`) TLC finds a run that
 stays open: it was sent, a runner asked to seal it, and nobody goes on.
 
-Each rule of the protocol has a name in `Rules`. `Off` leaves rules out, so a broken model is one
-changed line of a configuration. With any one of the 13 rules off, TLC finds a violation within the
+Each rule of the protocol has a name in `Rules`. `Off` leaves rules out: one changed line of a
+configuration. With any one of the 14 rules off, TLC finds a violation within the
 bounds of `Lifecycle.cfg`: no rule is there for nothing.
 
 | Rule off                            | What breaks               |
 | ----------------------------------- | ------------------------- |
 | `start-grant`                       | `StartHasWord`            |
 | `effect-grant`                      | `EffectHasWord`           |
+| `effect-text`                       | `AsksOnItsText`           |
 | `fence`                             | `EndedByItsHolder`        |
 | `effect-once`                       | `OneEffect`               |
 | `end-is-final`                      | `EndIsFinal`              |
@@ -156,8 +160,12 @@ for 28, within small bounds. The other 6 break no property:
 
 ### Broken models and the code
 
-Each of the 19 broken models is `Lifecycle.cfg` with one rule off. TLC has to find a violation of the
-expected property in each, else the command ends with exit 1:
+Each of the 20 broken models has exactly one word in `Off`, and no other rule or step of the model is changed. 12 are
+`Lifecycle.cfg` with that word and nothing else. The other 8 also change what TLC looks at, so for them "the rule is
+off" is not all: 6 check one property of `Broken.tla` in place of all those of `Lifecycle.cfg`, 6 have a constraint that
+leaves steps out (`lead`), and 1 has other bounds. The first lines of each file in `counterexamples/` say which. One rule
+can be more than one check: `independent` is off both before the dispatch of a reviewer and at the end of the review.
+TLC has to find a violation of the expected property in each, else the command ends with exit 1:
 
 ```sh
 node scripts/check-formal.mjs --broken all            # or the name of one
@@ -173,7 +181,7 @@ each step. Then comes the step that only the broken model takes: there the test 
 its code, and what is stored. `test/adlc-formal-broken.test.ts` compares the files with the models.
 
 The guards were taken out of the code one at a time, and each half of a compound one alone. For these a trace is red:
-the status of a grant, the cancel before an effect, the token and the holder of a hold, the acknowledgement after the
+the status of a grant, the text of a run that asks for an effect, the cancel before an effect, the token and the holder of a hold, the acknowledgement after the
 write, the question after an unknown end, the person's name, the seal, the effect key, the trusted host, the actor of a
 reviewer at the dispatch and at the commit, the edit and the other commit in evidence, and the correction of a late charge.
 
@@ -185,7 +193,8 @@ For these no trace is red, so the traces are no evidence for them:
   states. A second effect with one key is stopped by the key, and without it by the used grant: the trace is red then
   only because the refusal has another code.
 - The fence of an effect (`authorizeEffect`), which the model does not have, and the role of a reviewer, which is always
-  another one in the model. They have tests of their own.
+  another one in the model. They have tests of their own. So has the
+  profile of a run that asks for an effect (X81): the model has one text for the item and its setup.
 
 - One trace is one order of steps, the shortest that TLC finds. The test says that the code stops there; it
   says nothing about other orders.
@@ -224,8 +233,12 @@ the rule `persons-word`.
 - The outcomes `verified` and `left`, the statuses `review` and `dropped`: no verification at an open
   gate, no move of an item by another hand, no rework after a rejected gate, and no `rework` as the verdict of a
   reviewer, which returns an item to its queue without a person. A blocked item stays blocked.
+- The gate that is asked again after it refused a report (C3 D18). In the model such an item waits with the question
+  about its run. That a plain yes starts nothing, that `verifyAgain` can then open the gate, and that only `again` starts a
+  run, is for X71 to X79 in `gate-question.test.ts`.
 - Time: deadlines, the expiry of a grant, grace times, clocks that are ahead.
-- Money and places: reservations, budgets, capacity, tokens. A charge is only counted.
+- Money and places: reservations, budgets, capacity, tokens. A charge is only counted. The cap of a role, which runs and
+  checks share (C3 D21), is for X82 in `gate-question.test.ts`.
 - Grants of many uses and more than one effect in a run. A review needs no start grant here.
 - The methodologies, their boards and sprints; dependencies between items; the stored form of a state;
   older releases.
@@ -238,19 +251,20 @@ but looks at a sample of long orders. This one looks at every order, of a smalle
 
 Found by playing steps on the code. A looser model hides no run of the code; a stricter one does.
 
-| Where          | The model                                                                             | The code                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `Decide`       | looser: a person may say yes to an old text or after a cancel, and the use is refused | refuses the yes itself                                                                       |
-| `AskEffect`    | **stricter**: only while the item has the text that was sent out                      | a run that goes on after an edit can ask for an effect, get a yes to the new text and use it |
-| `Seal`         | looser: a runner whose hold is old may still seal                                     | compares the lease first                                                                     |
-| `PermitEffect` | looser: does not ask who holds the attempt                                            | compares the fence                                                                           |
-| `Deny`         | looser: a start that is refused, and the end of its attempt, are two steps            | one write                                                                                    |
-| `Cancel`       | looser: only notes that the run is to stop                                            | also tells the host, which may seal at once                                                  |
-| `SealLate`     | **stricter**: one step                                                                | writes the token, asks the host, then writes again                                           |
-| `EditSpec`     | looser: stops nobody, and a `Cancel` may come at any time                             | a plan may ask for the cancel of a run whose used grant is out of date                       |
+| Where          | The model                                                                             | The code                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `Decide`       | looser: a person may say yes to an old text or after a cancel, and the use is refused | refuses the yes itself                                                                                           |
+| `AskEffect`    | **stricter**: a text that is put back is another one, so the run asks for nothing     | compares digests: with the text it began on again, the run may ask (X81)                                         |
+| `AnswerRetry`  | looser: a yes to the question about a run plans the item again, whatever its end was  | when a gate refused the report, only a yes with `again` does; a plain yes asks the gate again and starts nothing |
+| `Seal`         | looser: a runner whose hold is old may still seal                                     | compares the lease first                                                                                         |
+| `PermitEffect` | looser: does not ask who holds the attempt                                            | compares the fence                                                                                               |
+| `Deny`         | looser: a start that is refused, and the end of its attempt, are two steps            | one write                                                                                                        |
+| `Cancel`       | looser: only notes that the run is to stop                                            | also tells the host, which may seal at once                                                                      |
+| `SealLate`     | **stricter**: one step                                                                | writes the token, asks the host, then writes again                                                               |
+| `EditSpec`     | looser: stops nobody, and a `Cancel` may come at any time                             | a plan may ask for the cancel of a run whose used grant is out of date                                           |
 
-So `EffectHasWord` says nothing about an effect that is asked for after an edit. Whether the code should
-allow it is not decided here.
+For an effect after an edit, model and code agree (C3 D20): a run that began on another text is given no new effect
+grant, and one that was approved before the edit is over. The trace `effect-text` is red when `askGrant` lets the run ask.
 
 ## The mapping to the code
 
@@ -279,9 +293,9 @@ allow it is not decided here.
 | `Decide`         | `answerPending`, `answerGrant`, `issueAuthorization`                                                       | `answer.test.ts` "an approved start grant is issued under the name of the person, and the run starts"                 |
 | `Revoke`         | `revokeGrant`, `decideRevoke`, `revokeAuthorization`                                                       | `cancel.test.ts` "revokeGrant: a grant that was not used is closed, and its run goes on"                              |
 | `Cancel`         | `cancelAttempt`, `requestCancel`                                                                           | `cancel.test.ts` "a queued attempt ends: its grant is closed, its item is in its queue, one question, no charge"      |
-| `AnswerRetry`    | `answerEntry`, `settleAnswers`, `personProblems`                                                           | `questions.test.ts` "a lost run is charged once, and approve plans the item again"                                    |
+| `AnswerRetry`    | `answerEntry`, `settleAnswers`, `personProblems`, `workAgain`                                              | `questions.test.ts` "a lost run is charged once, and approve plans the item again"                                    |
 | `AnswerOfNobody` | `personProblems`, `settleAnswers`                                                                          | `answer.test.ts` "no role, engine or worker answers, for each kind of question"                                       |
-| `ApproveGate`    | `answerPending`, `trustedEvidence`, `independentIn`                                                        | `verify.test.ts` "approve is refused, one verification, then it passes once"                                          |
+| `ApproveGate`    | `answerPending`, `approveAtGate`, `trustedEvidence`, `independentIn`                                       | `verify.test.ts` "approve is refused, one verification, then it passes once"                                          |
 | `EditSpec`       | `ItemPatch`, `EVIDENCE_ITEM_FIELDS`                                                                        | `adlc-races-grants.e2e.test.ts` "against the effect: the state write decides"                                         |
 | `NewSubject`     | `recordSubject`, `recordArtifact`                                                                          | `report-check.test.ts` "a check after the merge does not take integrated back; another commit is a new delivery"      |
 | `Crash`          | `runIntegrated`                                                                                            | `adlc-recovery.e2e.test.ts` "R7: one item: a death before and after every port call and save"                         |
@@ -323,4 +337,5 @@ allow it is not decided here.
 `test/adlc-formal.test.ts` (in the normal suite, no Java) is red when a function, field, event, refusal
 code or test that the mapping names is gone; when an item status, attempt state, outcome or grant status
 appears that it does not name; and when the model has an action, variable or rule that it does not name.
-It compares names. That a function still does what its action says is for its own tests and for a reader.
+It compares names, so it does not see that a function does something else now: when D18 changed the question after a
+refused review, two played traces were red and the mapping was not. That a function still does what its action says is for its own tests and for a reader.

@@ -64,6 +64,16 @@ export const BROKEN = {
       leaves: {},
     },
   },
+  "effect-text": {
+    off: "effect-text",
+    breaks: "AsksOnItsText",
+    product: {
+      step: "AskEffect",
+      spec: "C3 D20, X81: a run that began on another text asks for no effect",
+      says: ["grant-denied /attempt/inputDigest"],
+      leaves: {},
+    },
+  },
   "effect-grant-cancelled": {
     off: "effect-grant",
     property: "CancelledIsNotUsed",

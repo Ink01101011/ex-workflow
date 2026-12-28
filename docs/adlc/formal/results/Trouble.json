@@ -2,11 +2,11 @@
   "status": "holds-within-bounds",
   "model": {
     "file": "Lifecycle.tla",
-    "sha256": "bb519b4690577556672f9ad6059428ff8ff4f02d6cc629bd1c1ce0899f474dbd"
+    "sha256": "9bdba5fb0b5e86fc540efd0d7493f5822babec020a864f4c901f6ce4ae6b6293"
   },
   "config": {
     "file": "Trouble.cfg",
-    "sha256": "be337669eac94e5c8630b2eab99c5a21f7cd5aaa0c7b477d03f6b7d62005c3a8"
+    "sha256": "c741260ba8b714771eb86ccbdef9f1cfe0c3f094ac9bf6d6c049fd2d1a8b6114"
   },
   "bounds": {
     "Items": "{i1}",
@@ -35,6 +35,7 @@
     "AcknowledgedIsCommitted",
     "CleanSuccess",
     "NoUseAfterCancel",
+    "AsksOnItsText",
     "EndIsFinal"
   ],
   "tool": {
@@ -46,13 +47,13 @@
     "java": "Eclipse Adoptium 25.0.5"
   },
   "limits": {
-    "workers": 4,
+    "workers": 2,
     "heapMb": 4096,
-    "limitS": 600
+    "limitS": 1200
   },
   "states": 15081665,
   "distinctStates": 5683724,
   "statesLeft": 0,
   "depth": 33,
-  "seconds": 80
+  "seconds": 99
 }

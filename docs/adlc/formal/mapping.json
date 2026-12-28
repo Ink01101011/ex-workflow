@@ -254,6 +254,10 @@
         {
           "file": "src/integration/effect.test.ts",
           "title": "a request whose question was closed by a plain hand, or whose grant is spent, is asked anew"
+        },
+        {
+          "file": "src/integration/effect.test.ts",
+          "title": "X81: a run that began on another text gets no effect: not a new one, and not one approved before"
         }
       ],
       "events": ["authorization.requested"]
@@ -380,7 +384,8 @@
       "code": [
         "src/integration/answer.ts#answerEntry",
         "src/integration/questions.ts#settleAnswers",
-        "src/integration/questions.ts#personProblems"
+        "src/integration/questions.ts#personProblems",
+        "src/integration/gate-answer.ts#workAgain"
       ],
       "tests": [
         {
@@ -390,6 +395,10 @@
         {
           "file": "src/integration/questions.test.ts",
           "title": "a rejection with decide() alone blocks the item before the next plan"
+        },
+        {
+          "file": "src/integration/gate-question.test.ts",
+          "title": "X73: \"again\" keeps the budget: without one the item waits in its queue"
         }
       ],
       "events": ["pending.decided", "blocker.raised"]
@@ -414,6 +423,7 @@
     "ApproveGate": {
       "code": [
         "src/integration/answer.ts#answerPending",
+        "src/integration/gate-answer.ts#approveAtGate",
         "src/interface/evidence-state.ts#trustedEvidence",
         "src/interface/evidence-independence.ts#independentIn"
       ],
@@ -662,7 +672,7 @@
   "refusals": {
     "at": "src/integration/record.ts#RefusalCode",
     "codes": {
-      "grant-denied": ["start-grant", "effect-grant"],
+      "grant-denied": ["start-grant", "effect-grant", "effect-text"],
       "effect-replayed": ["effect-once"],
       "stale-lease": ["fence"],
       "unsupported-transition": ["end-is-final"],
@@ -677,6 +687,7 @@
   "rules": {
     "start-grant": "C3 I5: a start uses a grant that is current in the state its write replaces",
     "effect-grant": "C3 I5, C5 section 5: so does an effect",
+    "effect-text": "C3 D20, X81: a run that began on another text is given no new effect grant",
     "effect-once": "C3 I5: one effect for one permit and key",
     "fence": "C3 I7: a write under an old token is refused",
     "end-is-final": "C3 I12: only a running attempt is ended",
@@ -707,6 +718,7 @@
     "AcknowledgedIsCommitted": "C3 I10: no receipt is acknowledged before it is in the state",
     "CleanSuccess": "C3 X22, X44: accepted is only what completed, with a known end of its effect; a review also is of the present text and artifact",
     "NoUseAfterCancel": "C5 section 5: an attempt that is to stop gets no permit",
+    "AsksOnItsText": "C3 D20: an effect is asked for only while the item has the text of the run",
     "EndIsFinal": "C3 I12: a finished attempt never changes its end"
   },
   "liveness": {
@@ -814,6 +826,6 @@
   },
   "model": {
     "file": "Lifecycle.tla",
-    "sha256": "bb519b4690577556672f9ad6059428ff8ff4f02d6cc629bd1c1ce0899f474dbd"
+    "sha256": "9bdba5fb0b5e86fc540efd0d7493f5822babec020a864f4c901f6ce4ae6b6293"
   }
 }
