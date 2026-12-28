@@ -10,6 +10,7 @@ import { moveItem } from "../core/items/move.ts";
 import { addItem, editItem } from "../core/items/record.ts";
 import { init } from "../core/methodology.ts";
 import type { Gate, Handoff, Methodology, Role, WorkflowState } from "../core/types.ts";
+import { investigation } from "../methodologies/investigation/index.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import { scrum } from "../methodologies/scrum/index.ts";
 import { heldTokens } from "./admission.ts";
@@ -217,6 +218,94 @@ for (const name of ["kanban", "scrum"] as const)
     // no pass is one that nobody looked at
     assert.ok((await run(b)).problems.every((p) => p.code !== "untrusted-pass"));
   });
+
+/** An investigation whose first run works in the guarded stage itself: nothing moved the item into it. */
+function inquiry(over: Partial<IntegratedOptions> = {}) {
+  const m = investigation() as unknown as Methodology<unknown, string>;
+  const config = { question: "why", maxRounds: 2, budget: { turns: 20 } };
+  let s: State = init({ methodology: m, config, now: at(0) }).state;
+  const predictions = [
+    { hypothesis: "a", prediction: "yes" },
+    { hypothesis: "b", prediction: "no" },
+  ];
+  const hypotheses = ["a", "b"].map((id) => ({ id, claim: id, falsifiedBy: `not ${id}` }));
+  for (const [name, input] of [
+    ["intake", { item: "q" }],
+    ["hypotheses", { hypotheses }],
+    ["preregister", { experiment: { id: "e1", procedureRef: "proc", predictions } }],
+  ] as const)
+    s = m.ceremonies[name]!(s, { by: "investigator", now: at(0), ...input }).state;
+  const gate: Gate = {
+    id: "release",
+    requires: ["human"],
+    evidence: [],
+    onFail: { action: "block" },
+  };
+  const stages = s.stages.map((x) => (x.id === "execute" ? { ...x, gate } : x));
+  const roles = { ...s.roles, qa: role("qa"), assessor: role("assessor") };
+  const b = bench(
+    "kanban",
+    { ...s, stages, roles },
+    { methodologyAt: () => investigation(), ...over },
+  );
+  const produced = [{ kind: "experiment-output", ref: "out" }];
+  b.h.script(ITEM, brings({ produced }));
+  return { b, produced };
+}
+const ITEM = "q-run-1";
+const look = (b: Bench) => verifyAgain(b.ports, b.options, { item: ITEM, role: "qa", by: "human" });
+
+test("X72: investigation: the gate is on the stage of the first run, and a good look opens it", async () => {
+  const { b } = inquiry();
+  assert.equal((await run(b)).status, "waiting");
+  assert.equal((await load(b)).pending[0]!.kind, "gate");
+  const before = await load(b);
+  assert.deepEqual(codes(await say(b)), ["engine-refused /decision"]);
+  assert.deepEqual(await load(b), before);
+  assert.deepEqual(codes(await look(b)), ["ok"]);
+  await run(b);
+  assert.deepEqual(await costs(b), [2, 2, 0]);
+  const looked = await load(b);
+  assert.deepEqual(codes(await say(b)), ["ok"]);
+  const s = await load(b);
+  assert.equal(s.items[ITEM]!.stage, "observed");
+  assert.deepEqual([count(s, "gate.passed"), count(s, "gate.trusted")], [1, 1]);
+  // the trial is no run: the only move is the one out of the gate
+  assert.equal(count(s, "item.transition"), count(looked, "item.transition") + 1);
+  assert.deepEqual(await costs(b), [2, 2, 0]);
+});
+
+test("X72: investigation: a low item with a failed look waits, and a good look opens its gate", async () => {
+  const { b, produced } = inquiry({
+    evidence: { ...evidence, review: { kind: "review", from: "medium" } },
+  });
+  await run(b);
+  const low = {
+    kind: "risk-assessment",
+    ref: "r",
+    by: "assessor",
+    data: { level: "low", factors: [] },
+  };
+  await write(b, (s) => addEvidence(s, ITEM, low, b.h.clock.now()));
+  b.h.script(ITEM, (order) => {
+    const r = brings({ produced })(order) as any;
+    r.report.evidence[1].result = "failed";
+    r.report.result = "failed";
+    delete r.report.handoff;
+    return r as Receipt;
+  });
+  assert.deepEqual(codes(await look(b)), ["ok"]);
+  await run(b);
+  const said = await say(b);
+  assert.deepEqual(codes(said), ["engine-refused /decision"]);
+  assert.ok(!said.ok && /failed/.test(said.refusals[0]!.message), JSON.stringify(said));
+  b.h.script(ITEM, brings({ produced }));
+  assert.deepEqual(codes(await look(b)), ["ok"]);
+  await run(b);
+  assert.deepEqual(codes(await say(b)), ["ok"]);
+  assert.equal((await load(b)).items[ITEM]!.stage, "observed");
+  assert.deepEqual(await costs(b), [3, 3, 0]);
+});
 
 test("X72: a run that asked for a review gets it after the gate", async () => {
   for (const verdict of ["done", "needs-review"] as const) {
