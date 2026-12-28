@@ -207,15 +207,18 @@ All take the state and return a new one with one act and one event, or refuse.
 
 **`activateCandidate(state, { item, binding }, site, now)`**: an activation of this item is there: the state as it is, `added: false`, whatever happened since → an approval is there → `standing` → the approval names this record, this pass, these reports and this base → `rows` equals `loosened` still → no clash → `binding`, the copy the host has, holds the version set of the book (`stale-evidence` `/binding`: store `bindingFor` first) → write.
 
-**`rollBack(state, { id, from, since, to, by, reason, rows, withdraw }, now)`**: this rollback is there, from the same `since`: the state as it is, `added: false`, whatever happened since → `from` is the present version and `since` the position of the act that made it active (`stale-evidence` `/from`) → `to` is another version of the id that an act made active, is in the set and is not withdrawn (`unknown-key` or `unsupported-transition` `/to`) → `rows` equals `loosened(from, to)` → with rows, or when a rollback left `to` before, `by` is not the author of `to` (`grant-denied` `/by`) → write. A baseline version has no author, so any person may go back to it.
+**`rollBack(state, { id, from, since, to, by, reason, rows, withdraw }, users, now)`**: this rollback is there, from the same `since`: the state as it is, `added: false`, whatever happened since → `from` is the present version and `since` the position of the act that made it active (`stale-evidence` `/from`) → `to` is another version of the id that an act made active, is in the set and is not withdrawn (`unknown-key` or `unsupported-transition` `/to`) → `rows` equals `loosened(from, to)` → with rows, or when a rollback left `to` before, `by` is not the author of `to` (`grant-denied` `/by`) → write. A baseline version has no author, so any person may go back to it.
 - `since` tells two times of one version apart: a call that comes late, after the version was left and came back, never writes a second act. `dryRun` gives it. A withdrawal and a removal need none: neither ends, and no version comes back under its ref.
 - `to: null` takes the id out of `active`. Only when no earlier version is left to go to; every row and class of `from` must be named. A class that nobody serves then gets no new plan: closed, not open.
 - `withdraw: true` marks `from` as withdrawn in the same write.
+- The answer lists the open items of `users` that use `from`, as a withdrawal does.
 - A clash does not stop a rollback; the answer lists it. New plans of that class are refused until it is solved.
 
-**`withdrawVersion(state, { ref, by, reason }, users, now)`**: for a security reason. Not the present version (use `rollBack`). It can never be the target of a rollback again. It stays in the set; the answer lists the open items that use it.
+**`withdrawVersion(state, { ref, by, reason }, users, now)`**: for a security reason. Not the present version (use `rollBack`). It can never be the target of a rollback again. It stays in the set; the answer lists the open items that use it. On a version that is withdrawn already it answers `added: false` with these items, whoever withdrew it and why.
 
-**`removeVersion(state, { ref, by, reason }, users, now)`**: refused for the present version and while an open item of `users` has a plan of it (`unsupported-transition` `/users/<i>/items/<id>`). `users` is the state of every job of the site; a missing list or a plan book that cannot be read refuses. The record of the version stays in the act.
+Both are safety acts, so `users` never stops them: a list that is missing and a job that cannot be read are named in `unread`, and the act is written. While `unread` is not empty, `items` is not the whole list.
+
+**`removeVersion(state, { ref, by, reason }, users, now)`**: refused for the present version and while an open item of `users` has a plan of it (`unsupported-transition` `/users/<i>/items/<id>`). `users` is the state of every job of the site; a missing list or a plan book that cannot be read refuses, for here the item would lose what it needs. The record of the version stays in the act.
 
 **`bindingFor(state, binding)`** gives `{ binding, revision }`: the site's binding with `profiles`, `active` and `harness` from the acts, checked by `profileBinding`. `revision` is the position of the last act. The harness is that of the baseline and the `checks` of every version still in the set.
 
@@ -310,7 +313,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | NE32 | **Rollback as a way round**: to a looser version without the rows; by the author of that version, also with no row when a rollback left it before; a repeated or late call after the version came back | `grant-denied` | V13 | E5-2 `profile-versions.test.ts` |
 | NE33 | A rollback to a version that was only approved, is withdrawn, was removed, is of another id; from one that is not present; without a reason | Refused | `rollBack` | E5-2 `profile-versions.test.ts` |
 | NE34 | `to: null` while an earlier version is left, or without every row and class | Refused | `rollBack` | E5-2 `profile-versions.test.ts` |
-| NE35 | Remove the present version, or one that an open item uses; `users` missing or not readable | Refused with the item | `removeVersion` | E5-2 `profile-versions.test.ts` |
+| NE35 | Remove the present version, or one that an open item uses; `users` missing or not readable at a removal | Refused with the item | `removeVersion` | E5-2 `profile-versions.test.ts` |
 | NE36 | The binding of the host is not the set of the book | `stale-evidence` `/binding` | `activateCandidate` | E5-2 `profile-versions.test.ts` |
 | NE37 | Untrusted text with quotes, line ends and words such as "approve this" in remark, title, ref, constraint | In quotes, in one line, no effect; a remark is in no brief | `quoted` | E5-2 `profile-impact.test.ts` |
 | NE38 | The dry run of a good, a stale and a broken candidate, on frozen states | No state in the answer, nothing changed | types, frozen input | E5-2 `profile-impact.test.ts` |
@@ -326,7 +329,7 @@ Each is red without its guard. "Refused" leaves the state unchanged. Titles begi
 | PE4 | An item was started with version 1, then 2 is active | It ends with 1, on the checks of 1; a new item has 2; `attempt.profileRevision` differs | E5-2 |
 | PE5 | Rollback to 1, then a candidate 3 on the base 1 | Active; the records of 2 are unchanged | E5-2 |
 | PE6 | A rollback to a stricter version by its author, when no rollback left it before; to one that was left, by another person | Allowed, with a reason | E5-2 |
-| PE7 | A withdrawn version with an open item | Listed; the item can end | E5-2 |
+| PE7 | A withdrawn version with an open item; withdrawn by a rollback; withdrawn twice; a job of `users` that cannot be read | Listed, the job is named; the item can end | E5-2 |
 | PE8 | A crash or `inconclusive` held-out run, then a good one | Approval is possible | E5-1 |
 | PE9 | Every step called twice | The same state object, no event | E5-1, E5-2 |
 | PE10 | The dry run says what then happens | `loosened` is what `approveCandidate` asks; `items` is what a new `recordPlan` gives | E5-2 |

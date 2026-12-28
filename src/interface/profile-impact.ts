@@ -92,23 +92,40 @@ const no = (code: RejectionCode, path: string, message: string) =>
   refuse<never>([rejection(code, path, message)]);
 const refOf = (p: Profile): ProfileRef => `${p.id}@${p.version}`;
 
-/** The open items of all jobs that have a plan. A job that cannot be read may use any version. */
-export function openPlans(
-  users: readonly State[],
-): Checked<{ job: number; item: WorkItem; plan: ResolvedPlan }[]> {
-  if (!Array.isArray(users))
-    return no("invalid-shape", "/users", "the states of the jobs of the site are missing");
-  const out: { job: number; item: WorkItem; plan: ResolvedPlan }[] = [];
-  for (const [job, state] of (users as readonly State[]).entries()) {
-    if (!isObject(state) || !isObject(state.items))
-      return no("invalid-shape", `/users/${job}`, "not the state of a job");
-    for (const item of Object.values(state.items)) {
-      const plan = planOf(state, item.id);
-      if (!plan.ok) return no("invalid-shape", `/users/${job}`, "its plans cannot be read");
-      if (isOpen(item) && plan.value) out.push({ job, item, plan: plan.value.plan });
-    }
+export interface OpenPlans {
+  plans: { job: number; item: WorkItem; plan: ResolvedPlan }[];
+  /** The jobs that cannot be read: each of them may use any version. */
+  unread: Rejection[];
+}
+
+/** The open items of all jobs that have a plan. */
+export function openPlans(users: readonly State[]): OpenPlans {
+  const out: OpenPlans = { plans: [], unread: [] };
+  const lost = (path: string, message: string) =>
+    void out.unread.push(rejection("invalid-shape", path, message));
+  if (!Array.isArray(users)) {
+    lost("/users", "the states of the jobs of the site are missing");
+    return out;
   }
-  return accept(out);
+  for (const [job, state] of (users as readonly State[]).entries())
+    try {
+      if (!isObject(state) || !isObject(state.items)) {
+        lost(`/users/${job}`, "not the state of a job");
+        continue;
+      }
+      const own: OpenPlans["plans"] = [];
+      let bad = false;
+      for (const item of Object.values(state.items)) {
+        const plan = planOf(state, item.id);
+        if (!plan.ok) bad = true;
+        else if (isOpen(item) && plan.value) own.push({ job, item, plan: plan.value.plan });
+      }
+      if (bad) lost(`/users/${job}`, "its plans cannot be read");
+      else out.plans.push(...own);
+    } catch {
+      lost(`/users/${job}`, "its items cannot be read");
+    }
+  return out;
 }
 
 /** What `change` would do to the version set and to the open items of `users`. */
@@ -136,8 +153,8 @@ function impactOf(
   const book = read.value;
   const evidence = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
   if (!evidence.ok) return evidence;
-  const plans = openPlans(users);
-  if (!plans.ok) return plans;
+  const { plans, unread } = openPlans(users);
+  if (unread.length) return refuse(unread);
   const asked = changeOf(state, book, change, site);
   if (!asked.ok) return asked;
   const { id, next, candidate, record, not, problems } = asked.value;
@@ -157,7 +174,7 @@ function impactOf(
     guidance: guidanceChanges(before, next),
     loosened: before ? loosenedTo(before, next) : [],
     clashes: next ? clashes(others, next) : [],
-    items: plans.value.map(({ job, item, plan }) => ({
+    items: plans.map(({ job, item, plan }) => ({
       job,
       item: item.id,
       ...againWith(offered, item, plan),

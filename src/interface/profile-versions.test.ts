@@ -86,8 +86,11 @@ class Site {
     this.approved(candidateOf(profile, over), rows);
     return this.activate();
   }
-  back(over: Partial<RollbackInput> = {}) {
-    const input = {
+  back(over: Partial<RollbackInput> = {}, users: State[] = []) {
+    return rollBack(this.s, this.input(over), users, NOW);
+  }
+  input(over: Partial<RollbackInput> = {}): RollbackInput {
+    return {
       id: "bug-fix",
       from: "bug-fix@2",
       since: since(this.s, over.id),
@@ -98,7 +101,6 @@ class Site {
       withdraw: false,
       ...over,
     };
-    return rollBack(this.s, input, NOW);
   }
   rolled(over: Partial<RollbackInput> = {}): this {
     this.s = must(this.back(over)).state;
@@ -246,9 +248,53 @@ test("PE7: a version can be withdrawn while an item uses it: it is listed, and t
   const again = must(withdrawVersion(at.s, word, states, NOW));
   assert.equal(again.state, at.s);
   assert.deepEqual([again.added, again.items], [false, done.items]);
-  assert.deepEqual(refusals(withdrawVersion(at.s, { ...word, reason: "b" }, states, NOW)), [
-    "unsupported-transition /ref",
+  // withdrawn by another person, for another reason: it is done, and the items are what matters
+  const other = must(withdrawVersion(at.s, { ...word, by: "ann", reason: "b" }, states, NOW));
+  assert.deepEqual([other.added, other.items, other.state === at.s], [false, done.items, true]);
+  assert.deepEqual(refusals(withdrawVersion(at.s, { ...word, by: "human" }, states, NOW)), [
+    "grant-denied /by",
   ]);
+});
+
+test("PE7: a rollback lists the open items of the version it leaves, and again when it is repeated", () => {
+  const at = new Site().with(V2);
+  const users = [job(bindingOf(kanban)).s, job(at.binding).s];
+  const was = since(at.s);
+  for (const withdraw of [true, false]) {
+    const done = must(at.back({ withdraw }, users));
+    assert.deepEqual([done.items, done.unread], [[{ job: 1, item: "T-1" }], []]);
+  }
+  at.rolled({ withdraw: true });
+  const again = must(at.back({ withdraw: true, since: was }, users));
+  assert.deepEqual([again.added, again.items], [false, [{ job: 1, item: "T-1" }]]);
+  const word = { ref: "bug-fix@2", by: "kk", reason: "a hole" };
+  const third = must(withdrawVersion(at.s, word, users, NOW));
+  assert.deepEqual([third.added, third.items], [false, again.items]);
+});
+
+test("PE7: a withdrawal and a rollback are written when a job cannot be read, and name it", () => {
+  const at = new Site().with(V2);
+  const good = job(at.binding).s;
+  const plans = { ...good, ext: { [PROFILES_KEY]: { version: 7 } } } as State;
+  const items = { ...good, items: { "T-1": null } } as unknown as State;
+  const cases: [unknown, string[], unknown[]][] = [
+    [undefined, ["/users"], []],
+    [[null, good, plans, items], ["/users/0", "/users/2", "/users/3"], [{ job: 1, item: "T-1" }]],
+  ];
+  for (const [users, paths, open] of cases) {
+    const left = must(rollBack(at.s, at.input(), users as State[], NOW));
+    const word = { ref: "bug-fix@2", by: "kk", reason: "a hole" };
+    const marked = must(withdrawVersion(left.state, word, users as State[], NOW));
+    for (const done of [left, marked]) {
+      assert.equal(done.added, true);
+      assert.deepEqual(
+        done.unread.map((r) => r.path),
+        paths,
+      );
+      assert.deepEqual(done.items, open);
+    }
+    assert.ok(!removeVersion(left.state, word, users as State[], NOW).ok);
+  }
 });
 
 test("PE9: a rollback and a removal called twice give the same state", () => {
@@ -528,9 +574,9 @@ test("NE33: a rollback goes only from the present version to one that was active
   assert.deepEqual(refused({ withdraw: "yes" as never }), ["invalid-shape /withdraw"]);
   assert.deepEqual(refused({ rows: "x" as never }), ["invalid-shape /rows"]);
   assert.deepEqual(refused({ more: 1 } as never), ["unknown-key /more"]);
-  assert.deepEqual(refusals(rollBack(at.s, null as never, NOW)), ["invalid-shape /"]);
+  assert.deepEqual(refusals(rollBack(at.s, null as never, [], NOW)), ["invalid-shape /"]);
   const getter = Object.defineProperty({}, "id", { enumerable: true, get: () => "bug-fix" });
-  assert.deepEqual(refusals(rollBack(at.s, getter as never, NOW)), ["invalid-shape /id"]);
+  assert.deepEqual(refusals(rollBack(at.s, getter as never, [], NOW)), ["invalid-shape /id"]);
   const was = since(at.s);
   const input = {
     id: "bug-fix",
@@ -540,9 +586,10 @@ test("NE33: a rollback goes only from the present version to one that was active
     reason: "r",
     since: was,
   };
-  assert.deepEqual(refusals(rollBack(at.s, { ...input, rows: [ROW], withdraw: false }, "now")), [
-    "invalid-shape /now",
-  ]);
+  assert.deepEqual(
+    refusals(rollBack(at.s, { ...input, rows: [ROW], withdraw: false }, [], "now")),
+    ["invalid-shape /now"],
+  );
 
   // approved and never active
   at.approved(candidateOf(V3), [ROW]);
@@ -644,12 +691,12 @@ test("NE35: the present version stays, and one that an open item uses", () => {
   const broken = { ...old.s, ext: { [PROFILES_KEY]: { version: 7 } } };
   const ended = JSON.parse(JSON.stringify(old.s)) as State;
   ended.items["T-1"]!.status = "done";
+  assert.deepEqual(refusals(remove("bug-fix@1", undefined)), ["invalid-shape /users"]);
+  assert.deepEqual(refusals(remove("bug-fix@1", [idle.s, null])), ["invalid-shape /users/1"]);
+  assert.deepEqual(refusals(remove("bug-fix@1", [idle.s, broken])), ["invalid-shape /users/1"]);
   for (const act of [remove, withdraw]) {
     assert.deepEqual(refusals(act("bug-fix@2", [])), ["unsupported-transition /ref"]);
     assert.deepEqual(refusals(act("bug-fix@9", [])), ["unknown-key /ref"]);
-    assert.deepEqual(refusals(act("bug-fix@1", undefined)), ["invalid-shape /users"]);
-    assert.deepEqual(refusals(act("bug-fix@1", [idle.s, null])), ["invalid-shape /users/1"]);
-    assert.deepEqual(refusals(act("bug-fix@1", [idle.s, broken])), ["invalid-shape /users/1"]);
     assert.deepEqual(refusals(act("bug-fix@1", [], { reason: "" })), ["invalid-shape /reason"]);
     assert.deepEqual(refusals(act("bug-fix@1", [], { by: "human" })), ["grant-denied /by"]);
     assert.deepEqual(refusals(act("bug-fix@1", [], { more: 1 })), ["unknown-key /more"]);

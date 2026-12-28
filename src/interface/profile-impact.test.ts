@@ -64,7 +64,7 @@ const back = (r: PromotionRun, over = {}) => {
     since: since!,
   };
   r.s = deepFreeze(
-    must(rollBack(r.s, { ...said, rows: [ROW], withdraw: false, ...over }, NOW)).state,
+    must(rollBack(r.s, { ...said, rows: [ROW], withdraw: false, ...over }, [], NOW)).state,
   );
   return r;
 };

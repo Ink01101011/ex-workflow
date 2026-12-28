@@ -173,10 +173,11 @@ const back = must(
       rows: ["constraint:Say what broke."],
       withdraw: false, // true: nobody goes back to version 2 later
     },
+    users,
     now,
   ),
 );
-state = back.state;
+state = back.state; // back.items: open items that still use version 2; a person decides about each
 binding = must(bindingFor(state, binding)).binding;
 ```
 
@@ -186,6 +187,8 @@ binding = must(bindingFor(state, binding)).binding;
 | Mark an old version as unsafe; the answer lists the open items that use it | `withdrawVersion` |
 | Take a version out of the set when nothing uses it | `removeVersion` |
 | See where a candidate is, from `proposed` to `removed` | `candidateView` |
+
+A rollback and `withdrawVersion` are written even when a job of `users` cannot be read; `unread` names it, and `items` lacks its items. The dry run wants to read all of them: give it the jobs that can be read. `removeVersion` refuses then.
 
 At least one profile of the site stays active: a binding without one is not valid.
 
