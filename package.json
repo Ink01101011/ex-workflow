@@ -183,6 +183,16 @@
         "types": "./dist/integrated/index.d.cts",
         "default": "./dist/integrated/index.cjs"
       }
+    },
+    "./profiles": {
+      "import": {
+        "types": "./dist/profiles/index.d.ts",
+        "default": "./dist/profiles/index.mjs"
+      },
+      "require": {
+        "types": "./dist/profiles/index.d.cts",
+        "default": "./dist/profiles/index.cjs"
+      }
     }
   },
   "typesVersions": {
@@ -228,6 +238,9 @@
       ],
       "integrated": [
         "dist/integrated/index.d.ts"
+      ],
+      "profiles": [
+        "dist/profiles/index.d.ts"
       ]
     }
   },

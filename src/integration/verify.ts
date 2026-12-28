@@ -7,13 +7,13 @@ import { remaining } from "../core/budget.ts";
 import { runOf } from "../core/items/requeue.ts";
 import { atWork } from "../core/items/running.ts";
 import { waitsSince } from "../core/items/waiting.ts";
+import { stageOf } from "../core/items/stage.ts";
 import { openIteration } from "../core/planner.ts";
 import { roleOf } from "../core/roles/lookup.ts";
 import type { Iteration, Methodology, WorkItem, WorkflowState } from "../core/types.ts";
 import { independentIn } from "../interface/evidence-independence.ts";
 import { EVIDENCE_KEY, recordDispatch } from "../interface/evidence-state.ts";
 import { readExt } from "../interface/ext.ts";
-import { untrustedPasses } from "../interface/untrusted-passes.ts";
 import {
   actorProblem,
   heldTokens,
@@ -25,6 +25,7 @@ import { personProblems } from "./answer.ts";
 import { blockerProblems } from "./blocked.ts";
 import { issueRecordedAttempt, launchAttempt } from "./attempts.ts";
 import { currentOf, envelopeOf, setupOf } from "./current.ts";
+import { guardOf, guardProblems, passProblems, startProblems } from "./guard.ts";
 import { trustStart } from "./ingest.ts";
 import { watchCallbacks, type PlanInput } from "./launch.ts";
 import { giveUpLeases } from "./lease.ts";
@@ -43,6 +44,7 @@ import {
   type IntegratedRecord,
   type Refusal,
 } from "./record.ts";
+import { capProblem } from "./role-caps.ts";
 import { updateState } from "./update.ts";
 
 type Ask = { item: string; role: string; by: string };
@@ -66,6 +68,9 @@ function carrierOf(state: WorkflowState<string>, item: WorkItem): Iteration | un
     : undefined;
 }
 
+/** They have no iterations at all: a run of theirs is booked, and no budget carries it. */
+const WITHOUT_ITERATIONS: readonly string[] = ["kanban"];
+
 /** Why the item is not one that waits for an answer at a gate. */
 function placeProblems(state: WorkflowState<string>, item: WorkItem): Refusal[] {
   if (state.methodology === "drive") return noPlace("a unit of drive has no stage gate");
@@ -74,7 +79,9 @@ function placeProblems(state: WorkflowState<string>, item: WorkItem): Refusal[] 
   );
   if (item.status !== "awaiting_human" || !asked)
     return noPlace(`"${item.id}" does not wait for an answer at a gate`);
-  return carrierOf(state, item) ? [] : noPlace("no open iteration can carry its charge");
+  return carrierOf(state, item) || WITHOUT_ITERATIONS.includes(state.methodology)
+    ? []
+    : noPlace("no open iteration can carry its charge");
 }
 
 /** The limits of the planner, for one more run beside those that are under way. */
@@ -97,13 +104,30 @@ function budgetProblems<N extends string>(
   return left.wallclockMs === 0 ? over("the wall-clock budget is spent") : [];
 }
 
+/** The limit of the planner where no iteration has a budget: the places of the stage; its own card has one. */
+function flowProblems<N extends string>(
+  state: WorkflowState<N>,
+  methodology: Methodology<unknown, N>,
+  item: WorkItem,
+): Refusal[] {
+  const { wipCounts = ["in_progress"], wipLimitOf } = methodology.plannerOptions(state);
+  const stage = stageOf(state, item.stage);
+  const others = Object.values(state.items).filter((i) => i.id !== item.id);
+  const taken = others.filter((i) => i.stage === stage.id && wipCounts.includes(i.status)).length;
+  const limit = wipLimitOf ? wipLimitOf(stage, item) : stage.wipLimit;
+  return limit !== undefined && taken >= limit
+    ? over(`stage "${stage.id}" is at its WIP limit of ${limit}`)
+    : [];
+}
+
 /** Whoever made what is to be checked can bring no independent word about it. */
 function independenceProblems<N extends string>(
   state: WorkflowState<N>,
   record: IntegratedRecord,
   item: WorkItem,
   worker: { actor: string; role: string },
-  { evidence }: IntegratedOptions<N>,
+  options: IntegratedOptions<N>,
+  kinds: string[] | undefined,
 ): Refusal[] {
   const unseen = actorProblem(state, record, item.id, worker);
   if (unseen.length) return unseen;
@@ -112,22 +136,14 @@ function independenceProblems<N extends string>(
   const { items } = book.value;
   const none: ItemEvidence = { subjects: [], dispatches: [], reports: [] };
   const entry = Object.hasOwn(items, item.id) ? items[item.id]! : none;
-  const review = evidence === "none" ? undefined : evidence.review.kind;
-  if (independentIn(state, item, entry, review)(worker)) return [];
+  // the list of the gate, or the two would disagree about who is an author
+  const reviews = guardOf(options)?.reviewKinds(state, item.id);
+  // the gate asks for each kind by itself: who was sent for one review may still have made what another judges
+  const brings = reviews?.filter((k) => !Array.isArray(kinds) || kinds.includes(k)) ?? [];
+  const asked = brings.length ? brings : [reviews];
+  if (asked.every((kind) => independentIn(state, item, entry, kind)(worker))) return [];
   const message = `"${worker.actor}" (${worker.role}) is not independent of the work on "${item.id}"`;
   return refused("actor-conflict", "/actor", message).refusals;
-}
-
-/** The passes of a guarded gate that nobody has looked at: as in `planLaunch`, nothing starts then. */
-function untrusted<N extends string>(state: WorkflowState<N>, input: PlanInput<N>): Refusal[] {
-  const { evidence, trustedHosts } = input.options;
-  if (evidence === "none") return [];
-  const from = trustStart(state, input.options, input.sha256);
-  return untrustedPasses(state, { ...evidence, trustedHosts }, from).map(({ item, gate, seq }) => ({
-    code: "untrusted-pass",
-    path: `/events/${seq}`,
-    message: `item "${item}" passed gate "${gate}" at seq:${seq} without trusted evidence`,
-  }));
 }
 
 /** A launched verify attempt with its order. The item stays where it is, with the role it has. */
@@ -162,10 +178,12 @@ function decideVerify<N extends string>(
   if (!role) return { answer: refused("unknown-key", "/role", "there is no such role") };
   const early = [
     ...personProblems(state, { by: ask.by }, item.id),
+    ...guardProblems(state, options),
     ...hostProblems(facts, options),
     ...placeProblems(state, item),
     ...blockerProblems(item),
-    ...untrusted(state, input),
+    ...startProblems(state, options, item.id),
+    ...passProblems(state, options, trustStart(state, options, sha256)),
   ];
   if (early.length) return refusal(early);
   if (!(Math.min(input.places, input.capacity) >= 1))
@@ -189,7 +207,8 @@ function decideVerify<N extends string>(
   const seen: WorkflowState<N> = { ...state, items };
   const actor = options.actorFor(item, role);
   const worker = { actor, role: role.id };
-  const dependent = independenceProblems(state, record, item, worker, options);
+  const kinds = options.kindsFor?.(item, role);
+  const dependent = independenceProblems(state, record, item, worker, options, kinds);
   if (dependent.length) return refusal(dependent);
   const ref = {
     runId: record.runId,
@@ -223,9 +242,13 @@ function decideVerify<N extends string>(
     };
   const { attemptMs = ATTEMPT_MS, leaseMs = LEASE_MS, skewMs = SKEW_MS } = options;
   const reservation = reservationFor(state, setup.methodology, item.id, ref, attemptMs);
-  const iteration = carrierOf(state, item)!;
-  const tooMuch = budgetProblems(state, setup.methodology, record, iteration, reservation.tokens);
+  const iteration = carrierOf(state, item);
+  const tooMuch = iteration
+    ? budgetProblems(state, setup.methodology, record, iteration, reservation.tokens)
+    : flowProblems(state, setup.methodology, item);
   if (tooMuch.length) return refusal(tooMuch);
+  const full = capProblem(state, record, role);
+  if (full) return refusal(over(full));
 
   const attempt = {
     ...draft,
@@ -240,7 +263,6 @@ function decideVerify<N extends string>(
   const launch = { attemptId, holder, tableId, now, times, attemptMs };
   const launched = launchAttempt(issued.value, launch);
   if (!launched.ok) return { answer: launched };
-  const kinds = options.kindsFor?.(item, role);
   const sent = recordDispatch(
     writeRecord(state, launched.value),
     { attempt: ref, worker, ...(kinds ? { kinds } : {}) },

@@ -3,6 +3,7 @@
 import type { DispatchRecord, ItemEvidence, WorkerActor } from "../common/adlc/evidence-book.ts";
 import { authorsOf } from "../core/authors.ts";
 import { eventIndex, sinceRework } from "../core/event-index.ts";
+import { atWork } from "../core/items/running.ts";
 import type { Event, Transition, WorkItem, WorkflowState } from "../core/types.ts";
 import { sameData } from "./config-events.ts";
 
@@ -58,8 +59,9 @@ function authorWorkers(
   state: WorkflowState<string>,
   item: WorkItem,
   entry: ItemEvidence,
-  reviewKind: string | undefined,
+  reviewKind: string | readonly string[] | undefined,
 ): WorkerActor[] | undefined {
+  const reviews = typeof reviewKind === "string" ? [reviewKind] : (reviewKind ?? []);
   const { transitions } = item;
   const at = eventIndex(state).transitions.get(item.id) ?? [];
   const first = placedFrom(state, item, at);
@@ -77,7 +79,7 @@ function authorWorkers(
     const author = transitions[k]!.by;
     const workers = entry.dispatches
       .filter((d) => d.seq > seqOf(k) && d.seq < seqOf(k + 1))
-      .filter((d) => d.worker.role === author || !onlyFor(d, reviewKind))
+      .filter((d) => d.worker.role === author || !onlyFor(d, reviews))
       .map((d) => d.worker);
     if (!workers.some((w) => w.role === author)) return undefined;
     out.push(...workers);
@@ -85,9 +87,9 @@ function authorWorkers(
   return out;
 }
 
-/** Was the run sent to bring this kind of evidence and nothing else? Unknown is no. */
-const onlyFor = ({ kinds }: DispatchRecord, kind: string | undefined): boolean =>
-  kinds !== undefined && kinds.length > 0 && kinds.every((k) => k === kind);
+/** Was the run sent to bring evidence of these kinds and nothing else? Unknown is no. */
+const onlyFor = ({ kinds }: DispatchRecord, reviews: readonly string[]): boolean =>
+  kinds !== undefined && kinds.length > 0 && kinds.every((k) => reviews.includes(k));
 
 /**
  * Who delivered what the item stands for: the current subject and every one since the last rework,
@@ -107,25 +109,67 @@ function deliverers(
     .map((s) => s.by);
 }
 
+/** Everyone whose own work the item is (D34); undefined when a run of an author has no worker. */
+function makersOf(
+  state: WorkflowState<string>,
+  item: WorkItem,
+  entry: ItemEvidence,
+  reviewKind: string | readonly string[] | undefined,
+): WorkerActor[] | undefined {
+  const workers = authorWorkers(state, item, entry, reviewKind);
+  return workers && [...workers, ...deliverers(state, item, entry)];
+}
+
+/** The actors of these workers, and everyone who was sent for the item under a role of theirs. */
+function actorsOf(entry: ItemEvidence, made: readonly WorkerActor[]): string[] {
+  const roles = made.map((w) => w.role);
+  return [...made, ...entry.dispatches.map((d) => d.worker)]
+    .filter((w) => roles.includes(w.role))
+    .map((w) => w.actor);
+}
+
+/**
+ * The test for the role that assesses the risk of `item` in its stage: it made nothing of the item
+ * (D41a). An assessment names no actor, so only roles are compared: a role that was
+ * ever sent for the item under an actor of a maker is one of theirs. When the runs of the authors are
+ * not all known, every role that was ever at work on the item, or sent to it, counts as a maker.
+ */
+export function assessorIn(
+  state: WorkflowState<string>,
+  item: WorkItem,
+  entry: ItemEvidence,
+  reviewKind?: string | readonly string[],
+): (role: string) => boolean {
+  const made = makersOf(state, item, entry, reviewKind);
+  const sent = entry.dispatches.map((d) => d.worker);
+  if (made) {
+    const actors = actorsOf(entry, made);
+    const theirs = [...made, ...sent.filter((w) => actors.includes(w.actor))].map((w) => w.role);
+    return (role) => !theirs.includes(role);
+  }
+  const known = [
+    ...item.transitions.filter((t) => atWork(t.to)).map((t) => t.by),
+    ...[...sent, ...deliverers(state, item, entry)].map((w) => w.role),
+  ];
+  return (role) => !known.includes(role);
+}
+
 /**
  * The test for a reviewer of `item` in its stage: a registered role that is no author's and no
  * deliverer's, and an actor that never worked under such a role. When a run of an author has no
- * recorded worker, nobody passes. `reviewKind`: the evidence a review brings, from the policy.
+ * recorded worker, nobody passes. `reviewKind`: the kinds a review brings, from the policy.
  */
 export function independentIn(
   state: WorkflowState<string>,
   item: WorkItem,
   entry: ItemEvidence,
-  reviewKind?: string,
+  reviewKind?: string | readonly string[],
 ): (reviewer: WorkerActor) => boolean {
-  const workers = authorWorkers(state, item, entry, reviewKind);
-  if (!workers) return () => false;
-  const made = [...workers, ...deliverers(state, item, entry)];
+  const made = makersOf(state, item, entry, reviewKind);
+  if (!made) return () => false;
   // every role of authorsOf is among them, or authorWorkers had answered undefined
   const roles = made.map((w) => w.role);
-  const actors = [...made, ...entry.dispatches.map((d) => d.worker)]
-    .filter((w) => roles.includes(w.role))
-    .map((w) => w.actor);
+  const actors = actorsOf(entry, made);
   return ({ actor, role }) =>
     Object.hasOwn(state.roles, role) && !roles.includes(role) && !actors.includes(actor);
 }

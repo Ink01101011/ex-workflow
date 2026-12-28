@@ -18,8 +18,8 @@ import {
   type Current,
 } from "../interface/authorization-current.ts";
 import { sameData } from "../interface/config-events.ts";
-import { withTrustedEvidence } from "../interface/trusted-evidence.ts";
 import { driveFacts, experimentationFacts } from "./facts.ts";
+import { guardOf } from "./guard.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { DigestPort } from "./ports.ts";
 import { attemptsOf } from "./attempts.ts";
@@ -55,17 +55,30 @@ export function setupOf<N extends string>(
   now: Timestamp,
 ): AuthorizationSetup<N> {
   const plain: Methodology<unknown, N> = options.methodologyAt(now);
-  const { evidence, factsChanged } = options;
-  const methodology =
-    evidence === "none"
-      ? plain
-      : withTrustedEvidence(plain, { ...evidence, trustedHosts: options.trustedHosts });
+  const { factsChanged } = options;
+  const guard = guardOf(options);
+  const methodology = guard ? guard.wrap(plain) : plain;
   return {
     methodology,
-    policy: options.policy,
+    policy: guard ? guard.policy(options.policy) : options.policy,
     facts: required(methodology.name, options.facts),
     ...(factsChanged ? { factsChanged } : {}),
   };
+}
+
+/** What the gate of #61 names in its refusals, also inside a guard that has a rule of its own. */
+const TRUSTED = "trusted-evidence";
+
+/** The rules that only the guard has: by their names a refusal is known as one of a guarded gate. */
+export function guardRules<N extends string>(
+  options: IntegratedOptions<N>,
+  now: Timestamp,
+): string[] | undefined {
+  const guard = guardOf(options);
+  if (!guard) return undefined;
+  const plain = options.methodologyAt(now);
+  const added = guard.wrap(plain).rules.filter((r) => !plain.rules.includes(r));
+  return [TRUSTED, ...added.map((r) => r.id)];
 }
 
 /** `Current` of the stored attempt: the texts of this state, hashed now. */

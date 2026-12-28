@@ -1,0 +1,15 @@
+{
+  "id": "experiment",
+  "version": 1,
+  "title": "Try an idea before it is decided",
+  "applies": { "classes": ["experiment"] },
+  "practices": [
+    { "kind": "acceptance" },
+    { "kind": "check", "evidence": "test-run" },
+    { "kind": "record", "evidence": "prototype" },
+    { "kind": "record", "evidence": "design-alternatives", "from": "medium", "optional": true },
+    { "kind": "review", "evidence": "code-review", "from": "high" },
+    { "kind": "choice", "topic": "prototype", "value": "throw-away" },
+    { "kind": "choice", "topic": "design", "value": "alternatives" }
+  ]
+}

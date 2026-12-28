@@ -379,6 +379,21 @@ test("the profile text is the listed projection, with stages and agreements in o
   );
 });
 
+test("P7: a plan is a key of its own in the profile text, and without one the text is the old one", () => {
+  const text = (p: ProfileInput) => {
+    const r = profileText(p);
+    return r.ok ? r.value : assert.fail();
+  };
+  const old = text(profile());
+  assert.ok(!old.includes("practices"));
+  assert.equal(text({ ...profile(), practices: undefined }), old);
+  const planned = text({ ...profile(), practices: { v: 1 } });
+  assert.equal(planned.replace('"practices":{"v":1},', ""), old);
+  assert.deepEqual(refused(profileText({ ...profile(), practices: { at: Number.NaN } })), [
+    ["invalid-shape", "/practices/at"],
+  ]);
+});
+
 test("a profile without its methodology, agreements or stages is refused", () => {
   const cases: [(p: ProfileInput) => void, string][] = [
     [(p) => drop(p, "methodology"), "/methodology"],

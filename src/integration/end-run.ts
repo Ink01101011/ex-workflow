@@ -15,10 +15,11 @@ import { complete } from "../core/complete.ts";
 import { runOf } from "../core/items/requeue.ts";
 import { atWork } from "../core/items/running.ts";
 import { oneLine } from "../core/one-line.ts";
+import { stageOf } from "../core/items/stage.ts";
 import type { Accounting, Handoff, Methodology, WorkflowState } from "../core/types.ts";
 import { endAttempt } from "./attempts.ts";
 import { chargeBeside, lineFor } from "./charge.ts";
-import { errorCode } from "./error-code.ts";
+import { errorCode, errorRule } from "./error-code.ts";
 import { checkLease } from "./fence.ts";
 import { askPerson, quote } from "./questions.ts";
 import {
@@ -56,6 +57,8 @@ interface Verdict {
   times: { startedAt: Timestamp; endedAt: Timestamp };
 }
 
+/** The refusal of a report in which the worker verified its own work. */
+const OWN_WORD = /^forged-attestation \/evidence\/\d+\/verifier\/actor$/;
 /** The verdicts of an agent that says itself that the work is not finished. */
 const UNFINISHED: readonly unknown[] = ["rework", "blocked", "escalate", "partial"];
 
@@ -105,7 +108,11 @@ function judge(attempt: Attempt, end: RunEnd, now: Timestamp, drive: boolean): V
   const no = (why: string): Verdict => ({ ...common, result, outcome: "not-accepted", why });
   if (reading.kind === "not-accepted") {
     const about = reading.refusals.map((r) => `${r.code} at ${r.path}`).join(", ");
-    return no(`ended as ${result}, and its evidence was refused: ${about}`);
+    const own = reading.refusals.some((r) => OWN_WORD.test(`${r.code} ${r.path}`));
+    const cause = own
+      ? ` because it names its author as the verifier (a new run meets the same refusal while the setup is the same)`
+      : "";
+    return no(`ended as ${result}, and its evidence was refused${cause}: ${about}`);
   }
   // the question names them
   if (openEffects(attempt).length) return no("ended, but not every effect of it has a known end");
@@ -142,6 +149,20 @@ interface Booked<N extends string> {
   state: WorkflowState<N>;
   outcome: AttemptOutcome;
   why: string;
+  /** the guarded gate that refused the handoff */
+  gate?: string;
+}
+
+/** The gate that refused a run which says its work is finished. Everything else is about the run (D4). */
+function refusedAt(
+  state: WorkflowState<string>,
+  itemId: string,
+  error: unknown,
+  rules: readonly unknown[] | undefined,
+): string | undefined {
+  if (!rules || state.methodology === "drive") return undefined;
+  if (errorCode(error) !== "gate-unmet" && !rules.includes(errorRule(error))) return undefined;
+  return stageOf(state, state.items[itemId]!.stage).gate?.id;
 }
 
 /** `complete()` with the agent's handoff, or with one made here that claims nothing (D2). */
@@ -152,9 +173,11 @@ function book<N extends string>(
   { handoff, outcome, why }: Verdict,
   line: Accounting,
   now: Timestamp,
+  rules: readonly unknown[] | undefined,
 ): Answer<Booked<N>> {
   const { itemId } = attempt.ref;
   let reason = why;
+  let gate: string | undefined;
   if (handoff) {
     if (handoff.item !== itemId)
       reason = `ended with a handoff of another item; the run reported: ${quote(handoff.item)}`;
@@ -166,6 +189,7 @@ function book<N extends string>(
       } catch (error) {
         // whatever an agent wrote must not stop the runtime; the message can repeat it
         reason = `ended, and the engine refused its handoff: ${quote(messageOf(error))}`;
+        gate = refusedAt(state, itemId, error, rules);
       }
   }
   // a person may have given the item another role meanwhile; the engine asks for that one
@@ -179,7 +203,8 @@ function book<N extends string>(
         role,
         run: attempt.run,
         verdict: "partial",
-        produced: [],
+        // what the gate has to see when it is asked again
+        produced: gate !== undefined ? handoff!.produced : [],
         notes: oneLine(`attempt ${attempt.ref.attemptId} ${reason}${more}`),
         do_not: [],
         open_questions: [],
@@ -189,7 +214,12 @@ function book<N extends string>(
     ).state;
   const booked = (s: WorkflowState<N>): Answer<Booked<N>> => ({
     ok: true,
-    value: { state: s, outcome: handoff ? "not-accepted" : outcome, why: reason },
+    value: {
+      state: s,
+      outcome: handoff ? "not-accepted" : outcome,
+      why: reason,
+      ...(gate === undefined ? {} : { gate }),
+    },
   });
   try {
     try {
@@ -224,6 +254,8 @@ export function endRun<N extends string>(
   hold: Hold,
   end: RunEnd,
   now: Timestamp,
+  /** the rules of the guard; without them no gate is guarded */
+  rules?: readonly string[],
 ): Decision<Attempt, N> {
   const held = heldRun(state, hold, "work");
   if (!held.ok) return { answer: held };
@@ -237,9 +269,9 @@ export function endRun<N extends string>(
   const drive = state.methodology === "drive";
   const verdict = judge(attempt, end, now, drive);
   const line = lineFor(attempt, verdict.usage, reserved, verdict.times, drive);
-  const booked = book(state, methodology, attempt, verdict, line, now);
+  const booked = book(state, methodology, attempt, verdict, line, now, rules);
   if (!booked.ok) return { answer: booked };
-  const { state: after, outcome, why } = booked.value;
+  const { state: after, outcome, why, gate } = booked.value;
   const next = endAttempt(held.value.record, attemptId, {
     hold,
     state: verdict.state,
@@ -253,7 +285,12 @@ export function endRun<N extends string>(
   });
   if (!next.ok) return { answer: next };
   const stored = writeRecord(after, withEnd(next.value, attemptId));
-  return ended(outcome === "accepted" ? stored : askPerson(stored, attemptId, now), attemptId);
+  if (outcome === "accepted") return ended(stored, attemptId);
+  const review = verdict.handoff?.verdict === "needs-review";
+  return ended(
+    askPerson(stored, attemptId, now, gate === undefined ? undefined : { gate, review }),
+    attemptId,
+  );
 }
 
 /** Ends a verify attempt: charged, and its item is not touched. Its gate is still open, so nobody is asked. */

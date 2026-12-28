@@ -38,6 +38,12 @@ export function changesDrive({ type, payload }: Pick<Event, "type" | "payload">,
   return data.job.length > 0 || data.units.includes(itemId);
 }
 
+/** True for a `profile.resolved` of the item, or of one that cannot be read (#63). */
+export function changesPlan({ type, payload }: Pick<Event, "type" | "payload">, itemId: string) {
+  if (type !== "profile.resolved") return false;
+  return !isObject(payload) || typeof payload.item !== "string" || payload.item === itemId;
+}
+
 function isObject(v: unknown): v is Payload {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }

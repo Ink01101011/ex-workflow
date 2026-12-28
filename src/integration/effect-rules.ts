@@ -8,6 +8,7 @@ import { consumeAuthorization } from "../interface/authorization.ts";
 import { noteRefused } from "./attempts.ts";
 import { currentOf, setupOf, workersOfItem } from "./current.ts";
 import { askGrant, attemptIn, closeStale, put } from "./grants.ts";
+import { guardProblems } from "./guard.ts";
 import type { UseInput } from "./options.ts";
 import type { CapabilityFacts } from "./ports.ts";
 import {
@@ -97,6 +98,8 @@ export function decideEffect<N extends string>(
   request: EffectRequest,
   { options, now, sha256, facts }: EffectInput<N>,
 ): Decision<EffectPermit, N> {
+  const wrong = guardProblems(state, options);
+  if (wrong.length) return { answer: { ok: false, refusals: wrong } };
   const given = readRequest(request);
   if (!given.ok) return { answer: given };
   const { grantId, effectKey, fence, request: use } = given.value;
@@ -159,6 +162,8 @@ export function decideRequest<N extends string>(
   given: unknown,
   { options, now, sha256, facts }: EffectInput<N>,
 ): Decision<AskedEffect, N> {
+  const wrong = guardProblems(state, options);
+  if (wrong.length) return { answer: { ok: false, refusals: wrong } };
   const copy = plainCopy(given);
   const ask = copy.ok && isObject(copy.value) ? copy.value : {};
   const read = readRecord(state);

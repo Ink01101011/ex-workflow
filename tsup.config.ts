@@ -37,12 +37,13 @@ const main: Options = {
   splitting: true,
 };
 
-// ex-workflow/integrated is built by itself: in one build with the others it would split their shared
-// chunks again, and every existing entry would grow. It takes `WorkflowError` from the root entry, so
-// that `instanceof` holds between it and the methodology that the host passes in.
-const integrated: Options = {
+// ex-workflow/integrated and ex-workflow/profiles are each built alone: in one build with the others
+// they would split the shared chunks again, and every existing entry would grow. They take
+// `WorkflowError` from the root entry, so that `instanceof` holds between them and the methodology that
+// the host passes in.
+const alone = (entry: Record<string, string>): Options => ({
   ...shared,
-  entry: { "integrated/index": "src/integration/index.ts" },
+  entry,
   splitting: false,
   esbuildPlugins: [
     {
@@ -64,12 +65,16 @@ const integrated: Options = {
       },
     },
   ],
-};
+});
 
 // scripts/size.mjs gives its own entry and wants one build; `tsup` and `tsup --minify` give none.
 // The folder is cleared here: `clean` of one build deletes the types that the other has written.
 export default defineConfig((cli) => {
   if (cli.entry) return main;
   rmSync("dist", { recursive: true, force: true });
-  return [main, integrated];
+  return [
+    main,
+    alone({ "integrated/index": "src/integration/index.ts" }),
+    alone({ "profiles/index": "src/profiles/index.ts" }),
+  ];
 });

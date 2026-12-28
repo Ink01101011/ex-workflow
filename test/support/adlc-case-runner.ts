@@ -44,6 +44,7 @@ import type {
 import { negotiateContractVersion } from "../../src/common/adlc/version.ts";
 import { readContractDocument, type ContractDocumentName } from "../../src/schema/adlc.ts";
 import { ingestCheck, type IngestStep } from "./adlc-ingest-cases.ts";
+import { planBookCheck, planCheck, profileCheck, type ProfileBase } from "./adlc-profile-cases.ts";
 import { recoverCheck, type RecoverInput } from "./adlc-recover-cases.ts";
 
 const LEDGER_TIME = "2026-12-18T00:10:00.000Z";
@@ -61,6 +62,7 @@ export interface Base {
   profile: ProfileInput;
   standing: { record: AcceptedReport; facts: StandingFacts };
   evidence: { book?: unknown; log: LogEvent[] };
+  practice: ProfileBase;
 }
 type AuthorizationStep =
   | { op: "request"; set?: Record<string, unknown> }
@@ -93,9 +95,12 @@ export interface Case {
     | "standing"
     | "fails-kind"
     | "evidence-book"
+    | "profile"
+    | "plan"
+    | "plan-book"
     | "recover-step"
     | "ingest";
-  /** of the flow checks of C3: why the recorded answer is right */
+  /** of the flow checks of C3 and the profiles: why the recorded answer is right */
   why?: string;
   input?: RecoverInput;
   launched?: boolean;
@@ -293,6 +298,12 @@ function dispatchCheck(c: Case, b: Base): Outcome {
       return failsKindCheck(c, b);
     case "evidence-book":
       return evidenceBookCheck(b);
+    case "profile":
+      return profileCheck(b.practice);
+    case "plan":
+      return planCheck(b.practice);
+    case "plan-book":
+      return planBookCheck(b.practice);
     case "recover-step":
       return recoverCheck(c.input!);
     case "ingest":
