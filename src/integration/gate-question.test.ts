@@ -10,6 +10,7 @@ import { moveItem } from "../core/items/move.ts";
 import { addItem, editItem } from "../core/items/record.ts";
 import { init } from "../core/methodology.ts";
 import type { Gate, Handoff, Methodology, Role, WorkflowState } from "../core/types.ts";
+import { investigation } from "../methodologies/investigation/index.ts";
 import { kanban } from "../methodologies/kanban/index.ts";
 import { scrum } from "../methodologies/scrum/index.ts";
 import { heldTokens } from "./admission.ts";
@@ -21,6 +22,7 @@ import { changedSince, gateAsked, leaveGate } from "./gate-question.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { HostPorts, Receipt, StartOrder } from "./ports.ts";
 import { readRecord, type Answer, type Attempt } from "./record.ts";
+import { dispatchReady } from "./dispatch.ts";
 import { runIntegrated } from "./run.ts";
 import { verifyAgain } from "./verify.ts";
 
@@ -217,6 +219,94 @@ for (const name of ["kanban", "scrum"] as const)
     // no pass is one that nobody looked at
     assert.ok((await run(b)).problems.every((p) => p.code !== "untrusted-pass"));
   });
+
+/** An investigation whose first run works in the guarded stage itself: nothing moved the item into it. */
+function inquiry(over: Partial<IntegratedOptions> = {}) {
+  const m = investigation() as unknown as Methodology<unknown, string>;
+  const config = { question: "why", maxRounds: 2, budget: { turns: 20 } };
+  let s: State = init({ methodology: m, config, now: at(0) }).state;
+  const predictions = [
+    { hypothesis: "a", prediction: "yes" },
+    { hypothesis: "b", prediction: "no" },
+  ];
+  const hypotheses = ["a", "b"].map((id) => ({ id, claim: id, falsifiedBy: `not ${id}` }));
+  for (const [name, input] of [
+    ["intake", { item: "q" }],
+    ["hypotheses", { hypotheses }],
+    ["preregister", { experiment: { id: "e1", procedureRef: "proc", predictions } }],
+  ] as const)
+    s = m.ceremonies[name]!(s, { by: "investigator", now: at(0), ...input }).state;
+  const gate: Gate = {
+    id: "release",
+    requires: ["human"],
+    evidence: [],
+    onFail: { action: "block" },
+  };
+  const stages = s.stages.map((x) => (x.id === "execute" ? { ...x, gate } : x));
+  const roles = { ...s.roles, qa: role("qa"), assessor: role("assessor") };
+  const b = bench(
+    "kanban",
+    { ...s, stages, roles },
+    { methodologyAt: () => investigation(), ...over },
+  );
+  const produced = [{ kind: "experiment-output", ref: "out" }];
+  b.h.script(ITEM, brings({ produced }));
+  return { b, produced };
+}
+const ITEM = "q-run-1";
+const look = (b: Bench) => verifyAgain(b.ports, b.options, { item: ITEM, role: "qa", by: "human" });
+
+test("X72: investigation: the gate is on the stage of the first run, and a good look opens it", async () => {
+  const { b } = inquiry();
+  assert.equal((await run(b)).status, "waiting");
+  assert.equal((await load(b)).pending[0]!.kind, "gate");
+  const before = await load(b);
+  assert.deepEqual(codes(await say(b)), ["engine-refused /decision"]);
+  assert.deepEqual(await load(b), before);
+  assert.deepEqual(codes(await look(b)), ["ok"]);
+  await run(b);
+  assert.deepEqual(await costs(b), [2, 2, 0]);
+  const looked = await load(b);
+  assert.deepEqual(codes(await say(b)), ["ok"]);
+  const s = await load(b);
+  assert.equal(s.items[ITEM]!.stage, "observed");
+  assert.deepEqual([count(s, "gate.passed"), count(s, "gate.trusted")], [1, 1]);
+  // the trial is no run: the only move is the one out of the gate
+  assert.equal(count(s, "item.transition"), count(looked, "item.transition") + 1);
+  assert.deepEqual(await costs(b), [2, 2, 0]);
+});
+
+test("X72: investigation: a low item with a failed look waits, and a good look opens its gate", async () => {
+  const { b, produced } = inquiry({
+    evidence: { ...evidence, review: { kind: "review", from: "medium" } },
+  });
+  await run(b);
+  const low = {
+    kind: "risk-assessment",
+    ref: "r",
+    by: "assessor",
+    data: { level: "low", factors: [] },
+  };
+  await write(b, (s) => addEvidence(s, ITEM, low, b.h.clock.now()));
+  b.h.script(ITEM, (order) => {
+    const r = brings({ produced })(order) as any;
+    r.report.evidence[1].result = "failed";
+    r.report.result = "failed";
+    delete r.report.handoff;
+    return r as Receipt;
+  });
+  assert.deepEqual(codes(await look(b)), ["ok"]);
+  await run(b);
+  const said = await say(b);
+  assert.deepEqual(codes(said), ["engine-refused /decision"]);
+  assert.ok(!said.ok && /failed/.test(said.refusals[0]!.message), JSON.stringify(said));
+  b.h.script(ITEM, brings({ produced }));
+  assert.deepEqual(codes(await look(b)), ["ok"]);
+  await run(b);
+  assert.deepEqual(codes(await say(b)), ["ok"]);
+  assert.equal((await load(b)).items[ITEM]!.stage, "observed");
+  assert.deepEqual(await costs(b), [3, 3, 0]);
+});
 
 test("X72: a run that asked for a review gets it after the gate", async () => {
   for (const verdict of ["done", "needs-review"] as const) {
@@ -719,3 +809,120 @@ test("X79: another verification that is under way takes a place of the role", as
     assert.equal(second.ok ? 1 : 0, count, JSON.stringify(second));
   }
 });
+
+// ---- X82: the places of a role are one count for work and for checks
+
+const MAKER: Record<Name, string> = { kanban: "worker", scrum: "developer" };
+/** T-1 waits at its gate, the others are ready; the role that checks and the one that works share a machine. */
+async function shared(name: Name, cap: number, ids: string[], other = "gpu") {
+  const rest = ids.slice(1);
+  let start = board(name, {}, ids);
+  for (const id of rest) start = raiseBlocker(start, id, "later", "human", "human", at(0));
+  const b = await refused(name, start);
+  await write(b, (s) => {
+    let next = s;
+    for (const id of rest) next = clearBlocker(next, id, `${id}-b1`, "human", b.h.clock.now());
+    const [maker, qa] = [next.roles[MAKER[name]]!, next.roles["qa"]!];
+    const roles = {
+      ...next.roles,
+      [maker.id]: { ...maker, resourceClass: "gpu", maxConcurrent: cap },
+      qa: { ...qa, resourceClass: other },
+    };
+    return { ...next, roles };
+  });
+  for (const id of ids) b.h.script(id, "hang");
+  return b;
+}
+const launched = async (b: Bench) => {
+  const sent = await dispatchReady(b.ports, b.options, "h-2");
+  assert.ok(sent.ok, JSON.stringify(sent));
+  return sent.value;
+};
+const items = (sent: { orders: StartOrder[] }) =>
+  sent.orders.map((o) => o.envelope.identity.itemId);
+
+for (const name of ["kanban", "scrum"] as const) {
+  test(`X82: ${name}: a check takes the place of its role: no card starts beside it until it ends`, async () => {
+    const b = await shared(name, 1, ["T-1", "T-2"]);
+    assert.deepEqual(codes(await verify(b)), ["ok"]);
+    const checking = await load(b);
+    const full = await launched(b);
+    assert.deepEqual([items(full), full.refused, full.reason], [[], [], "wip-full"]);
+    const [skipped] = full.skipped.filter((x) => x.id === "T-2");
+    assert.deepEqual(
+      [skipped!.reason, skipped!.detail],
+      ["resource-cap", 'resource class "gpu" is at its cap of 1'],
+    );
+    assert.equal(b.h.starts.length, 2);
+    assert.deepEqual(await load(b), checking);
+    // the check ends, and the card starts
+    b.h.script("T-2", brings());
+    b.h.finish(attempts(checking).at(-1)!.ref.attemptId, brings());
+    b.h.clock.advance(300_000);
+    await run(b);
+    assert.deepEqual(items({ orders: b.h.starts }), ["T-1", "T-1", "T-2"]);
+    // two places: the card starts beside the check
+    const two = await shared(name, 2, ["T-1", "T-2"]);
+    assert.deepEqual(codes(await verify(two)), ["ok"]);
+    assert.deepEqual(items(await launched(two)), ["T-2"]);
+  });
+
+  test(`X82: ${name}: a check of another class takes no place`, async () => {
+    const b = await shared(name, 1, ["T-1", "T-2"], "cpu");
+    assert.deepEqual(codes(await verify(b)), ["ok"]);
+    assert.deepEqual(items(await launched(b)), ["T-2"]);
+  });
+
+  test(`X82: ${name}: a card at work takes the place of its role: no check starts beside it`, async () => {
+    const b = await shared(name, 1, ["T-1", "T-2"]);
+    assert.deepEqual(items(await launched(b)), ["T-2"]);
+    const before = await load(b);
+    const said = await verify(b);
+    assert.deepEqual(codes(said), ["over-budget /item"]);
+    assert.ok(!said.ok && /"gpu" is at its cap of 1/.test(said.refusals[0]!.message));
+    assert.deepEqual(await load(b), before);
+    const two = await shared(name, 2, ["T-1", "T-2"]);
+    assert.deepEqual(items(await launched(two)), ["T-2"]);
+    assert.deepEqual(codes(await verify(two)), ["ok"]);
+  });
+
+  test(`X82: ${name}: beside one check the first of two cards gets the place that is left`, async () => {
+    const b = await shared(name, 2, ["T-1", "T-2", "T-3"]);
+    assert.deepEqual(codes(await verify(b)), ["ok"]);
+    // the one that starts when there is one place and no check
+    const first = items(await launched(await shared(name, 1, ["T-1", "T-2", "T-3"])));
+    assert.equal(first.length, 1);
+    assert.deepEqual(items(await launched(b)), first);
+  });
+
+  test(`X82: ${name}: a check and a start at once, and a death at each write: never two on one place`, async () => {
+    for (const order of [0, 1]) {
+      const b = await shared(name, 1, ["T-1", "T-2"]);
+      const acts = [() => verify(b), () => dispatchReady(b.ports, b.options, "h-2")];
+      await Promise.all((order ? acts : acts.reverse()).map((act) => act()));
+      assert.equal(b.h.starts.length, 2, `order ${order}`);
+    }
+    let deaths = 0;
+    for (const first of ["check", "card"])
+      for (const when of ["before", "after"] as const)
+        for (let n = 1; ; n++) {
+          const b = await shared(name, 1, ["T-1", "T-2"]);
+          const act = async (by: Bench) => {
+            const start = () => dispatchReady(by.ports, by.options, "h-2");
+            if (first === "check") await verify(by);
+            await start();
+            if (first === "card") await verify(by);
+          };
+          const dying = mortal(b, n, when);
+          const whole = act(dying.b).then(() => "ended" as const);
+          const ended = await Promise.race([dying.died, whole]);
+          if (ended === "died") deaths++;
+          await act(b);
+          const open = attempts(await load(b)).filter((a) => a.state === "running");
+          const at = `${first}, ${when} write ${n}`;
+          assert.deepEqual([open.length, b.h.starts.length <= 2], [1, true], at);
+          if (ended === "ended") break;
+        }
+    assert.ok(deaths >= 4, String(deaths));
+  });
+}

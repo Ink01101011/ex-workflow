@@ -29,6 +29,7 @@ import { ATTEMPT_MS } from "./limits.ts";
 import type { IntegratedOptions } from "./options.ts";
 import type { CapabilityFacts, DigestPort, IdPort, StartOrder } from "./ports.ts";
 import { settleAnswers } from "./questions.ts";
+import { capProblem } from "./role-caps.ts";
 import {
   instantAfter,
   readRecord,
@@ -394,15 +395,29 @@ function dispatchNew<N extends string>(
   const stored = read.ok ? read.value : undefined;
   const held = withHeldTokens(setup.methodology, heldTokens(stored));
   const out = new Map<string, Refusal[]>();
+  // the planner does not see the checks that are under way, and each takes a place of its role
+  const full = new Map<string, Skipped>();
   const planner: Methodology<unknown, N> = {
     ...held,
-    candidates: (s) => held.candidates(s).filter((i) => !out.has(i.id) && !openBlockers(i).length),
+    candidates: (s) =>
+      held
+        .candidates(s)
+        .filter((i) => !out.has(i.id) && !full.has(i.id) && !openBlockers(i).length),
   };
   const workflowRevision = `seq:${lastOf(state)}`;
   for (;;) {
     // nothing of a try that met a refusal is kept: its item was never dispatched
     const planned = next(withoutGrantQuestions(state), planner, { max, now: input.now });
-    const { briefs, skipped, reason } = planned;
+    const { briefs } = planned;
+    const taken = briefs.some(({ item, role }, n) => {
+      const later = briefs.slice(n).map((b) => b.item.id);
+      const detail = capProblem(planned.state, stored, role, later);
+      if (detail) full.set(item.id, { id: item.id, reason: "resource-cap", detail });
+      return detail !== undefined;
+    });
+    if (taken) continue;
+    const skipped = [...planned.skipped, ...full.values()];
+    const reason = full.size ? "wip-full" : planned.reason;
     const rest = { skipped, ...(reason ? { reason } : {}) };
     const notes = [...out].map(([id, refusals]): [string, Step<N>] => [id, no(refusals)]);
     // a plan that starts nothing is not written: the loop asks often

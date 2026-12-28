@@ -6,9 +6,20 @@
 
 A methodology says how work flows. A profile says what a piece of work has to show before it counts as done: a regression test for a bug, a rollback check for a release, a review at medium risk. The same profiles work in all six methodologies, so one task has the same mandatory checks in Scrum and in Kanban, and only its way through the stages differs.
 
+A profile and a binding. The binding is what your site sets, and it names the stages of one methodology:
+
+<!-- example: shared -->
+
 ```ts
-import { kanban } from "ex-workflow/kanban";
-import { recordPlan, withProfiles, type Profile, type ProfileBinding } from "ex-workflow/profiles";
+import { addItem, init, next } from "ex-workflow";
+import {
+  planOf,
+  planView,
+  recordPlan,
+  withProfiles,
+  type Profile,
+  type ProfileBinding,
+} from "ex-workflow/profiles";
 
 const bugFix: Profile = {
   id: "bug-fix",
@@ -22,21 +33,104 @@ const bugFix: Profile = {
   ],
 };
 
-const binding: ProfileBinding = {
+const bindingFor = (start: string): ProfileBinding => ({
   profiles: [bugFix],
   active: ["bug-fix@1"],
-  start: ["dev"], // the stages in which work starts
+  start: [start], // the stage in which work starts
   gates: [{ id: "release", stage: "review" }],
   harness: { "regression-test": [`sha256:${"0".repeat(64)}`] }, // the digest of your harness
   reviewers: ["reviewer"], // a role you register, which does not work on the items
   trustedHosts: ["my-host"],
+});
+
+const reviewer = {
+  id: "reviewer",
+  name: "Reviewer",
+  modelTier: "small" as const,
+  capabilities: ["verify" as const],
+  canApprove: [],
+  inputs: [],
+  outputs: [],
+  do_not: [],
 };
 
-const methodology = withProfiles(kanban(), binding);
-// give init() the default roles and your `reviewer`; then,
-// after the ceremony that plans the item and before it starts:
-// const planned = recordPlan(state, { item: "T-1", by: "human" }, binding, now);
+const now = new Date().toISOString();
+const bug = {
+  id: "BUG-1",
+  type: "bug" as const, // the class: `bug-fix`
+  title: "The total is wrong",
+  weight: 1,
+  acceptance: ["the total is right"],
+};
 ```
+
+## With Kanban
+
+Work starts in `dev`, after the commitment point. Replenish, record the plan, then start:
+
+<!-- example: kanban -->
+
+```ts
+import { kanban } from "ex-workflow/kanban";
+
+const binding = bindingFor("dev");
+const methodology = withProfiles(kanban(), binding);
+const config = {};
+const roles = [...kanban().defaultRoles(kanban().validateConfig(config)), reviewer];
+
+let state = init({ methodology, config, roles, now }).state;
+state = addItem(state, bug, "service-request-manager", now);
+state = methodology.ceremonies["replenishment"]!(state, {
+  by: "service-request-manager",
+  now,
+  items: ["BUG-1"],
+}).state;
+
+const early = next(state, methodology, { now }); // no plan yet: no brief
+
+const planned = recordPlan(state, { item: "BUG-1", by: "human" }, binding, now);
+if (!planned.ok) throw new Error(JSON.stringify(planned.rejections));
+const started = next(planned.value.state, methodology, { now });
+
+const record = planOf(started.state, "BUG-1");
+// what the item has to show at medium risk
+const asked = record.ok && record.value ? planView(record.value.plan, "medium") : undefined;
+```
+
+## With Scrum
+
+The same profile gives the same plan. The item goes into a sprint first, and work starts in `in_progress`:
+
+<!-- example: scrum -->
+
+```ts
+import { scrum } from "ex-workflow/scrum";
+
+const binding = bindingFor("in_progress");
+const methodology = withProfiles(scrum(), binding);
+const config = { sprintBudget: { tokens: 300_000 }, productGoal: "ship", definitionOfDone: [] };
+const roles = [...scrum().defaultRoles(scrum().validateConfig(config)), reviewer];
+
+let state = init({ methodology, config, roles, now }).state;
+state = addItem(state, bug, "product-owner", now);
+state = methodology.ceremonies["plan"]!(state, {
+  by: "scrum-master",
+  now,
+  goal: "right totals",
+  items: ["BUG-1"],
+}).state;
+
+const early = next(state, methodology, { now }); // no plan yet: no brief
+
+const planned = recordPlan(state, { item: "BUG-1", by: "human" }, binding, now);
+if (!planned.ok) throw new Error(JSON.stringify(planned.rejections));
+const started = next(planned.value.state, methodology, { now });
+
+const record = planOf(started.state, "BUG-1");
+const asked = record.ok && record.value ? planView(record.value.plan, "medium") : undefined;
+```
+
+In both, the item is completed with `complete()` and a person decides with `decide()`, as without profiles. The gate opens only with the [evidence](#evidence) of the plan.
 
 Ready profiles for seven classes of work are in [`docs/adlc/profiles`](../adlc/profiles).
 
@@ -72,11 +166,11 @@ At high risk and above, no profile, operator or methodology can take these away:
 
 What a worker writes in a handoff is not evidence for a `check` or a `review`. The host fills the evidence book:
 
-| When | Call |
-|---|---|
-| Before each run starts | `recordDispatch`: who runs it |
-| When the artifact is known | `recordSubject`: commit and digest |
-| When the run has ended | `acceptExecution`: the report, checked against both |
+| When                       | Call                                                |
+| -------------------------- | --------------------------------------------------- |
+| Before each run starts     | `recordDispatch`: who runs it                       |
+| When the artifact is known | `recordSubject`: commit and digest                  |
+| When the run has ended     | `acceptExecution`: the report, checked against both |
 
 **Record the dispatch of the author too.** Without it the engine cannot tell who made the work, so no review counts as independent, and the gate says "not independent" although the reviewer is another agent.
 
