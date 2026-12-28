@@ -1,0 +1,218 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import type { Digest } from "../common/adlc/types.ts";
+import { recordRepoChange } from "../common/context/repo-change.ts";
+import { WorkflowError } from "../core/errors.ts";
+import { init } from "../core/methodology.ts";
+import { drive } from "../methodologies/drive/index.ts";
+import { methodologyFactory } from "../registry.ts";
+import { PROMOTION_KINDS, promotionOptions, withPromotion } from "./profile-promotion.ts";
+import {
+  candidateOf,
+  CHECKS,
+  nextOf,
+  PromotionRun,
+  promotionSite,
+  type PromotionSetup,
+} from "./profile-promotion.fixtures.ts";
+import { AUDITOR, GATE, HARNESS, HOSTS, NOW, site, type Flow } from "./profiles.fixtures.ts";
+
+type Loose = Record<string, any>;
+const { FLOWS, flowOf } = site(methodologyFactory, drive, readFileSync);
+const sha = (text: string): Digest => `sha256:${createHash("sha256").update(text).digest("hex")}`;
+const OTHER = `sha256:${"9".repeat(64)}` as Digest;
+const KINDS = [...CHECKS, PROMOTION_KINDS.review];
+
+/** The item at the gate with its candidate and its subject, at the lowest risk. */
+const ready = (flow: Flow, setup: PromotionSetup = {}) =>
+  new PromotionRun(flow, sha, setup)
+    .baseline()
+    .candidate(candidateOf(nextOf(flow.examples[0]!)))
+    .toGate()
+    .candidateSubject()
+    .assess("low");
+const code = (e: unknown) => e instanceof WorkflowError && e.code;
+/** The gate lets nothing through: completing is refused, or a person cannot approve. */
+const refused = (r: PromotionRun, name: string) => {
+  assert.throws(
+    () => r.finish().decide(),
+    (e) => ["gate-unmet", "rule-violation"].includes(String(code(e))),
+    name,
+  );
+  assert.equal(r.passed, false, name);
+};
+
+for (const flow of FLOWS) {
+  test(`NE13: ${flow.name}: at low risk each of the four kinds is asked for, and a person`, () => {
+    for (const missing of KINDS)
+      refused(ready(flow).proven(KINDS.filter((k) => k !== missing)), `without ${missing}`);
+    const r = ready(flow).proven().finish();
+    assert.equal(r.item.status, "awaiting_human");
+    assert.equal(r.passed, false);
+    r.decide();
+    assert.equal(r.passed, true);
+    assert.equal(r.events("gate.trusted").length, 1);
+  });
+
+  test(`NE14: ${flow.name}: a role with the right to approve the gate cannot open it at low`, () => {
+    const r = ready(flow).proven().finish();
+    assert.throws(() => r.decide("lead"), WorkflowError);
+    assert.equal(r.passed, false);
+  });
+}
+
+const kanban = flowOf("kanban");
+/** Good evidence of all kinds but one, which is changed. */
+const oneBad = (kind: string, change: (e: Loose) => void, setup: PromotionSetup = {}) => {
+  const r = ready(kanban, setup).proven(KINDS.filter((k) => k !== kind));
+  const who = kind === PROMOTION_KINDS.review ? AUDITOR : undefined;
+  return r.evidence(kind, who, (e) => {
+    e.artifactDigest = sha(r.text);
+    change(e);
+  });
+};
+for (const kind of KINDS)
+  test(`NE13: ${kind} that did not succeed does not count`, () => {
+    for (const result of ["failed", "inconclusive"])
+      refused(
+        oneBad(kind, (e) => (e.result = result)),
+        result,
+      );
+    // the same way with a good result opens the gate
+    assert.equal(
+      oneBad(kind, () => {})
+        .finish()
+        .decide().passed,
+      true,
+    );
+  });
+
+for (const [kind, key] of [
+  [PROMOTION_KINDS.heldOut, "heldOut"],
+  [PROMOTION_KINDS.regression, "regression"],
+  [PROMOTION_KINDS.security, "security"],
+] as const)
+  test(`NE13: ${kind} counts only from the harness that the site pins`, () => {
+    refused(
+      oneBad(kind, (e) => (e.harnessDigest = OTHER)),
+      "another harness in the run",
+    );
+    const pinned = promotionSite(kanban);
+    const moved = { ...pinned, harness: { ...pinned.harness, [key]: [OTHER] } };
+    refused(ready(kanban, { site: moved }).proven(), "another harness at the site");
+  });
+
+test("NE13: evidence from a host that the site does not name, or that is stale, does not count", () => {
+  const other = promotionSite(kanban, { trustedHosts: HOSTS.slice(1) });
+  refused(ready(kanban, { site: other }).proven(), "another host");
+  const r = ready(kanban).proven();
+  r.s = recordRepoChange(r.s, r.m, {
+    revision: "f".repeat(40),
+    paths: ["a"],
+    by: "human",
+    now: NOW,
+  }).state;
+  refused(r, "the repository moved");
+  const again = ready(kanban).proven();
+  again.candidate(candidateOf(nextOf(kanban.examples[0]!), { author: "adam" })).candidateSubject();
+  refused(again, "another candidate");
+});
+
+test("NE15: a site that leaves something out, or has more, is refused", () => {
+  const good = promotionSite(kanban);
+  const wrong: [string, (s: Loose) => unknown][] = [
+    ["no object", () => null],
+    ["a function", (s) => (s.gates = () => 1)],
+    ["a key more", (s) => (s.score = 1)],
+    ["no gates", (s) => delete s.gates],
+    ["empty gates", (s) => (s.gates = [])],
+    ["gates as a text", (s) => (s.gates = GATE)],
+    ["a gate as a text", (s) => (s.gates = [GATE])],
+    ["a gate without a stage", (s) => delete s.gates[0].stage],
+    ["a gate that is no id", (s) => (s.gates[0].id = "a b")],
+    ["a stage that is no id", (s) => (s.gates[0].stage = "")],
+    ["a gate with a key more", (s) => (s.gates[0].optional = true)],
+    ["one gate on two stages", (s) => s.gates.push({ id: GATE, stage: "dev" })],
+    ["two gates on one stage", (s) => s.gates.push({ id: "x", stage: "review" })],
+    ["no hosts", (s) => delete s.trustedHosts],
+    ["empty hosts", (s) => (s.trustedHosts = [])],
+    ["no harness", (s) => delete s.harness],
+    ["a harness more", (s) => (s.harness.score = [HARNESS])],
+    ...["heldOut", "regression", "security"].flatMap((key): [string, (s: Loose) => unknown][] => [
+      [`no ${key}`, (s) => delete s.harness[key]],
+      [`empty ${key}`, (s) => (s.harness[key] = [])],
+      [`${key} without a digest`, (s) => (s.harness[key] = ["x"])],
+    ]),
+  ];
+  for (const [name, change] of wrong) {
+    const s = structuredClone(good) as Loose;
+    const given = name === "no object" ? null : (change(s), s);
+    for (const use of [
+      () => promotionOptions(given as never),
+      () => withPromotion(kanban.plain(), given as never),
+    ])
+      assert.throws(use, (e) => code(e) === "invalid-input", name);
+  }
+});
+
+test("NE15: the gate stands on a stage that is there and has no other gate", () => {
+  const start = (flow: Flow, gates: { id: string; stage: string }[], plain = flow.plain()) => {
+    const methodology = withPromotion(plain, promotionSite(flow, { gates }));
+    return init({ methodology, config: flow.config, now: NOW }).state;
+  };
+  const refuses = (run: () => unknown, words: RegExp) =>
+    assert.throws(run, (e) => code(e) === "invalid-input" && words.test((e as Error).message));
+  refuses(() => start(kanban, [{ id: GATE, stage: "nowhere" }]), /unknown stage/);
+  const has = (id: string) => {
+    const plain = kanban.plain();
+    return {
+      ...plain,
+      defaultStages: (c: unknown) =>
+        plain.defaultStages(c).map((s) =>
+          s.id === "review"
+            ? {
+                ...s,
+                gate: {
+                  id,
+                  requires: [],
+                  evidence: ["own"],
+                  onFail: { action: "block" as const },
+                },
+              }
+            : s,
+        ),
+    };
+  };
+  refuses(() => start(kanban, [{ id: GATE, stage: "review" }], has("own")), /has the gate "own"/);
+  refuses(() => start(kanban, [{ id: "own", stage: "dev" }], has("own")), /has the gate "own"/);
+  const phases = {
+    phases: [
+      {
+        id: "requirements",
+        gate: { id: GATE, requires: ["human"], evidence: [], onFail: { action: "block" } },
+      },
+    ],
+  };
+  const waterfall = { ...flowOf("waterfall"), config: phases };
+  refuses(() => start(waterfall, [{ id: GATE, stage: "review" }]), /gate of a phase/);
+  // a gate that is there keeps what it asks
+  const own = start(kanban, [{ id: "own", stage: "review" }], has("own"));
+  assert.deepEqual(own.stages.find((s) => s.id === "review")!.gate!.evidence, ["own"]);
+});
+
+test("the settings are the same for every site but digests, hosts and stages, and are a copy", () => {
+  const given = promotionSite(kanban);
+  const options = promotionOptions(given);
+  assert.deepEqual(options, {
+    gates: [GATE],
+    checks: CHECKS.map((kind) => ({ kind, harness: [HARNESS] })),
+    review: { kind: "candidate-review" },
+    trustedHosts: HOSTS,
+    highRisk: { levels: ["low", "medium", "high", "critical"], requires: ["human"] },
+  });
+  options.trustedHosts.push("other");
+  options.checks[0]!.harness.push(OTHER);
+  assert.deepEqual(given, promotionSite(kanban));
+});

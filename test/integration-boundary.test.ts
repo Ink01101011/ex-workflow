@@ -189,3 +189,36 @@ test("N41: the profiles take the type of the guard from the runtime, and nothing
   assert.equal(at("profiles/probe.test.ts", 'import "../integration/run.ts";'), 0);
   assert.equal(at("profiles/guard.ts", 'import "../integration/fake-host.ts";'), 2);
 });
+
+// ---- NE39: promotion of profiles (E5-spec)
+
+/** What a file of the profiles imports besides files of src/. */
+const foreign = (file: string, text: string) =>
+  specifiers(file, text).filter((spec) => !spec?.startsWith("."));
+const promotion = walk(SRC).filter(
+  (f) =>
+    isProfiles(f) &&
+    !f.endsWith(".test.ts") &&
+    /[/\\](candidate|loosened|promotion|profile-(candidate|promotion)(\.fixtures)?)\.ts$/.test(f),
+);
+
+test("NE39: the files of the promotion import files of src/ only, and never the runtime", () => {
+  assert.ok(promotion.length >= 6, promotion.join());
+  for (const file of promotion) {
+    const text = readFileSync(file, "utf8");
+    assert.deepEqual([...foreign(file, text), ...findings(file, text)], [], file);
+  }
+});
+
+test("NE39: an import of files, of bantamkit or of the runtime is found, and one from an entry", () => {
+  const file = path.join(SRC, "interface", "profile-promotion.ts");
+  for (const spec of ["node:fs", "fs", "bantamkit", "node:crypto"])
+    assert.deepEqual(foreign(file, `import "${spec}";`), [spec]);
+  assert.equal(at("interface/profile-promotion.ts", 'import "../integration/run.ts";'), 1);
+  for (const [entry, spec] of [
+    ["index.ts", "./interface/profile-promotion.ts"],
+    ["integration/index.ts", "../interface/profile-candidate.ts"],
+    ["policies/index.ts", "../common/profiles/promotion.ts"],
+  ] as const)
+    assert.equal(at(entry, `import "${spec}";`), 1, entry);
+});
