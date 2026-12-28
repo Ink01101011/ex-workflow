@@ -672,3 +672,6 @@ After D1-5: one security review of D1-3 and D1-4, then the join with the full ga
 - A profile taken out of the binding stops its open items. That is meant: it is the way to withdraw a bad version.
 - Whoever can write the state can write a plan that agrees with the log (C5 section 11).
 - `exwf` does not know profiles. An item that it completes is listed by `profilePasses`.
+- With the gate on the author's stage, a kind that was a `check` and becomes a `review` in a later plan frees the worker who was sent for it.
+- An existing workflow cannot take on profiles: nothing adds a gate to a stored stage (section 7).
+- An assessment names a role and no actor.

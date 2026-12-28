@@ -216,6 +216,22 @@
       "revokeGrant",
       "runIntegrated",
       "verifyAgain"
+    ],
+    "./profiles": [
+      "acceptExecution",
+      "planOf",
+      "planView",
+      "profileGuard",
+      "profilePasses",
+      "profileSchema",
+      "readProfile",
+      "recordDispatch",
+      "recordPlan",
+      "recordSubject",
+      "resolvePlan",
+      "resolvedPlanSchema",
+      "tightenPolicy",
+      "withProfiles"
     ]
   },
   "usage": [
