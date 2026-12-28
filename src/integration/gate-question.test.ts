@@ -814,7 +814,7 @@ test("X79: another verification that is under way takes a place of the role", as
 
 const MAKER: Record<Name, string> = { kanban: "worker", scrum: "developer" };
 /** T-1 waits at its gate, the others are ready; the role that checks and the one that works share a machine. */
-async function shared(name: Name, cap: number, ids: string[]) {
+async function shared(name: Name, cap: number, ids: string[], other = "gpu") {
   const rest = ids.slice(1);
   let start = board(name, {}, ids);
   for (const id of rest) start = raiseBlocker(start, id, "later", "human", "human", at(0));
@@ -826,7 +826,7 @@ async function shared(name: Name, cap: number, ids: string[]) {
     const roles = {
       ...next.roles,
       [maker.id]: { ...maker, resourceClass: "gpu", maxConcurrent: cap },
-      qa: { ...qa, resourceClass: "gpu" },
+      qa: { ...qa, resourceClass: other },
     };
     return { ...next, roles };
   });
@@ -865,6 +865,12 @@ for (const name of ["kanban", "scrum"] as const) {
     const two = await shared(name, 2, ["T-1", "T-2"]);
     assert.deepEqual(codes(await verify(two)), ["ok"]);
     assert.deepEqual(items(await launched(two)), ["T-2"]);
+  });
+
+  test(`X82: ${name}: a check of another class takes no place`, async () => {
+    const b = await shared(name, 1, ["T-1", "T-2"], "cpu");
+    assert.deepEqual(codes(await verify(b)), ["ok"]);
+    assert.deepEqual(items(await launched(b)), ["T-2"]);
   });
 
   test(`X82: ${name}: a card at work takes the place of its role: no check starts beside it`, async () => {

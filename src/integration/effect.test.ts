@@ -18,7 +18,7 @@ import { decideEffect } from "./effect-rules.ts";
 import { authorizeEffect, requestEffect, type EffectRequest } from "./effect.ts";
 import { fakeHost, memoryStore } from "./fake-host.ts";
 import { at, optionsFixture } from "./fixtures.ts";
-import { closeStale } from "./grants.ts";
+import { askGrant, closeStale } from "./grants.ts";
 import { planLaunch } from "./launch.ts";
 import { fileStore, nodeDigest } from "./node-ports.ts";
 import type { IntegratedOptions } from "./options.ts";
@@ -464,6 +464,24 @@ test("X81: a run that began on another text gets no effect: not a new one, and n
   const { acceptance } = before.items["T-1"]!;
   const back = memoryStore(editItem(edited(before), "T-1", { acceptance }, SRM, at(7)));
   assert.deepEqual(codes(await requestEffect(portsOn(back, 8), options, ask)), ["ok"]);
+});
+
+test("X81: a start grant is asked for on the present text, whatever text the queued attempt had", async () => {
+  const state = await running();
+  const { startedAt: _s, deadlineAt: _d, tableId: _t, lease: _l, ...rest } = attemptIn(state);
+  const queued = { ...rest, state: "issued" as const, inputDigest: `sha256:${"0".repeat(64)}` };
+  const attempts = { [queued.ref.attemptId]: queued };
+  const waiting = writeRecord(state, { ...recordIn(state), attempts });
+  const { action, resource } = askFor(state);
+  const clocked = { now: at(7), sha256 };
+  const asked = askGrant(
+    waiting,
+    setupOf(options, at(7)),
+    queued,
+    { action, resource, by: "system" },
+    clocked,
+  );
+  assert.ok(asked.ok, JSON.stringify(asked));
 });
 
 test("a cancel that a person asked for is kept when a used grant goes stale", async () => {

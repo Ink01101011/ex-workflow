@@ -10,7 +10,7 @@ const classOf = (r: Role): string => r.resourceClass ?? r.id;
 
 const checksIn = (record: IntegratedRecord | undefined) =>
   Object.values(record?.attempts ?? {}).filter(
-    (a) => a.purpose === "verify" && (a.state === "issued" || a.state === "running"),
+    (a) => a.purpose === "verify" && a.outcome === undefined,
   );
 
 /**
