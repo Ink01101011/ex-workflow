@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.5.3 (2026-12-29)
+
+A security release. Update if input that you did not write yourself, such as the reply of an agent, reaches `refine`, `editItem` or `addItem`. The design is in the spec, section 40.
+
+**Security**
+
+- The `refine` ceremony of scrum (`items[].patch`, also through `exwf ceremony refine`), `editItem` and `addItem` take only the fields of an edit or of a new item. Before, `refine` with `patch: { status: "done", stage: "done" }` finished an item with no evidence, and a patch could write `evidence` or `blockers` itself. `exwf edit` refused such a patch already.
+- A scrum Definition of Done with an entry that is no policy, such as `{ "kind": "nope" }`, is refused by `init`, `config set` and `retro`. Before, such an entry asked for nothing.
+
+**Fixed**
+
+- A ceremony input of the wrong type, such as `refine` with `items: 7`, is refused with a `WorkflowError` and a fix, not a `TypeError`.
+- An id, a role (`by`) or an item field of the wrong type is refused. Before, a list such as `["A"]` passed as the id `A` and was stored as a list.
+- A budget or another number of a config that is not a finite number is refused by `init` and `config set`. Before, the next `plan` blamed `state.json`.
+- A flag of a ceremony that is present and not `true` or `false`, such as `goalMet: "true"`, is refused. Before, it was recorded as `false`.
+- `exwf` refuses an empty or blank figure, such as `--tokens-in ""`. Before, it recorded 0. It also refuses a ceremony input file that does not hold an object.
+
+**Compatibility:** a state written by any earlier release loads unchanged. No change to `state.json`, the schema documents, the event kinds, the error codes, the exports or the commands. Behaviour change: input that the documents never allowed now gets an error. A host that gives `addItem` a whole stored item, or `editItem` a patch with fields that the engine sets, must send only the fields of a new item or of an edit. An item that an earlier release finished without evidence stays `done`: look for `ceremony.refine` events if that matters to you. `VERSION` is `1.5.3`.
+
 ## 1.5.2 (2026-12-29)
 
 One fix to how gates and blockers work together. Update if you approve gates of items that can also be blocked. The design is in the spec, section 38.

@@ -1739,3 +1739,15 @@ Found while the integrated runtime was reviewed (#62). An item may be asked abou
 - An answer that comes after the item went on is only recorded, as before (33.13).
 - Rejected: to move the item and block it in the next stage. After the last gate there is no next stage, and the item would be `done` with its blocker open; units that depend on it would start.
 - A person who sets a blocked item to work by hand (`moveItem`) still may. A state in which an earlier release moved the item on loads and stays as it is.
+
+## 40. Input writes only its own fields
+
+Section 39 is taken by the ADLC work, which is not in this release.
+
+Found while the integrated runtime was reviewed (#62). The types of TypeScript name the fields of a patch, but nothing checked them when the program runs. `exwf edit` checked a patch against its schema; `editItem`, `addItem` and the `refine` ceremony of scrum copied what they were given. A patch with `status` and `stage` moved an item past every gate, and one with `evidence` or `blockers` wrote the facts that the gates read.
+
+- The check stands in the core, where the item is written, so the SDK, the ceremonies and the CLI meet the same one. It has a list of the fields that may be written and not a list of forbidden ones: a new field of the engine is closed until somebody opens it.
+- A field that the engine sets is refused and not dropped. A caller who believes that it was written must hear that it was not.
+- A Definition of Done holds policies. An entry of an unknown kind is refused where the config is written (`init`, `config set`, `retro`), because it asked for nothing.
+- Ids, roles, flags and numbers are checked by type at the same places. A list of one text reads as that text when it is used as a key, so `["A"]` found the item `A` and was stored as a list.
+- States are not checked again when they load. An item that an earlier release finished this way stays as it is; its history shows the `ceremony.refine` event.
