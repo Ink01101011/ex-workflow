@@ -3,6 +3,7 @@ import { appendEvent } from "../state.ts";
 import { requireRole } from "../roles/require.ts";
 import type { ItemPatch, NewItem, WorkItem, WorkflowState } from "../types.ts";
 import { validWeight } from "../weight.ts";
+import { atWork } from "./running.ts";
 import { assertItemFields } from "./field-types.ts";
 import { stageOf } from "./stage.ts";
 
@@ -166,6 +167,13 @@ export function editItem<N extends string>(
     failInput(
       `item "${id}" cannot become a question, nor stop being one`,
       "add a new item of that type",
+      { items: [id] },
+    );
+  // the gate would not learn who finished the work
+  if (patch.role !== undefined && patch.role !== item.role && atWork(item))
+    failInput(
+      `item "${id}" is in progress as "${item.role}"`,
+      "complete or release it, then change its role",
       { items: [id] },
     );
   const changed = (Object.keys(patch) as Array<keyof ItemPatch>).filter(

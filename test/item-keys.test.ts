@@ -174,3 +174,19 @@ test("a question that escalate raised is still answered, and its item goes on", 
   assert.equal(getItem(s, "A-q1").status, "done");
   assert.equal(getItem(dispatch(s), "A").status, "in_progress");
 });
+
+// the gate asks who did the work; a run that changed hands kept only the first name, so the role
+// that finished it could approve its own work
+test("the role of a run in progress stays, and may be set before or after", () => {
+  const s = plan(backlog());
+  assert.equal(getItem(editItem(s, "A", { role: "developer" }, PO, NOW), "A").role, "developer");
+  const running = dispatch(s);
+  const role = getItem(running, "A").role!;
+  const other = Object.keys(running.roles).find((r) => r !== role)!;
+  const refused = (e: unknown) => e instanceof WorkflowError && /in progress/.test(e.message);
+  assert.throws(() => editItem(running, "A", { role: other }, PO, NOW), refused);
+  const same = editItem(running, "A", { role, title: "n" }, PO, NOW);
+  assert.equal(getItem(same, "A").title, "n");
+  const waits = finish(running, "A", { verdict: "partial" });
+  assert.equal(getItem(editItem(waits, "A", { role: other }, PO, NOW), "A").role, other);
+});
