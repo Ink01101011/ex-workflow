@@ -1,5 +1,5 @@
 import { violation } from "./violation.ts";
-import { fail, failInput } from "./errors.ts";
+import { fail, failInput, idsOf } from "./errors.ts";
 import { resolvedGate } from "./gate-escalation.ts";
 import { advanceItem, clearRole, moveItem } from "./items/move.ts";
 import { freshEvidence } from "./items/evidence.ts";
@@ -164,7 +164,7 @@ export function decide<N extends string>(
     fail(
       "unknown-pending",
       `no pending decision "${pendingId}"`,
-      `open decisions: ${state.pending.map((p) => p.id).join(", ") || "(none)"}`,
+      `open decisions: ${idsOf(state.pending)}`,
     );
   const item0 = entry.kind === "gate" && entry.item ? getItem(state, entry.item) : undefined;
   const gate0 =
@@ -186,20 +186,26 @@ export function decide<N extends string>(
       } else if (raised < 0 && e.type === "pending.raised" && p?.id === pendingId) raised = i;
     }
   const gate = gate0 && resolvedGate(state, item0.id, gate0, raised);
+  const unmet = (message: string, fix: string) =>
+    fail("gate-unmet", message, fix, { items: [entry.item!], rule: "gate" });
   if (item0 && gate && by !== "human") {
     const res = gate.requires.includes("human") ? undefined : checkGate(state, item0, gate, by);
     if (res?.outcome !== "pass")
-      fail(
-        "gate-unmet",
+      unmet(
         `"${by}" may not decide gate "${gate.id}" on "${item0.id}"`,
         `decide as one of: human${gate.requires
           .flatMap((q) => (q === "human" ? [] : approverIds(state, gate.id, q.capability)))
           .filter((r) => !authorsOf(state, item0).includes(r))
           .map((r) => `, ${r}`)
           .join("")}`,
-        { items: [item0.id], rule: "gate" },
       );
   }
+  // an item that went on without the answer stays where it is, and the answer is only recorded
+  const moves = item0 && waitsSince(state, item0, pendingId);
+  const open = item0?.blockers.filter((b) => !b.clearedAt);
+  const approved = decision === "approve";
+  if (moves && approved && open?.length)
+    unmet(`"${item0.id}" is blocked`, `clear ${idsOf(open)}, then approve`);
   const at = nowOf(now);
   let next: WorkflowState<N> = {
     ...state,
@@ -222,29 +228,30 @@ export function decide<N extends string>(
     ({ state: next, exit } = endUnknownRun(next, stopped, by, entry.question, at));
   if (item0) {
     const id = item0.id;
-    // an item that went on without the answer stays where it is, and the answer is only recorded
-    const moves = waitsSince(state, item0, pendingId);
     const gateId = entry.gate ?? (moves ? gate?.id : null) ?? null;
-    if (decision === "approve") {
+    if (approved) {
       // the item leaves its stage with the last approval
-      const open = (p: PendingHuman) =>
+      const asks = (p: PendingHuman) =>
         p.kind === "gate" && p.item === id && waitsSince(state, item0, p.id);
-      if (moves && !next.pending.some(open)) next = advanceItem(next, id, by, wantsReview, at);
-      next = appendEvent(next, "gate.passed", by, { item: id, gate: gateId }, at);
-    } else {
-      if (moves) {
-        // the work will change, so what else was asked about it has no object any more
-        next = dropPending(next, id, by, `"${pendingId}" was rejected`, at, "gate");
-        const onFail = gate?.onFail ?? { action: "block" as const };
-        if (onFail.action === "return-to")
-          next = clearRole(moveItem(next, id, { stage: onFail.stage, status: "todo" }, by, at), id);
-        else {
-          const reason = `gate "${gateId ?? "?"}" rejected: ${note || "no reason given"}`;
-          next = raiseBlocker(next, id, reason, by, by, at);
-        }
+      if (moves && !next.pending.some(asks)) next = advanceItem(next, id, by, wantsReview, at);
+    } else if (moves) {
+      // the work will change, so what else was asked about it has no object any more
+      next = dropPending(next, id, by, `"${pendingId}" was rejected`, at, "gate");
+      const onFail = gate?.onFail;
+      if (onFail?.action === "return-to")
+        next = clearRole(moveItem(next, id, { stage: onFail.stage, status: "todo" }, by, at), id);
+      else {
+        const reason = `gate "${gateId ?? "?"}" rejected: ${note || "no reason given"}`;
+        next = raiseBlocker(next, id, reason, by, by, at);
       }
-      next = appendEvent(next, "gate.failed", by, { item: id, gate: gateId, note }, at);
     }
+    next = appendEvent(
+      next,
+      approved ? "gate.passed" : "gate.failed",
+      by,
+      { item: id, gate: gateId, ...(!approved && { note }) },
+      at,
+    );
   }
   if (exit && stopped) next = methodology?.afterLeave?.(next, stopped.id, exit, at) ?? next;
   if (methodology?.afterDecide) next = methodology.afterDecide(next, entry, decision, by, note, at);

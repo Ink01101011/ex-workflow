@@ -1,5 +1,5 @@
 import { applyAgreement, retireAgreement } from "./agreements.ts";
-import { failInput } from "./errors.ts";
+import { failInput, idsOf } from "./errors.ts";
 import { getItem } from "./items/record.ts";
 import type { Lesson, LessonChange, MethodologyName, WorkflowState } from "./types.ts";
 
@@ -67,7 +67,7 @@ export function parseLessonInput(
     if (l.from !== undefined && (typeof l.from !== "string" || !roleIds.includes(l.from)))
       failInput(
         `lesson from ${JSON.stringify(l.from)} is not a role`,
-        `from is "human" or one of the roles: ${Object.keys(state.roles).join(", ") || "(none)"}`,
+        `from is "human" or one of the roles: ${idsOf(state.roles)}`,
       );
     if (l.item !== undefined) {
       if (typeof l.item !== "string")
@@ -96,12 +96,7 @@ export function parseLessonInput(
     if (!l)
       failInput(
         `no lesson "${ref}"`,
-        `raised lessons: ${
-          state.lessons
-            .filter((x) => x.status === "raised")
-            .map((x) => x.id)
-            .join(", ") || "(none)"
-        }`,
+        `raised lessons: ${idsOf(state.lessons.filter((x) => x.status === "raised"))}`,
       );
     if (l.status !== "raised")
       failInput(

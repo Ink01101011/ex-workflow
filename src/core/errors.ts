@@ -90,3 +90,9 @@ export function assertId(id: unknown, what: string): void {
 
 /** A name under which a person or the engine acts, so no role may have it. */
 export const isReserved = (id: string): boolean => id === "human" || id === "system";
+
+/** The ids of a list or of a record such as `state.items`, for a message. */
+export const idsOf = (from: Record<string, { id: string }> | Array<{ id: string }>): string =>
+  Object.values(from)
+    .map((e) => e.id)
+    .join(", ") || "(none)";
