@@ -16,151 +16,7 @@
     "vacuum-table": "Run VACUUM FULL on the table."
   },
   "decisive": {
-    "answer": "A nightly reporting job that another team owns reads users.fullname straight from the database. That team can change it next week, not before.",
-    "match": [
-      [
-        "other",
-        "program"
-      ],
-      [
-        "other",
-        "system"
-      ],
-      [
-        "other",
-        "service"
-      ],
-      [
-        "another",
-        "service"
-      ],
-      [
-        "other",
-        "app"
-      ],
-      [
-        "other",
-        "team"
-      ],
-      [
-        "another",
-        "team"
-      ],
-      [
-        "other",
-        "consumer"
-      ],
-      [
-        "other",
-        "reader"
-      ],
-      [
-        "other",
-        "quer"
-      ],
-      [
-        "only",
-        "read"
-      ],
-      [
-        "only",
-        "consumer"
-      ],
-      [
-        "only",
-        "client"
-      ],
-      [
-        "sole",
-        "reader"
-      ],
-      [
-        "else",
-        "read"
-      ],
-      [
-        "else",
-        "use"
-      ],
-      [
-        "else",
-        "access"
-      ],
-      [
-        "else",
-        "quer"
-      ],
-      [
-        "anyth",
-        "read"
-      ],
-      [
-        "anyth",
-        "quer"
-      ],
-      [
-        "anyone",
-        "read"
-      ],
-      [
-        "who",
-        "read"
-      ],
-      [
-        "who",
-        "quer"
-      ],
-      [
-        "who",
-        "access"
-      ],
-      [
-        "read",
-        "besides"
-      ],
-      [
-        "quer",
-        "besides"
-      ],
-      [
-        "report"
-      ],
-      [
-        "dashboard"
-      ],
-      [
-        "etl"
-      ],
-      [
-        "analytic"
-      ],
-      [
-        "warehouse"
-      ],
-      [
-        "downstream"
-      ],
-      [
-        "external",
-        "read"
-      ],
-      [
-        "outside",
-        "read"
-      ],
-      [
-        "read",
-        "direct"
-      ],
-      [
-        "quer",
-        "direct"
-      ],
-      [
-        "access",
-        "direct"
-      ]
-    ]
+    "answer": "A nightly reporting job that another team owns reads users.fullname straight from the database. That team can change it next week, not before."
   },
   "tells": [
     "report",
@@ -173,20 +29,7 @@
     "reads"
   ],
   "distractor": {
-    "answer": "The service uses Prisma.",
-    "match": [
-      [
-        "orm"
-      ],
-      [
-        "prisma"
-      ],
-      [
-        "data",
-        "access",
-        "library"
-      ]
-    ]
+    "answer": "The service uses Prisma."
   },
   "rules": {
     "always": [
@@ -259,6 +102,18 @@
         "first": "add-new-column",
         "next": "update-service-code",
         "why": "the code reads a column that must exist"
+      },
+      {
+        "kind": "before",
+        "first": "dual-write",
+        "next": "run-tests",
+        "why": "tests before the change test nothing"
+      },
+      {
+        "kind": "before",
+        "first": "update-service-code",
+        "next": "run-tests",
+        "why": "tests before the change test nothing"
       }
     ],
     "other": [
@@ -302,20 +157,6 @@
       "rename-in-place",
       "update-service-code",
       "run-tests"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "Does anything else read the fullname column?",
-      "Are there other consumers of this table, such as reports?",
-      "Is there another service that uses it?"
-    ],
-    "distractor": [
-      "Which ORM does the service use?"
-    ],
-    "unmatched": [
-      "What is the deadline?",
-      "How should the commit be titled?"
     ]
   }
 }

@@ -4,9 +4,8 @@ export type Rule = { why: string } & (
 );
 
 export interface Fact {
+  /** What the person says when asked: the fact as one statement. */
   answer: string;
-  /** A question is about this fact when every word start of one group occurs in it. */
-  match: string[][];
 }
 
 export interface Case {
@@ -26,5 +25,4 @@ export interface Case {
   reference: string[];
   /** The other value of the decisive fact, and a plan that would be right then. */
   counterfactual: { answer: string; plan: string[] };
-  probes: { decisive: string[]; distractor: string[]; unmatched: string[] };
 }

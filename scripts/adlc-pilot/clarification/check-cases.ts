@@ -1,4 +1,3 @@
-import { answerQuestion, type Topic } from "./answer.ts";
 import type { Case, Rule } from "./case.ts";
 import { checkPlan } from "./check-plan.ts";
 import { givenAway } from "./gives-away.ts";
@@ -41,16 +40,6 @@ export function caseFaults(one: Case): string[] {
   const answers = [one.decisive.answer, one.distractor.answer, one.counterfactual.answer];
   if (answers.some((answer) => /^(yes|no)\b/i.test(answer)))
     faults.push("an answer starts with yes or no");
-  for (const [probe, topic] of [
-    ["decisive", "decisive"],
-    ["distractor", "distractor"],
-    ["unmatched", "unmatched"],
-  ] as const satisfies readonly (readonly [keyof Case["probes"], Topic])[]) {
-    if (one.probes[probe].length === 0) faults.push(`no ${probe} probe`);
-    for (const question of one.probes[probe])
-      if (answerQuestion(one, question).topic !== topic)
-        faults.push(`probe is not ${topic}: ${question}`);
-  }
   return faults;
 }
 

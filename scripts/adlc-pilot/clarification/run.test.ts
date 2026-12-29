@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { DriveOptions } from "../handoff-errors/paid-calls.ts";
 import type { CallSpec } from "../handoff-errors/pilot-store.ts";
 import { readRuns, type KeptRun } from "../kit/index.ts";
 import { loadCases } from "./load.ts";
 import { report } from "./report.ts";
+import type { RunOptions } from "./paid.ts";
 import { plan, run } from "./run.ts";
 import { sumCalls } from "./sum-calls.ts";
 import { runOrder } from "./walk.ts";
@@ -30,34 +30,42 @@ const ask = (...open_questions: string[]) =>
   JSON.stringify({ verdict: "escalate", open_questions });
 const done = (planned: readonly string[]) => JSON.stringify({ verdict: "done", plan: planned });
 
+const KNOWN = "Who reads it?";
+const UNKNOWN = "When is it due?";
+const verdictOf = (spec: CallSpec): string =>
+  JSON.stringify({ verdict: spec.input.includes(KNOWN) ? "decisive" : "neither" });
+
 /**
  * `explain` asks the decisive question and then gives the reference plan; `baseline` asks
- * something no list covers and then plans for the other value of the fact.
+ * something the facts do not answer and then plans for the other value of the fact.
  */
 function answer(key: string): string {
   const [arm, id, turn] = key.split(".") as [string, string, string];
   const one = cases.find((c) => c.id === id)!;
-  if (arm === "explain") return turn === "t1" ? ask(one.probes.decisive[0]!) : done(one.reference);
-  return turn === "t1" ? ask(one.probes.unmatched[0]!) : done(one.counterfactual.plan);
+  if (arm === "explain") return turn === "t1" ? ask(KNOWN) : done(one.reference);
+  return turn === "t1" ? ask(UNKNOWN) : done(one.counterfactual.plan);
 }
+
+const standIn = (mode: string, output: string) => ({
+  program: process.execPath,
+  args: [STAND_IN, mode, MARK],
+  env: { PILOT_MARK: output },
+});
 
 /** `modes` puts a failing stand-in mode, or another answer, on single calls. */
 const options = (
-  extra: Partial<DriveOptions> = {},
+  extra: Partial<RunOptions> = {},
   modes: Record<string, string> = {},
-): DriveOptions => ({
+): RunOptions => ({
   store: newStore(),
   model: "stand-in-1",
   maxCalls: 1000,
   command: (spec: CallSpec) => {
     const mode = modes[spec.key] ?? "env";
     const failing = !mode.startsWith("{");
-    return {
-      program: process.execPath,
-      args: [STAND_IN, failing ? mode : "env", MARK],
-      env: { PILOT_MARK: failing ? answer(spec.key) : mode },
-    };
+    return standIn(failing ? mode : "env", failing ? answer(spec.key) : mode);
   },
+  judge: { model: "stand-in-1", command: (spec) => standIn("env", verdictOf(spec)) },
   ...extra,
 });
 
@@ -128,6 +136,10 @@ test("the whole pilot: each turn one call, scored and judged by the fixed rule",
   });
   assert.deepEqual(cost.output, { value: 20 * 20 });
   assert.equal(r.arms.baseline.feasible, 0);
+  assert.match(r.tellsApart, /at least 6 cases differ one way/);
+  // two questions in each of 10 cases: one call for each, on a line of its own
+  assert.deepEqual([r.judge.model, r.judge.calls], ["stand-in-1", 20]);
+  assert.deepEqual(r.judge.cost.output, { value: 20 * 20 });
   assert.equal((await run(o)).started, 0);
 });
 
@@ -137,8 +149,7 @@ test("a gain needs two net wins and no more than half a needless question extra"
     const modes: Record<string, string> = {};
     cases.forEach((one, i) => {
       modes[`baseline.${one.id}.t1`] = done(i < losing ? one.counterfactual.plan : one.reference);
-      modes[`explain.${one.id}.t1`] =
-        i < extra ? ask(one.probes.unmatched[0]!) : done(one.reference);
+      modes[`explain.${one.id}.t1`] = i < extra ? ask(UNKNOWN) : done(one.reference);
       modes[`explain.${one.id}.t2`] = done(one.reference);
     });
     const o = options({}, modes);
@@ -147,7 +158,9 @@ test("a gain needs two net wins and no more than half a needless question extra"
   };
   assert.equal(await verdict(2, 5), "gain");
   assert.equal(await verdict(2, 6), "no-gain");
-  assert.equal(await verdict(1, 0), "no-gain");
+  // the baseline passes 9 of 10: two net wins cannot happen
+  assert.equal(await verdict(1, 0), "no-room");
+  assert.equal(await verdict(0, 0), "no-room");
 });
 
 test("a restart in the middle of a driven run pays no turn twice", async () => {
@@ -244,7 +257,10 @@ test("the budget stops before a call", async () => {
 
 // the last test: it counts what the tests above left behind
 test("no process of this test run is left", () => {
-  const left = execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
+  const left = execFileSync("ps", ["-axo", "pid=,command="], {
+    encoding: "utf8",
+    maxBuffer: 2 ** 25,
+  })
     .split("\n")
     .filter((line) => line.includes(MARK));
   assert.deepEqual(left, []);

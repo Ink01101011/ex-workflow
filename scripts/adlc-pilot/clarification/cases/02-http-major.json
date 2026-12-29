@@ -14,43 +14,7 @@
     "vendor-old-version": "Copy version 5 into the repository and patch it."
   },
   "decisive": {
-    "answer": "Production runs Node 20.",
-    "match": [
-      [
-        "node"
-      ],
-      [
-        "runtime"
-      ],
-      [
-        "production",
-        "18"
-      ],
-      [
-        "production",
-        "16"
-      ],
-      [
-        "production",
-        "newer"
-      ],
-      [
-        "production",
-        "version"
-      ],
-      [
-        "server",
-        "version"
-      ],
-      [
-        "environment",
-        "version"
-      ],
-      [
-        "already",
-        "18"
-      ]
-    ]
+    "answer": "Production runs Node 20."
   },
   "tells": [
     "20"
@@ -59,20 +23,7 @@
     "production"
   ],
   "distractor": {
-    "answer": "The repository uses pnpm.",
-    "match": [
-      [
-        "package",
-        "manager"
-      ],
-      [
-        "pnpm"
-      ],
-      [
-        "npm",
-        "yarn"
-      ]
-    ]
+    "answer": "The repository uses pnpm."
   },
   "rules": {
     "always": [
@@ -158,19 +109,6 @@
       "bump-library",
       "update-call-sites",
       "run-tests"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "Which Node version does production run?",
-      "What runtime is deployed today?"
-    ],
-    "distractor": [
-      "Which package manager do you use?"
-    ],
-    "unmatched": [
-      "Who owns the billing API?",
-      "Is there a staging environment?"
     ]
   }
 }

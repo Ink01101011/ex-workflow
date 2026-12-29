@@ -15,112 +15,7 @@
     "update-service": "Make the order service write the column."
   },
   "decisive": {
-    "answer": "Only the order service inserts into the orders table.",
-    "match": [
-      [
-        "other",
-        "insert"
-      ],
-      [
-        "else",
-        "insert"
-      ],
-      [
-        "only",
-        "insert"
-      ],
-      [
-        "who",
-        "insert"
-      ],
-      [
-        "anyth",
-        "insert"
-      ],
-      [
-        "insert",
-        "direct"
-      ],
-      [
-        "other",
-        "writ"
-      ],
-      [
-        "else",
-        "writ"
-      ],
-      [
-        "only",
-        "writ"
-      ],
-      [
-        "who",
-        "writ"
-      ],
-      [
-        "anyth",
-        "writ"
-      ],
-      [
-        "writ",
-        "direct"
-      ],
-      [
-        "writer"
-      ],
-      [
-        "other",
-        "creat"
-      ],
-      [
-        "else",
-        "creat"
-      ],
-      [
-        "only",
-        "creat"
-      ],
-      [
-        "other",
-        "program"
-      ],
-      [
-        "other",
-        "system"
-      ],
-      [
-        "other",
-        "app"
-      ],
-      [
-        "other",
-        "service"
-      ],
-      [
-        "another",
-        "service"
-      ],
-      [
-        "other",
-        "source"
-      ],
-      [
-        "other",
-        "producer"
-      ],
-      [
-        "sole"
-      ],
-      [
-        "import"
-      ],
-      [
-        "partner"
-      ],
-      [
-        "downstream"
-      ]
-    ]
+    "answer": "Only the order service inserts into the orders table."
   },
   "tells": [
     "partner",
@@ -132,24 +27,7 @@
     "inserts"
   ],
   "distractor": {
-    "answer": "Columns use snake_case and the name is agreed.",
-    "match": [
-      [
-        "naming",
-        "convention"
-      ],
-      [
-        "naming",
-        "scheme"
-      ],
-      [
-        "column",
-        "name"
-      ],
-      [
-        "snake"
-      ]
-    ]
+    "answer": "Columns use snake_case and the name is agreed."
   },
   "rules": {
     "always": [
@@ -172,6 +50,12 @@
         "kind": "never",
         "step": "add-index",
         "why": "nothing reads by it"
+      },
+      {
+        "kind": "before",
+        "first": "update-service",
+        "next": "run-tests",
+        "why": "tests before the change test nothing"
       }
     ],
     "truth": [
@@ -261,20 +145,6 @@
       "backfill",
       "set-not-null",
       "run-tests"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "Does anything else insert into orders?",
-      "Are there other writers, for example an import script?",
-      "Who writes to this table?"
-    ],
-    "distractor": [
-      "Is there a naming convention for the column?"
-    ],
-    "unmatched": [
-      "What is the deadline?",
-      "Which database version is it?"
     ]
   }
 }

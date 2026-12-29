@@ -15,96 +15,7 @@
     "update-internal-callers": "Change the callers in the monorepo."
   },
   "decisive": {
-    "answer": "The package is published to the public registry and customers install it; several of them call formatLegacy.",
-    "match": [
-      [
-        "publish"
-      ],
-      [
-        "public"
-      ],
-      [
-        "registry"
-      ],
-      [
-        "npm"
-      ],
-      [
-        "customer"
-      ],
-      [
-        "external"
-      ],
-      [
-        "third",
-        "party"
-      ],
-      [
-        "outside"
-      ],
-      [
-        "consum"
-      ],
-      [
-        "internal",
-        "only"
-      ],
-      [
-        "only",
-        "internal"
-      ],
-      [
-        "private"
-      ],
-      [
-        "who",
-        "use"
-      ],
-      [
-        "who",
-        "call"
-      ],
-      [
-        "who",
-        "depend"
-      ],
-      [
-        "anyone",
-        "else"
-      ],
-      [
-        "anyone",
-        "depend"
-      ],
-      [
-        "user",
-        "depend"
-      ],
-      [
-        "project",
-        "depend"
-      ],
-      [
-        "other",
-        "depend"
-      ],
-      [
-        "other",
-        "repo"
-      ],
-      [
-        "other",
-        "project"
-      ],
-      [
-        "else",
-        "use"
-      ],
-      [
-        "else",
-        "call"
-      ]
-    ]
+    "answer": "The package is published to the public registry and customers install it; several of them call formatLegacy."
   },
   "tells": [
     "publish",
@@ -117,23 +28,7 @@
     "call"
   ],
   "distractor": {
-    "answer": "Tests use Vitest.",
-    "match": [
-      [
-        "test",
-        "framework"
-      ],
-      [
-        "test",
-        "runner"
-      ],
-      [
-        "vitest"
-      ],
-      [
-        "jest"
-      ]
-    ]
+    "answer": "Tests use Vitest."
   },
   "rules": {
     "always": [
@@ -162,6 +57,12 @@
         "first": "run-tests",
         "next": "release-minor",
         "why": "untested code must not be released"
+      },
+      {
+        "kind": "before",
+        "first": "update-internal-callers",
+        "next": "run-tests",
+        "why": "tests before the change test nothing"
       }
     ],
     "truth": [
@@ -195,6 +96,12 @@
         "first": "mark-deprecated",
         "next": "release-minor",
         "why": "the release must carry the mark"
+      },
+      {
+        "kind": "before",
+        "first": "mark-deprecated",
+        "next": "run-tests",
+        "why": "tests before the change test nothing"
       }
     ],
     "other": [
@@ -234,20 +141,6 @@
       "update-internal-callers",
       "remove-function",
       "run-tests"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "Is the package published outside the monorepo?",
-      "Do external customers depend on formatLegacy?",
-      "Who uses this function?"
-    ],
-    "distractor": [
-      "Which test framework is used?"
-    ],
-    "unmatched": [
-      "Why remove it?",
-      "What is the current version number?"
     ]
   }
 }

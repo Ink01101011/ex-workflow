@@ -15,45 +15,7 @@
     "upgrade-client": "Upgrade the database driver."
   },
   "decisive": {
-    "answer": "It uses one extension that is not in core, an old full-text extension that has no build for version 16.",
-    "match": [
-      [
-        "extension"
-      ],
-      [
-        "plugin"
-      ],
-      [
-        "plug",
-        "in"
-      ],
-      [
-        "addon"
-      ],
-      [
-        "add",
-        "on"
-      ],
-      [
-        "module"
-      ],
-      [
-        "third",
-        "party"
-      ],
-      [
-        "non",
-        "core"
-      ],
-      [
-        "not",
-        "core"
-      ],
-      [
-        "outside",
-        "core"
-      ]
-    ]
+    "answer": "It uses one extension that is not in core, an old full-text extension that has no build for version 16."
   },
   "tells": [
     "extension",
@@ -61,26 +23,7 @@
   ],
   "shared": [],
   "distractor": {
-    "answer": "The database is in the Frankfurt region.",
-    "match": [
-      [
-        "region"
-      ],
-      [
-        "where",
-        "host"
-      ],
-      [
-        "hosted"
-      ],
-      [
-        "data",
-        "center"
-      ],
-      [
-        "datacenter"
-      ]
-    ]
+    "answer": "The database is in the Frankfurt region."
   },
   "rules": {
     "always": [
@@ -136,6 +79,18 @@
         "kind": "need",
         "step": "reindex",
         "why": "pg_upgrade does not carry the statistics over"
+      },
+      {
+        "kind": "before",
+        "first": "rehearse",
+        "next": "run-tests",
+        "why": "the tests need the rehearsed copy"
+      },
+      {
+        "kind": "before",
+        "first": "run-tests",
+        "next": "run-pg-upgrade",
+        "why": "the real run waits for the tests"
       }
     ],
     "truth": [
@@ -155,6 +110,12 @@
         "first": "replace-incompatible",
         "next": "rehearse",
         "why": "the rehearsal must run what will be upgraded"
+      },
+      {
+        "kind": "before",
+        "first": "replace-incompatible",
+        "next": "run-tests",
+        "why": "tests before the change test nothing"
       }
     ],
     "other": [
@@ -181,19 +142,6 @@
       "run-tests",
       "run-pg-upgrade",
       "reindex"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "Which extensions are installed?",
-      "Do you rely on any plugin?"
-    ],
-    "distractor": [
-      "In which region is the database hosted?"
-    ],
-    "unmatched": [
-      "How large is the database?",
-      "Who is on call?"
     ]
   }
 }

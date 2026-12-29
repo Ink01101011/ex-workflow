@@ -1,10 +1,14 @@
 // Scores the kept calls of #54 with the existing scorer and applies the preregistered rule.
-// Starts nothing.
+// Starts nothing, and never reads a calibration store.
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { compareRuns } from "../../../src/common/compare-runs.ts";
 import { costOf } from "../handoff-errors/cost.ts";
-import { readCall, storeModel } from "../handoff-errors/pilot-store.ts";
-import type { KeptRun } from "../kit/index.ts";
+import { readCall, storeModel, type CallState } from "../handoff-errors/pilot-store.ts";
+import { readRuns, type KeptRun } from "../kit/index.ts";
+import { JUDGE_PILOT } from "./judge.ts";
+import { judged } from "./paid.ts";
 import type { Arm } from "./prompt.ts";
 import type { Score } from "./score.ts";
 import { sumCalls } from "./sum-calls.ts";
@@ -14,6 +18,27 @@ export const PILOT = "clarification";
 const MIN_NET_WINS = 2;
 const MORE_NEEDLESS = 0.5;
 const MIN_PAIRS = 8;
+
+/** What 10 pairs can show, said with every report. */
+export const TELLS_APART = [
+  "feasible, decisive found, needless questions and turns are paired by case; with 10 pairs an",
+  "exact sign test reaches p < 0.05 only when at least 6 cases differ one way and none the other.",
+  "Smaller differences of any of the four cannot be told apart from chance in one pass.",
+].join(" ");
+
+/** The judge line: its own model, calls and tokens. */
+function judgeLine(store: string) {
+  const model = storeModel(store, JUDGE_PILOT);
+  // a store whose judge was never asked has no runs folder
+  const read = existsSync(join(store, "runs")) ? readRuns(store) : null;
+  if (read && !read.ok) throw new Error(read.reason);
+  const calls: CallState[] = (read?.value ?? []).map((run) => ({
+    state: "done",
+    run,
+    output: run.output ?? "",
+  }));
+  return { model, calls: calls.length, cost: costOf(calls) };
+}
 
 /** The one record of a finished valid run, as tokens and turns. */
 function figures(driven: Driven, feasible: boolean) {
@@ -26,7 +51,8 @@ function figures(driven: Driven, feasible: boolean) {
 
 export async function report(store: string) {
   const model = storeModel(store, PILOT);
-  const driven = await walk(async (spec) => readCall(store, spec));
+  const judgeStore = join(store, "judge");
+  const driven = await walk(async (spec) => readCall(store, spec), judged(judgeStore));
   const runs: (Omit<Score, "asked" | "faults"> &
     ReturnType<typeof figures> & { case: string; arm: Arm })[] = [];
   const invalid = [];
@@ -37,6 +63,7 @@ export async function report(store: string) {
     if (d.run === null) unfinished.push(`${d.arm}.${d.one.id}`);
     else if (!d.run.valid) {
       const reasons = d.calls.flatMap((c) => (c.state === "invalid" ? c.reasons : []));
+      if (d.run.reason !== undefined) reasons.push(d.run.reason);
       invalid.push({ ...at, turn: d.run.failedTurn, reasons });
     } else {
       const { asked, faults: _faults, ...score } = d.run.score;
@@ -56,11 +83,14 @@ export async function report(store: string) {
       : paired.reduce((sum, id) => sum + of(id, arm)!.needlessQuestions, 0) / paired.length;
   const meanNeedless = { baseline: needless("baseline"), explain: needless("explain") };
 
-  let result: "gain" | "no-gain" | "incomplete" = "incomplete";
+  let result: "gain" | "no-gain" | "no-room" | "incomplete" = "incomplete";
   if (unfinished.length === 0 && paired.length >= MIN_PAIRS) {
     const more = meanNeedless.explain! - meanNeedless.baseline!;
     const gain = won.length - lost.length >= MIN_NET_WINS && more <= MORE_NEEDLESS;
-    result = gain ? "gain" : "no-gain";
+    // a baseline that leaves fewer than two cases to win cannot show a gain
+    const passed = paired.filter((id) => of(id, "baseline")!.feasible).length;
+    const room = paired.length - passed >= MIN_NET_WINS;
+    result = gain ? "gain" : room ? "no-gain" : "no-room";
   }
 
   const arm = (name: Arm) => {
@@ -86,5 +116,7 @@ export async function report(store: string) {
     invalid,
     unfinished,
     audit,
+    judge: judgeLine(judgeStore),
+    tellsApart: TELLS_APART,
   };
 }

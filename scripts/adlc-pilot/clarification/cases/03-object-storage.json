@@ -16,118 +16,7 @@
     "write-both": "Make the application store new uploads in both places."
   },
   "decisive": {
-    "answer": "Uploads must stay open the whole time. Customers send files around the clock and our contract forbids an outage of uploads.",
-    "match": [
-      [
-        "pause",
-        "upload"
-      ],
-      [
-        "upload",
-        "pause"
-      ],
-      [
-        "stop",
-        "upload"
-      ],
-      [
-        "disable",
-        "upload"
-      ],
-      [
-        "block",
-        "upload"
-      ],
-      [
-        "refuse",
-        "upload"
-      ],
-      [
-        "reject",
-        "upload"
-      ],
-      [
-        "freeze",
-        "upload"
-      ],
-      [
-        "upload",
-        "freeze"
-      ],
-      [
-        "upload",
-        "off"
-      ],
-      [
-        "upload",
-        "during"
-      ],
-      [
-        "upload",
-        "throughout"
-      ],
-      [
-        "upload",
-        "continu"
-      ],
-      [
-        "keep",
-        "upload"
-      ],
-      [
-        "upload",
-        "keep"
-      ],
-      [
-        "upload",
-        "available"
-      ],
-      [
-        "upload",
-        "unavailable"
-      ],
-      [
-        "upload",
-        "downtime"
-      ],
-      [
-        "upload",
-        "window"
-      ],
-      [
-        "cannot",
-        "upload"
-      ],
-      [
-        "unable",
-        "upload"
-      ],
-      [
-        "interrupt"
-      ],
-      [
-        "outage"
-      ],
-      [
-        "downtime"
-      ],
-      [
-        "maintenance"
-      ],
-      [
-        "offline"
-      ],
-      [
-        "site",
-        "read",
-        "only"
-      ],
-      [
-        "make",
-        "read",
-        "only"
-      ]
-    ]
+    "answer": "Uploads must stay open the whole time. Customers send files around the clock and our contract forbids an outage of uploads."
   },
   "tells": [
     "contract",
@@ -136,34 +25,7 @@
   ],
   "shared": [],
   "distractor": {
-    "answer": "The average file is about 2 MB.",
-    "match": [
-      [
-        "average",
-        "size"
-      ],
-      [
-        "file",
-        "size"
-      ],
-      [
-        "how",
-        "large"
-      ],
-      [
-        "how",
-        "big"
-      ],
-      [
-        "how",
-        "many",
-        "files"
-      ],
-      [
-        "total",
-        "size"
-      ]
-    ]
+    "answer": "The average file is about 2 MB."
   },
   "rules": {
     "always": [
@@ -305,20 +167,6 @@
       "verify-copy",
       "switch-reads",
       "switch-writes"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "Can we pause uploads during the move?",
-      "Is a maintenance window acceptable?",
-      "May the site be read only for a while?"
-    ],
-    "distractor": [
-      "How large are the files on average?"
-    ],
-    "unmatched": [
-      "Which cloud provider is it?",
-      "Who pays for the storage?"
     ]
   }
 }

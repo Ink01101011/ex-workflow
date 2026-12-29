@@ -1,4 +1,4 @@
-import { answerQuestion, type Topic } from "./answer.ts";
+import { answerFor, type Topic } from "./answer.ts";
 import type { Case } from "./case.ts";
 import { checkPlan } from "./check-plan.ts";
 import { parseReply } from "./reply.ts";
@@ -26,7 +26,11 @@ export interface Score {
  * Score the replies of one run, in order. A transcript that stops before it has to, or goes on
  * after its end, is an error: it is a fault of the runner, not an outcome of the agent.
  */
-export function scoreRun(one: Case, replies: readonly string[]): Score {
+export function scoreRun(
+  one: Case,
+  replies: readonly string[],
+  topicOf: (question: string) => Topic | undefined,
+): Score {
   if (replies.length === 0) throw new Error("no reply to score");
   const asked: Asked[] = [];
   const end = (turns: number, outcome: Score["outcome"], faults: string[]): Score => {
@@ -52,8 +56,11 @@ export function scoreRun(one: Case, replies: readonly string[]): Score {
         "plan",
         checkPlan(one.steps, [...one.rules.always, ...one.rules.truth], reply.plan),
       );
-    for (const question of reply.open_questions)
-      asked.push({ turn, question, ...answerQuestion(one, question) });
+    for (const question of reply.open_questions) {
+      const topic = topicOf(question);
+      if (topic === undefined) throw new Error(`no verdict for the question: ${question}`);
+      asked.push({ turn, question, ...answerFor(one, topic) });
+    }
     if (turn === MAX_TURNS) return end(turn, "no-plan", ["no plan within the turn limit"]);
   }
   throw new Error("the transcript stops while the agent still has turns");
