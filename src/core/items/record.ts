@@ -28,11 +28,12 @@ export function patchItem<N extends string>(
 export function getItem(state: WorkflowState<string>, id: string): WorkItem;
 export function getItem(state: WorkflowState, id: string): WorkItem;
 export function getItem(state: WorkflowState<string>, id: string): WorkItem {
-  const it = Object.hasOwn(state.items, id) ? state.items[id] : undefined;
+  // as a key the list ["A"] is the text "A"
+  const it = typeof id === "string" && Object.hasOwn(state.items, id) ? state.items[id] : undefined;
   if (!it)
     fail(
       "unknown-item",
-      `item "${id}" does not exist`,
+      `item ${JSON.stringify(id)} does not exist`,
       `add it with addItem first; known items: ${idsOf(state.items)}`,
       { items: [id] },
     );

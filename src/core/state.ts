@@ -1,4 +1,4 @@
-import { fail } from "./errors.ts";
+import { fail, failInput } from "./errors.ts";
 import { assertRoleId } from "./roles/require.ts";
 import type { Event, MethodologyName, Role, Stage, WorkflowState } from "./types.ts";
 
@@ -80,6 +80,9 @@ export function appendEvent<N extends string>(
   payload: unknown,
   now?: string,
 ): WorkflowState<N> {
+  // an actor is compared and used as a key: a list of one role would pass as that role
+  if (typeof by !== "string")
+    failInput(`${type}.by must be a text`, 'name the role that acts, or "human"');
   const last = state.events[state.events.length - 1];
   const ev: Event = { seq: (last?.seq ?? 0) + 1, at: nowOf(now), type, by, payload };
   return { ...state, events: [...state.events, ev] };

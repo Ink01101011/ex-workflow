@@ -13,7 +13,9 @@ export interface NamedRefusal {
 /** `PlanOptions.items`, each id once; every id the state does not know is refused by name. */
 export function namedIds(state: WorkflowState<string>, ids: string[]): Set<string> {
   const named = new Set(ids);
-  const missing = [...named].filter((id) => !Object.hasOwn(state.items, id));
+  const missing = [...named].filter(
+    (id) => typeof id !== "string" || !Object.hasOwn(state.items, id),
+  );
   if (missing.length > 0)
     fail(
       "unknown-item",
