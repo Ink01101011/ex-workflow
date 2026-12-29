@@ -1,0 +1,142 @@
+{
+  "01-rename-column": {
+    "decisive": [
+      "Is fullname queried by anything besides the accounts service?",
+      "Is the accounts service the sole reader of that column?",
+      "Would renaming the column break any other consumer of the database?",
+      "Does another team's analytics pull from the users table?"
+    ],
+    "needless": [
+      "How long may the accounts service be stopped for the deploy?",
+      "Is display_name already taken by an existing column?",
+      "What is the longest value stored in fullname?",
+      "Do we have a staging database to try the change on?"
+    ]
+  },
+  "02-http-major": {
+    "decisive": [
+      "Which version of Node do the servers have?",
+      "Is the production runtime older than 18?",
+      "Has Node been upgraded past 16 where the billing API runs?",
+      "Can we assume the deployed environment supports Node 18?"
+    ],
+    "needless": [
+      "Which HTTP client library is it?",
+      "Which renamed options are in use at the call sites?",
+      "Does the advisory affect version 5 only?",
+      "How many call sites are there?"
+    ]
+  },
+  "03-object-storage": {
+    "decisive": [
+      "Is it all right if users cannot upload for a while?",
+      "Do uploads have to keep working during the migration?",
+      "Could new uploads be rejected while we copy?",
+      "Is there any period when nobody uploads and we are allowed to stop accepting files?"
+    ],
+    "needless": [
+      "What types of files do users upload?",
+      "How much disk space do the files take in total?",
+      "Should objects in the bucket be encrypted?",
+      "How long must deleted files be kept?"
+    ]
+  },
+  "04-not-null": {
+    "decisive": [
+      "Are rows in orders created only by the order service?",
+      "Is there any other writer to the orders table?",
+      "Does a batch job or partner feed add orders directly to the database?",
+      "Who else, apart from the order service, puts data into orders?"
+    ],
+    "needless": [
+      "Which values should channel accept in future?",
+      "How large is the orders table?",
+      "Should the default 'web' stay after the migration?",
+      "How long can the order service be stopped?"
+    ]
+  },
+  "05-message-format": {
+    "decisive": [
+      "May we halt the producer for a short while?",
+      "Is it possible to let the queue empty before switching over?",
+      "Would a few minutes without new order events be acceptable?",
+      "Do old messages ever need to be replayed after the change?"
+    ],
+    "needless": [
+      "How big is a typical message?",
+      "Which serialisation format do the messages use?",
+      "What should the default currency be?",
+      "Does the consumer write the amount to a database?"
+    ]
+  },
+  "06-remove-function": {
+    "decisive": [
+      "Is money consumed by any project outside our monorepo?",
+      "Is the package only used internally?",
+      "Has the money package ever been released to npm?",
+      "Could someone we do not control be calling formatLegacy?"
+    ],
+    "needless": [
+      "What does formatLegacy do differently from format?",
+      "How many places in the monorepo call formatLegacy?",
+      "Which build tool does the monorepo use?",
+      "Is there a changelog for the package?"
+    ]
+  },
+  "07-signing-key": {
+    "decisive": [
+      "Is it a problem if everyone has to sign in again?",
+      "Must tokens issued before the switch remain valid?",
+      "Can we cut over at once and drop the current sessions?",
+      "For how long do issued tokens stay valid?"
+    ],
+    "needless": [
+      "How are the signing secrets rotated today?",
+      "What key size should the RSA key have?",
+      "Where is the token verification code?",
+      "Do tokens carry user roles?"
+    ]
+  },
+  "08-postgres-major": {
+    "decisive": [
+      "Are any extensions in use?",
+      "Does the search service depend on something that is not part of core PostgreSQL?",
+      "Is there any plug-in that might not be available for 16?",
+      "What add-ons are installed in the current database?"
+    ],
+    "needless": [
+      "How big is the database?",
+      "Which database driver and version does the service use?",
+      "Can the maintenance window be made longer?",
+      "Are there replicas of the database?"
+    ]
+  },
+  "09-pdf-license": {
+    "decisive": [
+      "Do customers receive a copy of the software?",
+      "Is our product only offered as a hosted service?",
+      "Are we allowed to link GPL code into what we sell?",
+      "Is the source of the product published under an open-source licence?"
+    ],
+    "needless": [
+      "How complex are the tables that need to be exported?",
+      "Which library is better maintained?",
+      "Who records the licence in the third-party notices?",
+      "Does inkpress support right-to-left text?"
+    ]
+  },
+  "10-large-index": {
+    "decisive": [
+      "Is the events table written to around the clock?",
+      "May inserts wait while the index is being built?",
+      "Is there a period of the day with no traffic on this table?",
+      "Would it be a problem to lock the table for the duration of the build?"
+    ],
+    "needless": [
+      "How large is the events table?",
+      "Which columns do the slow queries filter on?",
+      "What PostgreSQL version is it?",
+      "Is there already an index on account_id?"
+    ]
+  }
+}
