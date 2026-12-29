@@ -33,7 +33,7 @@ ADLC research, against `d9e17c5` (`feat/adlc`), 2026-12-29. Research only; nothi
 | [#31](https://github.com/Ink01101011/ex-workflow/issues/31) | [Generative tests](generative-tests.md) | Composable policy: a pinned generator as `check`, a loop that the host runs, and an independent review when a model writes the tests |
 | [#32](https://github.com/Ink01101011/ex-workflow/issues/32) | [Verification first](verification-first.md) | Composable policy: a `check` whose harness needs red on the base and green on the subject |
 | [#33](https://github.com/Ink01101011/ex-workflow/issues/33) | [Counterexample search](counterexample-search.md) | Composable policy: the loop of #31 with invariants in place of a reference |
-| [#53](https://github.com/Ink01101011/ex-workflow/issues/53) | [Handoff error propagation](handoff-error-propagation.md) | None yet: preregistered, not run |
+| [#53](https://github.com/Ink01101011/ex-workflow/issues/53) | [Handoff error propagation](handoff-error-propagation.md) | Pilot run: no gain; the baseline left no room |
 | [#54](https://github.com/Ink01101011/ex-workflow/issues/54) | [Clarification questions](clarification-questions.md) | None yet: preregistered, not run |
 | [#55](https://github.com/Ink01101011/ex-workflow/issues/55) | [Technique propagation](technique-propagation.md) | None yet: preregistered, not run |
 | [#58](https://github.com/Ink01101011/ex-workflow/issues/58) | [Distributed ownership](distributed-ownership.md) | None yet: preregistered, not run |
