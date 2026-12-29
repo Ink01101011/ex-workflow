@@ -160,6 +160,14 @@ export function editItem<N extends string>(
   if (patch.parent !== undefined) assertKnownItems(state, [patch.parent], `item "${id}".parent`);
   if (patch.role !== undefined) requireRole(state, patch.role);
   assertWeight(id, patch);
+  // a question is done with an answer alone: as one, work would pass every policy and gate
+  const asks = (type: string) => type === "question";
+  if (patch.type !== undefined && asks(patch.type) !== asks(item.type))
+    failInput(
+      `item "${id}" cannot become a question, nor stop being one`,
+      "add a new item of that type",
+      { items: [id] },
+    );
   const changed = (Object.keys(patch) as Array<keyof ItemPatch>).filter(
     (k) => JSON.stringify(patch[k]) !== JSON.stringify(item[k]),
   );

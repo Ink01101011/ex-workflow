@@ -2,10 +2,12 @@
 // with `patch: { status: "done", stage: "done" }` finished an item with no evidence.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { next } from "../src/core/brief.ts";
+import { complete } from "../src/core/complete.ts";
 import { WorkflowError } from "../src/core/errors.ts";
 import { addItem, editItem, getItem } from "../src/core/items/record.ts";
 import { init } from "../src/core/methodology.ts";
-import type { ItemPatch, NewItem, WorkflowState } from "../src/core/types.ts";
+import type { Handoff, ItemPatch, NewItem, WorkflowState } from "../src/core/types.ts";
 import { importDrive } from "../src/methodologies/drive/import.ts";
 import { scrum } from "../src/methodologies/scrum/index.ts";
 import { itemPatchSchema, newItemSchema } from "../src/schema/index.ts";
@@ -26,7 +28,7 @@ const ENGINE: Record<string, unknown> = {
 };
 
 function backlog(): WorkflowState {
-  const config = { productGoal: "p", sprintBudget: { tokens: 9 }, definitionOfDone: [] };
+  const config = { productGoal: "p", sprintBudget: { tokens: 90000 }, definitionOfDone: [] };
   const state = init({ methodology: m, config, now: NOW }).state;
   return addItem(state, { id: "A", title: "A", weight: 1, acceptance: ["ok"] }, PO, NOW);
 }
@@ -123,4 +125,52 @@ test("core and the command line allow the same keys", () => {
       assert.equal(refusedKey, !listed.includes(key), `${name}.${key}`);
     }
   }
+});
+
+const plan = (state: WorkflowState) =>
+  m.ceremonies["plan"]!(state, { by: "scrum-master", now: NOW, goal: "g", items: ["A"] }).state;
+const dispatch = (state: WorkflowState) => next(state, m, { now: NOW }).state;
+/** Completes the running item `id` under the role that holds it. */
+function finish(state: WorkflowState, id: string, more: Partial<Handoff> = {}): WorkflowState {
+  const role = getItem(state, id).role!;
+  const handoff = { item: id, role, produced: [], notes: "n", do_not: [], open_questions: [] };
+  const usage = { model: "m", tokensIn: 1, tokensOut: 1, durationMs: 1 };
+  const line = { item: id, role, ...usage, startedAt: NOW, endedAt: NOW };
+  return complete(state, m, { ...handoff, ...more }, line, NOW).state;
+}
+
+// a question is done with an answer alone, so a patch of the type passed policies and gates
+test("no patch turns work into a question or a question into work", () => {
+  const s = addItem(backlog(), { id: "Q", title: "q", type: "question" }, PO, NOW);
+  const refused = (e: unknown) => e instanceof WorkflowError && /a question/.test(e.message);
+  const patches = [
+    ["A", "question"],
+    ["Q", "task"],
+    ["Q", ""],
+  ] as Array<[string, "task"]>;
+  for (const [id, type] of patches) {
+    assert.throws(() => editItem(s, id, { type }, PO, NOW), refused, `${id} ${type}`);
+    const items = [{ id, patch: { type } }];
+    assert.throws(ceremony("refine", s, { items }), refused, `refine ${id} ${type}`);
+  }
+  const running = dispatch(plan(s));
+  assert.throws(() => editItem(running, "A", { type: "question" }, PO, NOW), refused);
+});
+
+test("the other types change, and a question may be sent with the type it has", () => {
+  const s = addItem(backlog(), { id: "Q", title: "q", type: "question" }, PO, NOW);
+  for (const type of ["bug", "story", "epic", "change-request", "deliverable"] as const)
+    assert.equal(getItem(editItem(s, "A", { type }, PO, NOW), "A").type, type);
+  const same = editItem(s, "Q", { type: "question", title: "q2" }, PO, NOW);
+  assert.equal(getItem(same, "Q").title, "q2");
+});
+
+test("a question that escalate raised is still answered, and its item goes on", () => {
+  let s = finish(dispatch(plan(backlog())), "A", {
+    verdict: "escalate",
+    open_questions: ["which?"],
+  });
+  s = finish(dispatch(s), "A-q1", { notes: "the first" });
+  assert.equal(getItem(s, "A-q1").status, "done");
+  assert.equal(getItem(dispatch(s), "A").status, "in_progress");
 });
