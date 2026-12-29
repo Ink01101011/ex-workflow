@@ -2,7 +2,7 @@
 
 Issue: [ADLC C5 (#61)](https://github.com/Ink01101011/ex-workflow/issues/61), body and the comment of 2026-12-27. Contract: `docs/adlc/specs/B2-spec.md` and design spec sections 31, 32. Branch `feat/adlc`, first read at `c3c9ebe`. Neighbours: C1 is [bantamkit #377](https://github.com/Ink01101011/bantamkit/issues/377) (enforcement on the host), C2 is bantamkit #376 (receipts), C3 is [#62](https://github.com/Ink01101011/ex-workflow/issues/62) (integrated runtime), D1 is #63 (profiles).
 
-This spec bound units C5-1 to C5-9 and is kept in line with what they built (unit C5-J): where code and text differed, the code won. The design spec, section 38, is the short record. Where it changes B2 (R15: the grant), this spec wins. Everything here is experimental and internal; no existing entry point exports or imports it.
+This spec bound units C5-1 to C5-9 and is kept in line with what they built (unit C5-J): where code and text differed, the code won. The design spec, section 39, is the short record. Where it changes B2 (R15: the grant), this spec wins. Everything here is experimental and internal; no existing entry point exports or imports it.
 
 ## Words
 
