@@ -232,6 +232,13 @@ class Walk {
     )
       return;
     const { stage, status } = this.s.items[item!]!;
+    if (
+      decision === "reject" &&
+      kind === "gate" &&
+      isCurrent &&
+      was.blockers.some((b) => !b.clearedAt)
+    )
+      assert.equal(status, "blocked", `${what}: ${item} may start with an open blocker`);
     if (moves) assert.notEqual(stage, was.stage, `${what}: ${item} did not move`);
     // an answer that comes too late moves nothing that goes on
     if (kind === "gate" && !isCurrent && was.status !== "awaiting_human")

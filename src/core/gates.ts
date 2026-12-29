@@ -154,7 +154,8 @@ export function decide<N extends string>(
   now?: string,
   methodology?: Methodology<unknown, N>,
 ): WorkflowState<N> {
-  if (decision !== "approve" && decision !== "reject")
+  const approved = decision === "approve";
+  if (!approved && decision !== "reject")
     failInput(
       `decision must be "approve" or "reject" (got ${JSON.stringify(decision)})`,
       "pass approve or reject",
@@ -169,7 +170,7 @@ export function decide<N extends string>(
   const item0 = entry.kind === "gate" && entry.item ? getItem(state, entry.item) : undefined;
   const gate0 =
     item0 &&
-    (state.stages.find((s) => entry.gate !== undefined && s.gate?.id === entry.gate)?.gate ??
+    (state.stages.find((s) => s.gate?.id === entry.gate)?.gate ??
       state.stages.find((s) => s.id === item0.stage)?.gate);
   // one backward scan: the item's last item.completed (does it want review?) and the pending's own
   // pending.raised, whose gate.resolved is the escalation complete() recorded (spec 27, #35, G3-1)
@@ -203,9 +204,8 @@ export function decide<N extends string>(
   // an item that went on without the answer stays where it is, and the answer is only recorded
   const moves = item0 && waitsSince(state, item0, pendingId);
   const open = item0?.blockers.filter((b) => !b.clearedAt);
-  const approved = decision === "approve";
-  if (moves && approved && open?.length)
-    unmet(`"${item0.id}" is blocked`, `clear ${idsOf(open)}, then approve`);
+  if (moves && approved && open!.length)
+    unmet(`"${item0.id}" is blocked`, `clear ${idsOf(open!)} first`);
   const at = nowOf(now);
   let next: WorkflowState<N> = {
     ...state,
@@ -228,7 +228,7 @@ export function decide<N extends string>(
     ({ state: next, exit } = endUnknownRun(next, stopped, by, entry.question, at));
   if (item0) {
     const id = item0.id;
-    const gateId = entry.gate ?? (moves ? gate?.id : null) ?? null;
+    const gateId = entry.gate ?? ((moves && gate?.id) || null);
     if (approved) {
       // the item leaves its stage with the last approval
       const asks = (p: PendingHuman) =>
@@ -238,9 +238,10 @@ export function decide<N extends string>(
       // the work will change, so what else was asked about it has no object any more
       next = dropPending(next, id, by, `"${pendingId}" was rejected`, at, "gate");
       const onFail = gate?.onFail;
-      if (onFail?.action === "return-to")
+      if (onFail?.action === "return-to") {
         next = clearRole(moveItem(next, id, { stage: onFail.stage, status: "todo" }, by, at), id);
-      else {
+        if (open!.length) next = moveItem(next, id, { status: "blocked" }, by, at);
+      } else {
         const reason = `gate "${gateId ?? "?"}" rejected: ${note || "no reason given"}`;
         next = raiseBlocker(next, id, reason, by, by, at);
       }
@@ -253,7 +254,7 @@ export function decide<N extends string>(
       at,
     );
   }
-  if (exit && stopped) next = methodology?.afterLeave?.(next, stopped.id, exit, at) ?? next;
+  if (exit) next = methodology?.afterLeave?.(next, stopped!.id, exit, at) ?? next;
   if (methodology?.afterDecide) next = methodology.afterDecide(next, entry, decision, by, note, at);
   // nobody else moves an item whose last decision was no gate
   return stopped ? endWait(next, stopped.id, by, at) : next;

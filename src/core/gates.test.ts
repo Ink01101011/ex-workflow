@@ -136,7 +136,11 @@ test("an approval waits for the open blockers of the item; a rejection and a lat
     const free = clearBlocker(s, "A", "A-b1", "human", T0);
     assert.equal(getItem(free, "A").status, "awaiting_human");
     assert.equal(getItem(decide(free, "p1", "approve", "human", "ok", T0), "A").status, "done");
-    assert.equal(getItem(decide(s, "p1", "reject", "human", "no", T0), "A").stage, "doing");
+    // sent back it is blocked there, and goes to work when that is cleared
+    const back = decide(s, "p1", "reject", "human", "no", T0);
+    assert.deepEqual([getItem(back, "A").stage, getItem(back, "A").status], ["doing", "blocked"]);
+    const again = getItem(clearBlocker(back, "A", "A-b1", "human", T0), "A");
+    assert.deepEqual([again.stage, again.status, again.role], ["doing", "todo", undefined]);
   }
   // the item went on without the answer: it is only recorded, as before
   const late = moveItem(block(ask(base())), "A", { status: "review" }, "human", T0);

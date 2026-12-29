@@ -1735,7 +1735,7 @@ Found while the integrated runtime was reviewed (#62). An item may be asked abou
 
 `decide` now refuses an approval that would move an item with an open blocker: `gate-unmet`, rule `gate`, with the ids of the blockers in `fix`. Nothing is stored and the decision stays open. When the last blocker is cleared the item waits for the decision again, and the same answer is accepted.
 
-- A rejection is accepted as before: it sends the item back or blocks it, and starts nothing past the gate.
+- A rejection is accepted. One that sends the item back (`return-to`) leaves it `blocked` in that stage while a blocker is open, where it was `todo`; when the last one is cleared it is `todo` there, without a role.
 - An answer that comes after the item went on is only recorded, as before (33.13).
 - Rejected: to move the item and block it in the next stage. After the last gate there is no next stage, and the item would be `done` with its blocker open; units that depend on it would start.
 - A person who sets a blocked item to work by hand (`moveItem`) still may. A state in which an earlier release moved the item on loads and stays as it is.

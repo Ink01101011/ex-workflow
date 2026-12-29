@@ -4,7 +4,7 @@
 
 **Fixed**
 
-- Approving a gate no longer moves an item past an open blocker. `decide` and `exwf decide` refuse the approval with `gate-unmet` and name the blockers; the decision stays open, so clear them and approve again. Before, the item went on, and `exwf next` started its next stage or it became `done`. A rejection works as before. An item that an earlier release already moved on is not changed.
+- Approving a gate no longer moves an item past an open blocker. `decide` and `exwf decide` refuse the approval with `gate-unmet` and name the blockers; the decision stays open, so clear them and approve again. Before, the item went on, and `exwf next` started its next stage or it became `done`. A rejection that sends the item back leaves it `blocked` there, where it was `todo` and could start. An item that an earlier release already moved on is not changed.
 
 ## 1.5.1 (2026-12-26)
 
