@@ -1,6 +1,7 @@
 import { isOpen } from "../../core/items/dependents.ts";
 import { ZERO_SPENT } from "../../core/budget.ts";
 import { fail, failInput, failTransition } from "../../core/errors.ts";
+import { optionalText } from "../../core/input.ts";
 import { raisePending } from "../../core/gates.ts";
 import { applyAction } from "../../core/methodology.ts";
 import { getItem } from "../../core/items/record.ts";
@@ -244,7 +245,7 @@ export function waterfallCeremonies(methodology: () => Methodology): Record<stri
         'changeControlBoard.decision must be "approve" or "reject"',
         "state the board's decision",
       );
-    const note = typeof input["note"] === "string" ? input["note"] : "";
+    const note = optionalText(input["note"], "changeControlBoard.note") ?? "";
     const approvers = configOf(state).changeControl.approvers;
     for (const q of approvers) {
       if (

@@ -1,7 +1,8 @@
 import { timSort } from "exsorted";
 import { estimateTokens, remaining } from "../../core/budget.ts";
 import { fail, failInput } from "../../core/errors.ts";
-import { applyLessonInput, parseLessonInput } from "../../core/lessons.ts";
+import { optionalFlag, optionalText, recordList, textList } from "../../core/input.ts";
+import { applyLessonInput, parseLessonInput, policyList } from "../../core/lessons.ts";
 import { addItem, editItem, getItem, patchItem } from "../../core/items/record.ts";
 import { moveItem, stripItemFields } from "../../core/items/move.ts";
 import { stageOf } from "../../core/items/stage.ts";
@@ -224,8 +225,28 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
 
   const refine: Ceremony = (state, input) => {
     requireCap(state, input.by, "define-acceptance", "deliver");
-    const items = (input["items"] ?? []) as Array<{ id: string; patch: ItemPatch }>;
-    const split = (input["split"] ?? []) as Array<{ from: string; into: NewItem[] }>;
+    const items = recordList(input["items"], "refine.items") as Array<{
+      id: string;
+      patch: ItemPatch;
+    }>;
+    textList(
+      items.map((i) => i.id),
+      "refine.items[].id",
+    );
+    recordList(
+      items.map((i) => i.patch),
+      "refine.items[].patch",
+    );
+    const split = recordList(input["split"], "refine.split") as Array<{
+      from: string;
+      into: NewItem[];
+    }>;
+    textList(
+      split.map((x) => x.from),
+      "refine.split[].from",
+    );
+    // into left out was never accepted: null is not a list here
+    for (const x of split) recordList(x.into ?? false, "refine.split[].into");
     const reestimateRaw: unknown = input["reestimate"] ?? [];
     if (!Array.isArray(reestimateRaw) || !reestimateRaw.every((x) => typeof x === "string"))
       failInput("refine.reestimate must be a list of item ids", 'pass reestimate: ["A"]');
@@ -285,6 +306,7 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     const wanted = auto ? auto.ids : (input["items"] as string[] | undefined);
     if (!Array.isArray(wanted))
       failInput('sprint planning needs items: string[] or "auto"', 'pass ["A","B"] or "auto"');
+    textList(wanted, "plan.items");
     if (wanted.length === 0)
       failInput(
         `no backlog items fit the sprint${
@@ -348,6 +370,7 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     const items = input["items"] as string[] | undefined;
     if (!Array.isArray(items) || items.length === 0)
       failInput("commit needs items[]", 'pass ["A"]');
+    textList(items, "commit.items");
     const seen = new Set<string>();
     for (const id of items) {
       if (seen.has(id))
@@ -400,6 +423,7 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     const items = input["items"] as string[] | undefined;
     if (!Array.isArray(items) || items.length === 0)
       failInput("uncommit needs items[]", 'pass ["A"]');
+    const reason = optionalText(input["reason"], "uncommit.reason") ?? "";
     for (const id of items) {
       if (getItem(state, id).status === "done")
         failInput(`item "${id}" is done`, "finished work cannot be uncommitted", {
@@ -424,13 +448,7 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
           x.id === it.id ? { ...x, committed: x.committed.filter((c) => !items.includes(c)) } : x,
         ),
       };
-      return appendEvent(
-        s,
-        "sprint.uncommitted",
-        input.by,
-        { id: it.id, items, reason: input["reason"] ?? "" },
-        now,
-      );
+      return appendEvent(s, "sprint.uncommitted", input.by, { id: it.id, items, reason }, now);
     });
   };
 
@@ -451,7 +469,9 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
         { rule: "sprint-review" },
       );
     }
-    const feedback = (input["feedback"] ?? []) as NewItem[];
+    const feedback = recordList(input["feedback"], "review.feedback") as unknown as NewItem[];
+    const goalMet = optionalFlag(input["goalMet"], "review.goalMet");
+    const accepted = optionalFlag(input["accepted"], "review.accepted");
     return act(state, "ceremony.review", input, (s, now) => {
       for (const n of feedback) s = addItem(s, { ...n, stage: "backlog" }, input.by, now);
       const done = it.committed.filter((id) => s.items[id]?.status === "done");
@@ -462,8 +482,8 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
         {
           sprint: it.id,
           done,
-          goalMet: input["goalMet"] === true,
-          accepted: input["accepted"] === true,
+          goalMet,
+          accepted,
           feedback: feedback.map((f) => f.id),
         },
         now,
@@ -486,7 +506,8 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     if (state.events.some((e) => e.type === "retro" && e.seq > closedAt))
       failInput(`sprint ${last.id} already has a retrospective`, "plan the next sprint");
     const parsed = parseLessonInput(state, input, "retro");
-    const dod = input["dodChanges"] as Policy[] | undefined;
+    const given = input["dodChanges"] ?? undefined;
+    const dod = given === undefined ? undefined : policyList(given, "retro.dodChanges");
     return act(state, "ceremony.retro", input, (s, now) => {
       const backlogAdded: string[] = [];
       let dodChanged = false;
@@ -535,14 +556,9 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     requireCap(state, input.by, "order-backlog");
     const it = openIteration(state);
     if (!it) failInput("no open sprint to cancel", "nothing to do");
+    const reason = optionalText(input["reason"], "cancel.reason") ?? "";
     return act(state, "ceremony.cancel", input, (s, now) => {
-      s = appendEvent(
-        s,
-        "sprint.cancelled",
-        input.by,
-        { id: it.id, reason: input["reason"] ?? "" },
-        now,
-      );
+      s = appendEvent(s, "sprint.cancelled", input.by, { id: it.id, reason }, now);
       return closeSprint(s, "cancel", now);
     });
   };

@@ -1,4 +1,5 @@
 import { failInput } from "../../core/errors.ts";
+import { optionalText } from "../../core/input.ts";
 import { applyLessonInput, parseLessonInput } from "../../core/lessons.ts";
 import { getItem, patchItem } from "../../core/items/record.ts";
 import { moveItem } from "../../core/items/move.ts";
@@ -118,6 +119,7 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
           { items: [id] },
         );
     }
+    const window = optionalText(input["window"], "delivery-planning.window") ?? null;
     return act(state, "ceremony.delivery-planning", input, (s, now) =>
       appendEvent(
         s,
@@ -125,7 +127,7 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
         input.by,
         {
           items,
-          window: typeof input["window"] === "string" ? input["window"] : null,
+          window,
           delivered: items.filter((id) => getItem(s, id).status === "done"),
         },
         now,

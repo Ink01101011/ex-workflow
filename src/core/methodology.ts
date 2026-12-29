@@ -53,6 +53,9 @@ export function applyAction<N extends string>(
   action: Action,
   reduce: (s: WorkflowState<N>) => WorkflowState<N>,
 ): ApplyResult<N> {
+  // an actor is an object key: a list of one role id would pass as that role
+  if (typeof action.by !== "string")
+    failInput(`${action.type}.by must be a text`, 'name the role that acts, or "human"');
   const violations = validateAction(state, methodology, action);
   const errors = violations.filter((v) => v.severity === "error");
   if (errors.length) {

@@ -3,6 +3,7 @@ import { appendEvent } from "../state.ts";
 import { requireRole } from "../roles/require.ts";
 import type { ItemPatch, NewItem, WorkItem, WorkflowState } from "../types.ts";
 import { validWeight } from "../weight.ts";
+import { assertItemFields } from "./field-types.ts";
 import { stageOf } from "./stage.ts";
 
 export type { ItemPatch };
@@ -77,6 +78,9 @@ export function addItem<N extends string>(
   now?: string,
 ): WorkflowState<N> {
   assertId(input.id, "item id");
+  if (typeof input.title !== "string")
+    failInput(`item "${input.id}".title must be a text`, "give the item a title");
+  assertItemFields(input.id, input);
   if (Object.hasOwn(state.items, input.id))
     fail(
       "duplicate-item",
@@ -150,6 +154,7 @@ export function editItem<N extends string>(
   now?: string,
 ): WorkflowState<N> {
   const item = getItem(state, id);
+  assertItemFields(id, patch);
   if (patch.dependsOn) assertKnownItems(state, patch.dependsOn, `item "${id}".dependsOn`);
   if (patch.affects) assertKnownItems(state, patch.affects, `item "${id}".affects`);
   if (patch.parent !== undefined) assertKnownItems(state, [patch.parent], `item "${id}".parent`);
