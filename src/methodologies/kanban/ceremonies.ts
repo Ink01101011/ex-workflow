@@ -1,5 +1,5 @@
 import { failInput } from "../../core/errors.ts";
-import { optionalText } from "../../core/input.ts";
+import { isObject as isObj, optionalText } from "../../core/input.ts";
 import { applyLessonInput, parseLessonInput } from "../../core/lessons.ts";
 import { getItem, patchItem } from "../../core/items/record.ts";
 import { moveItem } from "../../core/items/move.ts";
@@ -29,9 +29,6 @@ import {
   type ServiceLevel,
 } from "./config.ts";
 import { opsReport, riskReport } from "./reports.ts";
-
-const isObj = (x: unknown): x is Record<string, unknown> =>
-  typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** input.items as a non-empty, duplicate-free string[] of existing item ids. */
 export function wantItems(state: WorkflowState, input: CeremonyInput, cadence: string): string[] {

@@ -1,10 +1,23 @@
 import { violation } from "./violation.ts";
 import { fail, idsOf } from "./errors.ts";
+import { isObject } from "./input.ts";
 import { freshEvidence } from "./items/evidence.ts";
 import type { Methodology, Policy, Violation, WorkItem, WorkflowState } from "./types.ts";
 
 /** The custom policy id reserved for the context-grounded policy (spec 28, #47). */
 const GROUNDED = "context-grounded";
+const BARE = "acceptance-written estimate-present no-open-blockers dependencies-done";
+
+/** A policy as input gives it: one of another kind is met by everything, so it is refused. */
+export function isPolicy(p: unknown): p is Policy {
+  if (!isObject(p)) return false;
+  const text = (k: string) => typeof p[k] === "string" && (p[k] as string).trim() !== "";
+  return p["kind"] === "evidence"
+    ? text("evidenceKind")
+    : p["kind"] === "custom"
+      ? text("id") && text("description")
+      : BARE.split(" ").includes(p["kind"] as string);
+}
 
 /** The part of a methodology policy evaluation reads: its `customPolicy` hook (spec 27, #36). */
 type PolicyHook<N extends string> = Pick<Methodology<unknown, N>, "customPolicy">;

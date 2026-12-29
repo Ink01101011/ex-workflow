@@ -1,6 +1,7 @@
 import { configBudget } from "../../core/budget-input.ts";
 import type { EstimateMode } from "../../core/budget.ts";
 import { fail } from "../../core/errors.ts";
+import { isPolicy } from "../../core/policies.ts";
 import type { Budget, Policy } from "../../core/types.ts";
 
 export interface ScrumConfig {
@@ -46,6 +47,13 @@ export function validateScrumConfig(raw: unknown): ScrumConfig {
       "config-invalid",
       "scrum config.definitionOfDone must be a Policy[]",
       'e.g. [{ "kind": "evidence", "evidenceKind": "test-output" }]',
+    );
+  const other = c["definitionOfDone"].findIndex((p) => !isPolicy(p));
+  if (other >= 0)
+    fail(
+      "config-invalid",
+      `scrum config.definitionOfDone[${other}] must be a Policy`,
+      'e.g. { "kind": "evidence", "evidenceKind": "test-output" } or { "kind": "no-open-blockers" }',
     );
   const share = c["refinementSharePct"] ?? 10;
   if (typeof share !== "number" || !Number.isFinite(share) || share < 0 || share > 100)

@@ -1,4 +1,6 @@
+import { isObject as isObj } from "../../core/input.ts";
 import { assertId, fail } from "../../core/errors.ts";
+import { isPolicy } from "../../core/policies.ts";
 import { deepFreeze } from "../../common/deep-freeze.ts";
 import type { ClassOfService, Policy, WorkflowState } from "../../core/types.ts";
 
@@ -83,9 +85,6 @@ export const DEFAULT_COLUMNS: KanbanColumn[] = /* @__PURE__ */ deepFreeze([
   { id: "done", name: "Done", deliveryPoint: true, policies: [] },
 ]);
 
-const isObj = (x: unknown): x is Record<string, unknown> =>
-  typeof x === "object" && x !== null && !Array.isArray(x);
-
 function positive(v: unknown, field: string, fix: string, min = 1): number | undefined {
   if (v === undefined) return undefined;
   if (typeof v !== "number" || !Number.isFinite(v) || v < min)
@@ -96,15 +95,6 @@ function positive(v: unknown, field: string, fix: string, min = 1): number | und
     );
   return v;
 }
-
-const BARE_POLICY_KINDS = [
-  "acceptance-written",
-  "estimate-present",
-  "no-open-blockers",
-  "dependencies-done",
-];
-
-const nonEmpty = (x: unknown): boolean => typeof x === "string" && x.trim() !== "";
 
 /** Validate a Policy[]: every entry must be a core Policy object. Returns a fresh array. */
 export function validatePolicies(raw: unknown, field: string): Policy[] {
@@ -117,20 +107,13 @@ export function validatePolicies(raw: unknown, field: string): Policy[] {
   const out: Policy[] = [];
   raw.forEach((p: unknown, i: number) => {
     const at = `kanban config.${field}[${i}]`;
-    const ok =
-      isObj(p) &&
-      (p["kind"] === "evidence"
-        ? nonEmpty(p["evidenceKind"])
-        : p["kind"] === "custom"
-          ? nonEmpty(p["id"]) && nonEmpty(p["description"])
-          : typeof p["kind"] === "string" && BARE_POLICY_KINDS.includes(p["kind"]));
-    if (!ok)
+    if (!isPolicy(p))
       fail(
         "config-invalid",
         `${at} must be a Policy`,
-        `use a Policy such as { "kind": "evidence", "evidenceKind": "test-output" }, { "kind": "custom", "id": "x", "description": "..." } or one of: ${BARE_POLICY_KINDS.join(", ")}`,
+        `use a Policy such as { "kind": "evidence", "evidenceKind": "test-output" }, { "kind": "custom", "id": "x", "description": "..." } or one of: acceptance-written, estimate-present, no-open-blockers, dependencies-done`,
       );
-    out.push(p as Policy);
+    out.push(p);
   });
   return out;
 }

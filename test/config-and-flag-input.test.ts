@@ -32,6 +32,39 @@ test("every number of a scrum config is a finite number", () => {
   });
 });
 
+// before, `init` took these and the gate asked for nothing: an item was done with no evidence
+test("every entry of a scrum Definition of Done is a policy", () => {
+  for (const bad of [
+    7,
+    "x",
+    null,
+    {},
+    { kind: "nope" },
+    { kind: ["no-open-blockers"] },
+    { kind: "evidence" },
+    { kind: "evidence", evidenceKind: 7 },
+    { kind: "evidence", evidenceKind: " " },
+    { kind: "custom", id: "c" },
+  ])
+    assert.throws(
+      () => validateScrumConfig({ ...CONFIG, definitionOfDone: [bad] }),
+      refused,
+      JSON.stringify(bad),
+    );
+  const good = [
+    { kind: "acceptance-written" },
+    { kind: "estimate-present" },
+    { kind: "no-open-blockers" },
+    { kind: "dependencies-done" },
+    { kind: "evidence", evidenceKind: "test-output" },
+    { kind: "custom", id: "c", description: "d" },
+  ];
+  assert.deepEqual(
+    validateScrumConfig({ ...CONFIG, definitionOfDone: good }).definitionOfDone,
+    good,
+  );
+});
+
 test("a kanban percentile and a waterfall budget are finite numbers", () => {
   const sle = (percentile: unknown) => ({
     classesOfService: { standard: { sle: { percentile, targetMs: 1 } } },

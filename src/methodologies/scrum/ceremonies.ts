@@ -247,10 +247,11 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     );
     // into left out was never accepted: null is not a list here
     for (const x of split) recordList(x.into ?? false, "refine.split[].into");
-    const reestimateRaw: unknown = input["reestimate"] ?? [];
-    if (!Array.isArray(reestimateRaw) || !reestimateRaw.every((x) => typeof x === "string"))
-      failInput("refine.reestimate must be a list of item ids", 'pass reestimate: ["A"]');
-    const reestimate = reestimateRaw as string[];
+    const reestimate = textList(
+      input["reestimate"] ?? [],
+      "refine.reestimate",
+      'pass reestimate: ["A"]',
+    );
     if (items.length === 0 && split.length === 0 && reestimate.length === 0)
       failInput(
         "refine needs items[], split[] or reestimate[]",
@@ -303,10 +304,8 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
     const budget = (input["budget"] as Budget | undefined) ?? cfg.sprintBudget;
     const auto = input["items"] === "auto" ? selectAuto(state, budget) : undefined;
     const skipped = auto?.skipped ?? [];
-    const wanted = auto ? auto.ids : (input["items"] as string[] | undefined);
-    if (!Array.isArray(wanted))
-      failInput('sprint planning needs items: string[] or "auto"', 'pass ["A","B"] or "auto"');
-    textList(wanted, "plan.items");
+    const wanted = auto ? auto.ids : (input["items"] as string[]);
+    textList(wanted, 'plan.items (or "auto")', 'pass ["A","B"] or "auto"');
     if (wanted.length === 0)
       failInput(
         `no backlog items fit the sprint${

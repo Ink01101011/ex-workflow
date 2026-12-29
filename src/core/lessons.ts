@@ -2,6 +2,7 @@ import { applyAgreement, retireAgreement } from "./agreements.ts";
 import { failInput, idsOf } from "./errors.ts";
 import { getItem } from "./items/record.ts";
 import { isObject as isObj } from "./input.ts";
+import { isPolicy } from "./policies.ts";
 import type { Lesson, LessonChange, MethodologyName, Policy, WorkflowState } from "./types.ts";
 
 const LESSON_SCOPES: readonly string[] = ["policy", "skill", "memory", "spec", "review"];
@@ -11,11 +12,6 @@ const RETIRE_EXAMPLE: Readonly<Record<string, string>> = {
 };
 
 const isText = (x: unknown): boolean => typeof x === "string";
-const isPolicy = (p: unknown): boolean =>
-  isObj(p) &&
-  isText(p["kind"]) &&
-  ["evidenceKind", "id", "description"].every((k) => p[k] === undefined || isText(p[k]));
-
 /** A Definition of Done that a ceremony takes from input. */
 export function policyList(value: unknown, what: string): Policy[] {
   if (!Array.isArray(value) || !value.every(isPolicy))
@@ -40,7 +36,7 @@ function assertChanges(entries: unknown[], what: string): void {
     if (c !== undefined && c !== null && !(isObj(c) && changeFits(c)))
       failInput(
         `${what}.suggestedChange is not a change`,
-        'e.g. { "kind": "agreement", "text": "..." } or { "kind": "skill", "note": "..." }',
+        'e.g. { "kind": "skill", "note": "..." }',
       );
   }
 }

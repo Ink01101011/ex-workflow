@@ -1,7 +1,7 @@
 import { isOpen } from "../../core/items/dependents.ts";
 import { ZERO_SPENT } from "../../core/budget.ts";
 import { fail, failInput, failTransition } from "../../core/errors.ts";
-import { optionalText } from "../../core/input.ts";
+import { isObject as isObj, optionalText } from "../../core/input.ts";
 import { raisePending } from "../../core/gates.ts";
 import { applyAction } from "../../core/methodology.ts";
 import { getItem } from "../../core/items/record.ts";
@@ -23,9 +23,6 @@ import { configOf } from "./config.ts";
 import { getPhase, itemsInPhase, lastToPhase, phasesOf, withPhases } from "./phases.ts";
 import { phaseRetrospective } from "./retro.ts";
 import { traceabilityMatrix } from "./traceability.ts";
-
-const isObj = (x: unknown): x is Record<string, unknown> =>
-  typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** input.phase as an existing phase. */
 export function wantPhase(state: WorkflowState, input: CeremonyInput, ceremony: string): Phase {

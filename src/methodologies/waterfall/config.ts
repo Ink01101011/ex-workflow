@@ -1,3 +1,4 @@
+import { isObject as isObj } from "../../core/input.ts";
 import { configBudget } from "../../core/budget-input.ts";
 import { assertId, fail } from "../../core/errors.ts";
 import { deepFreeze } from "../../common/deep-freeze.ts";
@@ -83,8 +84,6 @@ export function configOf(state: WorkflowState): WaterfallConfig {
   return state.config as WaterfallConfig;
 }
 
-const isObj = (x: unknown): x is Record<string, unknown> =>
-  typeof x === "object" && x !== null && !Array.isArray(x);
 const strings = (x: unknown): x is string[] =>
   Array.isArray(x) && x.every((s) => typeof s === "string" && s.trim() !== "");
 
