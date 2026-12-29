@@ -425,7 +425,9 @@ test("P7: the states of older releases give the texts they gave before there wer
   // oxlint-disable-next-line unicorn/no-array-sort
   const names = (d: URL) => readdirSync(d).sort();
   const seen: unknown[] = [];
-  for (const version of names(dir))
+  // these states were added after the digest below was taken
+  const later = ["1.4.2", "1.5.0", "1.5.1"];
+  for (const version of names(dir).filter((v) => !later.includes(v)))
     for (const name of names(new URL(`${version}/`, dir)) as (keyof typeof all)[]) {
       const file = new URL(`${version}/${name}/state.json`, dir);
       const s = JSON.parse(readFileSync(file, "utf8")) as State;

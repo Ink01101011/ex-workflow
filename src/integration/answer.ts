@@ -9,6 +9,7 @@ import { waitsSince } from "../core/items/waiting.ts";
 import type { PendingHuman, WorkflowState } from "../core/types.ts";
 import { authorizationsOf } from "../interface/authorization-current.ts";
 import { issueAuthorization } from "../interface/authorization.ts";
+import { blockerProblems } from "./blocked.ts";
 import { currentOf, setupOf, workersOfItem } from "./current.ts";
 import { errorCode } from "./error-code.ts";
 import { approveAtGate, workAgain } from "./gate-answer.ts";
@@ -166,6 +167,11 @@ function answerEntry<N extends string>(
     return { answer: refused("engine-refused", "/by", 'a gate takes the word of "human"') };
   const ofRun = kind === "gate" && item && about ? attempt : undefined;
   if (again && !ofRun) return { answer: NOT_AGAIN };
+  // the engine refuses it too, without the reason of the blocker
+  if (item && about && kind === "gate" && decision === "approve" && !again) {
+    const held = blockerProblems(item);
+    if (held.length) return { answer: { ok: false, refusals: held } };
+  }
   const { methodology } = setupOf(options, now);
   if (ofRun && decision === "approve") {
     const word = { id, by, note };

@@ -120,7 +120,7 @@ After an edit of the item a run that works takes no new effect; let it end or ca
 - A run that was alive when its host lost the table goes on unseen: nothing reaches it, and its receipt is lost.
 - A run that costs more than its reservation can pass the budget. It is charged and stops the next admission.
 - In `drive`, an open question without an item stops every new unit until it is answered. A question about a grant does not.
-- An item with an open blocker is not started, also when a person has approved its gate or moved it by hand: `problems` names the blocker. Clear it with `clearBlocker` or `exwf unblock <item>`.
+- An item with an open blocker is not started, also when a person moved it by hand: `problems` names the blocker. Its gate cannot be approved before that is cleared. Clear it with `clearBlocker` or `exwf unblock <item>`.
 - A queued attempt holds its place and its reservation while a person thinks.
 - A gate that was passed without trusted evidence is found afterwards. A plain `decide()` cannot be prevented.
 - `exwf next` on the same state starts items that this runtime does not supervise. It leaves them alone. A "no" to the start of an item that somebody has started by hand meanwhile is refused, and has to be given again.

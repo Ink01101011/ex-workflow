@@ -2093,7 +2093,7 @@ test("X65: callbacks that throw do not make the runtime take back a used grant",
   assert.deepEqual([(await only(b)).outcome, cancels(b)], ["accepted", 0]);
 });
 
-test("X68: a person keeps an item stopped, and its gate is approved: no run, and the loop says why", async () => {
+test("X68: a person keeps an item stopped: its gate is not approved before that is cleared, and nothing runs", async () => {
   const { state, options } = sprint(["T-1", "T-2"]);
   const b = bench(state, { options: { ...options, evidence: "none", receiptGraceMs: 0 } });
   b.h.script("T-1", "lose");
@@ -2113,21 +2113,31 @@ test("X68: a person keeps an item stopped, and its gate is approved: no run, and
     const line = { item: "T-1", role: "developer", model: "m", ...spent };
     return complete(run, m, { ...handoff, do_not: [], open_questions: [] }, line, now()).state;
   });
-  for (const [kind, decision] of [
-    ["decision", "reject"],
-    ["gate", "approve"],
-  ] as const) {
+  const say = async (kind: string, decision: "approve" | "reject") => {
     const { id: pendingId } = (await load(b)).pending.find(
       (p) => p.kind === kind && p.item === "T-1",
     )!;
-    value(await answerPending(b.ports, b.options, { ...human, pendingId, decision }));
-  }
-  assert.equal((await load(b)).items["T-1"]!.status, "review");
+    return answerPending(b.ports, b.options, { ...human, pendingId, decision });
+  };
+  value(await say("decision", "reject"));
+  const before = await load(b);
+  const refusal = await say("gate", "approve");
+  assert.ok(!refusal.ok);
+  assert.deepEqual(
+    refusal.refusals.map((x) => [x.code, x.path]),
+    [["unsupported-transition", "/blockers/T-1-b1"]],
+  );
+  assert.match(refusal.refusals[0]!.message, /exwf unblock T-1 --blocker T-1-b1/);
+  assert.deepEqual(await load(b), before, "the refused answer stores nothing");
   const starts = () => b.h.starts.filter((o) => o.envelope.identity.itemId === "T-1").length;
-  await work(b);
+  // the person answers what is asked about the other item
+  for (let q; (q = (await run(b)).pending.find((p) => p.item === "T-2")); ) await approves(b, q);
   const { writes } = b.store;
   const r = await run(b);
-  assert.equal(r.status, "idle");
+  assert.deepEqual(
+    [r.status, r.pending.map((p) => [p.item, p.kind])],
+    ["waiting", [["T-1", "gate"]]],
+  );
   assert.ok(
     codes(r).includes("unsupported-transition /items/T-1/blockers/T-1-b1"),
     codes(r).join(),
@@ -2136,6 +2146,7 @@ test("X68: a person keeps an item stopped, and its gate is approved: no run, and
   assert.equal((await load(b)).items["T-2"]!.status, "done", "the other item is not held up");
   assert.ok(b.store.writes - writes <= 1, String(b.store.writes - writes));
   await change(b, (s) => clearBlocker(s, "T-1", "T-1-b1", "human", now()));
+  value(await say("gate", "approve"));
   await work(b);
   assert.deepEqual([(await load(b)).items["T-1"]!.status, starts() > 1], ["done", true]);
 });
