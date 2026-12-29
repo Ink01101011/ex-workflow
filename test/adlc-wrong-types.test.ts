@@ -593,8 +593,6 @@ const RUNTIME: RuntimeRow[] = [
       (p as unknown as { clock: { advance(ms: number): void } }).clock.advance(3_600_000);
       return runtime.recoverIntegrated(p, options, x.holder);
     },
-    // no key: a lease of a holder that is no text ends by the clock
-    reader: true,
     paths: ["holder"],
   },
   {

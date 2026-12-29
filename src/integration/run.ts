@@ -12,6 +12,7 @@ import { settleLeft } from "./charge.ts";
 import { dispatchReady } from "./dispatch.ts";
 import { nextSeal } from "./fence.ts";
 import {
+  badHolder,
   giveUpLeases,
   onThisClock,
   renewLeases,
@@ -464,6 +465,11 @@ export async function runIntegrated<N extends string>(
   const pollMs = positive(options.pollMs, POLL_MS);
   const times = { leaseMs, skewMs: options.skewMs ?? SKEW_MS };
   const holder = ids.next("holder");
+  const bad = badHolder(holder);
+  if (bad && !bad.ok) {
+    const pending = questionsWithLane((await store.load()).state);
+    return { status: "idle", pending, skipped: [], problems: bad.refusals };
+  }
   const runner: Runner<N> = {
     ...boundPorts(ports, leaseMs / 3, signal),
     options,

@@ -4,6 +4,8 @@ import type { ContractId, Timestamp } from "../common/adlc/types.ts";
 import { nextFence } from "./fence.ts";
 import {
   instantAfter,
+  refused,
+  type Answer,
   type Attempt,
   type Hold,
   type IntegratedRecord,
@@ -27,6 +29,13 @@ export interface SeenLease {
 export type SeenLeases = Readonly<Record<ContractId, SeenLease>>;
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const isName = (v: unknown): v is ContractId => typeof v === "string" && ID.test(v);
+/** Why nothing can be supervised under this name; undefined when it is one. */
+export const badHolder = (holder: unknown): Answer<never> | undefined =>
+  isName(holder)
+    ? undefined
+    : refused("invalid-shape", "/holder", "not a name that a lease can keep");
+
 /** The end of a lease that was given up: over on every clock, whatever the skew. */
 const GIVEN_UP = "1970-01-01T00:00:00.000Z";
 
@@ -79,7 +88,7 @@ export function takeOver(
   const problems: Refusal[] = [];
   const seen: Record<ContractId, SeenLease> = {};
   const until = endOfLease(now, times);
-  if (until === undefined || typeof holder !== "string" || !ID.test(holder))
+  if (until === undefined || !isName(holder))
     return { record, holds, problems, seen: own.seen ?? seen };
   let next = record;
   for (const attempt of Object.values(record.attempts)) {
