@@ -1,6 +1,7 @@
 // The judge, the calibration and the validation of #54 with the stand-in of the kit. No model
 // runs.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ import { loadCases } from "./load.ts";
 import type { RunOptions } from "./paid.ts";
 import { report } from "./report.ts";
 import { run } from "./run.ts";
+import { spentIn } from "./spent.ts";
 import { count, loadSet, validate } from "./validate-judge.ts";
 
 const STAND_IN = fileURLToPath(new URL("../kit/stand-in.mjs", import.meta.url));
@@ -230,4 +232,44 @@ test("the validation stops at the cap over all models", async () => {
   assert.deepEqual([some.summary.stop, some.summary.started], ["budget", 2]);
   const other = await go("stand-in-2", 5100);
   assert.deepEqual([other.summary.stop, other.summary.started], ["budget", 0]);
+});
+
+test("a run whose judge calls are not there is unfinished, not invalid", async () => {
+  const o = options(() => standIn(verdict("decisive")));
+  await run(o);
+  rmSync(join(o.store, "judge"), { recursive: true });
+  const r = await report(o.store);
+  assert.deepEqual([r.unfinished.length, r.invalid.length], [20, 0]);
+});
+
+test("the pilot's own runs count once against its budget, also after a restart", async () => {
+  // stop at 300 tokens, 60 a call: five calls
+  const o = options(() => standIn(verdict("decisive")), { estimateTokens: 200 });
+  assert.equal((await run({ ...o, maxCalls: 2 })).started, 2);
+  const rest = await run(o);
+  assert.deepEqual([rest.stop, rest.started], ["budget", 3]);
+});
+
+test("a store that cannot be read has no known sum", () => {
+  const store = newStore();
+  writeFileSync(join(store, "runs"), "not a folder");
+  assert.equal(spentIn([store], 5), undefined);
+});
+
+test("the validation refuses an unknown case and a command line without a set", async () => {
+  const questions = [{ case: "nope", question: "q", label: "neither" }];
+  const out = await validate({
+    root: newStore(),
+    model: "stand-in-1",
+    maxCalls: 1,
+    command: standIn(verdict("neither")),
+    sets: [{ name: "a", questions }],
+  });
+  assert.deepEqual([out.summary.ended, out.summary.reason], ["refused", 'no case "nope"']);
+  const script = fileURLToPath(new URL("validate-judge.ts", import.meta.url));
+  const cli = spawnSync(process.execPath, ["--import", "tsx", script, "--model", "m"], {
+    encoding: "utf8",
+  });
+  assert.notEqual(cli.status, 0);
+  assert.match(cli.stderr, /usage: validate-judge/);
 });
