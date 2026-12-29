@@ -89,6 +89,20 @@ looked at, and each result names it. Three larger bounds were tried with the mod
 not end in 10 minutes, so nothing is said about them: `Retry.cfg` with effects, also with 1 runner, and with
 2 troubles.
 
+## As evidence for a gate (optional)
+
+`verifier-profile.json` is a practice profile with one `check` of kind `formal-model`. Nothing uses it by itself: a site lists it in its binding and pins the digest that `node scripts/adlc-formal-evidence.mjs --harness` prints. `node scripts/adlc-formal-evidence.mjs docs/adlc/formal/results/*.json` turns recorded results into the outcome of one run:
+
+| Results | Outcome |
+| --- | --- |
+| All seven configurations hold, on the model, tool and version of this checkout | `succeeded` |
+| One is `violated` | `failed` |
+| One is `inconclusive` | `inconclusive` |
+| One is `tool-failure` | the run crashed, no evidence |
+| `model-drift`, an unknown status, a missing configuration, another model or tool | refused, nothing to report |
+
+Only `succeeded` opens the gate, and it says what the bounded model says, no more. A result names no commit, so the host runs the check on the artifact that it reports it for. The digest covers `mapping.json`, which follows the code: after such a change the site pins it again.
+
 ## What is checked
 
 | Property                                     | In words                                                                                                                                                                             |
