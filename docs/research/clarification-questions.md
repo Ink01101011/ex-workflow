@@ -124,8 +124,27 @@ Tokens as the client reported them (input, output, cache write and cache read to
 
 [`endpoints.ts`](../../scripts/adlc-pilot/clarification/endpoints.ts) gives the 20 recorded endpoints to `compareRuns` (#34): `passed` is "feasible", the cost is the planner's calls, no `mustPass`. It names **`explain` the winner** (pass rate 0.8 against 0.7, mean tokens 6329.8 against 4612.5). This does not agree with the preregistered rule: `compareRuns` takes any higher pass rate beyond its tolerance, here 0, and the rule asks for 2 net wins. The preregistered rule decides; neither was changed.
 
-- Question handoffs (#14/#19): **not used.** The replies copy the shape of the engine's handoff (`escalate`, `open_questions`); no engine code for questions ran.
-- Context grounding (#36): **not used.**
+**Question handoffs and context grounding did not run in the pilot.** No prompt of the 30 calls went through them: the replies only copy the shape of the engine's handoff (`escalate`, `open_questions`). They were used **after** the pilot, in a replay of the 20 recorded runs through the engine ([`replay.ts`](../../scripts/adlc-pilot/clarification/replay.ts), no model). The replay changes no score and no verdict, and the data file is as it was.
+
+Each run is a `drive` job with one unit. A reply that asks is the unit's `escalate` handoff, the fixed answer goes back through the ceremony `resolve`, and the plan completes the unit. [`replay-check.ts`](../../scripts/adlc-pilot/clarification/replay-check.ts) holds the engine's state and briefs against the records, for all 20 runs:
+
+- Question handoffs (#14/#19): the 10 runs that asked had their unit held (`dependency`) until the answer; the 10 that did not have no question item. The engine counts the turns of the report. A prompt rebuilt with the answers from the engine's brief has the digest of the recorded prompt in all 30 turns, so the brief gives the answers as the model read them.
+- What the engine does here that the pilot's runner did not: several questions of one reply become **one** question item with one answer; `next` offers that item to the `planner` role, so a host that wants a person to answer must call `resolve` instead; and the unit's next brief has the answer but **not the questions** (#19 gives the parent's questions to the question's brief, not the other way). The replay writes each question into the answer text.
+
+Context grounding (#36) is in the replay as a gate on the stage `work`: before each dispatch, `human` records a snapshot that cites the case file for the brief and, after a question, the file that holds the fixed answer.
+
+- It can tell: whether a claim names a source, whether a `required` claim has none, and whether a cited file was later reported as changed. Without a snapshot no unit of the replay starts.
+- It cannot tell: whether a claim is true, whether the source says it (the engine reads no file, and takes a made-up path and hash), or **whether a fact is missing**. The refused plans of 05 and 10 never asked and pass the same gate.
+- It fits the answers here only because they are fixed texts in committed files, which the planner never saw. A person's spoken answer has no path. Without a source it shows as `unverified` in the brief, and as a `required` claim it blocks the unit. A path written only to get past the gate would be a forced use:
+
+```ts
+{ claim: "Uploads may not be paused." } // a person's word: unverified
+{ claim: "Uploads may not be paused.", source: { path: "no/such/file", hash: "made-up" } } // accepted
+```
+
+- On `drive`, `entry: ["ready"]` is accepted and checks nothing, because a unit is dispatched into `work`, not into `ready`.
+
+The tests of these statements are in `replay.test.ts`.
 
 ### What it means for ex-workflow
 
@@ -141,6 +160,8 @@ jq -r '.audit[] | [.case, .arm, .turn, .topic, .question] | @tsv' $F
 jq -r '.calibration.runs[] | [.case, .feasible, (.plan | join(" "))] | @tsv' $F
 node --import tsx scripts/adlc-pilot/clarification/endpoints.ts
 node --import tsx --test scripts/adlc-pilot/clarification/endpoints.test.ts
+node --import tsx scripts/adlc-pilot/clarification/replay-check.ts
+node --import tsx --test scripts/adlc-pilot/clarification/replay.test.ts
 ```
 
 From the store, which is not in the repository: `node --import tsx scripts/adlc-pilot/clarification/run.ts report --store <folder>`.
@@ -388,4 +409,4 @@ Each sentence of "Acceptance criteria", "Pilot" and "Scope" of the issue.
 | "Create 10 migration or dependency planning cases with a withheld decisive fact, a distractor, and a reference plan." | `scripts/adlc-pilot/clarification/cases/` | met |
 | "Compare the existing prompt with one asking the agent to explain how the answer affects its decision." | "Result". The engine has no prompt text, so `baseline` was written for this pilot. | met with a stand-in for "the existing prompt" |
 | "Build host-side planning scenarios that distinguish missing facts that change a feasible plan from similarly plausible details that do not." | Cases with `decisive` and `distractor`, checked by `cli.ts check`. No run asked about a distractor, so the runs did not test the distinction. | met as built |
-| "Reuse question handoffs (#14/#19), context grounding (#36), and compareRuns (#34)." | "compareRuns, question handoffs, context grounding". | not met: only `compareRuns` was used |
+| "Reuse question handoffs (#14/#19), context grounding (#36), and compareRuns (#34)." | "compareRuns, question handoffs, context grounding". | partly: the pilot used none of the three in its runs; `compareRuns` read its endpoints, and question handoffs and context grounding replayed its records afterwards, without a model |
