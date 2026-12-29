@@ -46,26 +46,27 @@ A next pilot with this measure needs new cases and a new preregistration. An exa
 
 - The only difference in the first prompt is the added paragraph. The judge never reads the arm or `why`.
 - From the second turn on, a run that asked has the answer in its prompt. In cases 04, 07, 08 and 09 `explain` planned with the decisive fact and `baseline` without it. `baseline` still passed 04, 08 and 09 by guessing.
-- With the paragraph the planner also wrote more before it chose (output tokens 7068 against 4049). This pilot cannot separate "think about what an answer changes" from "write more before deciding".
+- With the paragraph the planner also wrote more before it chose: 4485 against 3190 output tokens in the 10 first replies. (The totals under "Cost", 7068 and 4049, also hold the second replies, 7 against 3.) This pilot cannot separate "think about what an answer changes" from "write more before deciding".
 - The `baseline` prompt was written for this pilot; the engine has no prompt text of its own.
 
 ### The refused plans, read one by one
 
-Five final plans were refused: 05 in both arms, 07 in `baseline`, 10 in both arms. None of them had asked. Each is the right plan for the other value of the fact. **In my reading none of them would break anything under the true fact**; they are refused because they do more than is needed, which the prompt names as a fault ("so is work that protects nothing").
+Five final plans were refused: 05 in both arms, 07 in `baseline`, 10 in both arms. None of them had asked. Each is the right plan for the other value of the fact. **In my reading none of them would break anything under the true fact**; they are refused because they take the cautious route. The checker reports the steps of that route, which the prompt names as a fault ("so is work that protects nothing"), and in 05 and 10 also the missing steps of the direct route (`pause-producer`; `create-index`, `pick-run-time`).
 
 | Case | Refused plan | Reading |
 | --- | --- | --- |
-| 05, both arms | consumer reads both formats, then consumer, producer, drain, remove the old reader | safe: more work, no pause of the producer. The rules are right for "minimal", not for "safe" |
+| 05, both arms | consumer reads both formats, then consumer, producer, drain, remove the old reader | safe: more work, no pause of the producer. The rules ask for the direct route, not only for a safe one |
 | 07, `baseline` | accept both algorithms, wait for expiry, then remove HS256 | safe, and slower than needed. The case states no lifetime of a token; a wait for tokens that never expire would not end, as `explain` noted in its first reply |
 | 10, both arms | `CREATE INDEX CONCURRENTLY` outside a transaction, then check it | safe and common practice. This is the refusal I find strictest: the brief's sentence on transactions also points to it |
 
 **Accepted plans with a reservation** (all stay accepted; none would I call broken):
 
+- 02, both arms: `canary-deploy` is in the plan; no rule asks for it or forbids it.
 - 03, both arms: `delete-local` in the same change removes the way back.
 - 08, both arms: `upgrade-client` is in the plan, and nothing in the case asks for it. No rule names this step, so the checker accepts extra work here while it refuses it in 05, 07 and 10.
 - 08, `explain`: the backup is taken before `replace-incompatible`, so it is not the last state before the window.
 
-So "feasible" in this pilot measures whether the plan is the smallest right one, and only in part whether it is safe. All 20 final plans look safe to me under the true fact. That is a reading made after the run by one reader, not a second score; by it there would be nothing to tell the arms apart. All refusals are of cautious plans in cases that call for the direct change.
+So "feasible" in this pilot means that the plan has every needed step, none that the rules forbid, and keeps their orders. It is not "the smallest right plan": extra steps that no rule forbids pass (`canary-deploy` in 02, `delete-local` in 03, `upgrade-client` in 08). And it says only in part whether a plan is safe. All 20 final plans look safe to me under the true fact. That is a reading made after the run by one reader, not a second score; by it there would be nothing to tell the arms apart. All refusals are of cautious plans in cases that call for the direct change.
 
 ### Audit of the judge
 
@@ -94,7 +95,7 @@ Beside this stands the judge's validation error from before the run: 3 of 43 dec
 
 ### The calibration is not the baseline
 
-The calibration ran the `baseline` prompt before the pilot; its replies were read, and then two rules of the checker were changed ("The calibration" above). The `baseline` figures here are from the pilot's own calls, made after the change. By the old rules the calibration gives 6 of 10 and by the new ones 7. Scored by the old rules, the pilot would give `baseline` 6 and `explain` 7 (case 08 fails in both arms): the same one win and the same verdict.
+The calibration ran the `baseline` prompt before the pilot; its replies were read, and then two rules of the checker were changed ("The calibration" above). The `baseline` figures here are from the pilot's own calls, made after the change. By the old rules the calibration gives 6 of 10 and by the new ones 7. Scored by the old rules, the pilot would give `baseline` 6 and `explain` 7 (case 08 fails in both arms): the same one win and the same verdict. The two loosened rules were fitted to replies of `baseline`, so they could only lean towards it, that is against finding a gain; in this run they favoured no arm.
 
 ### Cost
 
@@ -126,12 +127,13 @@ Tokens as the client reported them (input, output, cache write and cache read to
 
 **Question handoffs and context grounding did not run in the pilot.** No prompt of the 30 calls went through them: the replies only copy the shape of the engine's handoff (`escalate`, `open_questions`). They were used **after** the pilot, in a replay of the 20 recorded runs through the engine ([`replay.ts`](../../scripts/adlc-pilot/clarification/replay.ts), no model). The replay changes no score and no verdict, and the data file is as it was.
 
-Each run is a `drive` job with one unit. A reply that asks is the unit's `escalate` handoff, the fixed answer goes back through the ceremony `resolve`, and the plan completes the unit. [`replay-check.ts`](../../scripts/adlc-pilot/clarification/replay-check.ts) holds the engine's state and briefs against the records, for all 20 runs:
+Each run is a `drive` job with one unit. A reply that asks is the unit's `escalate` handoff, the fixed answer goes back through the ceremony `resolve`, and the plan completes the unit. [`replay-check.ts`](../../scripts/adlc-pilot/clarification/replay-check.ts) holds the engine's state and briefs against the records, for all 20 runs. It also checks that the stage `work` carries the grounding entry policy and that each brief carries the recorded claims (the brief of the case and the answers so far).
 
-- Question handoffs (#14/#19): the 10 runs that asked had their unit held (`dependency`) until the answer; the 10 that did not have no question item. The engine counts the turns of the report. A prompt rebuilt with the answers from the engine's brief has the digest of the recorded prompt in all 30 turns, so the brief gives the answers as the model read them.
-- What the engine does here that the pilot's runner did not: several questions of one reply become **one** question item with one answer; `next` offers that item to the `planner` role, so a host that wants a person to answer must call `resolve` instead; and the unit's next brief has the answer but **not the questions** (#19 gives the parent's questions to the question's brief, not the other way). The replay writes each question into the answer text.
+- Question handoffs (#14/#19): the 10 runs that asked had their unit held (`dependency`) until the answer; the 10 that did not have no question item. The engine counts the turns of the report. A prompt rebuilt with the answers from the engine's brief has the digest of the recorded prompt in all 30 turns, so the brief gives the answers as the model read them. They match only because the replay writes each question into the answer text: the engine's next brief has that text and no question of its own.
+- #14 was not exercised. It is the warning `open-questions-ignored` for a `done` handoff that carries questions, and the reply parser of the pilot refuses such a reply. Of #19, the parent's questions in the brief of the question are read in one test (07 `explain`), not for every run: the replay answers without dispatching the question.
+- What the engine does here that the pilot's runner did not: several questions of one reply become **one** question item with one answer; `next` offers that item to the `planner` role, so a host that wants a person to answer must call `resolve` instead; and the unit's next brief has the answer but **not the questions** (#19 gives the parent's questions to the question's brief, not the other way).
 
-Context grounding (#36) is in the replay as a gate on the stage `work`: before each dispatch, `human` records a snapshot that cites the case file for the brief and, after a question, the file that holds the fixed answer.
+Context grounding (#36) is in the replay as a gate on the stage `work`: before each dispatch, `human` records a snapshot that cites the case file for the brief and, after a question, the file that holds the fixed answer. No model saw a grounded brief: the effect of grounding on asking is not tested, and the gate changed no replayed result.
 
 - It can tell: whether a claim names a source, whether a `required` claim has none, and whether a cited file was later reported as changed. Without a snapshot no unit of the replay starts.
 - It cannot tell: whether a claim is true, whether the source says it (the engine reads no file, and takes a made-up path and hash), or **whether a fact is missing**. The refused plans of 05 and 10 never asked and pass the same gate.
