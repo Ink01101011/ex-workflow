@@ -1354,7 +1354,7 @@ Rows of C5 proven here: N28 (first half) by X30, N67 by X29, both in C3-9.
 - A verify run that ends after its sprint was closed is in the book, and is charged to no iteration: `correctAccounting` finds the iteration by the end of the line, and would not correct an earlier one.
 - A run that costs more than its reservation can pass the budget; it is charged and stops the next admission.
 - In `drive` any other open question without an item stops every new unit until it is answered: it is about the whole job there. A question about a grant does not.
-- Up to 1.5.1 the core moved an item with an open blocker on when its gate was approved. It now refuses that approval (design spec, section 39), and `answerPending` says so at `/blockers/<id>` with what clears it. `exwf next` still starts such an item when a person sent it on by hand.
+- Up to 1.5.1 the core moved an item with an open blocker on when its gate was approved. It now refuses that approval (design spec, section 38), and `answerPending` says so at `/blockers/<id>` with what clears it. `exwf next` still starts such an item when a person sent it on by hand.
 - A queued attempt holds its WIP place and its reservation while a person thinks.
 - Stopping on an untrusted pass finds it afterwards; a plain `decide()` cannot be prevented.
 - `exwf next` on the same state starts items this runtime does not supervise. It leaves them alone: no question, answer or rejection stops such a run (I15). What the runtime has to ask or to block waits for the end of that run (section 3). When the person who said no has worked on the item by then, the word does not count any more, and the question is asked again.
