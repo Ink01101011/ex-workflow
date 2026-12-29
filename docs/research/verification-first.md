@@ -3,7 +3,7 @@
 Issue: [#32](https://github.com/Ink01101011/ex-workflow/issues/32), P1 — High interest.
 Status: proposed. Research only; nothing under `src/` changes, no real model was run, and the numbers of the example are of planted faults.
 Reference of the issue: [IEEE document 11679552](https://xplorestaging.ieee.org/document/11679552), **not opened**. The staging address answered 502, the public address `ieeexplore.ieee.org/document/11679552` gave an empty page (tried again on 2026-12-29), and a search did not find it. Nothing below rests on it, and nothing here says what it proposes.
-Written against `d9e17c5` (1.5.2 and the ADLC work of `feat/adlc`), corrected on `2463160` after an independent review. Profiles are experimental and in no release.
+Written against `d9e17c5` (1.5.2 and the ADLC work of `feat/adlc`), corrected on `2463160` and `c4de96b` after two independent reviews. Profiles are experimental and in no release.
 Example: [`scripts/example-verification-first.ts`](../../scripts/example-verification-first.ts), run with `node --import tsx scripts/example-verification-first.ts`.
 
 ## Decision (a recommendation)
@@ -20,7 +20,7 @@ Example: [`scripts/example-verification-first.ts`](../../scripts/example-verific
 2. **Define the verifier before the work**, from the acceptance criteria.
 3. **Show that it can fail.** It runs on the base and must be red there. A verifier that the base passes says nothing about the change.
 4. **Work.** The worker does not choose or change the verifier.
-5. **Verify before promotion.** The same verifier runs on the exact artifact, sent by the host to a worker that is not the author, and not again on a commit it has failed. Only an accepted, fresh report opens the gate.
+5. **Verify before promotion.** The same verifier runs on the exact artifact, sent by the host after the commit is recorded, to a worker that is not the author, and not again on a commit it has failed. Only an accepted, fresh report opens the gate.
 
 It differs from a Definition of Done in steps 2 and 3: a DoD is read at the end, and nobody asks whether it could have failed.
 
@@ -34,12 +34,12 @@ It differs from a Definition of Done in steps 2 and 3: a DoD is read at the end,
 | Only the named verifier counts | Another harness digest is refused at the gate ([`trusted-evidence.ts:286`](../../src/interface/trusted-evidence.ts)) | N39, [`trusted-evidence.test.ts:337`](../../src/interface/trusted-evidence.test.ts); example, part 2 | Only as long as the binding stays: G1. Pinned for a kind, not for an item: G7 |
 | The verifier was red on the base | D1-spec section 2 asks it of the `regression-test` harness; section 15 says the engine does not see it | Example: the harness answers `inconclusive`, and the gate refuses | The engine stores one result, not two: G2 |
 | Red before the work starts | Kanban: the policies of the commitment column also guard the start ([`stages.ts:13`](../../src/methodologies/kanban/stages.ts)) | Example, part 1 | The other five have fixed entry policies: G3 |
-| Verified before promotion | The run dispatched last decides, and a stale one never counts ([`trusted-evidence.ts:222`](../../src/interface/trusted-evidence.ts)) | N51 and "stale evidence is refused", [`trusted-evidence.test.ts:411` and `:419`](../../src/interface/trusted-evidence.test.ts); example, part 2 | A green run after a red one on the same commit passes: G5. Nobody asks who brought the check: G6 |
+| Verified before promotion | The run dispatched last decides, and a stale one never counts ([`trusted-evidence.ts:222`](../../src/interface/trusted-evidence.ts)) | N51 and "stale evidence is refused", [`trusted-evidence.test.ts:411` and `:419`](../../src/interface/trusted-evidence.test.ts); example, part 2 | A green run after a red one on the same commit passes: G5. Nobody asks who brought the check: G6, or whether it was sent after the commit was recorded: G8 |
 | Cut by outcome | `acceptance` asks that criteria exist ([`policies.ts:50`](../../src/core/policies.ts)); dependencies order the items ([`planner.test.ts:100`](../../src/core/planner.test.ts)) | Example, part 5 | Nothing judges whether they can be verified. This stays with the planner |
 
 The likely answer noted before this work was "profile rows, and at most a red-first row". The first half holds. For the second half the evidence is mixed: the gate already refuses a verifier that was never red, if the harness is honest, so a new row would save wasted work and not stop a wrong result.
 
-What the engine does not do is as important: it does not stop a second run after a failure, and it does not ask who ran the check. Both are rules for the host, see G5 and G6.
+What the engine does not do is as important: it does not stop a second run after a failure, it does not ask who ran the check, and it does not compare when the check was sent with when the commit was recorded. These are rules for the host, see G5, G6 and G8.
 
 ## States
 
@@ -59,7 +59,7 @@ No new stage and no new status. In Kanban:
 | --- | --- | --- |
 | Planner | Cuts the work, writes the acceptance criteria | - |
 | Verifier author | Writes the verifier from the criteria | Work on the item. **Nothing in the engine checks this** |
-| Host | Computes digests, has the verifier run on base and subject, stores the reports | Take a digest or result from the worker; send the author to run the check; run the check again on a commit it has failed. **Nothing in the engine checks the last two** (G5, G6) |
+| Host | Computes digests, has the verifier run on base and subject, stores the reports | Take a digest or result from the worker; send the author to run the check; run the check again on a commit it has failed; send it before the commit is recorded. **Nothing in the engine checks the last three** (G6, G5, G8) |
 | Worker | Does the work | Change the verifier |
 | Reviewer | Reads the verifier: does it ask enough? | Be an author (the engine checks this for a `review` row) |
 | Operator | Lets go of a row, with a reason | Be a worker of the item |
@@ -81,9 +81,9 @@ No new stage and no new status. In Kanban:
 | No verifier can be named | Do not start; cut the item again or open an investigation | Engine: no plan |
 | The verifier is green on the base | Do not start: it is vacuous, or the work is done already. A person decides which | Kanban policy; elsewhere the host |
 | The verifier turns out wrong during the work | Stop the item, correct the verifier, show it red, record who changed it and why, verify again | Host. The worker does not do this alone |
-| The verifier says `failed` | No other run on this commit. Rework, and a new commit | Engine: the gate refuses. **Host**: no second run (G5) |
+| The verifier says `failed` | No other run on this commit. Rework, and a new commit | Engine: the gate refuses. **Host**: no second run, whoever brought the first (G5) |
 | The verifier says `inconclusive`, or the candidate crashes it | Ask a person, or wait for a new commit | Engine: the gate refuses. **Host**: no second run unasked (G5) |
-| Nobody knows how a run ended | A person decides; it is not run again by itself | Host. Not in the example |
+| A run was sent and nobody knows how it ended, or the host itself broke | A person decides; it is not run again by itself | **Host** (G5). The engine takes a run without a report for no run |
 | The same verifier fails after an agreed number of reworks (proposal: 3) | Escalate; the cut or the verifier is wrong | Host |
 | The budget is used up | As today | Engine |
 
@@ -143,11 +143,12 @@ What it costs and what it leaves open:
 | G2 | The engine cannot tell "red, then green" from "green": both are one `succeeded` | D1-spec section 15 | Trust in the harness. Test it with a vacuous verifier, as the example does | A second result in the evidence, for the base |
 | G3 | Red before the start can be asked by configuration in Kanban only | Fixed entry policies: [scrum](../../src/methodologies/scrum/stages.ts), [waterfall](../../src/methodologies/waterfall/stages.ts), [drive](../../src/methodologies/drive/stages.ts), [investigation](../../src/methodologies/investigation/stages.ts), [experimentation](../../src/methodologies/experimentation/stages.ts) | The host checks before it calls `next()`; or the verifier is an item of its own and the work depends on it ([`planner.test.ts:100`](../../src/core/planner.test.ts)). The second way was not run here | A row that is asked at the start |
 | G4 | `verifier-red` is a word: the entry policy reads the kind ([`policies.ts:42`](../../src/core/policies.ts)), so a claim starts the work, and so does a red run of another verifier than the pinned one | Example, part 3, both; the claimed one is stopped by the harness at the gate | Let only the host write that kind, and only for the pinned digest | As G3, on accepted evidence |
-| G5 | The run dispatched last decides (C5-spec D35). After `failed`, `inconclusive` or a crash, a green run of the same verifier on the same commit passes, so a flaky check can be repeated until it is green | Example, part 3, all three. A written choice: N51 says "a later pass repairs it" | The host does not run a check again on a commit after `failed`. After `inconclusive` or a crash it asks a person or waits for a new commit. The host of the example reads this from the log and refuses | A failure of a check that only another commit answers |
+| G5 | The run dispatched last decides (C5-spec D35). After `failed`, `inconclusive` or a crash, a green run of the same verifier on the same commit passes, so a flaky check can be repeated until it is green | Example, part 3, also for a run that was sent and never reported. A written choice: N51 says "a later pass repairs it" | The host does not run a check again on a commit after `failed`. After `inconclusive`, a crash or a run without a report it asks a person or waits for a new commit. It counts every run of the check on the commit, whoever was sent, and writes down the dispatch before it runs anything. The host of the example reads this from the log and refuses; a candidate that throws is stored as `crashed`, a fault of the host is not | A failure of a check that only another commit answers |
 | G6 | A `check` does not ask who brought it. That of the author passes; only a `review` must be independent ([`trusted-evidence.ts:280`](../../src/interface/trusted-evidence.ts)) | Example, part 3 | The host sends the check to a worker that is not the author, and refuses otherwise. A harness that the host itself runs weakens the need, not the rule | An option of the `check` row that asks for independence |
 | G7 | A harness is pinned for a kind of evidence, not for an item. With a verifier for each item in one binding, that of `READ` opens the gate of `FILL` | Example, part 5 | One harness that holds the cases of all items and picks them by the item, as the cut does; or a kind for each item, which needs a profile for each | Harness digests for an item, in the plan record, with G1 |
+| G8 | Nobody compares the position of the dispatch with that of the commit. The host records another commit without a rework, and the report of a run that was sent before names the new commit: the gate passes. The log holds both positions, so it can be audited | Example, part 3; the same in [generative tests](generative-tests.md) | The host records the commit first, sends the check after it, and ties the report to the commit of its dispatch. Then the engine refuses the late report, because it names another commit; the example asserts that too | Refuse evidence whose dispatch is older than the subject |
 
-Four of them let a wrong result through when the host does not keep its rule: G1, G5, G6 and G7. G5 needs the least: no bad will, only a flaky check and a retry. G2 rests on the harness; G3 and G4 cost work that the gate refuses later. G1 and G5 are written choices of the specs, so a change is a decision there first. None is approved here.
+Five of them let a wrong result through when the host does not keep its rule: G1, G5, G6, G7 and G8. G5 needs the least: no bad will, only a flaky check and a retry. G2 rests on the harness; G3 and G4 cost work that the gate refuses later. G1 and G5 are written choices of the specs, so a change is a decision there first. None is approved here.
 
 ## How to measure it
 
@@ -167,7 +168,7 @@ Arms: the same tasks, model and budget, with the check written after the work (c
 
 | Criterion | State |
 | --- | --- |
-| Validate against implementation, tests and docs before design approval | **Met**: [Fit with the code](#fit-with-the-code), and seven gaps. The reference of the issue could not be read, so nothing is validated against it |
+| Validate against implementation, tests and docs before design approval | **Met**: [Fit with the code](#fit-with-the-code), and eight gaps. The reference of the issue could not be read, so nothing is validated against it |
 | Define state transitions, roles, artifacts and stop conditions | **Met**: the four sections of those names. The host's part of the stop conditions is not enforced by the engine |
 | One end-to-end example and measurable evaluation criteria | **Met**: the example runs and asserts its outcomes, one item at low risk and a cut of four at high risk; the criteria are in [How to measure it](#how-to-measure-it). The effect on real work is not measured |
 | Decide: standalone methodology or composable policy | **Recommended**: composable policy. Accepting it is the owner's, and is open |
