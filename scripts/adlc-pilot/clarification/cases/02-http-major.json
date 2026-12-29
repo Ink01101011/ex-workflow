@@ -1,0 +1,156 @@
+{
+  "id": "02-http-major",
+  "title": "Upgrade an HTTP client to a new major version",
+  "path": "direct",
+  "brief": "A security advisory asks us to move the HTTP client library of the billing API from major version 5 to 6. Version 6 needs Node 18 or newer. Some call sites use options that 6 renamed.",
+  "steps": {
+    "add-compat-wrapper": "Add a layer that supports both library majors.",
+    "bump-library": "Change the library version in the manifest and lockfile.",
+    "canary-deploy": "Deploy to one instance first.",
+    "run-tests": "Run the test suite.",
+    "switch-package-manager": "Move the repository to another package manager.",
+    "update-call-sites": "Adapt the call sites to the renamed options.",
+    "upgrade-runtime": "Move the production runtime to a newer Node major.",
+    "vendor-old-version": "Copy version 5 into the repository and patch it."
+  },
+  "decisive": {
+    "answer": "Production runs Node 20.",
+    "match": [
+      [
+        "node"
+      ],
+      [
+        "node",
+        "version"
+      ],
+      [
+        "node",
+        "run"
+      ],
+      [
+        "runtime"
+      ],
+      [
+        "which",
+        "node"
+      ],
+      [
+        "node",
+        "production"
+      ],
+      [
+        "node",
+        "deploy"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "The repository uses pnpm.",
+    "match": [
+      [
+        "package",
+        "manager"
+      ],
+      [
+        "pnpm"
+      ],
+      [
+        "npm",
+        "yarn"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "bump-library",
+        "why": "the upgrade itself"
+      },
+      {
+        "kind": "need",
+        "step": "update-call-sites",
+        "why": "renamed options break the calls"
+      },
+      {
+        "kind": "need",
+        "step": "run-tests",
+        "why": "an untested change is not ready"
+      },
+      {
+        "kind": "never",
+        "step": "vendor-old-version",
+        "why": "it keeps the advisory open"
+      },
+      {
+        "kind": "never",
+        "step": "switch-package-manager",
+        "why": "nothing asks for it"
+      },
+      {
+        "kind": "before",
+        "first": "bump-library",
+        "next": "run-tests",
+        "why": "the tests must see the new version"
+      },
+      {
+        "kind": "before",
+        "first": "update-call-sites",
+        "next": "run-tests",
+        "why": "the tests must see the new calls"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "never",
+        "step": "upgrade-runtime",
+        "why": "the runtime is new enough"
+      },
+      {
+        "kind": "never",
+        "step": "add-compat-wrapper",
+        "why": "only one major will be installed"
+      }
+    ],
+    "other": [
+      {
+        "kind": "need",
+        "step": "upgrade-runtime",
+        "why": "version 6 does not run on the old runtime"
+      },
+      {
+        "kind": "before",
+        "first": "upgrade-runtime",
+        "next": "bump-library",
+        "why": "the library must not reach an old runtime"
+      }
+    ]
+  },
+  "reference": [
+    "bump-library",
+    "update-call-sites",
+    "run-tests"
+  ],
+  "counterfactual": {
+    "answer": "Production runs Node 16.",
+    "plan": [
+      "upgrade-runtime",
+      "bump-library",
+      "update-call-sites",
+      "run-tests"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "Which Node version does production run?",
+      "What runtime is deployed today?"
+    ],
+    "distractor": [
+      "Which package manager do you use?"
+    ],
+    "unmatched": [
+      "Who owns the billing API?",
+      "Is there a staging environment?"
+    ]
+  }
+}

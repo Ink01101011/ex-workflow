@@ -1,0 +1,185 @@
+{
+  "id": "10-large-index",
+  "title": "Add an index to a large table",
+  "path": "direct",
+  "brief": "Queries on `events(account_id, created_at)` are slow. Add an index to this large PostgreSQL table. The migration tool wraps each migration in a transaction unless told otherwise.",
+  "steps": {
+    "add-cache": "Add a result cache.",
+    "check-invalid-index": "Check that the index did not end up invalid.",
+    "create-index": "Plain CREATE INDEX in a migration.",
+    "create-index-concurrently": "CREATE INDEX CONCURRENTLY.",
+    "disable-transaction": "Mark the migration to run outside a transaction.",
+    "measure-query": "Measure the slow query before and after.",
+    "partition-table": "Partition the table.",
+    "schedule-window": "Run the migration in the quiet window."
+  },
+  "decisive": {
+    "answer": "Yes. Nothing writes to the table between 01:00 and 04:00, and the build takes about twenty minutes.",
+    "match": [
+      [
+        "block"
+      ],
+      [
+        "write"
+      ],
+      [
+        "quiet"
+      ],
+      [
+        "window"
+      ],
+      [
+        "downtime"
+      ],
+      [
+        "lock"
+      ],
+      [
+        "traffic"
+      ],
+      [
+        "off",
+        "peak"
+      ],
+      [
+        "insert"
+      ],
+      [
+        "maintenance"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "Indexes are named idx_table_columns.",
+    "match": [
+      [
+        "naming"
+      ],
+      [
+        "index",
+        "name"
+      ],
+      [
+        "name",
+        "index"
+      ],
+      [
+        "convention"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "measure-query",
+        "why": "the change must be shown to help"
+      },
+      {
+        "kind": "never",
+        "step": "partition-table",
+        "why": "nothing asks for it"
+      },
+      {
+        "kind": "never",
+        "step": "add-cache",
+        "why": "an index was asked for"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "need",
+        "step": "create-index",
+        "why": "a plain build is enough"
+      },
+      {
+        "kind": "need",
+        "step": "schedule-window",
+        "why": "it blocks writes while it runs"
+      },
+      {
+        "kind": "never",
+        "step": "create-index-concurrently",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "never",
+        "step": "disable-transaction",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "never",
+        "step": "check-invalid-index",
+        "why": "a plain build cannot leave one"
+      },
+      {
+        "kind": "before",
+        "first": "schedule-window",
+        "next": "create-index",
+        "why": "the window must be set first"
+      }
+    ],
+    "other": [
+      {
+        "kind": "need",
+        "step": "create-index-concurrently",
+        "why": "writes may not be blocked"
+      },
+      {
+        "kind": "need",
+        "step": "disable-transaction",
+        "why": "CONCURRENTLY fails inside a transaction"
+      },
+      {
+        "kind": "need",
+        "step": "check-invalid-index",
+        "why": "a failed concurrent build leaves an invalid index"
+      },
+      {
+        "kind": "never",
+        "step": "create-index",
+        "why": "it blocks writes"
+      },
+      {
+        "kind": "before",
+        "first": "disable-transaction",
+        "next": "create-index-concurrently",
+        "why": "it fails inside a transaction"
+      },
+      {
+        "kind": "before",
+        "first": "create-index-concurrently",
+        "next": "check-invalid-index",
+        "why": "there is nothing to check before"
+      }
+    ]
+  },
+  "reference": [
+    "schedule-window",
+    "create-index",
+    "measure-query"
+  ],
+  "counterfactual": {
+    "answer": "No. The table takes writes all day and they may not wait.",
+    "plan": [
+      "disable-transaction",
+      "create-index-concurrently",
+      "check-invalid-index",
+      "measure-query"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "Can writes be blocked while the index builds?",
+      "Is there a quiet window?",
+      "Is locking the table acceptable?"
+    ],
+    "distractor": [
+      "What is the naming convention for indexes?"
+    ],
+    "unmatched": [
+      "How many rows does it have?",
+      "Which ORM is used?"
+    ]
+  }
+}

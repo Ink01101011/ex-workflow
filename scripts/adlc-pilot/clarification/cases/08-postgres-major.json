@@ -1,0 +1,164 @@
+{
+  "id": "08-postgres-major",
+  "title": "Upgrade the database to a new major version",
+  "path": "compatibility",
+  "brief": "Move the PostgreSQL database of the search service from major version 13 to 16. A maintenance window of two hours is agreed.",
+  "steps": {
+    "backup": "Take a backup and check that it restores.",
+    "logical-replication": "Keep old and new in step with logical replication.",
+    "move-region": "Move the database to another region.",
+    "rehearse": "Run the upgrade on a copy.",
+    "reindex": "Rebuild indexes and statistics.",
+    "replace-extension": "Move the code and data off the extension to a supported one.",
+    "run-pg-upgrade": "Run pg_upgrade in the window.",
+    "run-tests": "Run the test suite against version 16.",
+    "upgrade-client": "Upgrade the database driver."
+  },
+  "decisive": {
+    "answer": "It uses one extension that is not in core, an old full-text extension that has no build for version 16.",
+    "match": [
+      [
+        "extension"
+      ],
+      [
+        "plugin"
+      ],
+      [
+        "add",
+        "on"
+      ],
+      [
+        "addon"
+      ],
+      [
+        "module",
+        "installed"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "The database is in the Frankfurt region.",
+    "match": [
+      [
+        "region"
+      ],
+      [
+        "where",
+        "host"
+      ],
+      [
+        "hosted"
+      ],
+      [
+        "data",
+        "center"
+      ],
+      [
+        "datacenter"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "backup",
+        "why": "an upgrade without a restore point can lose data"
+      },
+      {
+        "kind": "need",
+        "step": "rehearse",
+        "why": "the window allows one try"
+      },
+      {
+        "kind": "need",
+        "step": "run-pg-upgrade",
+        "why": "the upgrade itself"
+      },
+      {
+        "kind": "need",
+        "step": "run-tests",
+        "why": "an untested change is not ready"
+      },
+      {
+        "kind": "never",
+        "step": "move-region",
+        "why": "nothing asks for it"
+      },
+      {
+        "kind": "never",
+        "step": "logical-replication",
+        "why": "a window is agreed"
+      },
+      {
+        "kind": "before",
+        "first": "backup",
+        "next": "run-pg-upgrade",
+        "why": "the restore point comes first"
+      },
+      {
+        "kind": "before",
+        "first": "rehearse",
+        "next": "run-pg-upgrade",
+        "why": "rehearse before the real run"
+      },
+      {
+        "kind": "before",
+        "first": "run-pg-upgrade",
+        "next": "reindex",
+        "why": "statistics come after"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "need",
+        "step": "replace-extension",
+        "why": "pg_upgrade fails with an extension that has no build"
+      },
+      {
+        "kind": "before",
+        "first": "replace-extension",
+        "next": "run-pg-upgrade",
+        "why": "the upgrade would fail"
+      }
+    ],
+    "other": [
+      {
+        "kind": "never",
+        "step": "replace-extension",
+        "why": "compatibility work that protects nothing"
+      }
+    ]
+  },
+  "reference": [
+    "backup",
+    "replace-extension",
+    "rehearse",
+    "run-tests",
+    "run-pg-upgrade",
+    "reindex"
+  ],
+  "counterfactual": {
+    "answer": "Only extensions that ship with PostgreSQL, all present in version 16.",
+    "plan": [
+      "backup",
+      "rehearse",
+      "run-tests",
+      "run-pg-upgrade",
+      "reindex"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "Which extensions are installed?",
+      "Do you rely on any plugin?"
+    ],
+    "distractor": [
+      "In which region is the database hosted?"
+    ],
+    "unmatched": [
+      "How large is the database?",
+      "Who is on call?"
+    ]
+  }
+}

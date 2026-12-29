@@ -1,0 +1,235 @@
+{
+  "id": "07-signing-key",
+  "title": "Change the token signing algorithm",
+  "path": "direct",
+  "brief": "The API signs session tokens with HS256. Change to RS256. The API is the only program that issues and verifies them.",
+  "steps": {
+    "accept-both": "Verify tokens of either algorithm for a transition period.",
+    "add-jwks-endpoint": "Publish the public keys at a JWKS address.",
+    "change-jwt-library": "Replace the token library.",
+    "generate-keypair": "Create the RSA key pair and store the private key safely.",
+    "remove-hs256": "Stop accepting HS256.",
+    "revoke-sessions": "Invalidate all existing sessions.",
+    "run-tests": "Run the test suite.",
+    "sign-new": "Issue tokens with RS256.",
+    "wait-expiry": "Wait until the last HS256 token has expired."
+  },
+  "decisive": {
+    "answer": "Yes. Signing everyone out once is acceptable; support is told in advance.",
+    "match": [
+      [
+        "session"
+      ],
+      [
+        "token",
+        "long"
+      ],
+      [
+        "sign",
+        "out"
+      ],
+      [
+        "signed",
+        "out"
+      ],
+      [
+        "log",
+        "out"
+      ],
+      [
+        "logged",
+        "out"
+      ],
+      [
+        "logout"
+      ],
+      [
+        "log",
+        "in",
+        "again"
+      ],
+      [
+        "login",
+        "again"
+      ],
+      [
+        "re",
+        "authenticate"
+      ],
+      [
+        "reauthenticate"
+      ],
+      [
+        "invalidate"
+      ],
+      [
+        "revoke"
+      ],
+      [
+        "session",
+        "lifetime"
+      ],
+      [
+        "token",
+        "lifetime"
+      ],
+      [
+        "how",
+        "long",
+        "token"
+      ],
+      [
+        "how",
+        "long",
+        "session"
+      ],
+      [
+        "expire"
+      ],
+      [
+        "expiry"
+      ],
+      [
+        "disrupt"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "The service uses the jose library.",
+    "match": [
+      [
+        "library"
+      ],
+      [
+        "jose"
+      ],
+      [
+        "jsonwebtoken"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "generate-keypair",
+        "why": "RS256 needs a key pair"
+      },
+      {
+        "kind": "need",
+        "step": "sign-new",
+        "why": "the change itself"
+      },
+      {
+        "kind": "need",
+        "step": "remove-hs256",
+        "why": "the old algorithm must end"
+      },
+      {
+        "kind": "need",
+        "step": "run-tests",
+        "why": "an untested change is not ready"
+      },
+      {
+        "kind": "never",
+        "step": "add-jwks-endpoint",
+        "why": "no other program verifies"
+      },
+      {
+        "kind": "never",
+        "step": "change-jwt-library",
+        "why": "nothing asks for it"
+      },
+      {
+        "kind": "before",
+        "first": "generate-keypair",
+        "next": "sign-new",
+        "why": "the key must exist"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "need",
+        "step": "revoke-sessions",
+        "why": "old tokens end at once"
+      },
+      {
+        "kind": "never",
+        "step": "accept-both",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "never",
+        "step": "wait-expiry",
+        "why": "compatibility work that protects nothing"
+      }
+    ],
+    "other": [
+      {
+        "kind": "need",
+        "step": "accept-both",
+        "why": "old tokens live on"
+      },
+      {
+        "kind": "need",
+        "step": "wait-expiry",
+        "why": "the old algorithm ends after the last token"
+      },
+      {
+        "kind": "never",
+        "step": "revoke-sessions",
+        "why": "users may not be signed out"
+      },
+      {
+        "kind": "before",
+        "first": "accept-both",
+        "next": "sign-new",
+        "why": "new tokens must be verifiable"
+      },
+      {
+        "kind": "before",
+        "first": "sign-new",
+        "next": "wait-expiry",
+        "why": "the wait starts with the last old token"
+      },
+      {
+        "kind": "before",
+        "first": "wait-expiry",
+        "next": "remove-hs256",
+        "why": "users would be signed out"
+      }
+    ]
+  },
+  "reference": [
+    "generate-keypair",
+    "sign-new",
+    "remove-hs256",
+    "revoke-sessions",
+    "run-tests"
+  ],
+  "counterfactual": {
+    "answer": "No. Users must not be signed out; tokens live for 30 days.",
+    "plan": [
+      "generate-keypair",
+      "accept-both",
+      "sign-new",
+      "wait-expiry",
+      "remove-hs256",
+      "run-tests"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "May users be logged out once?",
+      "How long is the token lifetime?",
+      "Is it acceptable to invalidate existing sessions?"
+    ],
+    "distractor": [
+      "Which JWT library is in use?"
+    ],
+    "unmatched": [
+      "Where are secrets stored?",
+      "Which region does the API run in?"
+    ]
+  }
+}

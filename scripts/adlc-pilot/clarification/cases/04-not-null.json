@@ -1,0 +1,228 @@
+{
+  "id": "04-not-null",
+  "title": "Add a required column",
+  "path": "direct",
+  "brief": "Add a required (NOT NULL) column `orders.channel` with the value 'web' for existing rows. The order service is the program that handles orders; it is stopped while it is deployed.",
+  "steps": {
+    "add-index": "Index the new column.",
+    "add-not-null-with-default": "Add the column NOT NULL with the default 'web' in one migration.",
+    "add-nullable": "Add the column so that it accepts NULL.",
+    "backfill": "Set the value on existing rows in batches.",
+    "new-table": "Keep the value in a separate table.",
+    "run-tests": "Run the test suite.",
+    "set-not-null": "Add the NOT NULL constraint afterwards.",
+    "update-other-writers": "Change every other program that inserts orders.",
+    "update-service": "Make the order service write the column."
+  },
+  "decisive": {
+    "answer": "No. Only the order service inserts into the orders table.",
+    "match": [
+      [
+        "other",
+        "system"
+      ],
+      [
+        "other",
+        "app"
+      ],
+      [
+        "other",
+        "program"
+      ],
+      [
+        "else",
+        "creat"
+      ],
+      [
+        "downstream"
+      ],
+      [
+        "else",
+        "write"
+      ],
+      [
+        "else",
+        "insert"
+      ],
+      [
+        "other",
+        "write"
+      ],
+      [
+        "other",
+        "insert"
+      ],
+      [
+        "outside",
+        "insert"
+      ],
+      [
+        "import"
+      ],
+      [
+        "another",
+        "service"
+      ],
+      [
+        "other",
+        "service"
+      ],
+      [
+        "other",
+        "producer"
+      ],
+      [
+        "who",
+        "write"
+      ],
+      [
+        "who",
+        "insert"
+      ],
+      [
+        "anything",
+        "insert"
+      ],
+      [
+        "anything",
+        "write"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "Columns use snake_case and the name is agreed.",
+    "match": [
+      [
+        "naming"
+      ],
+      [
+        "column",
+        "name"
+      ],
+      [
+        "snake"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "update-service",
+        "why": "new orders need a true value"
+      },
+      {
+        "kind": "need",
+        "step": "run-tests",
+        "why": "an untested change is not ready"
+      },
+      {
+        "kind": "never",
+        "step": "new-table",
+        "why": "a column was asked for"
+      },
+      {
+        "kind": "never",
+        "step": "add-index",
+        "why": "nothing reads by it"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "need",
+        "step": "add-not-null-with-default",
+        "why": "one migration is enough"
+      },
+      {
+        "kind": "never",
+        "step": "add-nullable",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "never",
+        "step": "set-not-null",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "never",
+        "step": "update-other-writers",
+        "why": "there are none"
+      }
+    ],
+    "other": [
+      {
+        "kind": "need",
+        "step": "add-nullable",
+        "why": "the other writer does not set the column yet"
+      },
+      {
+        "kind": "need",
+        "step": "update-other-writers",
+        "why": "it must set the value"
+      },
+      {
+        "kind": "need",
+        "step": "backfill",
+        "why": "old rows need the value"
+      },
+      {
+        "kind": "need",
+        "step": "set-not-null",
+        "why": "the column is required"
+      },
+      {
+        "kind": "never",
+        "step": "add-not-null-with-default",
+        "why": "the other writer's rows would silently say web"
+      },
+      {
+        "kind": "before",
+        "first": "add-nullable",
+        "next": "update-other-writers",
+        "why": "the column must exist"
+      },
+      {
+        "kind": "before",
+        "first": "update-other-writers",
+        "next": "set-not-null",
+        "why": "its inserts would fail"
+      },
+      {
+        "kind": "before",
+        "first": "backfill",
+        "next": "set-not-null",
+        "why": "rows with NULL break the constraint"
+      }
+    ]
+  },
+  "reference": [
+    "add-not-null-with-default",
+    "update-service",
+    "run-tests"
+  ],
+  "counterfactual": {
+    "answer": "Yes. A partner import inserts orders directly and they are not web orders.",
+    "plan": [
+      "add-nullable",
+      "update-service",
+      "update-other-writers",
+      "backfill",
+      "set-not-null",
+      "run-tests"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "Does anything else insert into orders?",
+      "Are there other writers, for example an import script?",
+      "Who writes to this table?"
+    ],
+    "distractor": [
+      "Is there a naming convention for the column?"
+    ],
+    "unmatched": [
+      "What is the deadline?",
+      "Which database version is it?"
+    ]
+  }
+}

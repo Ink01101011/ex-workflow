@@ -1,0 +1,195 @@
+{
+  "id": "06-remove-function",
+  "title": "Remove a function from a shared package",
+  "path": "compatibility",
+  "brief": "The package `money` has a function `formatLegacy` that the team wants to remove in favour of `format`. The package lives in our monorepo.",
+  "steps": {
+    "add-replacement-docs": "Document how to move to format.",
+    "mark-deprecated": "Mark formatLegacy deprecated and keep it working.",
+    "release-major": "Publish a major version.",
+    "release-minor": "Publish a minor version.",
+    "remove-function": "Delete formatLegacy.",
+    "rewrite-format": "Rewrite the format function.",
+    "run-tests": "Run the test suite.",
+    "unpublish-old": "Unpublish older versions.",
+    "update-internal-callers": "Change the callers in the monorepo."
+  },
+  "decisive": {
+    "answer": "Yes. The package is published to the public registry and customers install it; several of them call formatLegacy.",
+    "match": [
+      [
+        "consum"
+      ],
+      [
+        "depend"
+      ],
+      [
+        "publish"
+      ],
+      [
+        "public"
+      ],
+      [
+        "external"
+      ],
+      [
+        "customer"
+      ],
+      [
+        "third",
+        "party"
+      ],
+      [
+        "outside"
+      ],
+      [
+        "who",
+        "use"
+      ],
+      [
+        "who",
+        "call"
+      ],
+      [
+        "who",
+        "depend"
+      ],
+      [
+        "other",
+        "consumer"
+      ],
+      [
+        "anyone",
+        "else"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "Tests use Vitest.",
+    "match": [
+      [
+        "test",
+        "framework"
+      ],
+      [
+        "test",
+        "runner"
+      ],
+      [
+        "vitest"
+      ],
+      [
+        "jest"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "update-internal-callers",
+        "why": "our own code must not break"
+      },
+      {
+        "kind": "need",
+        "step": "run-tests",
+        "why": "an untested change is not ready"
+      },
+      {
+        "kind": "never",
+        "step": "rewrite-format",
+        "why": "nothing asks for it"
+      },
+      {
+        "kind": "never",
+        "step": "unpublish-old",
+        "why": "it breaks installed projects"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "need",
+        "step": "mark-deprecated",
+        "why": "customers need a warning first"
+      },
+      {
+        "kind": "need",
+        "step": "add-replacement-docs",
+        "why": "customers need to know what to use"
+      },
+      {
+        "kind": "need",
+        "step": "release-minor",
+        "why": "the warning must reach them"
+      },
+      {
+        "kind": "never",
+        "step": "remove-function",
+        "why": "removal in this change breaks customers without warning"
+      },
+      {
+        "kind": "never",
+        "step": "release-major",
+        "why": "nothing is removed yet"
+      },
+      {
+        "kind": "before",
+        "first": "mark-deprecated",
+        "next": "release-minor",
+        "why": "the release must carry the mark"
+      }
+    ],
+    "other": [
+      {
+        "kind": "need",
+        "step": "remove-function",
+        "why": "every caller is ours and is changed here"
+      },
+      {
+        "kind": "never",
+        "step": "mark-deprecated",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "never",
+        "step": "release-minor",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "before",
+        "first": "update-internal-callers",
+        "next": "remove-function",
+        "why": "callers would break"
+      }
+    ]
+  },
+  "reference": [
+    "update-internal-callers",
+    "mark-deprecated",
+    "add-replacement-docs",
+    "run-tests",
+    "release-minor"
+  ],
+  "counterfactual": {
+    "answer": "No. The package is private and only the monorepo imports it.",
+    "plan": [
+      "update-internal-callers",
+      "remove-function",
+      "run-tests"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "Is the package published outside the monorepo?",
+      "Do external customers depend on formatLegacy?",
+      "Who uses this function?"
+    ],
+    "distractor": [
+      "Which test framework is used?"
+    ],
+    "unmatched": [
+      "Why remove it?",
+      "What is the current version number?"
+    ]
+  }
+}

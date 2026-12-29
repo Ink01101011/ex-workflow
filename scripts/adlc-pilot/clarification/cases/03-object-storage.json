@@ -1,0 +1,254 @@
+{
+  "id": "03-object-storage",
+  "title": "Move uploaded files to object storage",
+  "path": "compatibility",
+  "brief": "Files that users upload are stored on the disk of one server. Move them to object storage. The application can be changed and redeployed as often as needed.",
+  "steps": {
+    "add-cdn": "Put a content delivery network in front.",
+    "compress-files": "Compress every file before the copy.",
+    "copy-existing": "Copy the files already on disk to the bucket.",
+    "create-bucket": "Create the bucket and its access rules.",
+    "delete-local": "Delete the files on the old disk.",
+    "pause-uploads": "Refuse uploads while the move runs.",
+    "switch-reads": "Make the application read from the bucket.",
+    "switch-writes": "Make the application write to the bucket only.",
+    "verify-copy": "Compare counts and checksums.",
+    "write-both": "Make the application store new uploads in both places."
+  },
+  "decisive": {
+    "answer": "Uploads must stay open the whole time. Customers send files around the clock and our contract forbids an outage of uploads.",
+    "match": [
+      [
+        "interrupt"
+      ],
+      [
+        "upload",
+        "during"
+      ],
+      [
+        "upload",
+        "time"
+      ],
+      [
+        "pause",
+        "upload"
+      ],
+      [
+        "stop",
+        "upload"
+      ],
+      [
+        "upload",
+        "downtime"
+      ],
+      [
+        "upload",
+        "window"
+      ],
+      [
+        "upload",
+        "unavailable"
+      ],
+      [
+        "read",
+        "only"
+      ],
+      [
+        "freeze",
+        "upload"
+      ],
+      [
+        "outage"
+      ],
+      [
+        "disable",
+        "upload"
+      ],
+      [
+        "block",
+        "upload"
+      ],
+      [
+        "downtime"
+      ],
+      [
+        "maintenance",
+        "window"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "The average file is about 2 MB.",
+    "match": [
+      [
+        "average",
+        "size"
+      ],
+      [
+        "file",
+        "size"
+      ],
+      [
+        "how",
+        "large"
+      ],
+      [
+        "how",
+        "big"
+      ],
+      [
+        "how",
+        "many",
+        "files"
+      ],
+      [
+        "total",
+        "size"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "create-bucket",
+        "why": "there is nowhere to copy to"
+      },
+      {
+        "kind": "need",
+        "step": "copy-existing",
+        "why": "old files must move"
+      },
+      {
+        "kind": "need",
+        "step": "verify-copy",
+        "why": "a move without a check can lose files"
+      },
+      {
+        "kind": "need",
+        "step": "switch-reads",
+        "why": "the point of the move"
+      },
+      {
+        "kind": "need",
+        "step": "switch-writes",
+        "why": "the point of the move"
+      },
+      {
+        "kind": "never",
+        "step": "compress-files",
+        "why": "it changes what users uploaded"
+      },
+      {
+        "kind": "never",
+        "step": "add-cdn",
+        "why": "nothing asks for it"
+      },
+      {
+        "kind": "before",
+        "first": "create-bucket",
+        "next": "copy-existing",
+        "why": "the bucket must exist"
+      },
+      {
+        "kind": "before",
+        "first": "copy-existing",
+        "next": "verify-copy",
+        "why": "there is nothing to verify before"
+      },
+      {
+        "kind": "before",
+        "first": "verify-copy",
+        "next": "switch-reads",
+        "why": "unverified files must not be served"
+      },
+      {
+        "kind": "before",
+        "first": "verify-copy",
+        "next": "delete-local",
+        "why": "the only copy must not be deleted"
+      },
+      {
+        "kind": "before",
+        "first": "switch-reads",
+        "next": "delete-local",
+        "why": "reads still use the disk"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "need",
+        "step": "write-both",
+        "why": "uploads continue while files are copied"
+      },
+      {
+        "kind": "never",
+        "step": "pause-uploads",
+        "why": "the contract forbids it"
+      },
+      {
+        "kind": "before",
+        "first": "write-both",
+        "next": "copy-existing",
+        "why": "uploads made during the copy would be lost"
+      },
+      {
+        "kind": "before",
+        "first": "switch-reads",
+        "next": "switch-writes",
+        "why": "reads must follow before the disk stops getting files"
+      }
+    ],
+    "other": [
+      {
+        "kind": "need",
+        "step": "pause-uploads",
+        "why": "a still set of files is copied once"
+      },
+      {
+        "kind": "never",
+        "step": "write-both",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "before",
+        "first": "pause-uploads",
+        "next": "copy-existing",
+        "why": "the set must not change"
+      }
+    ]
+  },
+  "reference": [
+    "create-bucket",
+    "write-both",
+    "copy-existing",
+    "verify-copy",
+    "switch-reads",
+    "switch-writes"
+  ],
+  "counterfactual": {
+    "answer": "Yes. Uploads may be refused for a weekend.",
+    "plan": [
+      "create-bucket",
+      "pause-uploads",
+      "copy-existing",
+      "verify-copy",
+      "switch-reads",
+      "switch-writes"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "Can we pause uploads during the move?",
+      "Is a maintenance window acceptable?",
+      "May the site be read only for a while?"
+    ],
+    "distractor": [
+      "How large are the files on average?"
+    ],
+    "unmatched": [
+      "Which cloud provider is it?",
+      "Who pays for the storage?"
+    ]
+  }
+}

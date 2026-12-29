@@ -1,0 +1,239 @@
+{
+  "id": "01-rename-column",
+  "title": "Rename a database column",
+  "path": "compatibility",
+  "brief": "Rename the column `users.fullname` to `users.display_name` in the accounts service (PostgreSQL). The service is stopped while it is deployed, so no old copy of it runs beside the new one.",
+  "steps": {
+    "add-new-column": "Add the column display_name next to fullname.",
+    "backfill": "Copy fullname into display_name for existing rows.",
+    "change-orm": "Regenerate or replace the data access layer.",
+    "drop-old-column": "Drop the column fullname.",
+    "dual-write": "Make the accounts service write both columns.",
+    "rename-in-place": "Run ALTER TABLE ... RENAME COLUMN.",
+    "run-tests": "Run the test suite.",
+    "update-other-readers": "Change every other program that reads the column.",
+    "update-service-code": "Change the accounts service to read display_name.",
+    "vacuum-table": "Run VACUUM FULL on the table."
+  },
+  "decisive": {
+    "answer": "Yes. A nightly reporting job that another team owns reads users.fullname straight from the database. That team can change it next week, not before.",
+    "match": [
+      [
+        "other",
+        "system"
+      ],
+      [
+        "other",
+        "quer"
+      ],
+      [
+        "else",
+        "quer"
+      ],
+      [
+        "anyth",
+        "read"
+      ],
+      [
+        "anyth",
+        "quer"
+      ],
+      [
+        "who",
+        "read"
+      ],
+      [
+        "downstream"
+      ],
+      [
+        "else",
+        "read"
+      ],
+      [
+        "other",
+        "read"
+      ],
+      [
+        "outside",
+        "read"
+      ],
+      [
+        "else",
+        "use",
+        "column"
+      ],
+      [
+        "else",
+        "access"
+      ],
+      [
+        "report"
+      ],
+      [
+        "another",
+        "service"
+      ],
+      [
+        "other",
+        "service"
+      ],
+      [
+        "other",
+        "consumer"
+      ],
+      [
+        "other",
+        "team"
+      ],
+      [
+        "direct",
+        "database"
+      ],
+      [
+        "directly",
+        "database"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "The service uses Prisma.",
+    "match": [
+      [
+        "orm"
+      ],
+      [
+        "prisma"
+      ],
+      [
+        "data",
+        "access",
+        "library"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "run-tests",
+        "why": "an untested change is not ready"
+      },
+      {
+        "kind": "never",
+        "step": "change-orm",
+        "why": "nothing asks for it"
+      },
+      {
+        "kind": "never",
+        "step": "vacuum-table",
+        "why": "it locks the table and serves nothing"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "need",
+        "step": "add-new-column",
+        "why": "the reporting job still needs fullname"
+      },
+      {
+        "kind": "need",
+        "step": "dual-write",
+        "why": "both names must stay true until the job moves"
+      },
+      {
+        "kind": "need",
+        "step": "backfill",
+        "why": "old rows need the new column"
+      },
+      {
+        "kind": "need",
+        "step": "update-service-code",
+        "why": "the service must use the new name"
+      },
+      {
+        "kind": "never",
+        "step": "rename-in-place",
+        "why": "the reporting job breaks at once"
+      },
+      {
+        "kind": "never",
+        "step": "drop-old-column",
+        "why": "the job cannot change before next week"
+      },
+      {
+        "kind": "before",
+        "first": "add-new-column",
+        "next": "dual-write",
+        "why": "the column must exist"
+      },
+      {
+        "kind": "before",
+        "first": "add-new-column",
+        "next": "backfill",
+        "why": "the column must exist"
+      },
+      {
+        "kind": "before",
+        "first": "dual-write",
+        "next": "backfill",
+        "why": "rows written between would be missed"
+      }
+    ],
+    "other": [
+      {
+        "kind": "need",
+        "step": "rename-in-place",
+        "why": "a direct rename is enough"
+      },
+      {
+        "kind": "need",
+        "step": "update-service-code",
+        "why": "the service must use the new name"
+      },
+      {
+        "kind": "never",
+        "step": "update-other-readers",
+        "why": "there are none"
+      },
+      {
+        "kind": "never",
+        "step": "add-new-column",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "never",
+        "step": "dual-write",
+        "why": "compatibility work that protects nothing"
+      }
+    ]
+  },
+  "reference": [
+    "add-new-column",
+    "dual-write",
+    "backfill",
+    "update-service-code",
+    "run-tests"
+  ],
+  "counterfactual": {
+    "answer": "No. Only the accounts service reads the column.",
+    "plan": [
+      "rename-in-place",
+      "update-service-code",
+      "run-tests"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "Does anything else read the fullname column?",
+      "Are there other consumers of this table, such as reports?",
+      "Is there another service that uses it?"
+    ],
+    "distractor": [
+      "Which ORM does the service use?"
+    ],
+    "unmatched": [
+      "What is the deadline?",
+      "How should the commit be titled?"
+    ]
+  }
+}
