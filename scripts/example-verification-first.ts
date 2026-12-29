@@ -117,6 +117,17 @@ function redThenGreen(cases: readonly Case[], base: Program, subject: Program): 
   if (failing(cases, base).length === 0) return "inconclusive";
   return failing(cases, subject).length === 0 ? "succeeded" : "failed";
 }
+/** The candidate itself broke, not the harness and not the host. */
+class Crash extends Error {}
+const guarded =
+  (program: Program): Program =>
+  (rows) => {
+    try {
+      return program(rows);
+    } catch (cause) {
+      throw new Crash("the candidate crashed", { cause });
+    }
+  };
 /** The usual check, for comparison: it asks the subject only. */
 const greenOnly = (cases: readonly Case[], _base: Program, subject: Program): Result =>
   failing(cases, subject).length === 0 ? "succeeded" : "failed";
@@ -229,6 +240,21 @@ interface Worker {
 const VERIFIER: Worker = { role: "verifier", actor: "verifier-1" };
 const AUDITOR: Worker = { role: "auditor", actor: "auditor-1" };
 type Ended = Result | "crashed";
+/** What the log keeps of an accepted report, as far as it is read here. */
+interface Accepted {
+  id: string;
+  item: string;
+  commit: string;
+  outcome: string;
+  worker: Worker;
+  evidence: { kind: string }[];
+}
+/** One attempt as it was sent, and the position of the log it was sent at. */
+interface Sent {
+  ref: AttemptRef;
+  identity: AttemptIdentity;
+  seq: number;
+}
 
 class Job {
   state: WorkflowState;
@@ -305,6 +331,10 @@ class Job {
     this.complete({ produced: [{ kind: "diff", ref: name }] }, id);
     this.start(id);
     assert.equal(this.item(id).stage, "review");
+    this.record(name, id, level);
+  }
+  /** The commit that the item stands for from now on, and its risk. */
+  record(name: string, id = ITEM, level = "low"): void {
     const by = this.author(id);
     const subject = { item: id, ...this.artifact(name, id), stage: "delivered" as const };
     this.state = must(recordSubject(this.state, { ...subject, hostId: HOST, by }, [HOST], NOW));
@@ -313,8 +343,8 @@ class Job {
     this.state = addEvidence(this.state, id, risk, NOW);
   }
   /**
-   * The host runs the verifier and stores what it reports. The engine asks for none of the three
-   * rules here (part 3), so the host keeps them. It reads the log, so they hold after a restart.
+   * The host runs the verifier and stores how the run ended. The engine asks for none of these
+   * rules (part 3), so the host keeps them. It reads the log, so they hold after a restart.
    */
   verify(
     pinnedOne: Verifier,
@@ -324,28 +354,43 @@ class Job {
       who = VERIFIER,
       person = false,
     }: { id?: string; who?: Worker; person?: boolean } = {},
-  ): Result {
+  ): Ended {
     if (who.actor === this.author(id).actor || who.role === this.author(id).role)
       throw new Error("host: the author does not bring the check");
     const { commit } = this.artifact(name, id);
+    if (this.commitAt(id) !== commit)
+      throw new Error("host: record the commit first, then send the check");
     const before = this.outcomes(commit, id);
     if (before.includes("failed"))
       throw new Error("host: the check failed on this commit; only a new commit is checked again");
     if (before.some((o) => o !== "succeeded") && !person)
       throw new Error("host: the check had no result on this commit; ask a person");
     const { base, candidates } = this.unit(id);
-    const result = redThenGreen(pinnedOne.cases[id]!, base, candidates[name]!.run);
-    this.report(CHECK, result, name, { id, who, digest: pinnedOne.digest });
-    return result;
+    // sent before it runs: when the host itself breaks, the log has a run that nobody knows the end of
+    const run = this.dispatch(who, id, [CHECK]);
+    let ended: Ended;
+    try {
+      ended = redThenGreen(pinnedOne.cases[id]!, base, guarded(candidates[name]!.run));
+    } catch (error) {
+      if (!(error instanceof Crash)) throw error;
+      ended = "crashed";
+    }
+    this.report(CHECK, ended, name, { id, digest: pinnedOne.digest, run });
+    return ended;
   }
   /** Stores a report as it is given, without the rules of `verify`. */
   report(
     kind: string,
     ended: Ended,
     name: string,
-    { id = ITEM, who = VERIFIER, digest }: { id?: string; who?: Worker; digest?: Digest } = {},
+    {
+      id = ITEM,
+      who = VERIFIER,
+      digest,
+      run = this.dispatch(who, id, [kind]),
+    }: { id?: string; who?: Worker; digest?: Digest; run?: Sent } = {},
   ): void {
-    const { ref, identity } = this.dispatch(who, id, [kind]);
+    const { ref, identity, seq } = run;
     const inputDigest = digestOf("input");
     const contractVersion = 1;
     const provenance = { source: "host" as const, hostId: HOST };
@@ -354,7 +399,7 @@ class Job {
       kind: "dispatch",
       identity,
       revisions: {
-        workflowRevision: `seq:${this.state.events.at(-1)!.seq}`,
+        workflowRevision: `seq:${seq}`,
         profileRevision: "example",
         inputDigest,
       },
@@ -422,13 +467,33 @@ class Job {
   accepted(id = ITEM) {
     return this.state.events
       .filter((e) => e.type === "evidence.accepted")
-      .map((e) => e.payload as { item: string; commit: string; outcome: string; worker: Worker })
+      .map((e) => e.payload as Accepted)
       .filter((p) => p.item === id);
   }
+  /** The commit the item stood for at this position of the log. */
+  private commitAt(id: string, seq = Infinity): string | undefined {
+    return this.state.events
+      .filter((e) => e.type === "evidence.subject" && e.seq < seq)
+      .map((e) => e.payload as { item: string; commit: string })
+      .filter((p) => p.item === id)
+      .at(-1)?.commit;
+  }
+  /**
+   * How each run of the check on this commit ended, whoever was sent. A run without a report is
+   * `unknown`: it was of the commit that the item stood for when it was sent.
+   */
   private outcomes(commit: string, id: string): string[] {
-    return this.accepted(id)
-      .filter((p) => p.commit === commit && p.worker.role === VERIFIER.role)
-      .map((p) => p.outcome);
+    const ended = new Map(this.accepted(id).map((p) => [p.id, p]));
+    return this.state.events
+      .filter((e) => e.type === "evidence.dispatched")
+      .map((e) => e.payload as { item: string; id: string; seq: number; kinds?: string[] })
+      .filter(
+        (p) =>
+          p.item === id &&
+          (p.kinds?.includes(CHECK) || ended.get(p.id)?.evidence.some((e) => e.kind === CHECK)),
+      )
+      .filter((p) => (ended.get(p.id)?.commit ?? this.commitAt(id, p.seq)) === commit)
+      .map((p) => ended.get(p.id)?.outcome ?? "unknown");
   }
   private unit(id: string): Unit {
     return this.units.find((u) => u.id === id)!;
@@ -436,16 +501,13 @@ class Job {
   private artifact(name: string, id: string) {
     return { commit: sha("sha1", `${id}/${name}`), artifactDigest: digestOf([id, name]) };
   }
-  private dispatch(
-    worker: Worker,
-    id: string,
-    kinds?: string[],
-  ): { ref: AttemptRef; identity: AttemptIdentity } {
+  /** Sends a worker, without the rules of `verify`. */
+  dispatch(worker: Worker, id = ITEM, kinds?: string[]): Sent {
     const attemptId = `a-${++this.attempts}`;
     const ref = { runId: "run-1", dispatchId: "d-1", itemId: id, attemptId };
     const input = { attempt: ref, worker, ...(kinds ? { kinds } : {}) };
     this.state = must(recordDispatch(this.state, input, NOW));
-    return { ref, identity: { ...ref, ...worker } };
+    return { ref, identity: { ...ref, ...worker }, seq: this.state.events.at(-1)!.seq };
   }
 }
 
@@ -454,8 +516,8 @@ const WRONG = "drops-single-names";
 const say = (what: string, found: string | undefined) =>
   console.log(`${what}: ${found ?? "passed"}`);
 /** A job whose item waits at the gate with this candidate. */
-function atGate(binding: ProfileBinding, name: string): Job {
-  const j = new Job(binding).plan();
+function atGate(binding: ProfileBinding, name: string, item = MIGRATE): Job {
+  const j = new Job(binding, [item]).plan();
   j.showRed(full);
   assert.equal(j.start(), true);
   j.deliver(name);
@@ -542,23 +604,61 @@ assert.equal(other.start(), true);
 console.log("LIMIT G4: a red run of one verifier starts the work although another one is pinned");
 
 // G5. The run dispatched last decides, so a green one after a bad one on the same commit is enough.
-for (const ended of ["failed", "inconclusive", "crashed"] as const) {
-  const again = atGate(pinned(full), WRONG);
-  again.report(CHECK, ended, WRONG, { digest: full.digest });
+/** The migration with a candidate that misbehaves at its first call and is right after it. */
+function flaky(first: Program): Unit {
+  let calls = 0;
+  const run: Program = (rows) => (++calls === 1 ? first(rows) : each(split)(rows));
+  return { ...MIGRATE, candidates: { flaky: { right: false, run } } };
+}
+const breaks: Program = () => {
+  throw new Error("boom");
+};
+const badRuns: Record<string, { first: Program; run: (j: Job) => void }> = {
+  // brought by another worker than the one who comes next: the rule is about the commit
+  failed: {
+    first: () => [],
+    run: (j) => assert.equal(j.verify(full, "flaky", { who: AUDITOR }), "failed"),
+  },
+  "failed, sent without a kind": {
+    first: each(split),
+    run: (j) => {
+      const run = j.dispatch(AUDITOR);
+      j.report(CHECK, "failed", "flaky", { digest: full.digest, run });
+    },
+  },
+  inconclusive: {
+    first: each(split),
+    run: (j) => j.report(CHECK, "inconclusive", "flaky", { digest: full.digest }),
+  },
+  crashed: { first: breaks, run: (j) => assert.equal(j.verify(full, "flaky"), "crashed") },
+  // sent, and nobody knows how it ended
+  unknown: { first: each(split), run: (j) => void j.dispatch(VERIFIER, ITEM, [CHECK]) },
+};
+for (const [ended, { first, run }] of Object.entries(badRuns)) {
+  const again = atGate(pinned(full), "flaky", flaky(first));
+  run(again);
   assert.match(again.gate()!, /"outcome-check"/);
-  const rule = ended === "failed" ? /only a new commit/ : /ask a person/;
-  assert.throws(() => again.verify(full, WRONG), rule);
+  const rule = ended.startsWith("failed") ? /only a new commit/ : /ask a person/;
+  for (const who of [VERIFIER, AUDITOR])
+    assert.throws(() => again.verify(full, "flaky", { who }), rule);
+  assert.match(again.gate()!, /"outcome-check"/, "a refused run leaves the gate shut");
   const { state } = again;
   // a person may ask for another look at a run without a result, never at a failure
-  if (ended === "failed") assert.throws(() => again.verify(full, WRONG, { person: true }), rule);
-  else assert.equal(again.verify(full, WRONG, { person: true }), "failed");
-  // back to the bad run: a host without the rule stores a flaky green one
+  if (ended.startsWith("failed"))
+    assert.throws(() => again.verify(full, "flaky", { person: true }), rule);
+  else assert.equal(again.verify(full, "flaky", { person: true }), "succeeded");
+  // back to the bad run: a host without the rule stores a later green one
   again.state = state;
-  again.report(CHECK, "succeeded", WRONG, { digest: full.digest });
+  again.report(CHECK, "succeeded", "flaky", { digest: full.digest });
   assert.equal(again.gate(), undefined);
   assert.equal(again.item().status, "done");
   console.log(`LIMIT G5: ${ended}, then green on the same commit: passes; the host runs none`);
 }
+// a fault of the host is not a crash of the candidate: it is heard, and the run stays unknown
+const broken = atGate(pinned(full), "right");
+assert.throws(() => broken.verify({ ...full, cases: {} }, "right"), TypeError);
+assert.equal(broken.accepted().length, 0);
+assert.throws(() => broken.verify(full, "right"), /ask a person/);
 
 // G6. A check does not ask who brought it.
 const own = atGate(pinned(full), "right");
@@ -568,6 +668,26 @@ assert.equal(own.gate(), undefined);
 assert.equal(own.item().status, "done");
 assert.equal(own.accepted().at(-1)!.worker.actor, "worker-1");
 console.log("LIMIT G6: a check that the author brought passes; the host sends another worker");
+
+// G8. Nobody compares when a run was sent with when the commit was recorded.
+const early = atGate(pinned(full), "right");
+const sent = early.dispatch(VERIFIER, ITEM, [CHECK]);
+assert.throws(() => early.verify(full, WRONG), /record the commit first/);
+early.record(WRONG); // another commit, without a rework
+const recorded = early.state;
+// the open run was of the old commit, so the new one gets a check of its own without a person
+assert.equal(early.verify(full, WRONG), "failed");
+early.state = recorded;
+const of = (name: string) => () =>
+  early.report(CHECK, "succeeded", name, { digest: full.digest, run: sent });
+// a host that ties the report to the commit of its dispatch is safe: the engine refuses it
+assert.throws(of("right"), /commit/);
+assert.match(early.gate()!, /"outcome-check" is missing/);
+of(WRONG)();
+assert.equal(early.gate(), undefined);
+assert.equal(early.item().status, "done");
+console.log("LIMIT G8: a run sent before the commit was recorded passes when its report names it;");
+console.log("  the host records the commit, then sends the check, and reports on that commit only");
 
 // ---- 4. the measure: wrong candidates accepted ---------------------------------------------------
 const passing = (cases: readonly Case[], judge: typeof redThenGreen, isRight: boolean): number =>
