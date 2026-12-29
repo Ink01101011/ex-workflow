@@ -7,7 +7,9 @@ import { union } from "../common/profiles/combine.ts";
 import type { PromotionBook } from "../common/profiles/promotion.ts";
 import { quoted } from "../common/profiles/text.ts";
 import { eventIndex } from "../core/event-index.ts";
+import { isOpen } from "../core/items/dependents.ts";
 import type { WorkflowState } from "../core/types.ts";
+import { itemOf } from "./untrusted-passes.ts";
 
 type State = WorkflowState<string>;
 const KINDS: readonly string[] = Object.values(PROMOTION_KINDS);
@@ -93,15 +95,19 @@ function stoodFor({ items }: EvidenceBook, digest: Digest | undefined): Held[] {
 /** A run that may have looked at a candidate, and why nobody knows what it saw. */
 export interface OpenLook {
   run: string;
+  item: string;
+  /** Its item takes no report any more, so its end can never be stored. */
+  closed: boolean;
   why: string;
 }
 
 /**
  * The runs that may have looked at the candidate and have no stored end (V15), on every item that had
  * it or stood for its digest. A report that was refused, or that comes after the item was closed, is
- * stored nowhere: only the lack of it is seen. A run for a kind of the gate counts also when it was
- * sent before that time, for its report can come in it. One without `kinds` does not: it is that of
- * the worker, who often writes the candidate.
+ * stored nowhere: only the lack of it is seen. A run belongs to the text that its item stood for when
+ * it was sent. One for a kind of the gate that was sent before the item had any subject belongs to
+ * each text that comes after it, for nobody knows which one it looks at. One without `kinds` does
+ * not: it is that of the worker, who often writes the candidate.
  */
 export function openLooks(
   state: State,
@@ -111,19 +117,24 @@ export function openLooks(
 ): OpenLook[] {
   const out: OpenLook[] = [];
   const times = [...held, ...stoodFor(book, digest)];
-  for (const [item, { dispatches, reports }] of Object.entries(book.items)) {
+  for (const [item, { dispatches, reports, subjects }] of Object.entries(book.items)) {
     const own = times.filter((t) => t.item === item);
     if (own.length === 0) continue;
     const over = endedWithWork(state, item, dispatches);
+    const first = subjects[0]?.seq ?? Infinity;
+    const there = itemOf(state, item);
+    const closed = there !== undefined && !isOpen(there);
     for (const { id, kinds, seq } of dispatches) {
       const gate = kinds?.filter((k) => KINDS.includes(k));
-      if (!own.some((t) => seq < t.until && (gate !== undefined || seq > t.after))) continue;
+      const early = gate !== undefined && seq < first;
+      if (!own.some((t) => seq < t.until && (seq > t.after || early))) continue;
       if (reports.some((r) => r.id === id) || over.includes(id)) continue;
       if (gate?.length === 0) continue;
       const sent = gate
         ? `was sent for ${gate.map(quoted).join(", ")}`
         : "may have been sent for any kind, for nobody said what";
-      out.push({ run: id, why: `run "${id}" on item "${item}" ${sent}, and has no stored end` });
+      const why = `run "${id}" on item "${item}" ${sent}, and has no stored end`;
+      out.push({ run: id, item, closed, why });
     }
   }
   return out;

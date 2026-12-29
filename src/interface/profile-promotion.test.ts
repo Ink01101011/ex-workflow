@@ -6,6 +6,8 @@ import type { Digest } from "../common/adlc/types.ts";
 import { recordRepoChange } from "../common/context/repo-change.ts";
 import { PROMOTION_KEY } from "../common/profiles/promotion.ts";
 import { WorkflowError } from "../core/errors.ts";
+import { dropItem } from "../core/items/drop.ts";
+import { releaseItem } from "../core/items/release.ts";
 import { init } from "../core/methodology.ts";
 import { appendEvent } from "../core/state.ts";
 import { drive } from "../methodologies/drive/index.ts";
@@ -158,6 +160,39 @@ test("NE17: a look that is out on another item with the text keeps the gate shut
   other.next().sent(AUDITOR, "b-1", [PROMOTION_KINDS.heldOut]);
   r.s = other.s;
   assert.throws(() => r.decide(), /b-1" on item "T-2"/);
+});
+
+test("NE17: the gate says the way that works: an end to store, or a new text when the item is closed", () => {
+  const r = ready(kanban).proven().finish();
+  const text = candidateOf(nextOf(kanban.examples[0]!));
+  const other = r.twin("T-2", 100).candidate(text).toGate().candidateSubject();
+  other.sent(AUDITOR, "b-1", [PROMOTION_KINDS.heldOut]);
+  const fixOf = () => {
+    try {
+      r.decide();
+    } catch (e) {
+      const { fix, message } = e as WorkflowError;
+      assert.ok(message.endsWith(fix), message);
+      return fix;
+    }
+    return assert.fail("the gate opened");
+  };
+  // its own item is open as long as the gate is shut
+  r.sent(r.worker, "a-1", [PROMOTION_KINDS.heldOut]);
+  assert.match(fixOf(), /the end of run "run-1\/d-1\/a-1" on item "T-1".*crashed/);
+  assert.doesNotMatch(fixOf(), /closed/);
+  r.s = other.s;
+  assert.match(fixOf(), /the end of run "run-1\/d-1\/b-1" on item "T-2".*crashed/);
+  assert.doesNotMatch(fixOf(), /higher version/);
+  const gone = { item: "T-2", by: "human", reason: "its host is gone" };
+  const dropped = dropItem(releaseItem(r.s, r.m, gone, NOW).state, r.m, gone, NOW).state;
+  r.s = dropped;
+  assert.match(fixOf(), /"T-2" is closed.*new text, such as a higher version, on a new item/);
+  assert.doesNotMatch(fixOf(), /the end of run|crashed/);
+  // one of each: the open one, which comes first, is no way on
+  r.sent(r.worker, "a-2", [PROMOTION_KINDS.heldOut]);
+  assert.match(fixOf(), /new text/);
+  assert.doesNotMatch(fixOf(), /the end of run/);
 });
 
 test("NE17: a gate that the policy of the runtime opens around it asks for the looks too", () => {
