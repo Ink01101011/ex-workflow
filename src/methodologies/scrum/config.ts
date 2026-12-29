@@ -1,3 +1,4 @@
+import { configBudget } from "../../core/budget-input.ts";
 import type { EstimateMode } from "../../core/budget.ts";
 import { fail } from "../../core/errors.ts";
 import type { Budget, Policy } from "../../core/types.ts";
@@ -33,6 +34,7 @@ export function validateScrumConfig(raw: unknown): ScrumConfig {
       'e.g. { "sprintBudget": { "tokens": 400000, "turns": 60 } }',
     );
   }
+  configBudget(budget, "scrum config.sprintBudget");
   if (typeof c["productGoal"] !== "string" || c["productGoal"].trim() === "")
     fail(
       "config-invalid",
@@ -46,7 +48,7 @@ export function validateScrumConfig(raw: unknown): ScrumConfig {
       'e.g. [{ "kind": "evidence", "evidenceKind": "test-output" }]',
     );
   const share = c["refinementSharePct"] ?? 10;
-  if (typeof share !== "number" || share < 0 || share > 100)
+  if (typeof share !== "number" || !Number.isFinite(share) || share < 0 || share > 100)
     fail(
       "config-invalid",
       "scrum config.refinementSharePct must be 0..100",
@@ -60,7 +62,7 @@ export function validateScrumConfig(raw: unknown): ScrumConfig {
       'use "po-only" unless you have a reason',
     );
   const wip = c["inProgressWipLimit"];
-  if (wip !== undefined && (typeof wip !== "number" || wip < 1))
+  if (wip !== undefined && (typeof wip !== "number" || !Number.isFinite(wip) || wip < 1))
     fail(
       "config-invalid",
       "scrum config.inProgressWipLimit must be a positive number",

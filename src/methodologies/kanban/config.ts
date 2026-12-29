@@ -222,6 +222,7 @@ export function validateKanbanConfig(raw: unknown): KanbanConfig {
       if (
         !isObj(sle) ||
         typeof sle["percentile"] !== "number" ||
+        !Number.isFinite(sle["percentile"]) ||
         sle["percentile"] < 0 ||
         sle["percentile"] > 100
       )

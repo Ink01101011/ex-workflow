@@ -1,3 +1,4 @@
+import { configBudget } from "../../core/budget-input.ts";
 import { assertId, fail } from "../../core/errors.ts";
 import { deepFreeze } from "../../common/deep-freeze.ts";
 import type { Budget, Gate, GateRequirement, WorkflowState } from "../../core/types.ts";
@@ -87,25 +88,6 @@ const isObj = (x: unknown): x is Record<string, unknown> =>
 const strings = (x: unknown): x is string[] =>
   Array.isArray(x) && x.every((s) => typeof s === "string" && s.trim() !== "");
 
-function budget(raw: unknown, where: string): Budget | undefined {
-  if (raw === undefined) return undefined;
-  if (!isObj(raw))
-    fail("config-invalid", `${where}.budget must be an object`, 'e.g. { "tokens": 400000 }');
-  const out: Budget = {};
-  for (const k of ["tokens", "turns", "wallclockMs"] as const) {
-    const v = raw[k];
-    if (v === undefined) continue;
-    if (typeof v !== "number" || !Number.isFinite(v) || v < 0)
-      fail(
-        "config-invalid",
-        `${where}.budget.${k} must be a non-negative number`,
-        "omit it for no limit",
-      );
-    out[k] = v;
-  }
-  return out;
-}
-
 function requirements(raw: unknown, where: string): GateRequirement[] {
   if (!Array.isArray(raw) || raw.length === 0)
     fail(
@@ -180,8 +162,7 @@ function phase(raw: unknown, i: number, human: (id: string) => boolean): Waterfa
     deliverables: [...deliverables],
     gate,
   };
-  const b = budget(raw["budget"], where);
-  if (b !== undefined) out.budget = b;
+  if (raw["budget"] !== undefined) out.budget = configBudget(raw["budget"], `${where}.budget`);
   const by =
     raw["deliverBy"] ??
     (Object.hasOwn(DEFAULT_DELIVER_BY, id) ? DEFAULT_DELIVER_BY[id] : undefined);
