@@ -118,7 +118,7 @@ test("the revision is stable for the state of each older release", async () => {
       assert.deepEqual(await store.load(), first, `${version}/${name}`);
       states++;
     }
-  assert.equal(states, 40);
+  assert.equal(states, 55);
 });
 
 test("a save from an old revision is a conflict and writes nothing", async () => {
