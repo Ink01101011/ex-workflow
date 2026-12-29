@@ -177,6 +177,10 @@ test("NE17: the gate says the way that works: an end to store, or a new text whe
     }
     return assert.fail("the gate opened");
   };
+  // its own item is open as long as the gate is shut
+  r.sent(r.worker, "a-1", [PROMOTION_KINDS.heldOut]);
+  assert.match(fixOf(), /the end of run "run-1\/d-1\/a-1" on item "T-1".*crashed/);
+  assert.doesNotMatch(fixOf(), /closed/);
   r.s = other.s;
   assert.match(fixOf(), /the end of run "run-1\/d-1\/b-1" on item "T-2".*crashed/);
   assert.doesNotMatch(fixOf(), /higher version/);
@@ -185,13 +189,8 @@ test("NE17: the gate says the way that works: an end to store, or a new text whe
   r.s = dropped;
   assert.match(fixOf(), /"T-2" is closed.*new text, such as a higher version, on a new item/);
   assert.doesNotMatch(fixOf(), /the end of run|crashed/);
-  // one of each: the open one is no way on
-  r.s = r
-    .twin("T-3", 200)
-    .candidate(text)
-    .toGate()
-    .candidateSubject()
-    .sent(AUDITOR, "c-1", [PROMOTION_KINDS.heldOut]).s;
+  // one of each: the open one, which comes first, is no way on
+  r.sent(r.worker, "a-2", [PROMOTION_KINDS.heldOut]);
   assert.match(fixOf(), /new text/);
   assert.doesNotMatch(fixOf(), /the end of run/);
 });

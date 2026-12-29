@@ -156,15 +156,16 @@ function assertNoneOut(state: WorkflowState<string>, pass: Event): void {
       { items: [item] },
     );
   if (out.length === 0) return;
-  const way = wayOn(out);
+  const way = wayOn(out, item);
   // in the message too: the runtime gives a person the message only
   const why = `${at}: ${out.map((look) => look.why).join("; ")}: ${way}`;
   fail("gate-unmet", why, way, { items: [item] });
 }
 
 /** What helps: one run that can never end is enough to block the text on every item for good. */
-function wayOn(out: OpenLook[]): string {
-  const closed = out.find((look) => look.closed);
+function wayOn(out: OpenLook[], own: string): string {
+  // the item of the gate itself is closed only by the pass that is refused here
+  const closed = out.find((look) => look.closed && look.item !== own);
   if (closed)
     return `item "${closed.item}" is closed and takes no report any more: reject this candidate, and bring one with a new text, such as a higher version, on a new item`;
   const ends = out.map((look) => `run "${look.run}" on item "${look.item}"`).join(", ");
