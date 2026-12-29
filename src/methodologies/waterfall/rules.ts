@@ -128,16 +128,18 @@ export function waterfallRules(): Rule[] {
             ),
           );
       } else if (a.type === "item.edit") {
-        const id = payloadOf(a)["id"];
         const patch = payloadOf(a)["patch"];
-        const item = itemById(s, id);
-        if (!item || !isObj(patch) || patch["phase"] === undefined || patch["phase"] === item.phase)
-          return [];
+        const item = itemById(s, payloadOf(a)["id"]);
+        if (!item || !isObj(patch)) return [];
+        // an item without a phase of its own has the one of its parent
+        const from = patch["phase"] === undefined ? phaseOf(s, item) : item.phase;
+        const to = patch["phase"] ?? phaseOf(s, { ...item, ...patch });
+        if (to === from || (patch["phase"] === undefined && from === undefined)) return [];
         out.push(
           v(
             "phase-sequential",
-            `item "${item.id}" cannot move from phase "${item.phase ?? "(none)"}" to "${String(patch["phase"])}"`,
-            `drop "${item.id}" and add a new item in phase "${String(patch["phase"])}"`,
+            `item "${item.id}" cannot move from phase "${from ?? "(none)"}" to "${String(to)}"`,
+            `drop "${item.id}" and add a new item in phase "${String(to)}"`,
             item.id,
           ),
         );
@@ -220,6 +222,21 @@ export function waterfallRules(): Rule[] {
       if (a.type === "item.edit") {
         const patch = payloadOf(a)["patch"];
         const cr = itemById(s, payloadOf(a)["id"]);
+        const type = isObj(patch) ? patch["type"] : undefined;
+        // the board ends a change-request without work, and no requirement-traced rule asks for it
+        if (
+          cr &&
+          type !== undefined &&
+          (type === "change-request") !== (cr.type === "change-request")
+        )
+          return [
+            v(
+              "change-needs-impact-analysis",
+              `item "${cr.id}" cannot become a change-request, nor stop being one`,
+              "add a new item of that type",
+              cr.id,
+            ),
+          ];
         if (!cr || cr.type !== "change-request" || !isObj(patch) || !("impactAnalysis" in patch))
           return [];
         return impactShape(s, cr.id, patch["impactAnalysis"]);

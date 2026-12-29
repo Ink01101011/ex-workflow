@@ -1739,3 +1739,40 @@ Found while the integrated runtime was reviewed (#62). An item may be asked abou
 - An answer that comes after the item went on is only recorded, as before (33.13).
 - Rejected: to move the item and block it in the next stage. After the last gate there is no next stage, and the item would be `done` with its blocker open; units that depend on it would start.
 - A person who sets a blocked item to work by hand (`moveItem`) still may. A state in which an earlier release moved the item on loads and stays as it is.
+
+## 40. Input writes only its own fields
+
+Section 39 is taken by the ADLC work, which is not in this release.
+
+Found while the integrated runtime was reviewed (#62). The types of TypeScript name the fields of a patch, but nothing checked them when the program runs. `exwf edit` checked a patch against its schema; `editItem`, `addItem` and the `refine` ceremony of scrum copied what they were given. A patch with `status` and `stage` moved an item past every gate, and one with `evidence` or `blockers` wrote the facts that the gates read.
+
+- The check stands in the core, where the item is written, so the SDK, the ceremonies and the CLI meet the same one. It has a list of the fields that may be written and not a list of forbidden ones: a new field of the engine is closed until somebody opens it.
+- A field that the engine sets is refused and not dropped. A caller who believes that it was written must hear that it was not.
+- A Definition of Done holds policies. An entry of an unknown kind is refused where the config is written (`init`, `config set`, `retro`), because it asked for nothing. In 1.5.2 only the SDK took one: the command line refused to save the state and blamed `state.json`. A blank `description` is allowed.
+- An item id is checked by type in `getItem`, which every function that changes one item goes through, and in the ids that `next` is given. An actor is checked in `applyAction` and in `appendEvent`. A list of one text reads as that text when it is used as a key, so `["A"]` found the item `A` and was stored as a list. A rework stored that way was not found again, and the evidence from before it still counted.
+- `undefined` clears an optional field of an item. For `type`, `title`, `acceptance` and `dependsOn`, which every item has, it means left out. A flag of the sprint review may be `null`, which also means left out.
+- `impactAnalysis: 7` and an unknown text in `type` or `classOfService` still pass `editItem` and `addItem`. The schema refuses them when the state is saved.
+- States are not checked again when they load. An item that an earlier release finished this way stays as it is; its history shows the `ceremony.refine` or the `item.edited` event.
+- A config that is stored may hold a budget or a policy that is refused now. `changeConfig` gives the stored config to `validateConfig` as a second argument, and scrum checks these two keys only when the patch names them. Otherwise every later `config set` would fail for a key that nobody touched.
+
+**An allowed field may still decide too much.** Each field that a patch may write was read against what the engine and the methodologies decide from it:
+
+| Field | What it decides | Result |
+| --- | --- | --- |
+| `type` | A question skips policies and gates; a waterfall change-request leaves `requirement-traced`, and the board ends it | No edit to or from `question` (core), nor to or from `change-request` (waterfall rule) |
+| `role` | Who completes; the gate asks who was sent | No change while the item is in progress |
+| `phase`, `parent` | The waterfall phase; an item without its own `phase` has the one of its parent | No move to another phase through either (waterfall rule) |
+| `iteration` | Together with the stage, what scrum may start | An item in the backlog is not started by it. Refused, with `stage`, for a split item, which could name both |
+| `acceptance` | `acceptance-written`, asked when an item enters a sprint | Open: may be emptied or changed after that, and evidence given before still counts |
+| `dependsOn` | When an item may start | Open: an edit may remove a dependency, also one on an open question |
+| `weight` | The estimate that is held against the token budget | Open: a smaller weight lets an item start under a budget that is nearly spent; what it really used is charged |
+| `classOfService` | The WIP bypass and the order in kanban | Open: `expedite` on a card that is on the board passes the WIP limit of its column by `wipBypass` |
+| `impactAnalysis` | Which phases an approved change opens again | Open: may change between the recommendation of the board and the decision of the person |
+| `priority`, `deadline` | Order | Open: order only |
+| `affects`, `traces`, `tags`, `title`, `description` | Briefs, reports and the trace matrix | Open: `traces` is how `requirement-traced` is meant to be met |
+
+The rows marked open pass no gate and finish no work by themselves. They are left as they are in this release. A new item is outside this table. A program that calls `addItem` itself may name a stage and an iteration.
+
+**A new item of type `question`.** A split drops the item and puts the new ones in its place, so a split item cannot be a question: the work would be done with an answer alone. This holds for the split of a question too; add the questions by themselves. The other ways add an item and take none away, so each planned item still needs its own evidence: a follow-up, `feedback` of the sprint review, a `backlog` change of `retro`, a unit of `drive` or of an import. They stay as they are; `drive` refuses a follow-up of this type since 1.5.1.
+
+**Taking a role from an item in progress.** End the run, with the verdict `partial` or with `releaseItem`, then edit the role; the old role can then be retired. This works in every methodology but experimentation, where the author of a candidate is frozen: there `terminate` ends the run, and the role is free.

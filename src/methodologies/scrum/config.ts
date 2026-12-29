@@ -1,5 +1,7 @@
+import { configBudget } from "../../core/budget-input.ts";
 import type { EstimateMode } from "../../core/budget.ts";
 import { fail } from "../../core/errors.ts";
+import { isPolicy } from "../../core/policies.ts";
 import type { Budget, Policy } from "../../core/types.ts";
 
 export interface ScrumConfig {
@@ -19,8 +21,11 @@ export interface ScrumConfig {
 
 const ADD_MODES = new Set(["never", "po-only", "any"]);
 
-export function validateScrumConfig(raw: unknown): ScrumConfig {
+export function validateScrumConfig(raw: unknown, stored?: unknown): ScrumConfig {
   const c = (raw ?? {}) as Record<string, unknown>;
+  // 1.5.2 stored budgets and policies that are refused now; they stay until a patch names them
+  const was = (stored ?? {}) as Record<string, unknown>;
+  const given = (k: string) => c[k] !== was[k];
   const budget = c["sprintBudget"] as Budget | undefined;
   if (
     !budget ||
@@ -33,6 +38,7 @@ export function validateScrumConfig(raw: unknown): ScrumConfig {
       'e.g. { "sprintBudget": { "tokens": 400000, "turns": 60 } }',
     );
   }
+  if (given("sprintBudget")) configBudget(budget, "scrum config.sprintBudget");
   if (typeof c["productGoal"] !== "string" || c["productGoal"].trim() === "")
     fail(
       "config-invalid",
@@ -45,8 +51,15 @@ export function validateScrumConfig(raw: unknown): ScrumConfig {
       "scrum config.definitionOfDone must be a Policy[]",
       'e.g. [{ "kind": "evidence", "evidenceKind": "test-output" }]',
     );
+  const other = c["definitionOfDone"].findIndex((p) => !isPolicy(p));
+  if (other >= 0 && given("definitionOfDone"))
+    fail(
+      "config-invalid",
+      `scrum config.definitionOfDone[${other}] must be a Policy`,
+      'e.g. { "kind": "evidence", "evidenceKind": "test-output" } or { "kind": "no-open-blockers" }',
+    );
   const share = c["refinementSharePct"] ?? 10;
-  if (typeof share !== "number" || share < 0 || share > 100)
+  if (typeof share !== "number" || !Number.isFinite(share) || share < 0 || share > 100)
     fail(
       "config-invalid",
       "scrum config.refinementSharePct must be 0..100",
@@ -60,7 +73,7 @@ export function validateScrumConfig(raw: unknown): ScrumConfig {
       'use "po-only" unless you have a reason',
     );
   const wip = c["inProgressWipLimit"];
-  if (wip !== undefined && (typeof wip !== "number" || wip < 1))
+  if (wip !== undefined && (typeof wip !== "number" || !Number.isFinite(wip) || wip < 1))
     fail(
       "config-invalid",
       "scrum config.inProgressWipLimit must be a positive number",

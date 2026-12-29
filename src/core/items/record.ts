@@ -3,6 +3,8 @@ import { appendEvent } from "../state.ts";
 import { requireRole } from "../roles/require.ts";
 import type { ItemPatch, NewItem, WorkItem, WorkflowState } from "../types.ts";
 import { validWeight } from "../weight.ts";
+import { atWork } from "./running.ts";
+import { assertItemFields } from "./field-types.ts";
 import { stageOf } from "./stage.ts";
 
 export type { ItemPatch };
@@ -26,11 +28,12 @@ export function patchItem<N extends string>(
 export function getItem(state: WorkflowState<string>, id: string): WorkItem;
 export function getItem(state: WorkflowState, id: string): WorkItem;
 export function getItem(state: WorkflowState<string>, id: string): WorkItem {
-  const it = Object.hasOwn(state.items, id) ? state.items[id] : undefined;
+  // as a key the list ["A"] is the text "A"
+  const it = typeof id === "string" && Object.hasOwn(state.items, id) ? state.items[id] : undefined;
   if (!it)
     fail(
       "unknown-item",
-      `item "${id}" does not exist`,
+      `item ${JSON.stringify(id)} does not exist`,
       `add it with addItem first; known items: ${idsOf(state.items)}`,
       { items: [id] },
     );
@@ -77,6 +80,9 @@ export function addItem<N extends string>(
   now?: string,
 ): WorkflowState<N> {
   assertId(input.id, "item id");
+  if (typeof input.title !== "string")
+    failInput(`item "${input.id}".title must be a text`, "give the item a title");
+  assertItemFields(input.id, input, true);
   if (Object.hasOwn(state.items, input.id))
     fail(
       "duplicate-item",
@@ -96,11 +102,12 @@ export function addItem<N extends string>(
   if (input.role !== undefined) requireRole(state, input.role);
   assertWeight(input.id, input);
 
-  const { stage: _s, ...rest } = input;
+  // a default holds also for a key that is there and undefined
+  const { stage: _s, type = "task", acceptance = [], dependsOn = [], ...rest } = input;
   const item: WorkItem = {
-    type: "task",
-    acceptance: [],
-    dependsOn: [],
+    type,
+    acceptance,
+    dependsOn,
     ...rest,
     id: input.id,
     title: input.title,
@@ -150,13 +157,32 @@ export function editItem<N extends string>(
   now?: string,
 ): WorkflowState<N> {
   const item = getItem(state, id);
+  assertItemFields(id, patch);
   if (patch.dependsOn) assertKnownItems(state, patch.dependsOn, `item "${id}".dependsOn`);
   if (patch.affects) assertKnownItems(state, patch.affects, `item "${id}".affects`);
   if (patch.parent !== undefined) assertKnownItems(state, [patch.parent], `item "${id}".parent`);
   if (patch.role !== undefined) requireRole(state, patch.role);
   assertWeight(id, patch);
+  // a question is done with an answer alone: as one, work would pass every policy and gate
+  const asks = (type: string) => type === "question";
+  if (patch.type !== undefined && asks(patch.type) !== asks(item.type))
+    failInput(
+      `item "${id}" cannot become a question, nor stop being one`,
+      "add a new item of that type",
+      { items: [id] },
+    );
+  // the gate would not learn who finished the work
+  if (patch.role !== undefined && patch.role !== item.role && atWork(item))
+    failInput(
+      `item "${id}" is in progress as "${item.role}"`,
+      'complete it (verdict "partial" if unfinished) or call releaseItem, then change its role',
+      { items: [id] },
+    );
   const changed = (Object.keys(patch) as Array<keyof ItemPatch>).filter(
-    (k) => JSON.stringify(patch[k]) !== JSON.stringify(item[k]),
+    (k) =>
+      JSON.stringify(patch[k]) !== JSON.stringify(item[k]) &&
+      // undefined clears an optional field, and is left out for one that every item has
+      (patch[k] !== undefined || !["type", "title", "acceptance", "dependsOn"].includes(k)),
   );
   if (changed.length === 0)
     fail(

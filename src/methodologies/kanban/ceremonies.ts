@@ -1,4 +1,5 @@
 import { failInput } from "../../core/errors.ts";
+import { isObject as isObj, optionalText } from "../../core/input.ts";
 import { applyLessonInput, parseLessonInput } from "../../core/lessons.ts";
 import { getItem, patchItem } from "../../core/items/record.ts";
 import { moveItem } from "../../core/items/move.ts";
@@ -28,9 +29,6 @@ import {
   type ServiceLevel,
 } from "./config.ts";
 import { opsReport, riskReport } from "./reports.ts";
-
-const isObj = (x: unknown): x is Record<string, unknown> =>
-  typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** input.items as a non-empty, duplicate-free string[] of existing item ids. */
 export function wantItems(state: WorkflowState, input: CeremonyInput, cadence: string): string[] {
@@ -118,6 +116,7 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
           { items: [id] },
         );
     }
+    const window = optionalText(input["window"], "delivery-planning.window") ?? null;
     return act(state, "ceremony.delivery-planning", input, (s, now) =>
       appendEvent(
         s,
@@ -125,7 +124,7 @@ export function kanbanCeremonies(methodology: () => Methodology): Record<string,
         input.by,
         {
           items,
-          window: typeof input["window"] === "string" ? input["window"] : null,
+          window,
           delivered: items.filter((id) => getItem(s, id).status === "done"),
         },
         now,

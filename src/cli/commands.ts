@@ -14,6 +14,7 @@ import { next as planNext, openQuestions } from "../core/brief.ts";
 import { complete } from "../core/complete.ts";
 import { correctAccounting, type AccountingPatch } from "../core/accounting.ts";
 import { WorkflowError, fail, failInput } from "../core/errors.ts";
+import { isObject } from "../core/input.ts";
 import { decide } from "../core/gates.ts";
 import { addItem, editItem, getItem } from "../core/items/record.ts";
 import { clearBlocker } from "../core/items/blockers.ts";
@@ -116,7 +117,8 @@ function methodologyOf(state: WorkflowState): Methodology {
 
 function num(flags: Record<string, string>, key: string): number {
   const v = Number(flags[key]);
-  if (!Number.isFinite(v))
+  // Number("") and Number(" ") are 0: an unknown figure would be recorded as none
+  if (flags[key]!.trim() === "" || !Number.isFinite(v))
     failInput(`--${key} must be a number (got ${JSON.stringify(flags[key])})`, `pass --${key} <n>`);
   return v;
 }
@@ -252,8 +254,8 @@ async function execute(argv: string[], cwd: string, files: string[]): Promise<Co
     case "next": {
       const state = await loadState(cwd);
       const opts: PlanOptions = { now };
-      if (flags["max"]) opts.max = num(flags, "max");
-      if (flags["fallback-tokens-per-weight"])
+      if (flags["max"] !== undefined) opts.max = num(flags, "max");
+      if (flags["fallback-tokens-per-weight"] !== undefined)
         opts.fallbackTokensPerWeight = num(flags, "fallback-tokens-per-weight");
       const res = planNext(state, methodologyOf(state), opts);
       // every brief name is checked first, so a refusal writes none of the batch
@@ -346,7 +348,12 @@ async function execute(argv: string[], cwd: string, files: string[]): Promise<Co
           `"${rest[0]}" is not a ${m.name} ceremony`,
           `available: ${Object.keys(m.ceremonies).join(", ")}`,
         );
-      const input = rest[1] ? await read<Record<string, unknown>>(rest[1]) : {};
+      const input = rest[1] ? await read<unknown>(rest[1]) : {};
+      if (!isObject(input))
+        failInput(
+          `ceremony input file ${rest[1]} must hold an object`,
+          'write it as { "...": ... }',
+        );
       const res = c(state, { ...input, by, now });
       await saveState(cwd, res.state);
       return {

@@ -1,15 +1,45 @@
 import { applyAgreement, retireAgreement } from "./agreements.ts";
 import { failInput, idsOf } from "./errors.ts";
 import { getItem } from "./items/record.ts";
-import type { Lesson, LessonChange, MethodologyName, WorkflowState } from "./types.ts";
+import { isObject as isObj } from "./input.ts";
+import { isPolicy } from "./policies.ts";
+import type { Lesson, LessonChange, MethodologyName, Policy, WorkflowState } from "./types.ts";
 
 const LESSON_SCOPES: readonly string[] = ["policy", "skill", "memory", "spec", "review"];
 const RETIRE_EXAMPLE: Readonly<Record<string, string>> = {
   retro: "review in a fresh worker",
   phaseRetrospective: "qa reads the srs",
 };
-const isObj = (x: unknown): x is Record<string, unknown> =>
-  typeof x === "object" && x !== null && !Array.isArray(x);
+
+const isText = (x: unknown): boolean => typeof x === "string";
+/** A Definition of Done that a ceremony takes from input. */
+export function policyList(value: unknown, what: string): Policy[] {
+  if (!Array.isArray(value) || !value.every(isPolicy))
+    failInput(`${what} must be a list of policies`, 'e.g. [{ "kind": "no-open-blockers" }]');
+  return value;
+}
+
+/** The fields each kind of a suggested change holds. */
+const changeFits = (c: Record<string, unknown>): boolean =>
+  c["kind"] === "agreement"
+    ? isText(c["text"]) // applyAgreement refuses a wrong replaces
+    : c["kind"] === "dod"
+      ? isPolicy(c["policy"])
+      : c["kind"] === "backlog"
+        ? // retro adds its own tag to the item before addItem checks it
+          isObj(c["item"]) && Array.isArray(c["item"]["tags"] ?? [])
+        : c["kind"] === "skill" && isText(c["note"]);
+
+function assertChanges(entries: unknown[], what: string): void {
+  for (const e of entries) {
+    const c = (e as Record<string, unknown>)["suggestedChange"];
+    if (c !== undefined && c !== null && !(isObj(c) && changeFits(c)))
+      failInput(
+        `${what}.suggestedChange is not a change`,
+        'e.g. { "kind": "skill", "note": "..." }',
+      );
+  }
+}
 
 export interface NewLesson {
   text: string;
@@ -61,6 +91,7 @@ export function parseLessonInput(
       `${ceremony}.lessons entries need a text and a scope`,
       `scope is one of: ${LESSON_SCOPES.join(", ")}`,
     );
+  assertChanges(lessons, `${ceremony}.lessons[]`);
   const newLessons = lessons as NewLesson[];
   const roleIds = ["human", ...Object.keys(state.roles)];
   for (const l of newLessons) {
@@ -87,6 +118,7 @@ export function parseLessonInput(
       `${ceremony}.adopt must be [{ id, suggestedChange? }] and dismiss a string[]`,
       'e.g. { "adopt": [{ "id": "L1" }], "dismiss": ["L2"] }',
     );
+  assertChanges(adopt, `${ceremony}.adopt[]`);
   const refs = [...(adopt as Adopt[]).map((a) => a.id), ...(dismiss as string[])];
   const dupe = refs.find((r, i) => refs.indexOf(r) !== i);
   if (dupe !== undefined)

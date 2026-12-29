@@ -1,6 +1,7 @@
 import { isOpen } from "../../core/items/dependents.ts";
 import { ZERO_SPENT } from "../../core/budget.ts";
 import { fail, failInput, failTransition } from "../../core/errors.ts";
+import { isObject as isObj, optionalText } from "../../core/input.ts";
 import { raisePending } from "../../core/gates.ts";
 import { applyAction } from "../../core/methodology.ts";
 import { getItem } from "../../core/items/record.ts";
@@ -22,9 +23,6 @@ import { configOf } from "./config.ts";
 import { getPhase, itemsInPhase, lastToPhase, phasesOf, withPhases } from "./phases.ts";
 import { phaseRetrospective } from "./retro.ts";
 import { traceabilityMatrix } from "./traceability.ts";
-
-const isObj = (x: unknown): x is Record<string, unknown> =>
-  typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** input.phase as an existing phase. */
 export function wantPhase(state: WorkflowState, input: CeremonyInput, ceremony: string): Phase {
@@ -244,7 +242,7 @@ export function waterfallCeremonies(methodology: () => Methodology): Record<stri
         'changeControlBoard.decision must be "approve" or "reject"',
         "state the board's decision",
       );
-    const note = typeof input["note"] === "string" ? input["note"] : "";
+    const note = optionalText(input["note"], "changeControlBoard.note") ?? "";
     const approvers = configOf(state).changeControl.approvers;
     for (const q of approvers) {
       if (

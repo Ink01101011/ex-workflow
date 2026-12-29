@@ -212,6 +212,12 @@ export function investigationCeremonies(
           "provide competing falsifiable hypotheses or single-testable rationale",
           "set hypotheses to unique {id, claim, falsifiedBy} entries; supply singleHypothesisRationale when there is only one",
         );
+      const why = i.singleHypothesisRationale ?? undefined;
+      if (why !== undefined && typeof why !== "string")
+        bad(
+          "singleHypothesisRationale must be a text",
+          "explain the single hypothesis, or leave it out",
+        );
       return save(
         s,
         {
@@ -496,6 +502,9 @@ export function investigationCeremonies(
           "resolved conclusion needs a supported hypothesis",
           "set supportedHypothesis to a hypothesis supported by the latest valid round, or choose outcome inconclusive",
         );
+      const supported: unknown = c.supportedHypothesis ?? undefined;
+      if (supported !== undefined && typeof supported !== "string")
+        bad("supportedHypothesis must be a text", "name a hypothesis ID, or leave it out");
       return save(
         s,
         {
@@ -567,7 +576,12 @@ export function investigationCeremonies(
           );
         return n;
       }
-      const replayRefs = Array.isArray(i.replayRefs) ? i.replayRefs : [];
+      const replayRefs: unknown = i.replayRefs ?? [];
+      if (!Array.isArray(replayRefs) || !replayRefs.every(text))
+        bad(
+          "replayRefs must be a list of result IDs",
+          "set replayRefs to result IDs, or leave it out",
+        );
       if (
         conclusion.outcome === "resolved" &&
         (!refs(replayRefs) ||

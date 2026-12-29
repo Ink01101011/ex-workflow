@@ -399,3 +399,42 @@ test("approver-not-author counts every author of the phase's items, not only the
   assert.doesNotMatch(v[0]!.fix, /project-manager/);
   assert.deepEqual(r.check(s, ceremony("gateReview", "human", { phase: "requirements" })), []);
 });
+
+test("an edit cannot move an item to another phase through its parent", () => {
+  let s = base();
+  s = addItem(s, { id: "D0", title: "d0", phase: "design" }, "architect", T0);
+  s = addItem(s, { id: "F", title: "f", parent: "R1" }, "human", T0);
+  const edit = (id: string, patch: Record<string, unknown>) =>
+    rules["phase-sequential"]!.check(s, {
+      type: "item.edit",
+      by: "human",
+      payload: { id, patch },
+    });
+  const [left] = edit("F", { parent: "D0" });
+  assert.match(left!.message, /cannot move from phase "requirements" to "design"/);
+  // the same phase, and an item that names its phase itself
+  assert.deepEqual(edit("F", { parent: "R2" }), []);
+  assert.deepEqual(edit("R1", { parent: "D0" }), []);
+  // one that has no phase, such as a change-request, may get a parent
+  s = addItem(s, { id: "C", title: "c", type: "change-request" }, "human", T0);
+  assert.deepEqual(edit("C", { parent: "D0" }), []);
+  // to clear the phase is to leave it
+  assert.equal(edit("R1", { phase: undefined }).length, 1);
+  assert.match(edit("F", { phase: "design" })[0]!.message, /cannot move/);
+});
+
+test("an edit makes no change-request of other work, nor the reverse", () => {
+  let s = base();
+  const impactAnalysis = { summary: "s", reopen: ["requirements"], weight: 1 };
+  s = addItem(s, { id: "CR", title: "c", type: "change-request", impactAnalysis }, "human", T0);
+  const edit = (id: string, patch: Record<string, unknown>) =>
+    rules["change-needs-impact-analysis"]!.check(s, {
+      type: "item.edit",
+      by: "human",
+      payload: { id, patch },
+    });
+  assert.match(edit("R1", { type: "change-request", impactAnalysis })[0]!.message, /cannot become/);
+  assert.match(edit("CR", { type: "task" })[0]!.message, /cannot become/);
+  assert.deepEqual(edit("R1", { type: "bug" }), []);
+  assert.deepEqual(edit("CR", { type: "change-request", title: "c2" }), []);
+});

@@ -496,7 +496,8 @@ export interface LeaveExit {
 export interface Methodology<C = unknown, N extends string = MethodologyName> {
   name: N;
   vocabulary: Record<CoreTerm, string>;
-  validateConfig(config: unknown): C;
+  /** `stored`: the config that is being changed; a value it already holds must not stop the change. */
+  validateConfig(config: unknown, stored?: unknown): C;
   defaultStages(config: C): Stage[];
   defaultRoles(config: C): Role[];
   requiredCapabilities: Capability[];
