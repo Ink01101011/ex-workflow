@@ -175,7 +175,7 @@ export function editItem<N extends string>(
   if (patch.role !== undefined && patch.role !== item.role && atWork(item))
     failInput(
       `item "${id}" is in progress as "${item.role}"`,
-      "complete or release it, then change its role",
+      'complete it (verdict "partial" if unfinished) or call releaseItem, then change its role',
       { items: [id] },
     );
   const changed = (Object.keys(patch) as Array<keyof ItemPatch>).filter(

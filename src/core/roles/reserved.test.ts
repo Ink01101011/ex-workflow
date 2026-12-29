@@ -82,3 +82,25 @@ test("a stored role of that name finishes nothing either; its item can be releas
   s = editItem(s, "A", { role: deliverer().id }, "human", T0);
   assert.equal(next(retireRole(s, "human", "human", T0), m, { now: T0 }).briefs.length, 1);
 });
+
+test("a role is taken from an item in progress, and retired, as the refusals say", () => {
+  const { id } = deliverer();
+  let s = addItem(fresh(), { id: "A", title: "a", acceptance: ["x"] }, "human", T0);
+  s = m.ceremonies["replenishment"]!(s, { by: "human", now: T0, items: ["A"] }).state;
+  s = registerRole(next(s, m, { now: T0 }).state, { ...deliverer(), id: "other" }, "human", T0);
+  const says = (e: unknown) =>
+    e instanceof WorkflowError && /releaseItem/.test(e.fix) && /partial/.test(e.fix);
+  assert.throws(() => retireRole(s, id, "human", T0), says);
+  assert.throws(() => editItem(s, "A", { role: "other" }, "human", T0), says);
+  const handoff = { item: "A", role: id, produced: [], notes: "n", do_not: [], open_questions: [] };
+  const line = { item: "A", role: id, model: "m", tokensIn: 1, tokensOut: 0, durationMs: 1 };
+  const waits = [
+    releaseItem(s, m, { item: "A", by: "human", reason: "role retires" }, T0).state,
+    complete(s, m, { ...handoff, verdict: "partial" }, { ...line, startedAt: T0, endedAt: T0 }, T0)
+      .state,
+  ];
+  for (const w of waits) {
+    const free = retireRole(editItem(w, "A", { role: "other" }, "human", T0), id, "human", T0);
+    assert.equal(next(free, m, { now: T0 }).briefs[0]!.role.id, "other");
+  }
+});

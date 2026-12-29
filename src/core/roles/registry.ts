@@ -67,7 +67,7 @@ export function retireRole<N extends string>(
     fail(
       "role-has-open-items",
       `role "${roleId}" still holds ${open.length} open item(s)`,
-      `complete or reassign ${open.join(", ")} before retiring the role`,
+      `complete ${open.join(", ")}, or give each another role with editItem; end a run in progress first: verdict "partial" or releaseItem`,
       { items: open },
     );
   const roles = { ...state.roles };
