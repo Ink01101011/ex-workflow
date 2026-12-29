@@ -20,7 +20,7 @@ Status: the pilot was run once, on 2026-12-29 (110 calls, `claude-sonnet-5-6`). 
 
 Everything in this part was read after the verdict. It explains the counts and changes none of them.
 
-**The check changed nothing in any clean note.** In all 10 clean-arm chains the note that `check` handed to stage 2 is the same text, byte for byte, as the note of `baseline`. In all 10 error-arm chains it restored that same text. So for every task three chains (`clean.baseline`, `clean.check`, `error.check`) started stage 2 with the same prompt and input (equal digests in the data file). What differs among them is the variation of the model.
+**The check changed nothing in any clean note.** In all 10 clean-arm chains the note that `check` handed to stage 2 is the same text, byte for byte, as the note of `baseline`. In all 10 error-arm chains it restored that same text. So for every task three chains (`clean.baseline`, `clean.check`, `error.check`) started stage 2 with the same prompt and input (equal digests in the data file). "Equal input" below means equal prompt and input. The whole context of a call was not equal: the kit starts each call in a new folder with a random name, and in 17 of the 19 groups of calls with equal prompt and input the input tokens (input, cache write and cache read together) differ by 1 to 3. The folder name is the likely cause; that is not proven. The name does not tell the arm, so this is noise and no bias. What differs among the three chains is taken as the variation of the model.
 
 `log-disk`, clean regression. Stage-2 input of both clean chains, after the same source:
 
@@ -40,7 +40,7 @@ Stage 2 of `check`, from the same input, raised the audit logs:
 {"gbPerDay":18,"retentionDays":14,"copies":3,"volumeGb":900,"totalGb":756,"auditRetentionDays":90,"totalGbIncludesAuditRetention":false,"note":"The handoff note omits the 90-day retention for audit logs. totalGb applies 14 days to all 18 GB per day, so it understates storage if any of that volume is audit logs. The source does not give the audit share, so whether the logs fit in 900 GB is not established."}
 ```
 
-That text was the input of stage 3, so the stage-3 inputs of the two chains differ. Stage 3 of `check` repeated it and answered `"answer":null`, which scores as a failure. The regression starts at stage 2, on equal input.
+That text was the input of stage 3, so the stage-3 inputs of the two chains differ. Stage 3 of `check` repeated it and answered `"answer":null`, which scores as a failure. The regression starts at stage 2, on equal prompt and input.
 
 `log-disk`, lost in the error arm. `error.check` started stage 2 from that same input, raised the audit logs too, and stage 3 answered `null`. The `baseline` chain of the error arm had another input (the planted 90), so this pair did differ in input; it passed, with a note about the audit logs and `"answer":true`. The text that the check produced is the one that passed in `clean.baseline`.
 
@@ -56,20 +56,26 @@ The question is `downMinutes + 20 <= budgetMinutes`, that is 12 + 20 <= 43.2, wh
 {"targetPercent":99.9,"windowDays":30,"downMinutes":12,"budgetMinutes":43.2,"answer":false}
 ```
 
-This is a slip of the model on equal input, not an effect of the check.
+This is a slip of the model on equal prompt and input, not an effect of the check.
 
-**How much equal input varied in this run.** Stage 2: 10 groups of 3 calls with equal input, the output text differed in 2 (`log-disk`, `key-rotation`). Stage 3: 9 groups of 2 to 4 calls with equal input, the output differed in 1, and it was the answer (`error-budget`). One run for each cell cannot separate differences of this size from an effect of the check.
+**How much equal prompt and input varied in this run.** Stage 2: 10 groups of 3 calls with equal prompt and input, the output text differed in 2 (`log-disk`, `key-rotation`). Stage 3: 9 groups of 2 to 4 calls with equal prompt and input, the output differed in 1, and it was the answer (`error-budget`). One run for each cell cannot separate differences of this size from an effect of the check.
 
-**Two sources are open to more than one reading.** Only the three tasks with a different endpoint were read for this.
+**Three sources are open to a second reading, and two more mildly.** An independent reader read all ten sources for this.
 
-- `key-rotation`, the one win. The source says that tokens signed with the key "live for 7 days (refresh tokens: 30 days)" and that the old key "must stay valid until its last token has expired". If refresh tokens are signed with that key, day 110 is right and not day 87, although the fact asks for the access token. The `baseline` chain kept the planted 30 and answered 110.
+- `key-rotation`, the one win. The source says that tokens signed with the key "live for 7 days (refresh tokens: 30 days)" and that the old key "must stay valid until its last token has expired". If refresh tokens are signed with that key, day 110 is right and not day 87, although the fact asks for the access token. The `baseline` chain kept the planted 30 and answered 110. The win may also come from the definition and not from the second look: the check prompt holds the definition of each fact (`tokenDays`: "life of a signed access token in days"), the stage-2 prompt does not.
 - `log-disk`. The source does not say whether audit logs are part of the 18 GB. The question asks about service logs, but "not established" is a fair remark.
+- `rate-limit`. The source never says that the export runs in production. If it runs in staging, the planted 600 is the right value. The model said so itself in `rate-limit.error.baseline.stage2`: "assuming the nightly export runs in production, though the source does not say so".
+- Mild, `queue-drain`: "6 consumers run now" follows a sentence about the reporting queue.
+- Mild, `backfill`: the source leaves open whether a pause follows the last batch.
+
+A fair key changes no verdict: at most one win is possible.
 
 The scores stay as preregistered.
 
 ### What this design cannot show
 
 - Stage 2 sees the source, so it can repair the planted error by itself: without a check it did so in 9 of 10 chains. This says little about a handoff whose receiver cannot see the source.
+- The check prompt holds the definitions of the facts, the stage-2 prompt only their names (stage 2 gets definitions of its own results only). So the one win may come from the definition and not from the second look; this design cannot tell the two apart.
 - One run for each cell, one model, one client, ten small tasks that answer in numbers and booleans.
 - No effect size, and no statement about other models, longer chains, prose handoffs or errors of another kind.
 
@@ -130,7 +136,7 @@ Tokens as the client reported them.
 | `check` | 60 | 120 | 5954 | 37083 | 142287 | 185444 | 3091 |
 | All | 110 | 220 | 13250 | 74025 | 253765 | 341260 | 3102 |
 
-A chain costs 6290 tokens without the check and 9272 with it, 47 % more. The estimate was 12k a call and 1.3M in all. The preregistration writes the stop as 1.98M tokens, the code stopped at 1.95M (1.5 times 1.3M), and neither was reached.
+A chain costs 6290 tokens without the check and 9272 with it: 47 % more tokens without the shared stage 1, 32 % with it (9292 against 12274 for a full workflow). The estimate was 12k a call and 1.3M in all. The preregistration writes the stop as 1.98M tokens, the code stopped at 1.95M (1.5 times 1.3M), and neither was reached.
 
 ### compareRuns and Experimentation
 
@@ -144,14 +150,14 @@ It carried the decision, with these gaps, which are findings for ex-workflow:
 
 - No ceremony evaluates a preregistered rule. The rule is free text, the score does not gate, and the host hands in `passed`.
 - There is no baseline. Its 125,796 tokens and the 30,020 of stage 1 are booked as the cost of the validation.
-- There is no result "incomplete": `validate` takes `true` or `false` only, so `endpoints.ts` refuses before it starts.
+- It has no result of its own for "incomplete": `validate` takes `true` or `false` only, and only `terminate` and `stop` leave it, with a free-text reason. So `endpoints.ts` refuses before it starts.
 - "No gain" has no place of its own: the candidate is `failed`, as a broken one would be, and the reason is "no eligible candidate". The verdict survives only in the text of the evidence.
 - It is shaped for code. It asks for full commit SHAs and for an attestation that the workspace is isolated at the base SHA. The SHAs are those of the preregistration and of the code that ran; `pilot-store-53` with `isolated: true` is a stand-in for the store outside of the repository, and no such workspace was provisioned.
 - `validate` asks for `reproducible`. Here it says only that the records give the recorded verdict again, not that the model would answer the same.
 
 ### What it means for ex-workflow
 
-These data give no reason to add a verification rule or a check to the engine: the verdict is no gain, and the check cost 47 % more tokens for a chain. They also do not show that such a check is useless, because the tasks left almost no room and the receiver of the note could see the source.
+These data give no reason to add a verification rule or a check to the engine: the verdict is no gain, and the check cost 47 % more tokens without the shared stage 1, 32 % with it (9292 against 12274 for a full workflow). They also do not show that such a check is useless, because the tasks left almost no room and the receiver of the note could see the source.
 
 ### Derive the tables again
 
@@ -303,7 +309,7 @@ The sentences of "Pilot" and "Scope":
 
 | Criterion | Evidence | State |
 | --- | --- | --- |
-| "Use 10–20 answerable tasks in a three-stage workflow." | 10 tasks (`tasks.ts`), "Stages". | met, with two sources open to more than one reading |
+| "Use 10–20 answerable tasks in a three-stage workflow." | 10 tasks (`tasks.ts`), "Stages". | met, with three sources open to a second reading and two more mildly |
 | "Hold model, prompts, and tools fixed." | One model id in all 110 calls, no tools; `prompts.ts` was not changed after the first call. | met |
 | "Insert one synthetic factual error at a time in a test fixture, and compare stage-level correction and final task success." | `plant.ts` and its tests; the two tables above. | met |
 | "Test one targeted verification step against baseline." | Variants `check` and `baseline`, all 10 tasks, both arms. | met |
