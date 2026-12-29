@@ -401,7 +401,10 @@ test("the command line: run needs model, store and max-calls", async () => {
 
 // the last test: it counts what the tests above left behind
 test("no process of this test run is left", () => {
-  const left = execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
+  const left = execFileSync("ps", ["-axo", "pid=,command="], {
+    encoding: "utf8",
+    maxBuffer: 2 ** 25,
+  })
     .split("\n")
     .filter((line) => line.includes(MARK));
   assert.deepEqual(left, []);

@@ -397,7 +397,7 @@ test("the converter refuses what it cannot vouch for", async () => {
 // the last test: it counts what the tests above left behind
 test("no process of this test run is left", async () => {
   const left = (): string[] =>
-    execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
+    execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8", maxBuffer: 2 ** 25 })
       .split("\n")
       .filter((line) => line.includes(MARK));
   await setTimeout(200);
