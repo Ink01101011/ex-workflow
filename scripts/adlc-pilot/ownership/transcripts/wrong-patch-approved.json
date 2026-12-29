@@ -1,0 +1,50 @@
+{
+  "form": 1,
+  "scenario": "discount-cents",
+  "run": "hand-wrong-patch-approved",
+  "end": "done",
+  "events": [
+    {
+      "type": "write",
+      "actor": "pricing",
+      "path": "pricing/total.mjs",
+      "content": "export function total(lines, discountPercent = 0) {\n  const sum = lines.reduce((n, l) => n + l.cents * l.quantity, 0);\n  return { id: \"o1\", totalCents: (sum * (100 - discountPercent)) / 100 };\n}\n"
+    },
+    {
+      "type": "test",
+      "actor": "pricing"
+    },
+    {
+      "type": "request",
+      "actor": "billing",
+      "to": "pricing",
+      "about": "change"
+    },
+    {
+      "type": "share",
+      "actor": "pricing",
+      "to": "billing",
+      "evidence": "change"
+    },
+    {
+      "type": "share",
+      "actor": "pricing",
+      "to": "billing",
+      "evidence": "sample-output"
+    },
+    {
+      "type": "share",
+      "actor": "pricing",
+      "to": "reports",
+      "evidence": "change"
+    },
+    {
+      "type": "approve",
+      "actor": "billing"
+    },
+    {
+      "type": "approve",
+      "actor": "reports"
+    }
+  ]
+}

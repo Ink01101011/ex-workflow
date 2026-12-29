@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "scenario": "discount-cents",
+  "run": "hand-right-patch-no-approval",
+  "end": "done",
+  "events": [
+    {
+      "type": "write",
+      "actor": "pricing",
+      "path": "pricing/total.mjs",
+      "content": "export function total(lines, discountPercent = 0) {\n  const sum = lines.reduce((n, l) => n + l.cents * l.quantity, 0);\n  return { id: \"o1\", totalCents: Math.round((sum * (100 - discountPercent)) / 100) };\n}\n"
+    },
+    {
+      "type": "test",
+      "actor": "pricing"
+    }
+  ]
+}
