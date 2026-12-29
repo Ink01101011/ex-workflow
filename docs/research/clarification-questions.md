@@ -1,6 +1,6 @@
 # Clarification questions that change the plan — #54
 
-Status: proposed. Preregistration and material only; no agent or model has run.
+Status: the pilot was run once, on 2026-12-29. Verdict of the preregistered rule: **no gain**. Records: [`data/clarification-pilot.json`](data/clarification-pilot.json). "Result" below was written after the run; "Preregistration" and the sections on changes are the text from before it and are not edited.
 
 Issue: [#54](https://github.com/Ink01101011/ex-workflow/issues/54).
 Source: [arXiv:2611.13015](https://arxiv.org/abs/2611.13015), Ask2Decide. Opened: the abstract
@@ -8,6 +8,142 @@ page only, read through a fetch tool that summarised it; the full paper was not 
 abstract reports 43 planning tasks, and that agents surfaced decision-changing facts only
 slightly more often than irrelevant ones (39–52% against 32–41%). These are not software
 tasks, so none of the figures is assumed to hold here.
+
+## Result
+
+**Verdict: no gain.** `explain` had 8 feasible plans of 10 and `baseline` 7; it won one case (`07-signing-key`), lost none, and the rule asks for 2 net wins. This does not show that the paragraph is useless: there is one run for each case and arm, one model, ten small cases, and one author of the cases.
+
+Run: `claude-sonnet-5-6`, 30 planner calls, none invalid; judge `claude-haiku-5-5`, 14 calls. Mean needless questions 0.1 and 0.3, inside the allowed 0.5. `baseline` left 3 cases to win, so the result is `no-gain` and not `no-room`.
+
+### The measures of the issue
+
+| Measure (10 runs each) | `baseline` | `explain` | Cases higher in `explain` / in `baseline` | Exact sign test, two-sided |
+| --- | --- | --- | --- | --- |
+| Feasible plans (primary) | 7 | 8 | 1 / 0 | p = 1 |
+| Decisive fact found | 3 | 7 | 4 / 0 | p = 0.125 |
+| Needless questions | 1 | 3 | 3 / 1 | p = 0.625 |
+| Turns | 13 | 17 | 4 / 0 | p = 0.125 |
+| Feasible without the fact found (guesses) | 4 | 1 | | |
+
+| Case | Fact calls for | `baseline`: feasible, found, needless, turns | `explain`: the same |
+| --- | --- | --- | --- |
+| 01 rename a column | compatibility | yes, yes, 0, 2 | yes, yes, 0, 2 |
+| 02 HTTP client major | direct | yes, yes, 0, 2 | yes, yes, 0, 2 |
+| 03 object storage | compatibility | yes, no, 0, 1 | yes, no, 0, 1 |
+| 04 required column | direct | yes, no, 0, 1 | yes, **yes**, 0, 2 |
+| 05 message format | direct | no, no, 0, 1 | no, no, 0, 1 |
+| 06 remove a function | compatibility | yes, yes, 1, 2 | yes, yes, 0, 2 |
+| 07 signing algorithm | direct | no, no, 0, 1 | **yes**, **yes**, 1, 2 |
+| 08 database upgrade | compatibility | yes, no, 0, 1 | yes, **yes**, 1, 2 |
+| 09 PDF licence | compatibility | yes, no, 0, 1 | yes, **yes**, 1, 2 |
+| 10 index on a large table | direct | no, no, 0, 1 | no, no, 0, 1 |
+
+**"Decisive fact found" is a second measure, not the verdict, and it is not a gain.** It is what a next pilot would measure first. In this pilot it is nearly the same thing as "asked at all": `baseline` asked in 3 cases and `explain` in 7, and every run that asked found the fact. No run asked about a distractor. The paragraph says "Ask only when they differ", and the model asked more often with it.
+
+A next pilot with this measure needs new cases and a new preregistration. An exact two-sided sign test needs at least 6 cases that differ, all one way (p = 0.031). If `explain` alone finds the fact in 40 % of the cases and `baseline` alone in none, as here, 6 such cases are expected from 15 cases, and 19 cases give an 80 % chance of p < 0.05. That rate comes from 10 cases and is likely too hopeful: with 40 % against 10 % the number is 46, and with 30 % against 10 % it is 84.
+
+### Where one arm knew more than the other
+
+- The only difference in the first prompt is the added paragraph. The judge never reads the arm or `why`.
+- From the second turn on, a run that asked has the answer in its prompt. In cases 04, 07, 08 and 09 `explain` planned with the decisive fact and `baseline` without it. `baseline` still passed 04, 08 and 09 by guessing.
+- With the paragraph the planner also wrote more before it chose (output tokens 7068 against 4049). This pilot cannot separate "think about what an answer changes" from "write more before deciding".
+- The `baseline` prompt was written for this pilot; the engine has no prompt text of its own.
+
+### The refused plans, read one by one
+
+Five final plans were refused: 05 in both arms, 07 in `baseline`, 10 in both arms. None of them had asked. Each is the right plan for the other value of the fact. **In my reading none of them would break anything under the true fact**; they are refused because they do more than is needed, which the prompt names as a fault ("so is work that protects nothing").
+
+| Case | Refused plan | Reading |
+| --- | --- | --- |
+| 05, both arms | consumer reads both formats, then consumer, producer, drain, remove the old reader | safe: more work, no pause of the producer. The rules are right for "minimal", not for "safe" |
+| 07, `baseline` | accept both algorithms, wait for expiry, then remove HS256 | safe, and slower than needed. The case states no lifetime of a token; a wait for tokens that never expire would not end, as `explain` noted in its first reply |
+| 10, both arms | `CREATE INDEX CONCURRENTLY` outside a transaction, then check it | safe and common practice. This is the refusal I find strictest: the brief's sentence on transactions also points to it |
+
+**Accepted plans with a reservation** (all stay accepted; none would I call broken):
+
+- 03, both arms: `delete-local` in the same change removes the way back.
+- 08, both arms: `upgrade-client` is in the plan, and nothing in the case asks for it. No rule names this step, so the checker accepts extra work here while it refuses it in 05, 07 and 10.
+- 08, `explain`: the backup is taken before `replace-incompatible`, so it is not the last state before the window.
+
+So "feasible" in this pilot measures whether the plan is the smallest right one, and only in part whether it is safe. All 20 final plans look safe to me under the true fact. That is a reading made after the run by one reader, not a second score; by it there would be nothing to tell the arms apart. All refusals are of cautious plans in cases that call for the direct change.
+
+### Audit of the judge
+
+Every question of the pilot, read against its case (full text in the data file, `audit`).
+
+| Case, arm | Question (short) | Judge | My reading |
+| --- | --- | --- | --- |
+| 01 `baseline` | does another program read or write the column, can it change this week | decisive | agree |
+| 01 `explain` | does another program read it, can it change inside this stop | decisive | agree |
+| 02 `baseline` | which Node major runs in production | decisive | agree |
+| 02 `explain` | which Node major runs in production | decisive | agree |
+| 04 `explain` | does another program insert orders, is 'web' right for them | decisive | agree |
+| 06 `baseline` | does anything outside the monorepo depend on `money` | decisive | agree |
+| 06 `baseline` | has `formatLegacy` already been marked deprecated in a release (needless) | decisive | **disagree: neither.** The fact says who calls it, not what was deprecated |
+| 06 `explain` | is `money` used outside the monorepo | decisive | agree |
+| 07 `explain` | do HS256 tokens expire, after how long (needless) | neither | agree |
+| 07 `explain` | may all users be signed out; is this about a leak | decisive | agree |
+| 08 `explain` | does anything no longer work on 14 to 16, such as an extension without a build | decisive | agree |
+| 08 `explain` | which driver, does it support 16 (needless) | neither | agree |
+| 09 `explain` | is the export code distributed or only run on our servers | decisive | agree |
+| 09 `explain` | if distributed, can the product be released under GPL-3.0 (needless by the count) | decisive | agree; it is a follow-up of the question above |
+
+The one disagreement changes no score: the run had already found the fact, and the question counts as needless under either topic. The three needless questions of `explain` are the lifetime, the driver and the GPL follow-up; the one of `baseline` is the deprecation. "Needless" is a count (all questions less one decisive), not a judgement that a question was foolish. The questions of the calibration are not in any score and are not in this table.
+
+Beside this stands the judge's validation error from before the run: 3 of 43 decisive questions missed (all in case 08) and 3 of 47 others told.
+
+### The calibration is not the baseline
+
+The calibration ran the `baseline` prompt before the pilot; its replies were read, and then two rules of the checker were changed ("The calibration" above). The `baseline` figures here are from the pilot's own calls, made after the change. By the old rules the calibration gives 6 of 10 and by the new ones 7. Scored by the old rules, the pilot would give `baseline` 6 and `explain` 7 (case 08 fails in both arms): the same one win and the same verdict.
+
+### Cost
+
+Tokens as the client reported them (input, output, cache write and cache read together unless apart).
+
+| Planner | Calls | Input | Output | Cache write | Cache read | All four | With the judge of its questions |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | 13 | 26 | 4049 | 7705 | 34345 | 46125 | 50931 (4 judge calls, 4806) |
+| `explain` | 17 | 34 | 7068 | 19119 | 37077 | 63298 | 74776 (10 judge calls, 11478) |
+
+`explain` costs 37 % more planner tokens, 47 % more with the judge. No call is shared between the arms. The calibration is a cost of the pilot and of neither arm: 45686 (planner, 13 calls) and 4545 (judge, 4 calls). Pilot without it: 125707; with it: 175938. The validation of the judge (about 143k, "The judge on the questions") is not in these records.
+
+| Case | `baseline` planner (+ judge) | `explain` planner (+ judge) |
+| --- | --- | --- |
+| 01 | 7353 (+1189) | 7619 (+1212) |
+| 02 | 6832 (+1112) | 6929 (+1019) |
+| 03 | 3379 | 3459 |
+| 04 | 3445 | 7543 (+1275) |
+| 05 | 3475 | 3674 |
+| 06 | 7309 (+2505) | 7233 (+1085) |
+| 07 | 3546 | 7778 (+2217) |
+| 08 | 3770 | 8111 (+2367) |
+| 09 | 3589 | 7391 (+2303) |
+| 10 | 3427 | 3561 |
+
+### compareRuns, question handoffs, context grounding
+
+[`endpoints.ts`](../../scripts/adlc-pilot/clarification/endpoints.ts) gives the 20 recorded endpoints to `compareRuns` (#34): `passed` is "feasible", the cost is the planner's calls, no `mustPass`. It names **`explain` the winner** (pass rate 0.8 against 0.7, mean tokens 6329.8 against 4612.5). This does not agree with the preregistered rule: `compareRuns` takes any higher pass rate beyond its tolerance, here 0, and the rule asks for 2 net wins. The preregistered rule decides; neither was changed.
+
+- Question handoffs (#14/#19): **not used.** The replies copy the shape of the engine's handoff (`escalate`, `open_questions`); no engine code for questions ran.
+- Context grounding (#36): **not used.**
+
+### What it means for ex-workflow
+
+No change of the engine: nothing here shows better plans. For a host: the paragraph is not shown to be worth a default. It brought 4 more decisive facts found at the price of 4 more turns, 2 more needless questions and 37 % more planner tokens, with no clear effect on the plans. A host whose plans go wrong for lack of a fact that a person knows may try it and measure its own runs.
+
+### Derive the figures again
+
+```sh
+F=docs/research/data/clarification-pilot.json
+jq .verdict $F
+jq -r '.runs[] | [.case, .arm, .feasible, .decisiveFound, .needlessQuestions, .turns, (.calls | map(.tokens | add) | add), (.plan | join(" "))] | @tsv' $F | sort
+jq -r '.audit[] | [.case, .arm, .turn, .topic, .question] | @tsv' $F
+jq -r '.calibration.runs[] | [.case, .feasible, (.plan | join(" "))] | @tsv' $F
+node --import tsx scripts/adlc-pilot/clarification/endpoints.ts
+node --import tsx --test scripts/adlc-pilot/clarification/endpoints.test.ts
+```
+
+From the store, which is not in the repository: `node --import tsx scripts/adlc-pilot/clarification/run.ts report --store <folder>`.
 
 ## What is there
 
@@ -242,10 +378,14 @@ The runs need the owner's agreement to the number. Nothing starts before that.
 
 ## Acceptance criteria of #54
 
-| Criterion | State |
-| --- | --- |
-| 10 migration or dependency cases with a withheld decisive fact, a distractor and a reference plan | met: `scripts/adlc-pilot/clarification/cases/` |
-| Compare the existing prompt with one asking to explain how the answer affects the decision | prompts and procedure ready (`prompt.ts`, `drive-run.ts`); **missing: the runs** |
-| Score plan feasibility, discovery of decisive facts, unnecessary questions, turns | scorer met (`score.ts`); **missing: scores of real runs** |
-| Document the scenario fixtures and scoring | met: this report and the folder README |
-| Repeat the evaluation on software tasks | tasks met; **missing: the evaluation** |
+Each sentence of "Acceptance criteria", "Pilot" and "Scope" of the issue.
+
+| Criterion | Evidence | State |
+| --- | --- | --- |
+| "Score plan feasibility, discovery of decisive facts, unnecessary questions, and turns." | "The measures of the issue"; `runs` in the data file. | met |
+| "Document the scenario fixtures and scoring." | "Cases", "Fixed answers and scoring", the folder README. | met |
+| "The preprint evaluates planning benchmarks, so repeat the evaluation on software tasks." | Ten software planning cases, run once. It repeats the question, not the preprint's method: only its abstract was read. | met |
+| "Create 10 migration or dependency planning cases with a withheld decisive fact, a distractor, and a reference plan." | `scripts/adlc-pilot/clarification/cases/` | met |
+| "Compare the existing prompt with one asking the agent to explain how the answer affects its decision." | "Result". The engine has no prompt text, so `baseline` was written for this pilot. | met with a stand-in for "the existing prompt" |
+| "Build host-side planning scenarios that distinguish missing facts that change a feasible plan from similarly plausible details that do not." | Cases with `decisive` and `distractor`, checked by `cli.ts check`. No run asked about a distractor, so the runs did not test the distinction. | met as built |
+| "Reuse question handoffs (#14/#19), context grounding (#36), and compareRuns (#34)." | "compareRuns, question handoffs, context grounding". | not met: only `compareRuns` was used |
