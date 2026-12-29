@@ -107,6 +107,24 @@ test("a run that did not ask never waits, and one that does is red", () => {
 
 // context grounding (#36)
 
+test("a brief without its grounding context, or with a claim short, is red", () => {
+  const out = replay(data, asking);
+  const [first, second] = out.briefs;
+  const { context, ...bare } = second!;
+  const short = { ...context!, assumptions: context!.assumptions.slice(0, -1) };
+  for (const brief of [bare, { ...second!, context: short }]) {
+    const found = replayFaults(data, asking, { ...out, briefs: [first!, brief] });
+    assert.deepEqual(found, ["turn 2: the brief does not carry its grounding context"]);
+  }
+});
+
+test("a state whose work stage has no grounding gate is red", () => {
+  const out = replay(data, silent);
+  const stages = out.state.stages.map((s) => ({ ...s, entryPolicy: [] }));
+  const found = replayFaults(data, silent, { ...out, state: { ...out.state, stages } });
+  assert.deepEqual(found, ["the stage work has no grounding gate"]);
+});
+
 const T = "2026-12-29T00:00:00.000Z";
 const open = (entry: string) => {
   const m = withContextGrounding(drive(), { entry: [entry] });

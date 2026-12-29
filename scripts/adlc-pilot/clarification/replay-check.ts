@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { digestText } from "../kit/digest.ts";
+import { answerFor, type Topic } from "./answer.ts";
 import { DATA } from "./endpoints.ts";
 import { loadCases } from "./load.ts";
 import { buildPrompt, type Arm } from "./prompt.ts";
@@ -16,6 +17,15 @@ function promptFrom(run: Recorded["runs"][number], brief: Replayed["briefs"][num
   const answers = brief.upstream.map((u) => u.notes);
   const first = buildPrompt(one, run.arm as Arm, [], at);
   return answers.length === 0 ? first : `${first}\n\nAnswered so far:\n${answers.join("\n")}`;
+}
+
+/** The claims a grounded brief carries: the brief of the case, then the answers so far. */
+function claimsAt(data: Recorded, run: Recorded["runs"][number], turn: number): string[] {
+  const one = loadCases().find((c) => c.id === run.case)!;
+  const before = data.audit.filter(
+    (a) => a.case === run.case && a.arm === run.arm && a.turn < turn,
+  );
+  return [one.brief, ...before.map((a) => answerFor(one, a.topic as Topic).answer)];
 }
 
 /** What differs between the engine's run and the records; none means they agree. */
@@ -42,7 +52,13 @@ export function replayFaults(
     faults.push(`question items: ${items.length}, turns that asked: ${askingTurns}`);
   if (held.length !== askingTurns || held.some((why) => why !== "dependency"))
     faults.push(`the unit was not held for its answer: ${held.join(", ") || "never"}`);
+  const work = state.stages.find((s) => s.id === "work");
+  if (!work?.entryPolicy.some((p) => p.kind === "custom" && p.id === "context-grounded"))
+    faults.push("the stage work has no grounding gate");
   for (const [i, brief] of briefs.entries()) {
+    const claims = brief.context?.assumptions.map((a) => a.claim);
+    if (JSON.stringify(claims) !== JSON.stringify(claimsAt(data, run, i + 1)))
+      faults.push(`turn ${i + 1}: the brief does not carry its grounding context`);
     if (digestText(promptFrom(run, brief, i + 1)) !== run.calls[i]?.digests.prompt)
       faults.push(`turn ${i + 1}: the brief does not give what the model read`);
   }
