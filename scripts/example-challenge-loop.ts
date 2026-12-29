@@ -361,7 +361,7 @@ class Host {
         this.keep({ trace, rule: rule.id, foundOn: commit, at: this.candidates });
         return say("returned", "search", `${rule.id}: ${show(trace)}`);
       }
-      // the seed of the sample is private; the coder is told only that it failed
+      // the coder is told only that it failed; the seed is fixed here, see the last LIMIT lines
       const sample = draw(this.setting.seed + 500_000 + this.candidates, AUDIT, OPS, new Set());
       return sample.some((t) => judge(candidate, t, this.oracle.rules))
         ? say("returned", "audit", "the audit failed")
@@ -1048,4 +1048,10 @@ console.log(
   "LIMIT: the digest is over the text of the functions: enough for an example, not for a",
 );
 console.log("  value read from outside them, or for the runtime");
+console.log(
+  "LIMIT: the seed is pinned, so whoever reads the binding knows the audit before the commit.",
+);
+console.log(
+  "  A real host draws it after the commit is recorded, by a rule that it cannot choose from",
+);
 console.log("LIMIT: no model ran, so no limit on tokens or time is shown");
