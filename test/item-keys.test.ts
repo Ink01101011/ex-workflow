@@ -212,6 +212,36 @@ test("a split puts its items into the backlog, whatever they say", () => {
   }
 });
 
+// the item was dropped, and its question then ended `done` with an answer alone
+test("work is not split into a question, and is split into other work as before", () => {
+  const s = addItem(backlog(), { id: "Q", type: "question", title: "q" }, PO, NOW);
+  const split = (from: string, into: object[]) =>
+    ceremony("refine", s, { split: [{ from, into }] });
+  const asks = { id: "A2", title: "a2", type: "question" };
+  const refused = (e: unknown) =>
+    e instanceof WorkflowError &&
+    e.code === "invalid-input" &&
+    /"A2" is split off and cannot be a question/.test(e.message);
+  assert.throws(split("A", [asks]), refused);
+  assert.throws(split("A", [{ id: "A1", title: "a1" }, asks]), refused);
+  assert.throws(split("Q", [asks]), refused);
+  const after = split("A", [
+    { id: "A1", title: "a1" },
+    { id: "A2", title: "a2", type: "bug" },
+  ])().state;
+  assert.deepEqual(
+    ["A", "A1", "A2"].map((id) => [getItem(after, id).type, getItem(after, id).status]),
+    [
+      ["task", "dropped"],
+      ["task", "todo"],
+      ["bug", "todo"],
+    ],
+  );
+  // a question that is added by itself is still a use
+  const own = { id: "A3", title: "a3", type: "question" } as const;
+  assert.equal(getItem(addItem(after, own, PO, NOW), "A3").type, "question");
+});
+
 test("a field that every item has cannot be cleared with undefined", () => {
   const cleared = {
     type: undefined,
