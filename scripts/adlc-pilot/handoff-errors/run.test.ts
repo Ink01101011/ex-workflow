@@ -342,6 +342,14 @@ test("a start that the kit refuses leaves no mark", async () => {
   assert.equal((await run({ ...o, timeoutMs: 20_000 })).started, 1);
 });
 
+test("the file is a command line", () => {
+  const script = fileURLToPath(new URL("run.ts", import.meta.url));
+  const out = execFileSync(process.execPath, ["--import", "tsx", script, "plan"], {
+    encoding: "utf8",
+  });
+  assert.equal(JSON.parse(out).calls.length, 110);
+});
+
 test("plan prints the calls and the approved numbers and starts nothing", () => {
   const p = plan();
   assert.equal(p.calls.length, 110);
