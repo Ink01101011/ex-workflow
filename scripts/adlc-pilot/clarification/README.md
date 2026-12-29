@@ -27,6 +27,8 @@ names the topic of each question in them.
 | `judge-prompt.ts`, `judge.ts` | the judge that names the topic of a question: its text and its calls |
 | `paid.ts`, `calibrate.ts` | the stores and the budgets; the room check before the pilot |
 | `validate-judge.ts` | counts the judge on labelled questions (`held-out.json`, `forms-r54c.json`) |
+| `replay.ts`, `replay-grounding.ts` | the recorded runs through the engine's question handoffs and context grounding, made after the pilot |
+| `replay-check.ts` | `replayFaults(data, run, replayed)`: the engine's state against the records; as a command, all 20 runs |
 
 A case is rejected when one plan could be right under both values of the decisive fact, when
 the reference plan is not feasible, when the other plan is, when the brief contains the
