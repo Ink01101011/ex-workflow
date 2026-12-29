@@ -1771,4 +1771,8 @@ Found while the integrated runtime was reviewed (#62). The types of TypeScript n
 | `priority`, `deadline` | Order | Open: order only |
 | `affects`, `traces`, `tags`, `title`, `description` | Briefs, reports and the trace matrix | Open: `traces` is how `requirement-traced` is meant to be met |
 
-The rows marked open pass no gate and finish no work by themselves. They are left as they are in this release. A new item is outside this table: it may be a question from the start, also as a split item, and in scrum it then needs `plan` or `commit` like other work. A program that calls `addItem` itself may name a stage and an iteration.
+The rows marked open pass no gate and finish no work by themselves. They are left as they are in this release. A new item is outside this table. A program that calls `addItem` itself may name a stage and an iteration.
+
+**A new item of type `question`.** A split drops the item and puts the new ones in its place, so a split item cannot be a question: the work would be done with an answer alone. This holds for the split of a question too; add the questions by themselves. The other ways add an item and take none away, so each planned item still needs its own evidence: a follow-up, `feedback` of the sprint review, a `backlog` change of `retro`, a unit of `drive` or of an import. They stay as they are; `drive` refuses a follow-up of this type since 1.5.1.
+
+**Taking a role from an item in progress.** End the run, with the verdict `partial` or with `releaseItem`, then edit the role; the old role can then be retired. This works in every methodology but experimentation, where the author of a candidate is frozen: there `terminate` ends the run, and the role is free.
