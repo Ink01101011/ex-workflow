@@ -80,7 +80,7 @@ export function addItem<N extends string>(
   assertId(input.id, "item id");
   if (typeof input.title !== "string")
     failInput(`item "${input.id}".title must be a text`, "give the item a title");
-  assertItemFields(input.id, input);
+  assertItemFields(input.id, input, true);
   if (Object.hasOwn(state.items, input.id))
     fail(
       "duplicate-item",
