@@ -61,12 +61,18 @@ function eventKinds(): string[] {
               : isExperimentation && name === "reduce"
                 ? node.arguments[0]
                 : undefined;
-        if (argument && ts.isStringLiteral(argument))
-          kinds.add(
-            name === "appendEvent"
-              ? argument.text
-              : `${isInvestigation ? "investigation" : "experimentation"}.${argument.text}`,
-          );
+        // `decide` writes one of two kinds with one call
+        const either =
+          argument && ts.isConditionalExpression(argument)
+            ? [argument.whenTrue, argument.whenFalse]
+            : [argument];
+        for (const kind of either)
+          if (kind && ts.isStringLiteral(kind))
+            kinds.add(
+              name === "appendEvent"
+                ? kind.text
+                : `${isInvestigation ? "investigation" : "experimentation"}.${kind.text}`,
+            );
       }
       // closed() forwards its typed outcome into save(), including a dynamic conclusion outcome.
       if (isInvestigation && ts.isFunctionDeclaration(node) && node.name?.text === "closed") {

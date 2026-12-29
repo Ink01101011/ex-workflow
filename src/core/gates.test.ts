@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendEvent, createState } from "./state.ts";
 import { addEvidence } from "./items/evidence.ts";
+import { clearBlocker, raiseBlocker } from "./items/blockers.ts";
 import { addItem, getItem } from "./items/record.ts";
 import { moveItem } from "./items/move.ts";
 import { authorOf } from "./authors.ts";
@@ -117,6 +118,34 @@ test("human gates go to pending and decide resolves them", () => {
     () => decide(s, "p9", "approve", "x", ""),
     (e: unknown) => e instanceof WorkflowError && e.code === "unknown-pending",
   );
+});
+
+test("an approval waits for the open blockers of the item; a rejection and a late answer do not", () => {
+  const ask = (s: WorkflowState) =>
+    raisePending(s, { kind: "gate", item: "A", gate: "qa-gate", question: "approve?" }, T0);
+  const block = (s: WorkflowState) => raiseBlocker(s, "A", "legal", "human", "human", T0);
+  const refused = (e: unknown) =>
+    e instanceof WorkflowError &&
+    e.code === "gate-unmet" &&
+    /"A" is blocked/.test(e.message) &&
+    /A-b1/.test(e.fix);
+  // blocked while the question is open, and asked about while blocked
+  for (const s of [block(ask(base())), ask(block(base()))]) {
+    assert.throws(() => decide(s, "p1", "approve", "human", "ok", T0), refused);
+    // the question outlives the refusal, and the same answer is good once nothing blocks the item
+    const free = clearBlocker(s, "A", "A-b1", "human", T0);
+    assert.equal(getItem(free, "A").status, "awaiting_human");
+    assert.equal(getItem(decide(free, "p1", "approve", "human", "ok", T0), "A").status, "done");
+    // sent back it is blocked there, and goes to work when that is cleared
+    const back = decide(s, "p1", "reject", "human", "no", T0);
+    assert.deepEqual([getItem(back, "A").stage, getItem(back, "A").status], ["doing", "blocked"]);
+    const again = getItem(clearBlocker(back, "A", "A-b1", "human", T0), "A");
+    assert.deepEqual([again.stage, again.status, again.role], ["doing", "todo", undefined]);
+  }
+  // the item went on without the answer: it is only recorded, as before
+  const late = moveItem(block(ask(base())), "A", { status: "review" }, "human", T0);
+  const after = decide(late, "p1", "approve", "human", "ok", T0);
+  assert.deepEqual([getItem(after, "A").status, after.pending], ["review", []]);
 });
 
 test("a reviewer dispatched into the gated stage is not the author; the earlier-stage worker is", () => {

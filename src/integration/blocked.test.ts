@@ -120,16 +120,15 @@ const WAYS: Array<[string, () => State, Partial<IntegratedOptions>]> = [
   ["a move by hand, kanban", () => byHand(block(cards(["T-1"]))), kanbanSetup],
   ["a move by hand, scrum", () => byHand(block(sprint(["T-1"]))), scrumSetup],
   [
-    "a gate that is approved",
-    () => decide(atGate({ action: "block" }), "p1", "approve", "human", "", at(3), kanbanOf),
-    kanbanSetup,
-  ],
-  [
-    "a gate that sends the item back",
+    "a gate that release 1.5.1 let the item pass",
     () => {
-      const s = cards(["T-1"]).items["T-1"]!;
-      const gate = atGate({ action: "return-to", stage: s.stage });
-      return decide(gate, "p1", "reject", "human", "again", at(3), kanbanOf);
+      // what that release stored: the item past its gate, the blocker open, no question left
+      const s = atGate({ action: "block" });
+      const free = clearBlocker(s, "T-1", "T-1-b1", "human", at(2));
+      const passed = decide(free, "p1", "approve", "human", "", at(3), kanbanOf);
+      const { blockers } = s.items["T-1"]!;
+      const item = { ...passed.items["T-1"]!, blockers };
+      return { ...passed, items: { ...passed.items, "T-1": item } };
     },
     kanbanSetup,
   ],
@@ -186,6 +185,16 @@ for (const [way, make, options] of WAYS)
     const again = plan(free, options);
     assert.deepEqual([started(again.plan), again.plan.refused], [["T-1"], []]);
   });
+
+test("X68: a gate that sends the item back leaves it blocked there, and it starts when that is cleared", () => {
+  const { stage } = cards(["T-1"]).items["T-1"]!;
+  const gate = atGate({ action: "return-to", stage });
+  const s = decide(gate, "p1", "reject", "human", "again", at(3), kanbanOf);
+  assert.equal(s.items["T-1"]!.status, "blocked");
+  assert.deepEqual(told(plan(s, kanbanSetup).plan), [HELD]);
+  const free = clearBlocker(s, "T-1", "T-1-b1", "human", at(5));
+  assert.deepEqual(started(plan(free, kanbanSetup).plan), ["T-1"]);
+});
 
 test("X68: a blocked question that the planning of a sprint takes along is not started either", () => {
   const before = scrumOf.ceremonies["cancel"]!(sprint(["T-2"]), {

@@ -1767,3 +1767,14 @@ Date: 2026-12-27. Branch `feat/adlc`. Status: experimental and internal; no entr
 - Without interception on the host ([bantamkit #377](https://github.com/Ink01101011/bantamkit/issues/377)) a grant is a record, not a barrier. A trusted host that lies is believed; `human` and actor ids are the caller's word; the state is not signed. Phase gates and moves by ceremonies are not guarded, only listed.
 - One case has no test here: interception on a real host (N68, C1 and C3-H). Two real processes (N67) run in `test/adlc-races-grants.e2e.test.ts`. The issue is not closed on fake-host evidence.
 - In `drive` an open authorization question holds back the start of every unit; the runtime of #62 has to handle it.
+
+## 39. An approval waits for the open blockers
+
+Found while the integrated runtime was reviewed (#62). An item may be asked about at a gate and be blocked at the same time: a blocker raised while the question is open, or a question raised on a blocked item. Until 1.5.1 an approval moved such an item to its next stage as `todo`, where `next()` started it, or to `done`. The blocker stayed open and held nothing.
+
+`decide` now refuses an approval that would move an item with an open blocker: `gate-unmet`, rule `gate`, with the ids of the blockers in `fix`. Nothing is stored and the decision stays open. When the last blocker is cleared the item waits for the decision again, and the same answer is accepted.
+
+- A rejection is accepted. One that sends the item back (`return-to`) leaves it `blocked` in that stage while a blocker is open, where it was `todo`; when the last one is cleared it is `todo` there, without a role.
+- An answer that comes after the item went on is only recorded, as before (33.13).
+- Rejected: to move the item and block it in the next stage. After the last gate there is no next stage, and the item would be `done` with its blocker open; units that depend on it would start.
+- A person who sets a blocked item to work by hand (`moveItem`) still may. A state in which an earlier release moved the item on loads and stays as it is.

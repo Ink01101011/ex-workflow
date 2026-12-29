@@ -195,6 +195,8 @@ class Walk {
           `${at}: ${i.id} skipped ${was.stage}`,
         );
         if (i.status === "done") assert.equal(mayAdvance, i.id, `${at}: ${i.id} is done`);
+        if (i.blockers.some((b) => !b.clearedAt))
+          assert.ok(steps <= 0 || i.stage === back, `${at}: ${i.id} went on with an open blocker`);
       }
       if (!waiting(i)) for (const p of asked) this.current.delete(p.id);
     }
@@ -212,6 +214,15 @@ class Walk {
     const moves = kind === "gate" && decision === "approve" && isCurrent && !others;
     const was = this.s.items[item!]!;
     const what = kind === "gate" && !isCurrent ? `late ${decision}` : `${decision} ${kind}`;
+    // an approval waits for the open blockers: the person clears them first, as the refusal says
+    if (kind === "gate" && decision === "approve" && isCurrent)
+      for (const b of was.blockers.filter((x) => !x.clearedAt)) {
+        assert.ok(
+          !this.step(what, (s) => decide(s, id, decision, "human", "n", T0, this.m)),
+          `${what}: ${item} went on with an open blocker`,
+        );
+        this.step("unblock", (s) => clearBlocker(s, item!, b.id, "human", T0, undefined, this.m));
+      }
     if (
       !this.step(
         what,
@@ -221,6 +232,13 @@ class Walk {
     )
       return;
     const { stage, status } = this.s.items[item!]!;
+    if (
+      decision === "reject" &&
+      kind === "gate" &&
+      isCurrent &&
+      was.blockers.some((b) => !b.clearedAt)
+    )
+      assert.equal(status, "blocked", `${what}: ${item} may start with an open blocker`);
     if (moves) assert.notEqual(stage, was.stage, `${what}: ${item} did not move`);
     // an answer that comes too late moves nothing that goes on
     if (kind === "gate" && !isCurrent && was.status !== "awaiting_human")
@@ -231,7 +249,16 @@ class Walk {
     const { dice, s } = this;
     const item = dice.of(Object.values(s.items).filter(open));
     const kinds = ["next", "next", "complete", "complete", "complete", "ask", "ask", "block"];
-    const kind = dice.of([...kinds, "unblock", "unblock", "decide", "decide", "decide", "resume"]);
+    const kind = dice.of([
+      ...kinds,
+      "unblock",
+      "unblock",
+      "unblock",
+      "decide",
+      "decide",
+      "decide",
+      "resume",
+    ]);
     if (kind === "decide" && s.pending.length) return this.decide();
     if (kind === "next" || !item)
       return this.step("next", (x) => next(x, this.m, { now: T0 }).state, "*");

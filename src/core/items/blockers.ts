@@ -1,4 +1,4 @@
-import { failInput } from "../errors.ts";
+import { failInput, idsOf } from "../errors.ts";
 import { appendEvent, nowOf } from "../state.ts";
 import type { Methodology, Transition, WorkItem, WorkflowState } from "../types.ts";
 import { getItem, putItem } from "./record.ts";
@@ -96,12 +96,7 @@ export function clearBlocker<N extends string>(
   if (idx < 0)
     failInput(
       `item "${id}" has no open blocker "${blockerId}"`,
-      `open blockers: ${
-        item.blockers
-          .filter((b) => !b.clearedAt)
-          .map((b) => b.id)
-          .join(", ") || "(none)"
-      }`,
+      `open blockers: ${idsOf(item.blockers.filter((b) => !b.clearedAt))}`,
       { items: [id] },
     );
   const at = nowOf(now);
