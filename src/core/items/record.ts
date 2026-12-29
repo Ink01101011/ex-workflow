@@ -102,11 +102,12 @@ export function addItem<N extends string>(
   if (input.role !== undefined) requireRole(state, input.role);
   assertWeight(input.id, input);
 
-  const { stage: _s, ...rest } = input;
+  // a default holds also for a key that is there and undefined
+  const { stage: _s, type = "task", acceptance = [], dependsOn = [], ...rest } = input;
   const item: WorkItem = {
-    type: "task",
-    acceptance: [],
-    dependsOn: [],
+    type,
+    acceptance,
+    dependsOn,
     ...rest,
     id: input.id,
     title: input.title,
@@ -178,7 +179,10 @@ export function editItem<N extends string>(
       { items: [id] },
     );
   const changed = (Object.keys(patch) as Array<keyof ItemPatch>).filter(
-    (k) => JSON.stringify(patch[k]) !== JSON.stringify(item[k]),
+    (k) =>
+      JSON.stringify(patch[k]) !== JSON.stringify(item[k]) &&
+      // undefined clears an optional field, and is left out for one that every item has
+      (patch[k] !== undefined || !["type", "title", "acceptance", "dependsOn"].includes(k)),
   );
   if (changed.length === 0)
     fail(

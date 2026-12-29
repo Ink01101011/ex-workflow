@@ -211,3 +211,30 @@ test("a split puts its items into the backlog, whatever they say", () => {
     assert.deepEqual([item.stage, item.iteration, item.parent], ["backlog", undefined, "B"]);
   }
 });
+
+test("a field that every item has cannot be cleared with undefined", () => {
+  const cleared = {
+    type: undefined,
+    title: undefined,
+    acceptance: undefined,
+    dependsOn: undefined,
+  };
+  const patch = { ...cleared, weight: 2 } as unknown as ItemPatch;
+  const s = editItem(backlog(), "A", patch, PO, NOW);
+  const { type, title, acceptance, dependsOn, weight } = getItem(s, "A");
+  assert.deepEqual([type, title, acceptance, dependsOn, weight], ["task", "A", ["ok"], [], 2]);
+  assert.deepEqual((s.events.at(-1)!.payload as { changed: string[] }).changed, ["weight"]);
+  assert.equal(getItem(dispatch(plan(s)), "A").status, "in_progress");
+  const nothing = cleared as unknown as ItemPatch;
+  assert.throws(() => editItem(s, "A", nothing, PO, NOW), /changes nothing/);
+  const asked = addItem(s, { id: "Q", title: "q", type: "question" }, PO, NOW);
+  assert.throws(() => editItem(asked, "Q", nothing, PO, NOW), /changes nothing/);
+
+  const item = { ...cleared, id: "N", title: "n" } as unknown as NewItem;
+  const added = getItem(addItem(s, item, PO, NOW), "N");
+  assert.deepEqual([added.type, added.acceptance, added.dependsOn], ["task", [], []]);
+  // an optional field is still cleared this way
+  const dated = editItem(s, "A", { deadline: NOW }, PO, NOW);
+  const undated = editItem(dated, "A", { deadline: undefined } as unknown as ItemPatch, PO, NOW);
+  assert.equal(getItem(undated, "A").deadline, undefined);
+});

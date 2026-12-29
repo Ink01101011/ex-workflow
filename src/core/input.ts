@@ -27,8 +27,8 @@ export function optionalText(value: unknown, what: string): string | undefined {
   return value as string;
 }
 
-/** A flag that is left out is false; any other value than true or false is refused. */
+/** A flag that is left out, or null, is false; any other value than true or false is refused. */
 export function optionalFlag(value: unknown, what: string): boolean {
-  if (value !== undefined && typeof value !== "boolean") refuse(what, "true or false");
+  if (typeof (value ?? false) !== "boolean") refuse(what, "true or false");
   return value === true;
 }

@@ -46,7 +46,7 @@ const item = (id: string, over: Partial<NewItem> = {}): NewItem => ({
 function wrong(good: unknown): unknown[] {
   if (typeof good === "string") return [7, true, {}, [good], [good, [good]]];
   if (typeof good === "number") return ["5", "x", true, {}, [good]];
-  if (typeof good === "boolean") return ["true", 1, null, {}, [good]];
+  if (typeof good === "boolean") return ["true", 1, {}, [good]];
   if (Array.isArray(good)) return [7, "x", true, {}];
   return [7, "x", true, ["A"]];
 }
@@ -515,4 +515,17 @@ test("drive: a wrong type at any path of a ceremony input is refused", () => {
     { m, state: opened, name: "drop", by: who, input: { item: "A", reason: "r" } },
     { m, state: opened, name: "close", by: who, input: { cancel: true, reason: "r" } },
   ]);
+});
+
+test("scrum: a review flag that is null is left out, as a null reason is", () => {
+  const m = scrum();
+  const config = { productGoal: "p", sprintBudget: { tokens: 9 }, definitionOfDone: [] };
+  let s = init({ methodology: m, config, now: NOW }).state;
+  s = addItem(s, { id: "A", title: "a", weight: 1, acceptance: ["ok"] }, "product-owner", NOW);
+  const plan = { by: "scrum-master", now: NOW, goal: "g", items: ["A"] };
+  s = m.ceremonies["plan"]!(s, plan).state;
+  const input = { by: "human", now: NOW, goalMet: null, accepted: true };
+  const told = m.ceremonies["review"]!(s, input).state.events.find((e) => e.type === "increment")!;
+  const { goalMet, accepted } = told.payload as { goalMet: boolean; accepted: boolean };
+  assert.deepEqual([goalMet, accepted], [false, true]);
 });
