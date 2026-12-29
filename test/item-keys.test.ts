@@ -190,3 +190,24 @@ test("the role of a run in progress stays, and may be set before or after", () =
   const waits = finish(running, "A", { verdict: "partial" });
   assert.equal(getItem(editItem(waits, "A", { role: other }, PO, NOW), "A").role, other);
 });
+
+// it was dispatched in the open sprint although nobody had committed it
+test("a split puts its items into the backlog, whatever they say", () => {
+  const s = plan(addItem(backlog(), { id: "B", title: "b" }, PO, NOW));
+  const split = (more: object) =>
+    ceremony("refine", s, { split: [{ from: "B", into: [{ id: "B1", title: "b1", ...more }] }] });
+  for (const more of [
+    { stage: "sprint", iteration: "S1" },
+    { stage: "review", iteration: "S1" },
+    { stage: "done" },
+    { iteration: "S1" },
+  ]) {
+    const refused = (e: unknown) =>
+      e instanceof WorkflowError && /"B1" is split off/.test(e.message);
+    assert.throws(split(more), refused, JSON.stringify(more));
+  }
+  for (const stage of [undefined, "backlog"]) {
+    const item = getItem(split({ weight: 1, stage })().state, "B1");
+    assert.deepEqual([item.stage, item.iteration, item.parent], ["backlog", undefined, "B"]);
+  }
+});

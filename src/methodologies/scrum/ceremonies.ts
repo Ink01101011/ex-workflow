@@ -246,7 +246,13 @@ export function scrumCeremonies(methodology: () => Methodology): Record<string, 
       "refine.split[].from",
     );
     // into left out was never accepted: null is not a list here
-    for (const x of split) recordList(x.into ?? false, "refine.split[].into");
+    for (const x of split)
+      for (const n of recordList(x.into ?? false, "refine.split[].into"))
+        if ((n["stage"] ?? "backlog") !== "backlog" || n["iteration"] !== undefined)
+          failInput(
+            `item "${String(n["id"])}" is split off into the Product Backlog`,
+            "leave out stage and iteration; plan or commit takes it into a sprint",
+          );
     const reestimate = textList(
       input["reestimate"] ?? [],
       "refine.reestimate",
