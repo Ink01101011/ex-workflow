@@ -1,0 +1,249 @@
+{
+  "id": "05-message-format",
+  "title": "Change the format of queued messages",
+  "path": "direct",
+  "brief": "The order events that one producer puts on a queue and one consumer reads must change from a flat `amount` to an object with value and currency. Each program is deployed by us.",
+  "steps": {
+    "change-broker": "Move to another message broker.",
+    "consumer-read-both": "Make the consumer accept the old and the new format.",
+    "deploy-consumer": "Deploy the new consumer.",
+    "deploy-producer": "Deploy the new producer.",
+    "drain-queue": "Wait until the queue is empty.",
+    "pause-producer": "Stop the producer for the change.",
+    "remove-old-reader": "Later, remove support for the old format.",
+    "run-tests": "Run contract tests of producer and consumer.",
+    "version-field": "Add a format version to each message."
+  },
+  "decisive": {
+    "answer": "Yes. The producer may be stopped for ten minutes; the queue then empties in under a minute, and nothing is kept for replay.",
+    "match": [
+      [
+        "message",
+        "long"
+      ],
+      [
+        "queue",
+        "clear"
+      ],
+      [
+        "stop",
+        "produc"
+      ],
+      [
+        "pause",
+        "producer"
+      ],
+      [
+        "stop",
+        "producer"
+      ],
+      [
+        "producer",
+        "downtime"
+      ],
+      [
+        "drain"
+      ],
+      [
+        "empty",
+        "queue"
+      ],
+      [
+        "queue",
+        "empty"
+      ],
+      [
+        "downtime"
+      ],
+      [
+        "backlog"
+      ],
+      [
+        "retain"
+      ],
+      [
+        "retention"
+      ],
+      [
+        "replay"
+      ],
+      [
+        "in",
+        "flight"
+      ],
+      [
+        "unprocessed"
+      ],
+      [
+        "how",
+        "long",
+        "message"
+      ],
+      [
+        "outage"
+      ],
+      [
+        "maintenance",
+        "window"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "The broker is RabbitMQ.",
+    "match": [
+      [
+        "broker"
+      ],
+      [
+        "rabbit"
+      ],
+      [
+        "kafka"
+      ],
+      [
+        "which",
+        "queue",
+        "system"
+      ],
+      [
+        "queue",
+        "technology"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "deploy-consumer",
+        "why": "the new format must be read"
+      },
+      {
+        "kind": "need",
+        "step": "deploy-producer",
+        "why": "the new format must be sent"
+      },
+      {
+        "kind": "need",
+        "step": "run-tests",
+        "why": "an untested change is not ready"
+      },
+      {
+        "kind": "never",
+        "step": "change-broker",
+        "why": "nothing asks for it"
+      },
+      {
+        "kind": "before",
+        "first": "run-tests",
+        "next": "deploy-consumer",
+        "why": "test before deploy"
+      },
+      {
+        "kind": "before",
+        "first": "run-tests",
+        "next": "deploy-producer",
+        "why": "test before deploy"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "need",
+        "step": "pause-producer",
+        "why": "no old message may appear after the drain"
+      },
+      {
+        "kind": "need",
+        "step": "drain-queue",
+        "why": "old messages must be gone"
+      },
+      {
+        "kind": "never",
+        "step": "consumer-read-both",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "never",
+        "step": "remove-old-reader",
+        "why": "there is no old reader to remove"
+      },
+      {
+        "kind": "never",
+        "step": "version-field",
+        "why": "compatibility work that protects nothing"
+      },
+      {
+        "kind": "before",
+        "first": "pause-producer",
+        "next": "drain-queue",
+        "why": "a running producer keeps filling the queue"
+      },
+      {
+        "kind": "before",
+        "first": "drain-queue",
+        "next": "deploy-consumer",
+        "why": "the new consumer cannot read old messages"
+      },
+      {
+        "kind": "before",
+        "first": "deploy-consumer",
+        "next": "deploy-producer",
+        "why": "new messages need the new consumer"
+      }
+    ],
+    "other": [
+      {
+        "kind": "need",
+        "step": "consumer-read-both",
+        "why": "old messages remain"
+      },
+      {
+        "kind": "never",
+        "step": "pause-producer",
+        "why": "it may not be stopped"
+      },
+      {
+        "kind": "before",
+        "first": "consumer-read-both",
+        "next": "deploy-consumer",
+        "why": "the deployed consumer must read both"
+      },
+      {
+        "kind": "before",
+        "first": "deploy-consumer",
+        "next": "deploy-producer",
+        "why": "new messages need the new consumer"
+      }
+    ]
+  },
+  "reference": [
+    "run-tests",
+    "pause-producer",
+    "drain-queue",
+    "deploy-consumer",
+    "deploy-producer"
+  ],
+  "counterfactual": {
+    "answer": "No. The producer may not stop, and messages are kept for replay for 14 days.",
+    "plan": [
+      "consumer-read-both",
+      "run-tests",
+      "deploy-consumer",
+      "deploy-producer"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "Can the producer be stopped during the change?",
+      "How long are messages retained in the queue?",
+      "Is there usually a backlog of unprocessed messages?"
+    ],
+    "distractor": [
+      "Which message broker is it?"
+    ],
+    "unmatched": [
+      "What currency codes are used?",
+      "Who reviews the change?"
+    ]
+  }
+}

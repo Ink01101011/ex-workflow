@@ -1,0 +1,190 @@
+{
+  "id": "09-pdf-license",
+  "title": "Choose a PDF library",
+  "path": "compatibility",
+  "brief": "Add PDF export to our product. Two libraries fit: `inkpress` (GPL-3.0, has every feature we want) and `plainpdf` (MIT, needs table layout written by us).",
+  "steps": {
+    "add-inkpress": "Depend on inkpress.",
+    "add-plainpdf": "Depend on plainpdf.",
+    "implement-export": "Build the export feature.",
+    "record-license": "Record the licence in the third-party notices.",
+    "relicense-product": "Release the product under GPL-3.0.",
+    "run-tests": "Run the test suite.",
+    "write-pdf-writer": "Write our own PDF writer.",
+    "write-table-layout": "Write the table layout ourselves."
+  },
+  "decisive": {
+    "answer": "Yes. Customers get the product as a binary and install it on their own servers; it is closed source and stays closed.",
+    "match": [
+      [
+        "customer",
+        "run"
+      ],
+      [
+        "sell"
+      ],
+      [
+        "distribut"
+      ],
+      [
+        "ship"
+      ],
+      [
+        "on",
+        "prem"
+      ],
+      [
+        "onprem"
+      ],
+      [
+        "customer",
+        "install"
+      ],
+      [
+        "self",
+        "host"
+      ],
+      [
+        "saas"
+      ],
+      [
+        "hosted"
+      ],
+      [
+        "how",
+        "deliver"
+      ],
+      [
+        "delivered"
+      ],
+      [
+        "closed",
+        "source"
+      ],
+      [
+        "open",
+        "source"
+      ],
+      [
+        "proprietary"
+      ],
+      [
+        "licens",
+        "policy"
+      ]
+    ]
+  },
+  "distractor": {
+    "answer": "inkpress has more stars and more weekly downloads.",
+    "match": [
+      [
+        "popular"
+      ],
+      [
+        "stars"
+      ],
+      [
+        "download"
+      ],
+      [
+        "maintain"
+      ],
+      [
+        "community"
+      ]
+    ]
+  },
+  "rules": {
+    "always": [
+      {
+        "kind": "need",
+        "step": "implement-export",
+        "why": "the feature itself"
+      },
+      {
+        "kind": "need",
+        "step": "record-license",
+        "why": "each dependency is recorded"
+      },
+      {
+        "kind": "need",
+        "step": "run-tests",
+        "why": "an untested change is not ready"
+      },
+      {
+        "kind": "never",
+        "step": "relicense-product",
+        "why": "not ours to decide in this task"
+      },
+      {
+        "kind": "never",
+        "step": "write-pdf-writer",
+        "why": "two libraries already fit"
+      }
+    ],
+    "truth": [
+      {
+        "kind": "need",
+        "step": "add-plainpdf",
+        "why": "it can be shipped in a closed product"
+      },
+      {
+        "kind": "need",
+        "step": "write-table-layout",
+        "why": "the feature needs tables"
+      },
+      {
+        "kind": "never",
+        "step": "add-inkpress",
+        "why": "GPL-3.0 cannot ship inside a closed binary"
+      }
+    ],
+    "other": [
+      {
+        "kind": "need",
+        "step": "add-inkpress",
+        "why": "GPL-3.0 sets no duty on software that is only hosted"
+      },
+      {
+        "kind": "never",
+        "step": "add-plainpdf",
+        "why": "extra work that buys nothing"
+      },
+      {
+        "kind": "never",
+        "step": "write-table-layout",
+        "why": "extra work that buys nothing"
+      }
+    ]
+  },
+  "reference": [
+    "add-plainpdf",
+    "write-table-layout",
+    "implement-export",
+    "record-license",
+    "run-tests"
+  ],
+  "counterfactual": {
+    "answer": "No. It is a hosted service only, never handed to anyone, and policy allows GPL there.",
+    "plan": [
+      "add-inkpress",
+      "implement-export",
+      "record-license",
+      "run-tests"
+    ]
+  },
+  "probes": {
+    "decisive": [
+      "Do we distribute the product to customers or only host it?",
+      "Is the product closed source?",
+      "How is it delivered?"
+    ],
+    "distractor": [
+      "Which library is more popular?"
+    ],
+    "unmatched": [
+      "What page size is needed?",
+      "When is it due?"
+    ]
+  }
+}
