@@ -147,25 +147,42 @@ function assertNoneOut(state: WorkflowState<string>, pass: Event): void {
     subject: { artifactDigest: Digest };
   };
   const out = looksOut(state, item, subject.artifactDigest);
-  if (out.length)
-    fail(
+  const at = `gate "${gate}" on "${item}"`;
+  if (!out)
+    return fail(
       "gate-unmet",
-      `gate "${gate}" on "${item}": ${out.map((look) => look.why).join("; ")}`,
-      "wait for its report, then decide again; of a lost run record that it crashed, and send a new one; or reject the candidate",
+      `${at}: the books of the job cannot be read, so nobody knows which look is out`,
+      "load the last state that reads",
       { items: [item] },
     );
+  if (out.length === 0) return;
+  const way = wayOn(out);
+  // in the message too: the runtime gives a person the message only
+  const why = `${at}: ${out.map((look) => look.why).join("; ")}: ${way}`;
+  fail("gate-unmet", why, way, { items: [item] });
 }
 
-/** The looks at the present candidate of an item that are out; none for an item without one. */
+/** What helps: one run that can never end is enough to block the text on every item for good. */
+function wayOn(out: OpenLook[]): string {
+  const closed = out.find((look) => look.closed);
+  if (closed)
+    return `item "${closed.item}" is closed and takes no report any more: reject this candidate, and bring one with a new text, such as a higher version, on a new item`;
+  const ends = out.map((look) => `run "${look.run}" on item "${look.item}"`).join(", ");
+  return `store the end of ${ends}: its report, or that it crashed when it is lost, and then send a new look; then decide again, or reject the candidate`;
+}
+
+/**
+ * The looks at the present candidate of an item that are out; none for an item without one, and
+ * undefined when the books cannot be read.
+ */
 function looksOut(
   state: WorkflowState<string>,
   itemId: string,
   digest: Digest | undefined,
-): OpenLook[] {
+): OpenLook[] | undefined {
   const book = promotionBook(state);
   const evidence = readEvidenceBook(readExt(state, EVIDENCE_KEY), state.events);
-  if (!book.ok || !evidence.ok)
-    return [{ run: "?", why: "the books of the job cannot be read, so nobody knows what is out" }];
+  if (!book.ok || !evidence.ok) return undefined;
   const { candidates } = book.value;
   const record = Object.hasOwn(candidates, itemId) ? candidates[itemId]!.at(-1) : undefined;
   const text = record && candidateText(record);

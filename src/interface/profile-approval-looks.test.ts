@@ -33,7 +33,7 @@ const open = (
   }));
   const during = held ? [{ item: "T-1", after: 0, until: Infinity, ...held }] : [];
   return openLooks(
-    { events } as unknown as WorkflowState<string>,
+    { events, items: {} } as unknown as WorkflowState<string>,
     book as unknown as EvidenceBook,
     during,
     TEXT,
@@ -111,6 +111,24 @@ test("NE17: an item without the candidate counts for the time in which the diges
       [6, OTHER],
     ]),
     ["b", "c", "d"],
+  );
+  // sent for another text: also "b", when the item stood for that one then
+  assert.deepEqual(
+    open(sent, [], undefined, [
+      [1, OTHER],
+      [3, TEXT],
+      [6, OTHER],
+    ]),
+    ["c", "d"],
+  );
+  // the text came back, and with it the look that was sent for it
+  assert.deepEqual(
+    open(sent, [], undefined, [
+      [1, TEXT],
+      [3, OTHER],
+      [6, TEXT],
+    ]),
+    ["b", "e", "f"],
   );
   // it is named once, however often the item stood for the text
   const often: [number, Digest][] = [

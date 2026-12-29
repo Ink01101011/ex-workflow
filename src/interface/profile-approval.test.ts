@@ -295,6 +295,40 @@ test("NE17: a run belongs to the candidate that the item had when it was sent", 
   assert.deepEqual(tried(between), [OPEN]);
 });
 
+test("NE17: a look at another subject does not block this text, and blocks its own when it is back", () => {
+  const adam = { ...NEXT, author: "adam" };
+  const r = started(BEHIND).candidate(adam).toGate().candidateSubject();
+  r.sent(r.worker, "b-1", [HELD_OUT]);
+  const out = r.s;
+  r.candidate(NEXT).candidateSubject().assess("low");
+  const next = r.s;
+  // when it does look at this text, and its report comes in time, it counts
+  r.ended("b-1", "failed", failure).proven().finish().decide();
+  assert.deepEqual(tried(r), [FAILED]);
+  r.s = next;
+  r.proven().finish().decide();
+  assert.deepEqual(tried(r), []);
+  // the first text again, on this item
+  r.s = next;
+  r.candidate(adam).candidateSubject().proven().finish().decide();
+  assert.deepEqual(tried(r), [OPEN]);
+  // and on another one, as a stored failure of it counts on every item
+  r.s = next;
+  const twin = r.twin("T-2", 200).toPass(adam);
+  assert.deepEqual(tried(twin), [OPEN]);
+  r.s = out;
+  r.ended("b-1", "failed", failure).candidate(NEXT).candidateSubject().assess("low");
+  r.proven().finish().decide();
+  assert.deepEqual(tried(r), []);
+  assert.deepEqual(tried(r.twin("T-2", 200).toPass(adam)), [FAILED]);
+  // sent after the record of the text, before its subject: it can be for this one
+  r.s = out;
+  r.candidate(NEXT).sent(AUDITOR, "b-2", [HELD_OUT]).candidateSubject().assess("low");
+  r.proven().finish().decide();
+  assert.deepEqual(tried(r), [OPEN]);
+  assert.doesNotMatch(messages(r.tryApprove()), /b-1/);
+});
+
 test("NE17: a look that was sent before the candidate was recorded blocks, the run of the worker does not", () => {
   const r = started(BEHIND).next();
   // the worker that writes the candidate, beside it one that never handed in, and the look
