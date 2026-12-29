@@ -393,6 +393,6 @@ test("legacy states load unchanged and their accounting reads back as legacy usa
         assert.deepEqual(usage.provenance, { source: "legacy" });
       }
     }
-  assert.equal(states, 40);
+  assert.equal(states, 55);
   assert.ok(lines > 0, "the deep compat fixtures carry accounting lines");
 });
