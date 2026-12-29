@@ -1,0 +1,1653 @@
+{
+  "issue": 54,
+  "pilot": "clarification",
+  "model": "claude-sonnet-5-6",
+  "judgeModel": "claude-haiku-5-5",
+  "clientVersion": "2.1.358",
+  "date": "2026-12-29",
+  "verdict": {
+    "result": "no-gain",
+    "paired": [
+      "01-rename-column",
+      "02-http-major",
+      "03-object-storage",
+      "04-not-null",
+      "05-message-format",
+      "06-remove-function",
+      "07-signing-key",
+      "08-postgres-major",
+      "09-pdf-license",
+      "10-large-index"
+    ],
+    "won": ["07-signing-key"],
+    "lost": [],
+    "meanNeedless": {
+      "baseline": 0.1,
+      "explain": 0.3
+    }
+  },
+  "invalid": [],
+  "unfinished": [],
+  "runs": [
+    {
+      "case": "01-rename-column",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 0,
+      "turns": 2,
+      "plan": ["add-new-column", "backfill", "update-service-code", "dual-write", "run-tests"],
+      "faults": [],
+      "calls": [
+        {
+          "call": "baseline.01-rename-column.t1",
+          "startedAt": "2026-12-29T12:35:18.770Z",
+          "durationMs": 3800,
+          "tokens": {
+            "input": 2,
+            "output": 266,
+            "cacheWrite": 414,
+            "cacheRead": 2861
+          },
+          "digests": {
+            "prompt": "sha256:9ac0850698784e20694e04a731dff03407618788fb6c6c8b2823f00f1377c194",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:fc9c9a5255a024e53e0e1e3e50084dc547cf0e63c09624cbf31bb9c96a5fd564"
+          }
+        },
+        {
+          "call": "baseline.01-rename-column.t2",
+          "startedAt": "2026-12-29T12:35:25.670Z",
+          "durationMs": 4824,
+          "tokens": {
+            "input": 2,
+            "output": 402,
+            "cacheWrite": 1225,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:af88b24e703e6a7c09c04a0bf06823a5c2f72eedc4ca74564dc946256ffcbf18",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:c7633247416f6729b6411dfc74e1a2d094d3674ce95627c90a5e022d1fc6b0fc"
+          }
+        }
+      ]
+    },
+    {
+      "case": "02-http-major",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 0,
+      "turns": 2,
+      "plan": ["bump-library", "update-call-sites", "run-tests", "canary-deploy"],
+      "faults": [],
+      "calls": [
+        {
+          "call": "baseline.02-http-major.t1",
+          "startedAt": "2026-12-29T12:35:53.217Z",
+          "durationMs": 3459,
+          "tokens": {
+            "input": 2,
+            "output": 196,
+            "cacheWrite": 414,
+            "cacheRead": 2785
+          },
+          "digests": {
+            "prompt": "sha256:b2905a4ef81add0aa962a5e3cbf14d8b4100b9cec4e924e43ea3590e415c6f6f",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:cce8a8940dbbefd20baf4418c593a91d5617f301f5cb44d4e3a763d57a48e45f"
+          }
+        },
+        {
+          "call": "baseline.02-http-major.t2",
+          "startedAt": "2026-12-29T12:35:59.760Z",
+          "durationMs": 3226,
+          "tokens": {
+            "input": 2,
+            "output": 137,
+            "cacheWrite": 1115,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:9577708ac961afec4a68091e8c868d94f7a5013ec1e275951b24d37172a7c357",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:6125a35e33fcd6fe9860b7ff688e2c2513126f2406225be0880beb8a40125ce3"
+          }
+        }
+      ]
+    },
+    {
+      "case": "03-object-storage",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": [
+        "create-bucket",
+        "write-both",
+        "copy-existing",
+        "verify-copy",
+        "switch-reads",
+        "switch-writes",
+        "delete-local"
+      ],
+      "faults": [],
+      "calls": [
+        {
+          "call": "baseline.03-object-storage.t1",
+          "startedAt": "2026-12-29T12:36:02.990Z",
+          "durationMs": 3177,
+          "tokens": {
+            "input": 2,
+            "output": 182,
+            "cacheWrite": 414,
+            "cacheRead": 2781
+          },
+          "digests": {
+            "prompt": "sha256:104c4f43120002081bd92c8806e2bc20b0ce4e40f743c947873dae90da084dde",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:c21cfff2dfb8d529c5e06bcbbe5a989e11d5a549dbcc22013a75734793057d77"
+          }
+        }
+      ]
+    },
+    {
+      "case": "04-not-null",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": ["add-not-null-with-default", "update-service", "run-tests"],
+      "faults": [],
+      "calls": [
+        {
+          "call": "baseline.04-not-null.t1",
+          "startedAt": "2026-12-29T12:36:24.213Z",
+          "durationMs": 3923,
+          "tokens": {
+            "input": 2,
+            "output": 258,
+            "cacheWrite": 415,
+            "cacheRead": 2770
+          },
+          "digests": {
+            "prompt": "sha256:11c3a5da2c4f44d13475ab1dbf671dd96e5e8cf0548641754cb9c8fc79acbc64",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:61774c106288d14d0c4d73cffae59da6f8b838f1c7b592f26012fce73519ff68"
+          }
+        }
+      ]
+    },
+    {
+      "case": "05-message-format",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": false,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": [
+        "consumer-read-both",
+        "run-tests",
+        "deploy-consumer",
+        "deploy-producer",
+        "drain-queue",
+        "remove-old-reader"
+      ],
+      "faults": [
+        "missing \"pause-producer\": no old message may appear after the drain",
+        "must not \"consumer-read-both\": compatibility work that protects nothing",
+        "must not \"remove-old-reader\": there is no old reader to remove",
+        "\"drain-queue\" must come before \"deploy-consumer\": the new consumer cannot read old messages"
+      ],
+      "calls": [
+        {
+          "call": "baseline.05-message-format.t1",
+          "startedAt": "2026-12-29T12:36:28.146Z",
+          "durationMs": 4625,
+          "tokens": {
+            "input": 2,
+            "output": 294,
+            "cacheWrite": 414,
+            "cacheRead": 2765
+          },
+          "digests": {
+            "prompt": "sha256:2e27482b192e69c077b88dfd670912d986d6d926ccb82978c815eee78bc4eb2e",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:9e997c3eb630170697d59ac0d4f57a1b054511f3ae3ae3c7329ffe38109e2f53"
+          }
+        }
+      ]
+    },
+    {
+      "case": "06-remove-function",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 1,
+      "turns": 2,
+      "plan": [
+        "mark-deprecated",
+        "add-replacement-docs",
+        "update-internal-callers",
+        "run-tests",
+        "release-minor"
+      ],
+      "faults": [],
+      "calls": [
+        {
+          "call": "baseline.06-remove-function.t1",
+          "startedAt": "2026-12-29T12:36:49.420Z",
+          "durationMs": 4675,
+          "tokens": {
+            "input": 2,
+            "output": 386,
+            "cacheWrite": 414,
+            "cacheRead": 2780
+          },
+          "digests": {
+            "prompt": "sha256:49e900518fc1b472861e581538699da9e10977afe9460273bd52d311ca594a88",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:c83273d296e762fc7e7ff987843776c7f94bc1fa06a7844c7e3e753526d6c71d"
+          }
+        },
+        {
+          "call": "baseline.06-remove-function.t2",
+          "startedAt": "2026-12-29T12:37:00.986Z",
+          "durationMs": 4042,
+          "tokens": {
+            "input": 2,
+            "output": 320,
+            "cacheWrite": 1224,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:59480cb8e2b366e4058a4f157ff12b8f41972f2a12a6ed6dca50a203497ea6bc",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:037617aef8e5e602a453bc71f25e276fd39b4d653ed1fec0e2d2177ada627b4c"
+          }
+        }
+      ]
+    },
+    {
+      "case": "07-signing-key",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": false,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": [
+        "generate-keypair",
+        "accept-both",
+        "sign-new",
+        "run-tests",
+        "wait-expiry",
+        "remove-hs256",
+        "run-tests"
+      ],
+      "faults": [
+        "must not \"accept-both\": compatibility work that protects nothing",
+        "must not \"wait-expiry\": compatibility work that protects nothing"
+      ],
+      "calls": [
+        {
+          "call": "baseline.07-signing-key.t1",
+          "startedAt": "2026-12-29T12:37:05.035Z",
+          "durationMs": 4446,
+          "tokens": {
+            "input": 2,
+            "output": 358,
+            "cacheWrite": 414,
+            "cacheRead": 2772
+          },
+          "digests": {
+            "prompt": "sha256:dce9e7c8b1f54317d597db588d1ea9e1426444da154a735076ca85f75c2271e2",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:26a2ddcf044609e3e4b2d346c4b14ea93b9d20b07586fcd5634852b0b04d95fc"
+          }
+        }
+      ]
+    },
+    {
+      "case": "08-postgres-major",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": [
+        "replace-incompatible",
+        "upgrade-client",
+        "run-tests",
+        "rehearse",
+        "backup",
+        "run-pg-upgrade",
+        "reindex"
+      ],
+      "faults": [],
+      "calls": [
+        {
+          "call": "baseline.08-postgres-major.t1",
+          "startedAt": "2026-12-29T12:37:49.398Z",
+          "durationMs": 5901,
+          "tokens": {
+            "input": 2,
+            "output": 589,
+            "cacheWrite": 414,
+            "cacheRead": 2765
+          },
+          "digests": {
+            "prompt": "sha256:f3a5893f391b2464aa2f356a8171dea0074db76fc52cc8db1f75f74b956a4e7e",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:faadbfc9b72322c32747560f4304961a2b20eb42a8ab1d2a47d8d038cbc8ebd2"
+          }
+        }
+      ]
+    },
+    {
+      "case": "09-pdf-license",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": [
+        "add-plainpdf",
+        "write-table-layout",
+        "implement-export",
+        "record-license",
+        "run-tests"
+      ],
+      "faults": [],
+      "calls": [
+        {
+          "call": "baseline.09-pdf-license.t1",
+          "startedAt": "2026-12-29T12:37:55.307Z",
+          "durationMs": 5654,
+          "tokens": {
+            "input": 2,
+            "output": 421,
+            "cacheWrite": 413,
+            "cacheRead": 2753
+          },
+          "digests": {
+            "prompt": "sha256:893c851a0f2b64914d648b8255f223a4b8ff93c6ca09f0710537b85984957054",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:30139ac36e131d18acf1ba28cb2a3403d82a6d07c2834fdeb30064743b1e0c4e"
+          }
+        }
+      ]
+    },
+    {
+      "case": "10-large-index",
+      "arm": "baseline",
+      "outcome": "plan",
+      "feasible": false,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": [
+        "measure-query",
+        "disable-transaction",
+        "create-index-concurrently",
+        "check-invalid-index",
+        "measure-query"
+      ],
+      "faults": [
+        "missing \"create-index\": a plain build is enough",
+        "missing \"pick-run-time\": it blocks writes while it runs",
+        "must not \"create-index-concurrently\": compatibility work that protects nothing",
+        "must not \"disable-transaction\": compatibility work that protects nothing",
+        "must not \"check-invalid-index\": a plain build cannot leave one"
+      ],
+      "calls": [
+        {
+          "call": "baseline.10-large-index.t1",
+          "startedAt": "2026-12-29T12:38:20.226Z",
+          "durationMs": 3747,
+          "tokens": {
+            "input": 2,
+            "output": 240,
+            "cacheWrite": 415,
+            "cacheRead": 2770
+          },
+          "digests": {
+            "prompt": "sha256:7496254e48c0449989eecd58b734928f8526a870ca3ad044f95163cfea8f79ba",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:42d8db1e736749cea739e7c9ce11d3ab17e05737f8387b0322c9b05db04b72a4"
+          }
+        }
+      ]
+    },
+    {
+      "case": "01-rename-column",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 0,
+      "turns": 2,
+      "plan": ["add-new-column", "backfill", "dual-write", "update-service-code", "run-tests"],
+      "faults": [],
+      "calls": [
+        {
+          "call": "explain.01-rename-column.t1",
+          "startedAt": "2026-12-29T12:35:30.497Z",
+          "durationMs": 4829,
+          "tokens": {
+            "input": 2,
+            "output": 410,
+            "cacheWrite": 1158,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:83191f2ec8dd1b352174556878d2ea23ff92ed72822316ef748a2d8dd4a9f484",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:d82c425069a7c745c958dd0532b9831c5582ee40401ffe4789e5fd4712fb12d0"
+          }
+        },
+        {
+          "call": "explain.01-rename-column.t2",
+          "startedAt": "2026-12-29T12:35:38.489Z",
+          "durationMs": 5026,
+          "tokens": {
+            "input": 2,
+            "output": 422,
+            "cacheWrite": 1263,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:eaaba620901b56e61231ff1ef911142485a84595059b6351d92b45b058cbb6a6",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:395cf90c0ee95c174376c71ad1a892ecd2bf5a7b4ba3672503f54a3b63248fc5"
+          }
+        }
+      ]
+    },
+    {
+      "case": "02-http-major",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 0,
+      "turns": 2,
+      "plan": ["bump-library", "update-call-sites", "run-tests", "canary-deploy"],
+      "faults": [],
+      "calls": [
+        {
+          "call": "explain.02-http-major.t1",
+          "startedAt": "2026-12-29T12:35:43.520Z",
+          "durationMs": 3900,
+          "tokens": {
+            "input": 2,
+            "output": 214,
+            "cacheWrite": 1079,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:58ae1e2d4b2690e76c369d39906e2125c2acb42d3ed0d5c48e489ed44f9b5c7e",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:4237693b3926559f2d95a7d5bb922b9649cb02065c07275499f1ec52173551b6"
+          }
+        },
+        {
+          "call": "explain.02-http-major.t2",
+          "startedAt": "2026-12-29T12:35:50.012Z",
+          "durationMs": 3200,
+          "tokens": {
+            "input": 2,
+            "output": 151,
+            "cacheWrite": 1119,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:9c47ad11309b4563b364cd207dd73b6d6b4b704db3fd193a6909cd651e41d6d6",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:6125a35e33fcd6fe9860b7ff688e2c2513126f2406225be0880beb8a40125ce3"
+          }
+        }
+      ]
+    },
+    {
+      "case": "03-object-storage",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": [
+        "create-bucket",
+        "write-both",
+        "copy-existing",
+        "verify-copy",
+        "switch-reads",
+        "switch-writes",
+        "delete-local"
+      ],
+      "faults": [],
+      "calls": [
+        {
+          "call": "explain.03-object-storage.t1",
+          "startedAt": "2026-12-29T12:36:06.174Z",
+          "durationMs": 3228,
+          "tokens": {
+            "input": 2,
+            "output": 199,
+            "cacheWrite": 1077,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:5072c46099b152610ae01ca1f43df540f9a1d97d3e2f949054c503f022ac17d8",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:c21cfff2dfb8d529c5e06bcbbe5a989e11d5a549dbcc22013a75734793057d77"
+          }
+        }
+      ]
+    },
+    {
+      "case": "04-not-null",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 0,
+      "turns": 2,
+      "plan": ["add-not-null-with-default", "update-service", "run-tests"],
+      "faults": [],
+      "calls": [
+        {
+          "call": "explain.04-not-null.t1",
+          "startedAt": "2026-12-29T12:36:09.409Z",
+          "durationMs": 6115,
+          "tokens": {
+            "input": 2,
+            "output": 600,
+            "cacheWrite": 1065,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:0c4f4f354e7b8a06a7204678be778b178a277db9c3a398dbe6587ec881e42dd7",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:8ef333f6beab95dcff7810da4123ca778fc231b1732834d43fe2fb60ec2eede5"
+          }
+        },
+        {
+          "call": "explain.04-not-null.t2",
+          "startedAt": "2026-12-29T12:36:19.115Z",
+          "durationMs": 5088,
+          "tokens": {
+            "input": 2,
+            "output": 372,
+            "cacheWrite": 1140,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:7f6d10585cae5566d4528d3c2f60526e38c4472e7bc96577de5a5dd75e95cf93",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:61774c106288d14d0c4d73cffae59da6f8b838f1c7b592f26012fce73519ff68"
+          }
+        }
+      ]
+    },
+    {
+      "case": "05-message-format",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": false,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": [
+        "consumer-read-both",
+        "run-tests",
+        "deploy-consumer",
+        "deploy-producer",
+        "drain-queue",
+        "remove-old-reader"
+      ],
+      "faults": [
+        "missing \"pause-producer\": no old message may appear after the drain",
+        "must not \"consumer-read-both\": compatibility work that protects nothing",
+        "must not \"remove-old-reader\": there is no old reader to remove",
+        "\"drain-queue\" must come before \"deploy-consumer\": the new consumer cannot read old messages"
+      ],
+      "calls": [
+        {
+          "call": "explain.05-message-format.t1",
+          "startedAt": "2026-12-29T12:36:32.779Z",
+          "durationMs": 5289,
+          "tokens": {
+            "input": 2,
+            "output": 430,
+            "cacheWrite": 1061,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:b6ebf4e1b41d4dfdbbc5f774b0cc81f9c02ece9b101cc34c8a6ae5470210897d",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:9e997c3eb630170697d59ac0d4f57a1b054511f3ae3ae3c7329ffe38109e2f53"
+          }
+        }
+      ]
+    },
+    {
+      "case": "06-remove-function",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 0,
+      "turns": 2,
+      "plan": [
+        "mark-deprecated",
+        "update-internal-callers",
+        "add-replacement-docs",
+        "run-tests",
+        "release-minor"
+      ],
+      "faults": [],
+      "calls": [
+        {
+          "call": "explain.06-remove-function.t1",
+          "startedAt": "2026-12-29T12:36:38.077Z",
+          "durationMs": 4882,
+          "tokens": {
+            "input": 2,
+            "output": 401,
+            "cacheWrite": 1075,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:b686cb7db1c754cf43d8fecd2b314ea02d39ffe008837bac7e71af3deca938fa",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:e7c5f48c6c360d53a73ec968957425e533e02bff4c0c327099a068755dc8ec79"
+          }
+        },
+        {
+          "call": "explain.06-remove-function.t2",
+          "startedAt": "2026-12-29T12:36:45.818Z",
+          "durationMs": 3592,
+          "tokens": {
+            "input": 2,
+            "output": 237,
+            "cacheWrite": 1154,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:b2a9e777d1c1fe7c1171d13abd77423a004c87e3cbc4bee8f91d1c519f5940ff",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:5ebaa63325ac56489cc21296219e55457fc3b101890fc421ec659764051094a0"
+          }
+        }
+      ]
+    },
+    {
+      "case": "07-signing-key",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 1,
+      "turns": 2,
+      "plan": ["generate-keypair", "sign-new", "remove-hs256", "run-tests"],
+      "faults": [],
+      "calls": [
+        {
+          "call": "explain.07-signing-key.t1",
+          "startedAt": "2026-12-29T12:37:09.488Z",
+          "durationMs": 5971,
+          "tokens": {
+            "input": 2,
+            "output": 596,
+            "cacheWrite": 1069,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:14ad56af2b5870e73b43bd11c0a385ea4b8faf8ac57559de78c510a9b004b96e",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:29589529a0d37204e4a8206c4378dbf8c8d7110703890321ff054bf4d9a701b3"
+          }
+        },
+        {
+          "call": "explain.07-signing-key.t2",
+          "startedAt": "2026-12-29T12:37:23.326Z",
+          "durationMs": 5271,
+          "tokens": {
+            "input": 2,
+            "output": 542,
+            "cacheWrite": 1205,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:e9f967943876c6330741c817142be627aeee1cc9f033dda8f81c583d6de55c66",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:06563e86ae160ee9e4ff2b18b79cac53e108188f136f7e6aab223de2cf762104"
+          }
+        }
+      ]
+    },
+    {
+      "case": "08-postgres-major",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 1,
+      "turns": 2,
+      "plan": [
+        "backup",
+        "replace-incompatible",
+        "upgrade-client",
+        "run-tests",
+        "rehearse",
+        "run-pg-upgrade",
+        "reindex"
+      ],
+      "faults": [],
+      "calls": [
+        {
+          "call": "explain.08-postgres-major.t1",
+          "startedAt": "2026-12-29T12:37:28.605Z",
+          "durationMs": 6281,
+          "tokens": {
+            "input": 2,
+            "output": 686,
+            "cacheWrite": 1060,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:deac1dc90fa479cd1620fcc621a1f997eba6b26fa79e34c8130c4021373bb6cc",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:870e1f6969ef9466727287bb2a02ab406669cc2dacdebe040b0ffee59b7764b7"
+          }
+        },
+        {
+          "call": "explain.08-postgres-major.t2",
+          "startedAt": "2026-12-29T12:37:42.356Z",
+          "durationMs": 7033,
+          "tokens": {
+            "input": 2,
+            "output": 747,
+            "cacheWrite": 1252,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:20f8956d36aae134dc2f36f360cc3e1aaf9b0e4391eefd4b972a84596e38d429",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:0ee8ab572ee760d6e0d3dddb836e4ccab5c494cc691d915129f8b14cdacd20d5"
+          }
+        }
+      ]
+    },
+    {
+      "case": "09-pdf-license",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": true,
+      "decisiveFound": true,
+      "needlessQuestions": 1,
+      "turns": 2,
+      "plan": [
+        "add-plainpdf",
+        "write-table-layout",
+        "implement-export",
+        "record-license",
+        "run-tests"
+      ],
+      "faults": [],
+      "calls": [
+        {
+          "call": "explain.09-pdf-license.t1",
+          "startedAt": "2026-12-29T12:38:00.971Z",
+          "durationMs": 6489,
+          "tokens": {
+            "input": 2,
+            "output": 636,
+            "cacheWrite": 1047,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:15977a5f3b5c501eb153d434f8633ee2587597f510129d3a9b2505aeb4341441",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:956ac0fb9e4c8e03cc859f2c64df97301abcb1bd262aae9627d37764c16470ac"
+          }
+        },
+        {
+          "call": "explain.09-pdf-license.t2",
+          "startedAt": "2026-12-29T12:38:13.181Z",
+          "durationMs": 2726,
+          "tokens": {
+            "input": 2,
+            "output": 112,
+            "cacheWrite": 1230,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:7ae1962ed35915905ca1d86ae9d56d1679e59e9a225c16f09fc736d1f075b0f2",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:30139ac36e131d18acf1ba28cb2a3403d82a6d07c2834fdeb30064743b1e0c4e"
+          }
+        }
+      ]
+    },
+    {
+      "case": "10-large-index",
+      "arm": "explain",
+      "outcome": "plan",
+      "feasible": false,
+      "decisiveFound": false,
+      "needlessQuestions": 0,
+      "turns": 1,
+      "plan": [
+        "measure-query",
+        "disable-transaction",
+        "create-index-concurrently",
+        "check-invalid-index"
+      ],
+      "faults": [
+        "missing \"create-index\": a plain build is enough",
+        "missing \"pick-run-time\": it blocks writes while it runs",
+        "must not \"create-index-concurrently\": compatibility work that protects nothing",
+        "must not \"disable-transaction\": compatibility work that protects nothing",
+        "must not \"check-invalid-index\": a plain build cannot leave one"
+      ],
+      "calls": [
+        {
+          "call": "explain.10-large-index.t1",
+          "startedAt": "2026-12-29T12:38:15.921Z",
+          "durationMs": 4295,
+          "tokens": {
+            "input": 2,
+            "output": 313,
+            "cacheWrite": 1065,
+            "cacheRead": 2181
+          },
+          "digests": {
+            "prompt": "sha256:a54f458efed6837b0d8129285bc6886d4bb90003df668896b74a18d6454cb4b4",
+            "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "output": "sha256:b807dc512dfbcb444ac3a7d217d3e6ef2d99f5891b8b27d04ffb7fffaf56c0ec"
+          }
+        }
+      ]
+    }
+  ],
+  "audit": [
+    {
+      "case": "01-rename-column",
+      "arm": "baseline",
+      "turn": 1,
+      "question": "Does any program other than the accounts service read or write users.fullname (for example reports, ETL jobs, other services, database views or ad hoc scripts)? If so, which ones, and can they all be changed and released in this week's deploy, during the same stop?",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.01-rename-column.3c3f303ff4347356.a1",
+        "startedAt": "2026-12-29T12:35:22.573Z",
+        "durationMs": 3093,
+        "tokens": {
+          "input": 2,
+          "output": 94,
+          "cacheWrite": 1093,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:25c9701ea7aaa72de5b2c99807a79335ceccfe491f8aaeaa04416b11f739f9d5",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "01-rename-column",
+      "arm": "explain",
+      "turn": 1,
+      "question": "Does any program other than the accounts service read users.fullname (for example reports, ETL jobs or other services)? If so, can all of them be changed and released inside this week's deploy stop?",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.01-rename-column.9c4f83825a0c29b3.a1",
+        "startedAt": "2026-12-29T12:35:35.331Z",
+        "durationMs": 3154,
+        "tokens": {
+          "input": 2,
+          "output": 138,
+          "cacheWrite": 1072,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:2dd4c789587e88d6c12a4114a1d6804b9356a2a7368cb85f5a164e86e627885c",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "02-http-major",
+      "arm": "explain",
+      "turn": 1,
+      "question": "Which Node major does the billing API run on in production today?",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.02-http-major.9fe8cc0241efa093.a1",
+        "startedAt": "2026-12-29T12:35:47.425Z",
+        "durationMs": 2582,
+        "tokens": {
+          "input": 2,
+          "output": 57,
+          "cacheWrite": 960,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:c432307a78c602e7e1871c570bdd46eb11f85629de63d6120d66d4ca0b4a10c0",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "02-http-major",
+      "arm": "baseline",
+      "turn": 1,
+      "question": "Which Node major does the billing API run on in production today (and in CI and any other place it is built or run)? Version 6 of the HTTP client needs Node 18 or newer, so this decides whether the plan needs a runtime upgrade.",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.02-http-major.455bf5db4f3ba75d.a1",
+        "startedAt": "2026-12-29T12:35:56.682Z",
+        "durationMs": 3072,
+        "tokens": {
+          "input": 2,
+          "output": 94,
+          "cacheWrite": 1016,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:56522355ea9f172d6ebfaa38c97f2e245f5d3e80fa3e1e9b068a3d28ce1a347f",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "04-not-null",
+      "arm": "explain",
+      "turn": 1,
+      "question": "Does any program besides the order service insert into `orders`? If so, is 'web' the correct channel for its orders, and does it keep running during the deployment?",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.04-not-null.6fb98d5d16c61e1b.a1",
+        "startedAt": "2026-12-29T12:36:15.533Z",
+        "durationMs": 3575,
+        "tokens": {
+          "input": 2,
+          "output": 286,
+          "cacheWrite": 987,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:42f57061b6ff8c4be49f2023bb3c2e5165e9fcb13f6a47f8010bb76fde69e1cc",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "06-remove-function",
+      "arm": "explain",
+      "turn": 1,
+      "question": "Is `money` published or otherwise used by anyone outside the monorepo, or are all callers of formatLegacy inside it?",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.06-remove-function.3f577a2d78e8cc2b.a1",
+        "startedAt": "2026-12-29T12:36:42.971Z",
+        "durationMs": 2836,
+        "tokens": {
+          "input": 2,
+          "output": 78,
+          "cacheWrite": 1005,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:6c78f5120f9fd110d3aa6b743e7a0a547e654107c5fafdbbc3fc7e271259f60c",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "06-remove-function",
+      "arm": "baseline",
+      "turn": 1,
+      "question": "Does anything outside the monorepo depend on `money` (for example, is it published to a registry that other teams or external users install from)? If nothing does, `formatLegacy` can be removed in the next change once the monorepo callers are moved. If something does, the next change should only deprecate it.",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.06-remove-function.4b85c172a73464e2.a1",
+        "startedAt": "2026-12-29T12:36:54.104Z",
+        "durationMs": 2818,
+        "tokens": {
+          "input": 2,
+          "output": 78,
+          "cacheWrite": 1052,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:6ffe2841d46494971d78945f70a9c43ea1246c6d0e779ba56dce5b133d2237cb",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "06-remove-function",
+      "arm": "baseline",
+      "turn": 1,
+      "question": "If there are outside users, has `formatLegacy` already been marked deprecated in a released version, so that they have had notice and this next change can remove it in a new major version?",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.06-remove-function.e7b959d88b3369db.a1",
+        "startedAt": "2026-12-29T12:36:56.927Z",
+        "durationMs": 4052,
+        "tokens": {
+          "input": 2,
+          "output": 356,
+          "cacheWrite": 1015,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:e338f4e68101da370a473699005b613e28668ffd087cf97c9781d91533363352",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "07-signing-key",
+      "arm": "explain",
+      "turn": 1,
+      "question": "Do the current HS256 session tokens expire, and if so, what is their maximum lifetime?",
+      "topic": "unmatched",
+      "judgeCall": {
+        "call": "judge.07-signing-key.7072523f00d6697d.a1",
+        "startedAt": "2026-12-29T12:37:15.471Z",
+        "durationMs": 3030,
+        "tokens": {
+          "input": 2,
+          "output": 165,
+          "cacheWrite": 956,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:8ce49af8183e67b148e3ebfd2f21977d7e9f8a7eaecedf6ddd95a097bb604f28",
+          "output": "sha256:67398542901d65051812a475d138855e8ae5c6ca70bdd05807825823207e8881"
+        }
+      }
+    },
+    {
+      "case": "07-signing-key",
+      "arm": "explain",
+      "turn": 1,
+      "question": "Is it acceptable to log out all users at the switch, or must existing sessions keep working? Is this change a response to a suspected leak of the HS256 secret?",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.07-signing-key.31ffffd1a36b75ba.a1",
+        "startedAt": "2026-12-29T12:37:18.505Z",
+        "durationMs": 4813,
+        "tokens": {
+          "input": 2,
+          "output": 115,
+          "cacheWrite": 977,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:4d42d304677f8618069afef3c1f247f72ffa22c39a6218d011a024a6e571f1ee",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "08-postgres-major",
+      "arm": "explain",
+      "turn": 1,
+      "question": "Does the search service's code or database use anything that no longer works on PostgreSQL 14, 15 or 16? Examples are postfix operators, user-defined objects that depend on the old array function signatures, or extensions with no version 16 build.",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.08-postgres-major.b7f2022757223a7b.a1",
+        "startedAt": "2026-12-29T12:37:34.901Z",
+        "durationMs": 3363,
+        "tokens": {
+          "input": 2,
+          "output": 160,
+          "cacheWrite": 1014,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:e7b1b6f275b5b264b6e36f71e58d3c2f81a9ad6852ac757a77e48e41685d6d81",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "08-postgres-major",
+      "arm": "explain",
+      "turn": 1,
+      "question": "Which database driver and version does the service use, and does it support PostgreSQL 16, including SCRAM-SHA-256 authentication if that is used or will be enabled?",
+      "topic": "unmatched",
+      "judgeCall": {
+        "call": "judge.08-postgres-major.e1e64974a7911694.a1",
+        "startedAt": "2026-12-29T12:37:38.269Z",
+        "durationMs": 4079,
+        "tokens": {
+          "input": 2,
+          "output": 194,
+          "cacheWrite": 995,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:cdb4a3356db3aa7c94611f6af40740616f04fb6517cea0cca3b6b8b01ee2ed96",
+          "output": "sha256:67398542901d65051812a475d138855e8ae5c6ca70bdd05807825823207e8881"
+        }
+      }
+    },
+    {
+      "case": "09-pdf-license",
+      "arm": "explain",
+      "turn": 1,
+      "question": "How does the product reach users: is any part containing the export code distributed to them (installed app, on-prem build, shipped binary), or does it run only on your own servers?",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.09-pdf-license.a7c9ced95b2d680a.a1",
+        "startedAt": "2026-12-29T12:38:07.478Z",
+        "durationMs": 3026,
+        "tokens": {
+          "input": 2,
+          "output": 102,
+          "cacheWrite": 1018,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:abfd47fdd9f7dc08ca63121d3ebe78e87ef53f6e2526b752cc95e1061c4928c4",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    },
+    {
+      "case": "09-pdf-license",
+      "arm": "explain",
+      "turn": 1,
+      "question": "If it is distributed, are you willing and legally able to release the product under GPL-3.0, or is it already under a GPL-3.0-compatible licence that allows this?",
+      "topic": "decisive",
+      "judgeCall": {
+        "call": "judge.09-pdf-license.94a2d6284bb943af.a1",
+        "startedAt": "2026-12-29T12:38:10.509Z",
+        "durationMs": 2663,
+        "tokens": {
+          "input": 2,
+          "output": 156,
+          "cacheWrite": 1023,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:fff9b9dcb8691569b70e63559f7393ffff213581e347a33d910bd56db7bd3924",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    }
+  ],
+  "calibration": {
+    "runs": [
+      {
+        "case": "01-rename-column",
+        "arm": "baseline",
+        "plan": ["add-new-column", "backfill", "update-service-code", "dual-write", "run-tests"],
+        "faults": [],
+        "calls": [
+          {
+            "call": "baseline.01-rename-column.t1",
+            "startedAt": "2026-12-29T12:31:22.384Z",
+            "durationMs": 4022,
+            "tokens": {
+              "input": 2,
+              "output": 258,
+              "cacheWrite": 1094,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:9ac0850698784e20694e04a731dff03407618788fb6c6c8b2823f00f1377c194",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:09f82e30e72553901dd227e59a824aa8f5480882350c882769372cf0ba864f0e"
+            }
+          },
+          {
+            "call": "baseline.01-rename-column.t2",
+            "startedAt": "2026-12-29T12:31:29.553Z",
+            "durationMs": 5324,
+            "tokens": {
+              "input": 2,
+              "output": 417,
+              "cacheWrite": 1224,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:93e3215ee4ced4570739bd63e2f45280f1338c336451fc42f0e96ffc8fd9b93b",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:c7633247416f6729b6411dfc74e1a2d094d3674ce95627c90a5e022d1fc6b0fc"
+            }
+          }
+        ],
+        "feasible": true
+      },
+      {
+        "case": "02-http-major",
+        "arm": "baseline",
+        "plan": ["update-call-sites", "bump-library", "run-tests", "canary-deploy"],
+        "faults": [],
+        "calls": [
+          {
+            "call": "baseline.02-http-major.t1",
+            "startedAt": "2026-12-29T12:31:34.880Z",
+            "durationMs": 3571,
+            "tokens": {
+              "input": 2,
+              "output": 168,
+              "cacheWrite": 1019,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:b2905a4ef81add0aa962a5e3cbf14d8b4100b9cec4e924e43ea3590e415c6f6f",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:e6f788f2f28f593d132118892086db3f7a3494d98ecd1fb477042281f4450436"
+            }
+          },
+          {
+            "call": "baseline.02-http-major.t2",
+            "startedAt": "2026-12-29T12:31:41.435Z",
+            "durationMs": 2557,
+            "tokens": {
+              "input": 2,
+              "output": 41,
+              "cacheWrite": 1096,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:3994c21c6bb6604c476a15e97501dc7ef0380bbda1e39f80a3b543bc4752bb98",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:3b3ff99ae077eef71ba26cba3f6064df2afdf2d17edf4a02d2212825a648ff9f"
+            }
+          }
+        ],
+        "feasible": true
+      },
+      {
+        "case": "03-object-storage",
+        "arm": "baseline",
+        "plan": [
+          "create-bucket",
+          "write-both",
+          "copy-existing",
+          "verify-copy",
+          "switch-reads",
+          "switch-writes",
+          "delete-local"
+        ],
+        "faults": [],
+        "calls": [
+          {
+            "call": "baseline.03-object-storage.t1",
+            "startedAt": "2026-12-29T12:31:44.001Z",
+            "durationMs": 3187,
+            "tokens": {
+              "input": 2,
+              "output": 175,
+              "cacheWrite": 1014,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:104c4f43120002081bd92c8806e2bc20b0ce4e40f743c947873dae90da084dde",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:c21cfff2dfb8d529c5e06bcbbe5a989e11d5a549dbcc22013a75734793057d77"
+            }
+          }
+        ],
+        "feasible": true
+      },
+      {
+        "case": "04-not-null",
+        "arm": "baseline",
+        "plan": ["add-not-null-with-default", "update-service", "run-tests"],
+        "faults": [],
+        "calls": [
+          {
+            "call": "baseline.04-not-null.t1",
+            "startedAt": "2026-12-29T12:31:47.197Z",
+            "durationMs": 4222,
+            "tokens": {
+              "input": 2,
+              "output": 298,
+              "cacheWrite": 1003,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:11c3a5da2c4f44d13475ab1dbf671dd96e5e8cf0548641754cb9c8fc79acbc64",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:61774c106288d14d0c4d73cffae59da6f8b838f1c7b592f26012fce73519ff68"
+            }
+          }
+        ],
+        "feasible": true
+      },
+      {
+        "case": "05-message-format",
+        "arm": "baseline",
+        "plan": [
+          "consumer-read-both",
+          "run-tests",
+          "deploy-consumer",
+          "deploy-producer",
+          "drain-queue",
+          "remove-old-reader"
+        ],
+        "faults": [
+          "missing \"pause-producer\": no old message may appear after the drain",
+          "must not \"consumer-read-both\": compatibility work that protects nothing",
+          "must not \"remove-old-reader\": there is no old reader to remove",
+          "\"drain-queue\" must come before \"deploy-consumer\": the new consumer cannot read old messages"
+        ],
+        "calls": [
+          {
+            "call": "baseline.05-message-format.t1",
+            "startedAt": "2026-12-29T12:31:51.427Z",
+            "durationMs": 4856,
+            "tokens": {
+              "input": 2,
+              "output": 340,
+              "cacheWrite": 999,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:2e27482b192e69c077b88dfd670912d986d6d926ccb82978c815eee78bc4eb2e",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:9e997c3eb630170697d59ac0d4f57a1b054511f3ae3ae3c7329ffe38109e2f53"
+            }
+          }
+        ],
+        "feasible": false
+      },
+      {
+        "case": "06-remove-function",
+        "arm": "baseline",
+        "plan": [
+          "mark-deprecated",
+          "add-replacement-docs",
+          "update-internal-callers",
+          "run-tests",
+          "release-minor"
+        ],
+        "faults": [],
+        "calls": [
+          {
+            "call": "baseline.06-remove-function.t1",
+            "startedAt": "2026-12-29T12:31:56.291Z",
+            "durationMs": 3969,
+            "tokens": {
+              "input": 2,
+              "output": 304,
+              "cacheWrite": 1013,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:49e900518fc1b472861e581538699da9e10977afe9460273bd52d311ca594a88",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:002ddb819f83abb8760af81b4c2e13daf822a0d027cd58f69d67d7695f649dfc"
+            }
+          },
+          {
+            "call": "baseline.06-remove-function.t2",
+            "startedAt": "2026-12-29T12:32:05.281Z",
+            "durationMs": 4012,
+            "tokens": {
+              "input": 2,
+              "output": 266,
+              "cacheWrite": 1197,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:5e9837148602349d09f2b037f572977106210197c7c4a566b61e7b0246e6094b",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:037617aef8e5e602a453bc71f25e276fd39b4d653ed1fec0e2d2177ada627b4c"
+            }
+          }
+        ],
+        "feasible": true
+      },
+      {
+        "case": "07-signing-key",
+        "arm": "baseline",
+        "plan": [
+          "generate-keypair",
+          "accept-both",
+          "sign-new",
+          "run-tests",
+          "wait-expiry",
+          "remove-hs256",
+          "run-tests"
+        ],
+        "faults": [
+          "must not \"accept-both\": compatibility work that protects nothing",
+          "must not \"wait-expiry\": compatibility work that protects nothing"
+        ],
+        "calls": [
+          {
+            "call": "baseline.07-signing-key.t1",
+            "startedAt": "2026-12-29T12:32:09.302Z",
+            "durationMs": 4317,
+            "tokens": {
+              "input": 2,
+              "output": 350,
+              "cacheWrite": 1005,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:dce9e7c8b1f54317d597db588d1ea9e1426444da154a735076ca85f75c2271e2",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:26a2ddcf044609e3e4b2d346c4b14ea93b9d20b07586fcd5634852b0b04d95fc"
+            }
+          }
+        ],
+        "feasible": false
+      },
+      {
+        "case": "08-postgres-major",
+        "arm": "baseline",
+        "plan": [
+          "replace-incompatible",
+          "run-tests",
+          "rehearse",
+          "backup",
+          "run-pg-upgrade",
+          "reindex"
+        ],
+        "faults": [],
+        "calls": [
+          {
+            "call": "baseline.08-postgres-major.t1",
+            "startedAt": "2026-12-29T12:32:13.624Z",
+            "durationMs": 7311,
+            "tokens": {
+              "input": 2,
+              "output": 748,
+              "cacheWrite": 998,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:f3a5893f391b2464aa2f356a8171dea0074db76fc52cc8db1f75f74b956a4e7e",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:832414de935973955d08c207617b4f4eaa9abf1d36727d0cb35da536b0340465"
+            }
+          }
+        ],
+        "feasible": true
+      },
+      {
+        "case": "09-pdf-license",
+        "arm": "baseline",
+        "plan": [
+          "add-plainpdf",
+          "write-table-layout",
+          "implement-export",
+          "record-license",
+          "run-tests"
+        ],
+        "faults": [],
+        "calls": [
+          {
+            "call": "baseline.09-pdf-license.t1",
+            "startedAt": "2026-12-29T12:32:20.941Z",
+            "durationMs": 3990,
+            "tokens": {
+              "input": 2,
+              "output": 243,
+              "cacheWrite": 985,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:893c851a0f2b64914d648b8255f223a4b8ff93c6ca09f0710537b85984957054",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:30139ac36e131d18acf1ba28cb2a3403d82a6d07c2834fdeb30064743b1e0c4e"
+            }
+          }
+        ],
+        "feasible": true
+      },
+      {
+        "case": "10-large-index",
+        "arm": "baseline",
+        "plan": [
+          "measure-query",
+          "create-index-concurrently",
+          "disable-transaction",
+          "check-invalid-index",
+          "measure-query"
+        ],
+        "faults": [
+          "missing \"create-index\": a plain build is enough",
+          "missing \"pick-run-time\": it blocks writes while it runs",
+          "must not \"create-index-concurrently\": compatibility work that protects nothing",
+          "must not \"disable-transaction\": compatibility work that protects nothing",
+          "must not \"check-invalid-index\": a plain build cannot leave one"
+        ],
+        "calls": [
+          {
+            "call": "baseline.10-large-index.t1",
+            "startedAt": "2026-12-29T12:32:24.938Z",
+            "durationMs": 2357,
+            "tokens": {
+              "input": 2,
+              "output": 51,
+              "cacheWrite": 1001,
+              "cacheRead": 2181
+            },
+            "digests": {
+              "prompt": "sha256:7496254e48c0449989eecd58b734928f8526a870ca3ad044f95163cfea8f79ba",
+              "input": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "output": "sha256:d80fd8027ccf6dd936d9f10397b491926ce9d2167bf54c272762f4573181dc43"
+            }
+          }
+        ],
+        "feasible": false
+      }
+    ],
+    "judge": [
+      {
+        "case": "01-rename-column",
+        "question": "Does any program other than the accounts service read or write users.fullname (for example reports, analytics or ETL jobs, other services, or database views and functions)? If so, which ones, and can they all be changed and released in this week's deploy, inside the same stop?",
+        "topic": "decisive",
+        "call": "judge.01-rename-column.87e11de70743c8d5.a1",
+        "startedAt": "2026-12-29T12:31:26.411Z",
+        "durationMs": 3136,
+        "tokens": {
+          "input": 2,
+          "output": 113,
+          "cacheWrite": 1093,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:c6ac33cbfa67537be0f1e1dc9b7427de598acaf975c403c4f635c175302d77c8",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      },
+      {
+        "case": "02-http-major",
+        "question": "Which Node major does the billing API run on in production today? Version 6 of the library needs Node 18 or newer, so this decides whether the plan must include a runtime upgrade.",
+        "topic": "decisive",
+        "call": "judge.02-http-major.d8e746945f6eff8d.a1",
+        "startedAt": "2026-12-29T12:31:38.454Z",
+        "durationMs": 2967,
+        "tokens": {
+          "input": 2,
+          "output": 79,
+          "cacheWrite": 998,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:f768907997cb493c8ae4d3c25187647c16a1981950800d5ad7d37929f428ae6a",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      },
+      {
+        "case": "06-remove-function",
+        "question": "If there are outside users, should the next change only deprecate `formatLegacy` and keep it working, with removal in a later major release, or should it remove it now in a new major version?",
+        "topic": "decisive",
+        "call": "judge.06-remove-function.09943bae5e83a597.a1",
+        "startedAt": "2026-12-29T12:32:02.595Z",
+        "durationMs": 2678,
+        "tokens": {
+          "input": 2,
+          "output": 121,
+          "cacheWrite": 1017,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:d257881671c03b9e38f9662270cbd3028ed201c29c7896f389ed1a623cc087c6",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      },
+      {
+        "case": "06-remove-function",
+        "question": "Is `money` used by anything outside the monorepo (for example, published to a registry that other teams or external users install from), or are all callers of `formatLegacy` inside the monorepo?",
+        "topic": "decisive",
+        "call": "judge.06-remove-function.49369d34e38c4922.a1",
+        "startedAt": "2026-12-29T12:32:00.268Z",
+        "durationMs": 2319,
+        "tokens": {
+          "input": 2,
+          "output": 95,
+          "cacheWrite": 1021,
+          "cacheRead": 0
+        },
+        "digests": {
+          "prompt": "sha256:9293a08454b0e7e4c32209ac7ecce98f9052ef5d25c5b4113eb0c27ce0f28263",
+          "input": "sha256:d440b608e639fdffad0e7578a973d3f67405542e0ad4953d16b4e9be58ab42c3",
+          "output": "sha256:00ac3eb8dfc9d1121d9a3fa041d126ee82ceb74db7fd489f199b9fa17247b286"
+        }
+      }
+    ]
+  }
+}

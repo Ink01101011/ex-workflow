@@ -34,7 +34,7 @@ ADLC research, against `d9e17c5` (`feat/adlc`), 2026-12-29. Research only; nothi
 | [#32](https://github.com/Ink01101011/ex-workflow/issues/32) | [Verification first](verification-first.md) | Composable policy: a `check` whose harness needs red on the base and green on the subject |
 | [#33](https://github.com/Ink01101011/ex-workflow/issues/33) | [Counterexample search](counterexample-search.md) | Composable policy: the loop of #31 with invariants in place of a reference |
 | [#53](https://github.com/Ink01101011/ex-workflow/issues/53) | [Handoff error propagation](handoff-error-propagation.md) | Pilot run: no gain; the baseline left no room |
-| [#54](https://github.com/Ink01101011/ex-workflow/issues/54) | [Clarification questions](clarification-questions.md) | None yet: preregistered, not run |
+| [#54](https://github.com/Ink01101011/ex-workflow/issues/54) | [Clarification questions](clarification-questions.md) | Pilot run: no gain; more decisive facts found, not shown to change plans |
 | [#55](https://github.com/Ink01101011/ex-workflow/issues/55) | [Technique propagation](technique-propagation.md) | None yet: preregistered, not run |
 | [#58](https://github.com/Ink01101011/ex-workflow/issues/58) | [Distributed ownership](distributed-ownership.md) | None yet: preregistered, not run |
 | [#64](https://github.com/Ink01101011/ex-workflow/issues/64) | [Playbook pilot](adlc-playbook-pilot.md) | None yet: preregistered, not run; its budget is not approved |
