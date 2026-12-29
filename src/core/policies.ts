@@ -1,5 +1,5 @@
 import { violation } from "./violation.ts";
-import { fail } from "./errors.ts";
+import { fail, idsOf } from "./errors.ts";
 import { freshEvidence } from "./items/evidence.ts";
 import type { Methodology, Policy, Violation, WorkItem, WorkflowState } from "./types.ts";
 
@@ -69,7 +69,7 @@ export function evaluatePolicies(
           v(
             "policy:no-open-blockers",
             `item "${item.id}" has ${open.length} open blocker(s)`,
-            `clearBlocker ${open.map((b) => b.id).join(", ")}`,
+            `clearBlocker ${idsOf(open)}`,
           );
         break;
       }

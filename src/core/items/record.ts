@@ -1,4 +1,4 @@
-import { assertId, fail, failInput } from "../errors.ts";
+import { assertId, fail, failInput, idsOf } from "../errors.ts";
 import { appendEvent } from "../state.ts";
 import { requireRole } from "../roles/require.ts";
 import type { ItemPatch, NewItem, WorkItem, WorkflowState } from "../types.ts";
@@ -31,7 +31,7 @@ export function getItem(state: WorkflowState<string>, id: string): WorkItem {
     fail(
       "unknown-item",
       `item "${id}" does not exist`,
-      `add it with addItem first; known items: ${Object.keys(state.items).join(", ") || "(none)"}`,
+      `add it with addItem first; known items: ${idsOf(state.items)}`,
       { items: [id] },
     );
   return it;

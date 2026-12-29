@@ -1,4 +1,4 @@
-import { fail } from "./errors.ts";
+import { fail, idsOf } from "./errors.ts";
 import { openDependencies } from "./items/dependencies.ts";
 import type { ItemDropped } from "./items/dependents.ts";
 import type { WorkItem, WorkflowState } from "./types.ts";
@@ -18,7 +18,7 @@ export function namedIds(state: WorkflowState<string>, ids: string[]): Set<strin
     fail(
       "unknown-item",
       `the items to start name unknown item(s) ${missing.join(", ")}`,
-      `name existing items; known items: ${Object.keys(state.items).join(", ") || "(none)"}`,
+      `name existing items; known items: ${idsOf(state.items)}`,
       { items: missing },
     );
   return named;

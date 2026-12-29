@@ -289,8 +289,11 @@ class Host {
       if (this.s.pending.filter((p) => p.item === item && p.kind === "gate").length > 1)
         this.doubled++;
       const review = item !== undefined && extOf(this.s).units[item]?.reviews?.length;
-      // the approval of a review may be refused: units not finished, or a reviewer who did them
-      if (this.random() < 0.3 || !say("approve", !review)) say("reject", true);
+      // the approval of a review may be refused: units not finished, or a reviewer who did them;
+      // that of a gate waits for the open blockers of the item
+      const held =
+        item !== undefined && this.s.items[item]!.blockers.some((b) => b.clearedAt === undefined);
+      if (this.random() < 0.3 || !say("approve", !review && !held)) say("reject", true);
     }
   }
   release = (item: string) =>

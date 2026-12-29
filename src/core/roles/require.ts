@@ -1,4 +1,4 @@
-import { assertId, fail, failInput, isReserved } from "../errors.ts";
+import { assertId, fail, failInput, isReserved, idsOf } from "../errors.ts";
 import type { Capability, Role, WorkflowState } from "../types.ts";
 import { roleOf, rolesWith } from "./lookup.ts";
 
@@ -21,8 +21,7 @@ export function requireRole(state: WorkflowState<string>, id: string): Role {
 }
 
 /** The ids of the registered roles, for a message. */
-export const roleIds = (state: WorkflowState<string>): string =>
-  Object.keys(state.roles).join(", ") || "(none)";
+export const roleIds = (state: WorkflowState<string>): string => idsOf(state.roles);
 
 /** The first role that can do it; `purpose` ends the refusal when there is none. */
 export function firstWith(
