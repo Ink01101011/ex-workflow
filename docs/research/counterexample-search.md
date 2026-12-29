@@ -1,11 +1,11 @@
 # Counterexample search (#33)
 
 Issue: [#33](https://github.com/Ink01101011/ex-workflow/issues/33), P1. Sister report: [generative tests](generative-tests.md) (#31). It holds the loop, the roles, the artifacts and the example that both share; this one says what differs.
-Status: proposed. Research against `d9e17c5` (`feat/adlc`), 2026-12-29. Nothing under `src/` changes, no model was run, and nothing here is approved for implementation. The shared example is built and asserts its outcomes; it shows the loop, not an effect on real work.
+Status: decision accepted by the owner on 2026-12-29, no engine change. Research against `d9e17c5` (`feat/adlc`), 2026-12-29. Nothing under `src/` changes, no model was run, and nothing here is approved for implementation. The shared example is built and asserts its outcomes; it shows the loop, not an effect on real work.
 
 ## Decision
 
-**Recommended: a composable policy that shares the loop of #31, and no engine change now.** The difference is the question, not the process:
+**A composable policy that shares the loop of #31, and no engine change now (accepted by the owner on 2026-12-29).** The difference is the question, not the process:
 
 | | #31 generative tests | #33 counterexample search |
 | --- | --- | --- |
@@ -123,4 +123,4 @@ For real work, also report confirmed claims against all claims, tokens for each 
 | Validate against implementation, tests and docs before design approval | Met: [What is there already](#what-is-there-already) |
 | Define state transitions, roles, artifacts and stop conditions | Met: [The policy](#the-policy), with the shared parts in the sister report |
 | One end-to-end example and measurable evaluation criteria | Met: [`scripts/example-challenge-loop.ts`](../../scripts/example-challenge-loop.ts) runs both oracles and asserts the outcomes. Not in it: the `claimed` state, a coder who disputes a rule, and an agent as challenger |
-| Standalone methodology or composable policy | Recommended: composable policy, sharing the loop of #31. Accepting it is the owner's decision |
+| Standalone methodology or composable policy | Recommended: composable policy, sharing the loop of #31. **Accepted** by the owner on 2026-12-29 |

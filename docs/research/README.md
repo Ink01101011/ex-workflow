@@ -26,7 +26,7 @@ Host-side research, against `05dc1b5` (1.4.0), 2026-12-02 (design spec, section 
 | Research | [#40](https://github.com/Ink01101011/ex-workflow/issues/40) | [Versioned team configurations](versioned-team-configurations.md) | Host-side versioned contract and identity; reuse Experimentation and `compareRuns`; no core change |
 | Research | [#50](https://github.com/Ink01101011/ex-workflow/issues/50) | [Trace-driven conditional procedures](trace-driven-procedures.md) | Host-side loop on existing records (`compareRuns`, Experimentation SHA, evidence, agreements); no engine change; real pilot pending |
 
-ADLC research, against `d9e17c5` (`feat/adlc`), 2026-12-29. Research only; nothing under `src/` changes and no model was run. The examples use planted faults and measure no effect on real work.
+ADLC research, against `d9e17c5` (`feat/adlc`), 2026-12-29. Research only; nothing under `src/` changes, and no model was run for #31, #32 and #33: the owner accepted their recommendations on 2026-12-29. Their examples use planted faults and measure no effect on real work.
 
 | Issue | Report | Recommendation |
 | --- | --- | --- |

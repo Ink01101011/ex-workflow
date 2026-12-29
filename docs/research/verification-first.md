@@ -1,14 +1,14 @@
 # Verification-first execution — #32
 
 Issue: [#32](https://github.com/Ink01101011/ex-workflow/issues/32), P1 — High interest.
-Status: proposed. Research only; nothing under `src/` changes, no real model was run, and the numbers of the example are of planted faults.
+Status: decision accepted by the owner on 2026-12-29, no engine change. Research only; nothing under `src/` changes, no real model was run, and the numbers of the example are of planted faults.
 Reference of the issue: [IEEE document 11679552](https://xplorestaging.ieee.org/document/11679552), **not opened**. The staging address answered 502, the public address `ieeexplore.ieee.org/document/11679552` gave an empty page (tried again on 2026-12-29), and a search did not find it. Nothing below rests on it, and nothing here says what it proposes.
 Written against `d9e17c5` (1.5.2 and the ADLC work of `feat/adlc`), corrected on `2463160` and `c4de96b` after two independent reviews. Profiles are experimental and in no release.
 Example: [`scripts/example-verification-first.ts`](../../scripts/example-verification-first.ts), run with `node --import tsx scripts/example-verification-first.ts`.
 
-## Decision (a recommendation)
+## Decision
 
-**A composable policy, not a methodology.** One profile with a `check`, the harness of that check pinned in the binding, and a harness that reports success only when the verifier was red on the base and is green on the subject. No engine change is proposed.
+**A composable policy, not a methodology (accepted by the owner on 2026-12-29).** One profile with a `check`, the harness of that check pinned in the binding, and a harness that reports success only when the verifier was red on the base and is green on the subject. No engine change is proposed.
 
 - The order of the stages does not change, only what has to be there before the start and at the gate. Profiles already ask for that in all six methodologies ([`profiles.test.ts:152`](../../src/interface/profiles.test.ts)).
 - A new methodology would add a name, roles, ceremonies and a schema, and would leave Scrum and Kanban users without the practice.
@@ -171,4 +171,4 @@ Arms: the same tasks, model and budget, with the check written after the work (c
 | Validate against implementation, tests and docs before design approval | **Met**: [Fit with the code](#fit-with-the-code), and eight gaps. The reference of the issue could not be read, so nothing is validated against it |
 | Define state transitions, roles, artifacts and stop conditions | **Met**: the four sections of those names. The host's part of the stop conditions is not enforced by the engine |
 | One end-to-end example and measurable evaluation criteria | **Met**: the example runs and asserts its outcomes, one item at low risk and a cut of four at high risk; the criteria are in [How to measure it](#how-to-measure-it). The effect on real work is not measured |
-| Decide: standalone methodology or composable policy | **Recommended**: composable policy. Accepting it is the owner's, and is open |
+| Decide: standalone methodology or composable policy | **Recommended**: composable policy. **Accepted** by the owner on 2026-12-29 |

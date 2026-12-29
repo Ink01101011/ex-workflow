@@ -1,11 +1,11 @@
 # Generative tests for each candidate (#31)
 
 Issue: [#31](https://github.com/Ink01101011/ex-workflow/issues/31), P1. Sister report: [counterexample search](counterexample-search.md) (#33), which uses the loop and the example described here.
-Status: proposed. Research against `d9e17c5` (`feat/adlc`), 2026-12-29. Nothing under `src/` changes, no model was run, and nothing here is approved for implementation. The [shared example](#shared-example) is built and asserts its outcomes; it shows the loop, not an effect on real work.
+Status: decision accepted by the owner on 2026-12-29, no engine change. Research against `d9e17c5` (`feat/adlc`), 2026-12-29. Nothing under `src/` changes, no model was run, and nothing here is approved for implementation. The [shared example](#shared-example) is built and asserts its outcomes; it shows the loop, not an effect on real work.
 
 ## Decision
 
-**Recommended: a composable policy, not a methodology, and no engine change now.** The rows exist: `check` `generated-tests` and `check` `regression-test`, in a profile. The loop that makes the tests belongs to the host. When a model writes the tests, add one `review` row, because a `check` does not ask who brought it.
+**A composable policy, not a methodology, and no engine change now (accepted by the owner on 2026-12-29).** The rows exist: `check` `generated-tests` and `check` `regression-test`, in a profile. The loop that makes the tests belongs to the host. When a model writes the tests, add one `review` row, because a `check` does not ask who brought it.
 
 - **Not standalone.** The loop adds no planning, role or stage. It is work, a gate that refuses, `rework`, and the gate again, and each methodology with a guarded gate has that ([D1-spec](../adlc/specs/D1-spec.md) section 7). A methodology of its own would take the policy away from teams on Scrum or Kanban.
 - **Not nothing.** Without the row, nobody has to show that a candidate met inputs its author had not seen.
@@ -203,4 +203,4 @@ For a pilot with real agents, **which is not needed for this decision and was no
 | Validate against implementation, tests and docs before design approval | Met: [What is there already](#what-is-there-already) |
 | Define state transitions, roles, artifacts and stop conditions | Met: [The policy](#the-policy) |
 | One end-to-end example and measurable evaluation criteria | Met: the example runs and asserts its outcomes; the criteria are in [How success is measured](#how-success-is-measured). The effect on real work is not measured |
-| Standalone methodology or composable policy | Recommended: composable policy, no engine change. Accepting it is the owner's decision |
+| Standalone methodology or composable policy | Recommended: composable policy, no engine change. **Accepted** by the owner on 2026-12-29 |
