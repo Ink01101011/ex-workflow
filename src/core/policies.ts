@@ -15,7 +15,7 @@ export function isPolicy(p: unknown): p is Policy {
   return p["kind"] === "evidence"
     ? text("evidenceKind")
     : p["kind"] === "custom"
-      ? text("id") && text("description")
+      ? text("id") && typeof p["description"] === "string"
       : BARE.split(" ").includes(p["kind"] as string);
 }
 

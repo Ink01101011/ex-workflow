@@ -149,7 +149,10 @@ export function changeConfig<N extends string>(
         : "start a new workflow with exwf init to change them",
     );
   const before = (state.config ?? {}) as Record<string, unknown>;
-  const after = methodology.validateConfig({ ...before, ...patch }) as Record<string, unknown>;
+  const after = methodology.validateConfig({ ...before, ...patch }, before) as Record<
+    string,
+    unknown
+  >;
   const unknown = Object.keys(patch).filter((k) => !Object.hasOwn(after, k));
   if (unknown.length)
     failInput(

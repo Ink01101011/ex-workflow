@@ -21,8 +21,11 @@ export interface ScrumConfig {
 
 const ADD_MODES = new Set(["never", "po-only", "any"]);
 
-export function validateScrumConfig(raw: unknown): ScrumConfig {
+export function validateScrumConfig(raw: unknown, stored?: unknown): ScrumConfig {
   const c = (raw ?? {}) as Record<string, unknown>;
+  // 1.5.2 stored budgets and policies that are refused now; they stay until a patch names them
+  const was = (stored ?? {}) as Record<string, unknown>;
+  const given = (k: string) => c[k] !== was[k];
   const budget = c["sprintBudget"] as Budget | undefined;
   if (
     !budget ||
@@ -35,7 +38,7 @@ export function validateScrumConfig(raw: unknown): ScrumConfig {
       'e.g. { "sprintBudget": { "tokens": 400000, "turns": 60 } }',
     );
   }
-  configBudget(budget, "scrum config.sprintBudget");
+  if (given("sprintBudget")) configBudget(budget, "scrum config.sprintBudget");
   if (typeof c["productGoal"] !== "string" || c["productGoal"].trim() === "")
     fail(
       "config-invalid",
@@ -49,7 +52,7 @@ export function validateScrumConfig(raw: unknown): ScrumConfig {
       'e.g. [{ "kind": "evidence", "evidenceKind": "test-output" }]',
     );
   const other = c["definitionOfDone"].findIndex((p) => !isPolicy(p));
-  if (other >= 0)
+  if (other >= 0 && given("definitionOfDone"))
     fail(
       "config-invalid",
       `scrum config.definitionOfDone[${other}] must be a Policy`,

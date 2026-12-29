@@ -7,7 +7,9 @@ import path from "node:path";
 import { loadState } from "../src/adapters/file.ts";
 import { runCommand } from "../src/cli/commands.ts";
 import { WorkflowError } from "../src/core/errors.ts";
+import { changeConfig, init } from "../src/core/methodology.ts";
 import { validateKanbanConfig } from "../src/methodologies/kanban/config.ts";
+import { scrum } from "../src/methodologies/scrum/index.ts";
 import { validateScrumConfig } from "../src/methodologies/scrum/config.ts";
 import { validateWaterfallConfig } from "../src/methodologies/waterfall/config.ts";
 
@@ -58,6 +60,7 @@ test("every entry of a scrum Definition of Done is a policy", () => {
     { kind: "dependencies-done" },
     { kind: "evidence", evidenceKind: "test-output" },
     { kind: "custom", id: "c", description: "d" },
+    { kind: "custom", id: "c2", description: "" },
   ];
   assert.deepEqual(
     validateScrumConfig({ ...CONFIG, definitionOfDone: good }).definitionOfDone,
@@ -123,6 +126,37 @@ test("a saved state with a budget of the wrong type loads, and config set repair
   ok(await p.run("status"));
   ok(await p.run("config", "set", await p.file({ sprintBudget: { tokens: 5 } })));
   await rm(p.root, { recursive: true, force: true });
+});
+
+// 1.5.2 stored these; they may stay until somebody changes that key
+test("a stored value that is refused today does not stop a patch of another key", () => {
+  const m = scrum();
+  const state = init({ methodology: m, config: CONFIG }).state;
+  const nope = [{ kind: "nope" }];
+  for (const stored of [
+    { sprintBudget: { tokens: 5, turns: null } },
+    { sprintBudget: { tokens: "x" } },
+    { sprintBudget: { tokens: -1 } },
+    { definitionOfDone: nope },
+    { definitionOfDone: [null] },
+    { definitionOfDone: [{ kind: "custom", id: "", description: "" }] },
+  ]) {
+    const old = { ...state, config: { ...CONFIG, ...stored } };
+    const set = (patch: object) => changeConfig(old, m, { ...patch }, "human").state.config;
+    const about = JSON.stringify(stored);
+    const { productGoal, ...kept } = set({ productGoal: "new" }) as Record<string, unknown>;
+    assert.equal(productGoal, "new", about);
+    for (const [key, value] of Object.entries(stored)) assert.deepEqual(kept[key], value, about);
+    // what the patch names is checked, also beside a stored value that is wrong
+    assert.throws(() => set({ sprintBudget: { tokens: "y" } }), refused, about);
+    assert.throws(() => set({ definitionOfDone: [{ kind: "no" }] }), refused, about);
+    assert.throws(() => set(structuredClone(stored)), refused, about);
+    set({ sprintBudget: { tokens: 7 }, definitionOfDone: [] });
+  }
+  assert.throws(
+    () => init({ methodology: m, config: { ...CONFIG, definitionOfDone: nope } }),
+    refused,
+  );
 });
 
 test("a ceremony input file holds an object", async () => {
