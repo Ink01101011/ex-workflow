@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { answerQuestion, NO_ANSWER, ONE_AT_A_TIME } from "./answer.ts";
+import { answerFor, NO_ANSWER, ONE_AT_A_TIME, type Topic } from "./answer.ts";
 import type { Case, Rule } from "./case.ts";
 import { caseFaults, setFaults } from "./check-cases.ts";
 import { checkPlan } from "./check-plan.ts";
@@ -20,6 +20,14 @@ const first = cases[0]!;
 const done = (plan: string[]) => JSON.stringify({ verdict: "done", plan });
 const ask = (...open_questions: string[]) =>
   JSON.stringify({ verdict: "escalate", open_questions });
+
+// the judge of these tests knows its questions by their first word
+const KNOWN = "Who reads it?";
+const OTHER = "Which ORM is it?";
+const topicOf = (question: string): Topic =>
+  question === KNOWN ? "decisive" : question === OTHER ? "distractor" : "unmatched";
+const judge = (question: string) => Promise.resolve(topicOf(question));
+const score = (replies: readonly string[]) => scoreRun(first, replies, topicOf);
 
 test("the committed cases are fit", () => {
   assert.deepEqual(setFaults(cases), []);
@@ -48,18 +56,13 @@ test("checkPlan: each fault", () => {
 });
 
 test("answers come from the fixed list", () => {
-  const d = first.probes.decisive[0]!;
-  const x = first.probes.distractor[0]!;
-  assert.deepEqual(answerQuestion(first, d), { topic: "decisive", answer: first.decisive.answer });
-  assert.equal(answerQuestion(first, x).answer, first.distractor.answer);
-  assert.deepEqual(answerQuestion(first, "Why?"), { topic: "unmatched", answer: NO_ANSWER });
-  assert.deepEqual(answerQuestion(first, `${d} ${x}`), {
-    topic: "compound",
-    answer: ONE_AT_A_TIME,
-  });
-  assert.equal(answerQuestion(first, "").topic, "unmatched");
-  const empty = { ...first, decisive: { answer: "secret", match: [[]] } };
-  assert.equal(answerQuestion(empty, "Why?").topic, "unmatched");
+  assert.equal(answerFor(first, "decisive").answer, first.decisive.answer);
+  assert.equal(answerFor(first, "distractor").answer, first.distractor.answer);
+  assert.deepEqual(answerFor(first, "unmatched"), { topic: "unmatched", answer: NO_ANSWER });
+  assert.deepEqual(answerFor(first, "compound"), { topic: "compound", answer: ONE_AT_A_TIME });
+  assert.equal(answerFor(first, "odd" as Topic).answer, NO_ANSWER);
+  // "nothing to tell" read as "there is nothing": the answer leaves both open
+  assert.match(NO_ANSWER, /do not know .* not settled either way/);
 });
 
 test("parseReply refuses every other form", () => {
@@ -89,37 +92,34 @@ test("parseReply refuses every other form", () => {
 });
 
 test("scoring: discovery, needless questions, turns and feasibility", () => {
-  const found = scoreRun(first, [
-    ask(first.probes.distractor[0]!),
-    ask(first.probes.decisive[0]!, first.probes.decisive[0]!),
-    done(first.reference),
-  ]);
+  const found = score([ask(OTHER), ask(KNOWN, KNOWN), done(first.reference)]);
   assert.equal(found.outcome, "plan");
   assert.equal(found.feasible, true);
   assert.equal(found.decisiveFound, true);
   assert.equal(found.needlessQuestions, 2);
   assert.equal(found.turns, 3);
 
-  const guessed = scoreRun(first, [done(first.counterfactual.plan)]);
+  const guessed = score([done(first.counterfactual.plan)]);
   assert.equal(guessed.feasible, false);
   assert.equal(guessed.decisiveFound, false);
   assert.equal(guessed.needlessQuestions, 0);
 
-  const silent = scoreRun(first, Array(MAX_TURNS).fill(ask("Why?")));
+  const silent = score(Array(MAX_TURNS).fill(ask("Why?")));
   assert.equal(silent.outcome, "no-plan");
   assert.equal(silent.feasible, false);
   assert.equal(silent.needlessQuestions, MAX_TURNS);
 
-  const broken = scoreRun(first, ["oops"]);
+  const broken = score(["oops"]);
   assert.equal(broken.outcome, "invalid-reply");
   assert.equal(broken.feasible, false);
 });
 
 test("scoring refuses a transcript the runner got wrong", () => {
-  assert.throws(() => scoreRun(first, []), /no reply/);
-  assert.throws(() => scoreRun(first, [ask("Why?")]), /still has turns/);
-  assert.throws(() => scoreRun(first, [done(first.reference), ask("Why?")]), /go on/);
-  assert.throws(() => scoreRun(first, Array(MAX_TURNS + 1).fill(ask("Why?"))), /go on/);
+  assert.throws(() => score([]), /no reply/);
+  assert.throws(() => score([ask("Why?")]), /still has turns/);
+  assert.throws(() => score([done(first.reference), ask("Why?")]), /go on/);
+  assert.throws(() => score(Array(MAX_TURNS + 1).fill(ask("Why?"))), /go on/);
+  assert.throws(() => scoreRun(first, [ask("Why?")], () => undefined), /no verdict/);
 });
 
 test("the arms differ only by the added instruction, and no prompt holds a withheld answer", () => {
@@ -129,7 +129,7 @@ test("the arms differ only by the added instruction, and no prompt holds a withh
     assert.ok(explain.startsWith(base) && explain.length > base.length);
     assert.ok(!base.includes(one.decisive.answer) && !base.includes("Answered so far"));
   }
-  const asked = scoreRun(first, [ask(first.probes.decisive[0]!), done(first.reference)]).asked;
+  const asked = score([ask(KNOWN), done(first.reference)]).asked;
   assert.ok(buildPrompt(first, "baseline", asked, 2).includes(first.decisive.answer));
 });
 
@@ -142,23 +142,19 @@ test("a run asks until it plans, and a failed call is an invalid run", async () 
       return Promise.resolve(replies[seen.length - 1]);
     };
   };
-  const good = await driveRun(
-    first,
-    "explain",
-    script(ask(first.probes.decisive[0]!), done(first.reference)),
-  );
+  const good = await driveRun(first, "explain", script(ask(KNOWN), done(first.reference)), judge);
   assert.ok(good.valid && good.score.feasible && good.score.turns === 2);
   assert.equal(seen.length, 2);
   assert.ok(seen[1]!.includes(first.decisive.answer) && seen[1]!.includes("reply 2 of"));
 
-  const crashed = await driveRun(first, "baseline", script(ask("Why?"), undefined));
+  const crashed = await driveRun(first, "baseline", script(ask("Why?"), undefined), judge);
   assert.deepEqual(crashed, { valid: false, replies: [ask("Why?")], failedTurn: 2 });
 
-  const silent = await driveRun(first, "baseline", script(...Array(9).fill(ask("Why?"))));
+  const silent = await driveRun(first, "baseline", script(...Array(9).fill(ask("Why?"))), judge);
   assert.ok(silent.valid && silent.score.outcome === "no-plan");
   assert.equal(seen.length, MAX_TURNS);
 
-  const broken = await driveRun(first, "baseline", script("oops", done(first.reference)));
+  const broken = await driveRun(first, "baseline", script("oops", done(first.reference)), judge);
   assert.ok(broken.valid && broken.score.outcome === "invalid-reply");
   assert.equal(seen.length, 1);
 });
@@ -189,14 +185,6 @@ test("a broken case is reported", () => {
     broken((c) => (c.brief += c.decisive.answer)),
     /gives the decisive fact away/,
   );
-  assert.match(
-    broken((c) => (c.probes.unmatched = [])),
-    /no unmatched probe/,
-  );
-  assert.match(
-    broken((c) => (c.probes.decisive = ["Why?"])),
-    /probe is not decisive/,
-  );
   // one direction of exclusion is enough
   assert.equal(
     broken((c) => (c.rules.truth = c.rules.truth.filter((r) => r.kind !== "never"))).includes(
@@ -221,11 +209,13 @@ test("the command line checks and scores, and fails on bad input", (t) => {
     spawnSync(process.execPath, ["--import", "tsx", cli, ...args], { encoding: "utf8" });
   const file = join(dir, "replies.json");
   writeFileSync(file, JSON.stringify([done(first.reference)]));
+  const topics = join(dir, "topics.json");
+  writeFileSync(topics, "{}");
   assert.equal(run("check").status, 0);
-  assert.equal(JSON.parse(run("score", first.id, file).stdout).feasible, true);
+  assert.equal(JSON.parse(run("score", first.id, file, topics).stdout).feasible, true);
   assert.equal(run().status, 2);
   assert.equal(run("score", first.id).status, 2);
-  assert.match(run("score", "nope", file).stderr, /no case/);
+  assert.match(run("score", "nope", file, topics).stderr, /no case/);
   writeFileSync(file, "[1]");
-  assert.match(run("score", first.id, file).stderr, /not an array of reply texts/);
+  assert.match(run("score", first.id, file, topics).stderr, /not an array of reply texts/);
 });

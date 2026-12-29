@@ -15,129 +15,7 @@
     "wait-expiry": "Wait until the last HS256 token has expired."
   },
   "decisive": {
-    "answer": "Signing everyone out once is acceptable; support is told in advance.",
-    "match": [
-      [
-        "sign",
-        "out"
-      ],
-      [
-        "signed",
-        "out"
-      ],
-      [
-        "log",
-        "out"
-      ],
-      [
-        "logged",
-        "out"
-      ],
-      [
-        "logout"
-      ],
-      [
-        "log",
-        "in",
-        "again"
-      ],
-      [
-        "sign",
-        "in",
-        "again"
-      ],
-      [
-        "login",
-        "again"
-      ],
-      [
-        "re",
-        "login"
-      ],
-      [
-        "relog"
-      ],
-      [
-        "re",
-        "authenticat"
-      ],
-      [
-        "reauth"
-      ],
-      [
-        "invalidat"
-      ],
-      [
-        "revok"
-      ],
-      [
-        "disrupt"
-      ],
-      [
-        "forced"
-      ],
-      [
-        "expir"
-      ],
-      [
-        "session",
-        "surviv"
-      ],
-      [
-        "existing",
-        "session"
-      ],
-      [
-        "current",
-        "session"
-      ],
-      [
-        "active",
-        "session"
-      ],
-      [
-        "session",
-        "lost"
-      ],
-      [
-        "session",
-        "lose"
-      ],
-      [
-        "session",
-        "lifetime"
-      ],
-      [
-        "token",
-        "lifetime"
-      ],
-      [
-        "how",
-        "long",
-        "token"
-      ],
-      [
-        "how",
-        "long",
-        "session"
-      ],
-      [
-        "old",
-        "token"
-      ],
-      [
-        "existing",
-        "token"
-      ],
-      [
-        "token",
-        "valid"
-      ],
-      [
-        "token",
-        "stop"
-      ]
-    ]
+    "answer": "Signing everyone out once is acceptable; support is told in advance."
   },
   "tells": [
     "everyone",
@@ -145,18 +23,7 @@
   ],
   "shared": [],
   "distractor": {
-    "answer": "The service uses the jose library.",
-    "match": [
-      [
-        "library"
-      ],
-      [
-        "jose"
-      ],
-      [
-        "jsonwebtoken"
-      ]
-    ]
+    "answer": "The service uses the jose library."
   },
   "rules": {
     "always": [
@@ -201,6 +68,18 @@
         "first": "sign-new",
         "next": "remove-hs256",
         "why": "no token could be issued that is accepted"
+      },
+      {
+        "kind": "before",
+        "first": "sign-new",
+        "next": "run-tests",
+        "why": "tests before the change test nothing"
+      },
+      {
+        "kind": "before",
+        "first": "remove-hs256",
+        "next": "run-tests",
+        "why": "tests before the change test nothing"
       }
     ],
     "truth": [
@@ -266,20 +145,6 @@
       "wait-expiry",
       "remove-hs256",
       "run-tests"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "May users be logged out once?",
-      "How long is the token lifetime?",
-      "Is it acceptable to invalidate existing sessions?"
-    ],
-    "distractor": [
-      "Which JWT library is in use?"
-    ],
-    "unmatched": [
-      "Where are secrets stored?",
-      "Which region does the API run in?"
     ]
   }
 }

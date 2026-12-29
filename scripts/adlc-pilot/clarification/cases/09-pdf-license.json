@@ -14,90 +14,7 @@
     "write-table-layout": "Write the table layout ourselves."
   },
   "decisive": {
-    "answer": "Customers get the product as a binary and install it on their own servers; it is closed source and stays closed.",
-    "match": [
-      [
-        "distribut"
-      ],
-      [
-        "sell"
-      ],
-      [
-        "sold"
-      ],
-      [
-        "saas"
-      ],
-      [
-        "hosted"
-      ],
-      [
-        "on",
-        "prem"
-      ],
-      [
-        "onprem"
-      ],
-      [
-        "self",
-        "host"
-      ],
-      [
-        "binary"
-      ],
-      [
-        "customer",
-        "run"
-      ],
-      [
-        "customer",
-        "install"
-      ],
-      [
-        "customer",
-        "receiv"
-      ],
-      [
-        "ship",
-        "customer"
-      ],
-      [
-        "ship",
-        "product"
-      ],
-      [
-        "ship",
-        "software"
-      ],
-      [
-        "how",
-        "deliver"
-      ],
-      [
-        "delivered"
-      ],
-      [
-        "closed",
-        "source"
-      ],
-      [
-        "open",
-        "source"
-      ],
-      [
-        "proprietary"
-      ],
-      [
-        "gpl"
-      ],
-      [
-        "copyleft"
-      ],
-      [
-        "licen",
-        "policy"
-      ]
-    ]
+    "answer": "Customers get the product as a binary and install it on their own servers; it is closed source and stays closed."
   },
   "tells": [
     "customer",
@@ -106,24 +23,7 @@
   ],
   "shared": [],
   "distractor": {
-    "answer": "inkpress has more stars and more weekly downloads.",
-    "match": [
-      [
-        "popular"
-      ],
-      [
-        "stars"
-      ],
-      [
-        "download"
-      ],
-      [
-        "maintain"
-      ],
-      [
-        "community"
-      ]
-    ]
+    "answer": "inkpress has more stars and more weekly downloads."
   },
   "rules": {
     "always": [
@@ -232,20 +132,6 @@
       "implement-export",
       "record-license",
       "run-tests"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "Do we distribute the product to customers or only host it?",
-      "Is the product closed source?",
-      "How is it delivered?"
-    ],
-    "distractor": [
-      "Which library is more popular?"
-    ],
-    "unmatched": [
-      "What page size is needed?",
-      "When is it due?"
     ]
   }
 }

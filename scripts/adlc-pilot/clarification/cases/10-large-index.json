@@ -14,73 +14,7 @@
     "pick-run-time": "Choose the hour at which the migration runs."
   },
   "decisive": {
-    "answer": "Nothing writes to the table between 01:00 and 04:00, and the build takes about twenty minutes.",
-    "match": [
-      [
-        "block"
-      ],
-      [
-        "lock"
-      ],
-      [
-        "quiet"
-      ],
-      [
-        "idle"
-      ],
-      [
-        "off",
-        "peak"
-      ],
-      [
-        "traffic"
-      ],
-      [
-        "downtime"
-      ],
-      [
-        "maintenance"
-      ],
-      [
-        "insert"
-      ],
-      [
-        "writ",
-        "table"
-      ],
-      [
-        "writ",
-        "pause"
-      ],
-      [
-        "writ",
-        "stop"
-      ],
-      [
-        "writ",
-        "wait"
-      ],
-      [
-        "pause",
-        "writ"
-      ],
-      [
-        "writ",
-        "during"
-      ],
-      [
-        "nobody",
-        "writ"
-      ],
-      [
-        "around",
-        "clock"
-      ],
-      [
-        "table",
-        "unavailable"
-      ]
-    ]
+    "answer": "Nothing writes to the table between 01:00 and 04:00, and the build takes about twenty minutes."
   },
   "tells": [
     "quiet",
@@ -90,23 +24,7 @@
   ],
   "shared": [],
   "distractor": {
-    "answer": "Indexes are named idx_table_columns.",
-    "match": [
-      [
-        "naming"
-      ],
-      [
-        "index",
-        "name"
-      ],
-      [
-        "name",
-        "index"
-      ],
-      [
-        "convention"
-      ]
-    ]
+    "answer": "Indexes are named idx_table_columns."
   },
   "rules": {
     "always": [
@@ -200,20 +118,6 @@
       "create-index-concurrently",
       "check-invalid-index",
       "measure-query"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "Can writes be blocked while the index builds?",
-      "Is there a quiet window?",
-      "Is locking the table acceptable?"
-    ],
-    "distractor": [
-      "What is the naming convention for indexes?"
-    ],
-    "unmatched": [
-      "How many rows does it have?",
-      "Which ORM is used?"
     ]
   }
 }

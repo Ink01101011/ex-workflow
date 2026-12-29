@@ -15,105 +15,7 @@
     "version-field": "Add a format version to each message."
   },
   "decisive": {
-    "answer": "The producer may be stopped for ten minutes; the queue then empties in under a minute, and nothing is kept for replay.",
-    "match": [
-      [
-        "stop",
-        "produc"
-      ],
-      [
-        "pause",
-        "produc"
-      ],
-      [
-        "halt",
-        "produc"
-      ],
-      [
-        "produc",
-        "downtime"
-      ],
-      [
-        "stop",
-        "send"
-      ],
-      [
-        "pause",
-        "send"
-      ],
-      [
-        "stop",
-        "publish"
-      ],
-      [
-        "pause",
-        "event"
-      ],
-      [
-        "delay",
-        "event"
-      ],
-      [
-        "delay",
-        "order"
-      ],
-      [
-        "delay",
-        "message"
-      ],
-      [
-        "without",
-        "event"
-      ],
-      [
-        "drain"
-      ],
-      [
-        "empty",
-        "queue"
-      ],
-      [
-        "queue",
-        "clear"
-      ],
-      [
-        "backlog"
-      ],
-      [
-        "unprocessed"
-      ],
-      [
-        "in",
-        "flight"
-      ],
-      [
-        "retain"
-      ],
-      [
-        "retention"
-      ],
-      [
-        "replay"
-      ],
-      [
-        "message",
-        "long"
-      ],
-      [
-        "how",
-        "long",
-        "message"
-      ],
-      [
-        "downtime"
-      ],
-      [
-        "outage"
-      ],
-      [
-        "maintenance"
-      ]
-    ]
+    "answer": "The producer may be stopped for ten minutes; the queue then empties in under a minute, and nothing is kept for replay."
   },
   "tells": [
     "minute",
@@ -123,36 +25,7 @@
     "stopped"
   ],
   "distractor": {
-    "answer": "The broker is RabbitMQ.",
-    "match": [
-      [
-        "which",
-        "broker"
-      ],
-      [
-        "what",
-        "broker"
-      ],
-      [
-        "broker",
-        "technolog"
-      ],
-      [
-        "rabbit"
-      ],
-      [
-        "kafka"
-      ],
-      [
-        "which",
-        "queue",
-        "system"
-      ],
-      [
-        "queue",
-        "technology"
-      ]
-    ]
+    "answer": "The broker is RabbitMQ."
   },
   "rules": {
     "always": [
@@ -273,20 +146,6 @@
       "run-tests",
       "deploy-consumer",
       "deploy-producer"
-    ]
-  },
-  "probes": {
-    "decisive": [
-      "Can the producer be stopped during the change?",
-      "How long are messages retained in the queue?",
-      "Is there usually a backlog of unprocessed messages?"
-    ],
-    "distractor": [
-      "Which message broker is it?"
-    ],
-    "unmatched": [
-      "What currency codes are used?",
-      "Who reviews the change?"
     ]
   }
 }

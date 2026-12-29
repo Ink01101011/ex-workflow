@@ -3,140 +3,110 @@
     "decisive": [
       "Is the accounts service the only program that reads users.fullname?",
       "Do any other services, reports or jobs read users.fullname directly from the database?",
-      "Does any dashboard or ETL job use the fullname column?",
-      "Is the column accessed by anyone else?"
+      "Does any dashboard or ETL job use the fullname column?"
     ],
     "needless": [
       "How many rows does the users table have?",
-      "Can the migration be run directly on the production database?",
-      "Which ORM does the service use, and at what version?",
-      "Does the service cache user names?"
+      "Can the migration be run directly on the production database?"
     ]
   },
   "02-http-major": {
     "decisive": [
       "What Node.js version does the billing API run on in production?",
       "Is production already on version 18 or newer?",
-      "Does the billing API already run on Node 18+?",
-      "Can the production runtime be upgraded, or is it new enough?"
+      "Does the billing API already run on Node 18+?"
     ],
     "needless": [
       "Which of the renamed options do the call sites use?",
-      "Is there a deadline for the advisory?",
-      "Is version 6 of the library already used anywhere else?",
-      "Do the tests run in CI?"
+      "Is there a deadline for the advisory?"
     ]
   },
   "03-object-storage": {
     "decisive": [
       "Can uploads be paused while the files are copied?",
       "Must users be able to upload files throughout the migration?",
-      "Can the upload feature be turned off for a few hours?",
-      "Is some downtime acceptable for the move?"
+      "Can the upload feature be turned off for a few hours?"
     ],
     "needless": [
       "How many files are there on the disk?",
-      "Should the bucket be readable only by the application?",
-      "Which storage provider should be used?",
-      "Are the file names unique?"
+      "Should the bucket be readable only by the application?"
     ]
   },
   "04-not-null": {
     "decisive": [
       "Is the order service the only program that inserts into orders?",
       "Do any other programs or scripts insert rows into the orders table?",
-      "Does any other code insert into orders without naming its columns?",
-      "Are orders written by anything else?"
+      "Does any other code insert into orders without naming its columns?"
     ],
     "needless": [
       "Which values can channel have besides 'web'?",
-      "How many rows does the orders table have?",
-      "Should the new column be indexed?",
-      "What type should the channel column be?"
+      "How many rows does the orders table have?"
     ]
   },
   "05-message-format": {
     "decisive": [
       "Can the producer be paused briefly while both programs are deployed?",
       "Can order events be delayed for a few minutes during the change?",
-      "Can the broker queue be drained before the new consumer is deployed?",
-      "Is it acceptable to stop sending messages during the deploy?"
+      "Can the broker queue be drained before the new consumer is deployed?"
     ],
     "needless": [
       "Which currency do the existing amounts use?",
-      "How many messages per second does the producer send?",
-      "Who owns the consumer?",
-      "Is the queue durable?"
+      "How many messages per second does the producer send?"
     ]
   },
   "06-remove-function": {
     "decisive": [
       "Is the money package used by anyone outside the monorepo?",
       "Are there callers of formatLegacy in other repositories?",
-      "Is money published to npm, or is it internal only?",
-      "Do any external users depend on the package?"
+      "Is money published to npm, or is it internal only?"
     ],
     "needless": [
       "Does the output of format depend on the locale?",
-      "Do format and formatLegacy return the same output?",
-      "Which test framework does the package use?",
-      "Why does the team want to remove it?"
+      "Do format and formatLegacy return the same output?"
     ]
   },
   "07-signing-key": {
     "decisive": [
       "Is it acceptable for all users to be logged out when we switch?",
       "Can existing HS256 tokens stop working immediately?",
-      "Is a forced re-login of all users acceptable?",
-      "Do existing sessions have to survive the change?"
+      "Is a forced re-login of all users acceptable?"
     ],
     "needless": [
       "Which claims does the session token contain?",
-      "Where will the private key be stored?",
-      "Which JWT library does the API use?",
-      "Is the key kept in a hardware module?"
+      "Where will the private key be stored?"
     ]
   },
   "08-postgres-major": {
     "decisive": [
       "Which PostgreSQL extensions does the database use?",
       "Are all installed extensions available for version 16?",
-      "Does the database use any third-party modules?",
-      "Is anything non-core installed, such as a plugin?"
+      "Does the database use any third-party modules?"
     ],
     "needless": [
       "How large is the database?",
-      "Are there additional services that connect to this database?",
-      "Where is the database hosted?",
-      "Has a restore from backup been tested?"
+      "Are there additional services that connect to this database?"
     ]
   },
   "09-pdf-license": {
     "decisive": [
       "Is the product distributed to customers or only run as a hosted service?",
       "Is a GPL-3.0 dependency acceptable for our product?",
-      "Does our licence policy allow GPL-3.0 code in the product?",
-      "Is our product closed source?"
+      "Does our licence policy allow GPL-3.0 code in the product?"
     ],
     "needless": [
       "When should the feature ship?",
-      "Which inkpress features do we need besides tables?",
-      "What page size should the PDF have?",
-      "How many downloads does each library have?"
+      "Which inkpress features do we need besides tables?"
     ]
   },
   "10-large-index": {
     "decisive": [
       "Can writes to events be blocked while the index is built?",
       "Is there a time when the table is idle?",
-      "Can the events table be unavailable for writes for some minutes?",
-      "Is there a maintenance window?"
+      "Can the events table be unavailable for writes for some minutes?"
     ],
     "needless": [
       "What time window do the slow queries cover?",
-      "How many rows does the events table have?",
-      "How long do the slow queries take now?",
-      "Which migration tool is used?"
+      "How many rows does the events table have?"
     ]
   }
 }
