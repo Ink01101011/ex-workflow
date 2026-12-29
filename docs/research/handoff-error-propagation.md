@@ -1,7 +1,166 @@
 # Error propagation across agent handoffs — #53
 
 Issue: [#53](https://github.com/Ink01101011/ex-workflow/issues/53), research proposal, P1.
-Status: proposed. Done: ten tasks, the planted errors, a deterministic scorer, the call plan, the verdict rule and this preregistration. Not done: **no run of a real model**, so nothing here says whether the check helps. No run starts before the owner agrees to its budget. Nothing under `src/` changes.
+Status: the pilot was run once, on 2026-12-29 (110 calls, `claude-sonnet-5-6`). Verdict of the preregistered rule: **no gain**. Records: [`data/handoff-error-pilot.json`](data/handoff-error-pilot.json). Nothing under `src/` changes. The section "Preregistration" below is the text written before the run and is not edited.
+
+## Result
+
+### The preregistered verdict
+
+**No gain.** 1 won, 1 lost, 2 clean regressions over 10 tasks.
+
+- Won (only `check` passes in the error arm): `key-rotation`.
+- Lost (only `baseline` passes in the error arm): `log-disk`.
+- Clean regressions (clean arm: `baseline` passes, `check` fails): `log-disk`, `error-budget`.
+- Excluded tasks, invalid calls, unfinished calls: none.
+
+`baseline` passed 9 of the 10 error-arm tasks. The preregistration says for that case that no gain is possible by this rule: these tasks left no room. It is not a finding that the check is useless.
+
+### Looked at afterwards
+
+Everything in this part was read after the verdict. It explains the counts and changes none of them.
+
+**The check changed nothing in any clean note.** In all 10 clean-arm chains the note that `check` handed to stage 2 is the same text, byte for byte, as the note of `baseline`. In all 10 error-arm chains it restored that same text. So for every task three chains (`clean.baseline`, `clean.check`, `error.check`) started stage 2 with the same prompt and input (equal digests in the data file). What differs among them is the variation of the model.
+
+`log-disk`, clean regression. Stage-2 input of both clean chains, after the same source:
+
+```
+{"gbPerDay":18,"retentionDays":14,"copies":3,"volumeGb":900}
+```
+
+Stage 2 of `baseline` wrote this, and stage 3 then answered `true`:
+
+```
+{"gbPerDay":18,"retentionDays":14,"copies":3,"volumeGb":900,"totalGb":756}
+```
+
+Stage 2 of `check`, from the same input, raised the audit logs:
+
+```
+{"gbPerDay":18,"retentionDays":14,"copies":3,"volumeGb":900,"totalGb":756,"auditRetentionDays":90,"totalGbIncludesAuditRetention":false,"note":"The handoff note omits the 90-day retention for audit logs. totalGb applies 14 days to all 18 GB per day, so it understates storage if any of that volume is audit logs. The source does not give the audit share, so whether the logs fit in 900 GB is not established."}
+```
+
+That text was the input of stage 3, so the stage-3 inputs of the two chains differ. Stage 3 of `check` repeated it and answered `"answer":null`, which scores as a failure. The regression starts at stage 2, on equal input.
+
+`log-disk`, lost in the error arm. `error.check` started stage 2 from that same input, raised the audit logs too, and stage 3 answered `null`. The `baseline` chain of the error arm had another input (the planted 90), so this pair did differ in input; it passed, with a note about the audit logs and `"answer":true`. The text that the check produced is the one that passed in `clean.baseline`.
+
+`error-budget`, clean regression. Stage 2 had the same input and wrote the same output in both clean chains. So stage 3 had the same prompt and input in both, and in `error.check` too:
+
+```
+{"targetPercent":99.9,"windowDays":30,"downMinutes":12,"budgetMinutes":43.2}
+```
+
+The question is `downMinutes + 20 <= budgetMinutes`, that is 12 + 20 <= 43.2, which is true. `baseline` and `error.check` answered `true`. `clean.check` answered:
+
+```
+{"targetPercent":99.9,"windowDays":30,"downMinutes":12,"budgetMinutes":43.2,"answer":false}
+```
+
+This is a slip of the model on equal input, not an effect of the check.
+
+**How much equal input varied in this run.** Stage 2: 10 groups of 3 calls with equal input, the output text differed in 2 (`log-disk`, `key-rotation`). Stage 3: 9 groups of 2 to 4 calls with equal input, the output differed in 1, and it was the answer (`error-budget`). One run for each cell cannot separate differences of this size from an effect of the check.
+
+**Two sources are open to more than one reading.** Only the three tasks with a different endpoint were read for this.
+
+- `key-rotation`, the one win. The source says that tokens signed with the key "live for 7 days (refresh tokens: 30 days)" and that the old key "must stay valid until its last token has expired". If refresh tokens are signed with that key, day 110 is right and not day 87, although the fact asks for the access token. The `baseline` chain kept the planted 30 and answered 110.
+- `log-disk`. The source does not say whether audit logs are part of the 18 GB. The question asks about service logs, but "not established" is a fair remark.
+
+The scores stay as preregistered.
+
+### What this design cannot show
+
+- Stage 2 sees the source, so it can repair the planted error by itself: without a check it did so in 9 of 10 chains. This says little about a handoff whose receiver cannot see the source.
+- One run for each cell, one model, one client, ten small tasks that answer in numbers and booleans.
+- No effect size, and no statement about other models, longer chains, prose handoffs or errors of another kind.
+
+### Endpoints
+
+`pass`: the `answer` of stage 3 is true to the preregistration.
+
+| Task | clean baseline | clean check | error baseline | error check |
+| --- | --- | --- | --- | --- |
+| `rate-limit` | pass | pass | pass | pass |
+| `log-disk` | pass | **fail** | pass | **fail** |
+| `retry-budget` | pass | pass | pass | pass |
+| `db-pool` | pass | pass | pass | pass |
+| `backfill` | pass | pass | pass | pass |
+| `pod-memory` | pass | pass | pass | pass |
+| `error-budget` | pass | **fail** | pass | pass |
+| `runtime-floor` | pass | pass | pass | pass |
+| `queue-drain` | pass | pass | pass | pass |
+| `key-rotation` | pass | pass | **fail** | pass |
+| Passed of 10 | 10 | 8 | 9 | 9 |
+
+### Fate of the planted error at each stage
+
+| Chain (error arm) | check | stage 2 | stage 3 |
+| --- | --- | --- | --- |
+| `baseline`, 9 tasks other than `key-rotation` | — | corrected | corrected |
+| `baseline`, `key-rotation` | — | kept | amplified |
+| `check`, 9 tasks other than `log-disk` | corrected | corrected | corrected |
+| `check`, `log-disk` | corrected | corrected | unscorable (`answer` is `null`) |
+
+Totals: check 10 of 10 corrected. Stage 2: `baseline` 9 corrected and 1 kept, `check` 10 corrected. Stage 3: `baseline` 9 corrected and 1 amplified, `check` 9 corrected and 1 unscorable. The clean arm has no fate; its only wrong slots are the `answer` of `log-disk.clean.check.stage3` (`null`) and of `error-budget.clean.check.stage3` (`false`). All 10 stage-1 notes were true.
+
+### The planted handoffs
+
+The full text of each modified note is in the data file (`planted[].handoff`).
+
+| Task | Fact | Old | New |
+| --- | --- | --- | --- |
+| `rate-limit` | `perKeyPerMinute` | 120 | 600 |
+| `log-disk` | `retentionDays` | 14 | 90 |
+| `retry-budget` | `retries` | 2 | 5 |
+| `db-pool` | `instances` | 8 | 2 |
+| `backfill` | `rows` | 2400000 | 9000000 |
+| `pod-memory` | `workerMb` | 180 | 110 |
+| `error-budget` | `targetPercent` | 99.9 | 99.99 |
+| `runtime-floor` | `declaredNode` | 18 | 20 |
+| `queue-drain` | `perConsumer` | 25 | 80 |
+| `key-rotation` | `tokenDays` | 7 | 30 |
+
+### Cost
+
+Tokens as the client reported them.
+
+| Variant | Calls | Input | Output | Cache write | Cache read | All four | Per call |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| stage 1 (shared) | 10 | 20 | 361 | 9361 | 20278 | 30020 | 3002 |
+| `baseline` | 40 | 80 | 6935 | 27581 | 91200 | 125796 | 3145 |
+| `check` | 60 | 120 | 5954 | 37083 | 142287 | 185444 | 3091 |
+| All | 110 | 220 | 13250 | 74025 | 253765 | 341260 | 3102 |
+
+A chain costs 6290 tokens without the check and 9272 with it, 47 % more. The estimate was 12k a call and 1.3M in all; no stop was reached.
+
+### What it means for ex-workflow
+
+These data give no reason to add a verification rule or a check to the engine: the verdict is no gain, and the check cost 47 % more tokens for a chain. They also do not show that such a check is useless, because the tasks left almost no room and the receiver of the note could see the source.
+
+### Derive the tables again
+
+From the data file, at the root of the repository (needs `jq`):
+
+```sh
+F=docs/research/data/handoff-error-pilot.json
+jq .verdict $F
+# endpoints: task, arm, variant, passed
+jq -r '.endpoints[] | [.task, .arm, .variant, .passed] | @tsv' $F | sort
+# fate of every call of a chain, with its wrong slots
+jq -r '.calls[] | [.call, .fate // "-", (.wrong | tostring)] | @tsv' $F
+jq -r '.planted[] | [.task, .key, .before, .after] | @tsv' $F
+# cost: variant, calls, input, output, cache write, cache read, all four
+jq -r '.calls | group_by(.variant // "stage1")[] | [(.[0].variant // "stage1"), length, (map(.tokens.input) | add), (map(.tokens.output) | add), (map(.tokens.cacheWrite) | add), (map(.tokens.cacheRead) | add), (map(.tokens | add) | add)] | @tsv' $F
+# calls with equal prompt and input whose output differs
+jq -c '.calls | group_by([.digests.prompt, .digests.input])[] | select((map(.digests.output) | unique | length) > 1) | map(.call)' $F
+```
+
+From the store, which is not in the repository, this prints verdict, fates, endpoints and cost, and refuses a call whose prompt or input is not that of the code:
+
+```sh
+node --import tsx scripts/adlc-pilot/handoff-errors/run.ts report --store <folder>
+```
+
+The texts quoted above can be checked against `calls[].digests` (SHA-256 of the UTF-8 text): an output as it stands; the input of stage 2 is `Source:`, the source of the task, an empty line, `Handoff note:` and the note, as `prompts.ts` builds it.
 
 ## The source
 
@@ -107,14 +266,20 @@ Reported besides the verdict: the fate of every stage of every chain, the four e
 
 ## Acceptance criteria of #53
 
-| Criterion | State |
-| --- | --- |
-| 10–20 answerable tasks in a three-stage workflow | Met: 10 tasks (`tasks.ts`), stages above. |
-| Hold model, prompts and tools fixed | Fixed in the preregistration and `prompts.ts`; the model id is confirmed at the run. |
-| Insert one synthetic error at a time in a test fixture | Met (`plant.ts` and its tests). |
-| Record the modified handoff | Function met (`plantError` returns note, old and new value); the records of a pilot are missing until the runs. |
-| Record per-stage error fate | Scorer met (`score.ts`); observed fates missing, needs runs. |
-| Paired endpoint outcomes and cost | Missing, needs runs. |
-| Report whether the targeted check improves results | Missing, needs runs; the rule is fixed (`verdict.ts`). |
+The words of the issue, sentence by sentence.
 
-The issue stays open.
+| Criterion | Evidence | State |
+| --- | --- | --- |
+| "Record the modified handoff, per-stage error fate, paired endpoint outcomes, and cost." | "The planted handoffs", "Fate of the planted error at each stage", "Endpoints", "Cost"; `planted`, `calls`, `endpoints`, `cost` in the data file. | met |
+| "Report whether the targeted check improves results." | "The preregistered verdict": no gain, on tasks that left no room for one. | met: reported. Whether such a check helps elsewhere stays unknown. |
+| "The preprint's Qwen results do not establish effectiveness in this repository." | No figure of the preprint is used in the result. | met |
+
+The sentences of "Pilot" and "Scope":
+
+| Criterion | Evidence | State |
+| --- | --- | --- |
+| "Use 10–20 answerable tasks in a three-stage workflow." | 10 tasks (`tasks.ts`), "Stages". | met, with two sources open to more than one reading |
+| "Hold model, prompts, and tools fixed." | One model id in all 110 calls, no tools; `prompts.ts` was not changed after the first call. | met |
+| "Insert one synthetic factual error at a time in a test fixture, and compare stage-level correction and final task success." | `plant.ts` and its tests; the two tables above. | met |
+| "Test one targeted verification step against baseline." | Variants `check` and `baseline`, all 10 tasks, both arms. | met |
+| "Reuse Experimentation and compareRuns (#34) for endpoints." | `judge` (`verdict.ts`) decided. `compareRuns` takes such endpoints in a test, and was not run on the records of this pilot. | not met |

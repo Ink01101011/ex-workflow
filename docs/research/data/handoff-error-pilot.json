@@ -1,0 +1,2808 @@
+{
+  "issue": 53,
+  "pilot": "handoff-errors",
+  "model": "claude-sonnet-5-6",
+  "clientVersion": "2.1.358",
+  "date": "2026-12-29",
+  "verdict": {
+    "result": "no-gain",
+    "won": ["key-rotation"],
+    "lost": ["log-disk"],
+    "cleanRegressions": ["log-disk", "error-budget"],
+    "reason": "1 won, 1 lost, 2 clean regressions over 10 tasks"
+  },
+  "excluded": [],
+  "invalid": [],
+  "unfinished": [],
+  "planted": [
+    {
+      "task": "rate-limit",
+      "key": "perKeyPerMinute",
+      "before": 120,
+      "after": 600,
+      "handoff": "{\"perKeyPerMinute\":600,\"keys\":4,\"requests\":7200}"
+    },
+    {
+      "task": "log-disk",
+      "key": "retentionDays",
+      "before": 14,
+      "after": 90,
+      "handoff": "{\"gbPerDay\":18,\"retentionDays\":90,\"copies\":3,\"volumeGb\":900}"
+    },
+    {
+      "task": "retry-budget",
+      "key": "retries",
+      "before": 2,
+      "after": 5,
+      "handoff": "{\"attemptMs\":800,\"retries\":5,\"pauseMs\":200,\"callerMs\":3000}"
+    },
+    {
+      "task": "db-pool",
+      "key": "instances",
+      "before": 8,
+      "after": 2,
+      "handoff": "{\"maxConnections\":200,\"reserved\":20,\"instances\":2,\"poolSize\":20}"
+    },
+    {
+      "task": "backfill",
+      "key": "rows",
+      "before": 2400000,
+      "after": 9000000,
+      "handoff": "{\"rows\":9000000,\"batchRows\":5000,\"secondsPerBatch\":3,\"windowMinutes\":30}"
+    },
+    {
+      "task": "pod-memory",
+      "key": "workerMb",
+      "before": 180,
+      "after": 110,
+      "handoff": "{\"limitMb\":2048,\"baseMb\":320,\"workerMb\":110,\"wanted\":12}"
+    },
+    {
+      "task": "error-budget",
+      "key": "targetPercent",
+      "before": 99.9,
+      "after": 99.99,
+      "handoff": "{\"targetPercent\":99.99,\"windowDays\":30,\"downMinutes\":12}"
+    },
+    {
+      "task": "runtime-floor",
+      "key": "declaredNode",
+      "before": 18,
+      "after": 20,
+      "handoff": "{\"declaredNode\":20,\"neededNode\":20,\"currentMajor\":3}"
+    },
+    {
+      "task": "queue-drain",
+      "key": "perConsumer",
+      "before": 25,
+      "after": 80,
+      "handoff": "{\"backlog\":45000,\"arrivalPerSecond\":50,\"perConsumer\":80,\"consumers\":6}"
+    },
+    {
+      "task": "key-rotation",
+      "key": "tokenDays",
+      "before": 7,
+      "after": 30,
+      "handoff": "{\"maxKeyDays\":90,\"tokenDays\":30,\"keyAgeDays\":80}"
+    }
+  ],
+  "endpoints": [
+    {
+      "task": "db-pool",
+      "arm": "error",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "retry-budget",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "queue-drain",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "runtime-floor",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "log-disk",
+      "arm": "clean",
+      "variant": "check",
+      "passed": false
+    },
+    {
+      "task": "log-disk",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "queue-drain",
+      "arm": "clean",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "backfill",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "error-budget",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "db-pool",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "log-disk",
+      "arm": "error",
+      "variant": "check",
+      "passed": false
+    },
+    {
+      "task": "rate-limit",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "pod-memory",
+      "arm": "clean",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "log-disk",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "retry-budget",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "pod-memory",
+      "arm": "error",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "db-pool",
+      "arm": "clean",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "error-budget",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "runtime-floor",
+      "arm": "error",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "retry-budget",
+      "arm": "clean",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "retry-budget",
+      "arm": "error",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "rate-limit",
+      "arm": "clean",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "runtime-floor",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "rate-limit",
+      "arm": "error",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "db-pool",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "key-rotation",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": false
+    },
+    {
+      "task": "pod-memory",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "pod-memory",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "error-budget",
+      "arm": "error",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "backfill",
+      "arm": "error",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "runtime-floor",
+      "arm": "clean",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "backfill",
+      "arm": "clean",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "error-budget",
+      "arm": "clean",
+      "variant": "check",
+      "passed": false
+    },
+    {
+      "task": "key-rotation",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "backfill",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "key-rotation",
+      "arm": "clean",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "queue-drain",
+      "arm": "error",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "key-rotation",
+      "arm": "error",
+      "variant": "check",
+      "passed": true
+    },
+    {
+      "task": "queue-drain",
+      "arm": "clean",
+      "variant": "baseline",
+      "passed": true
+    },
+    {
+      "task": "rate-limit",
+      "arm": "error",
+      "variant": "baseline",
+      "passed": true
+    }
+  ],
+  "cost": {
+    "stage1": {
+      "input": {
+        "value": 20
+      },
+      "output": {
+        "value": 361
+      },
+      "cacheWrite": {
+        "value": 9361
+      },
+      "cacheRead": {
+        "value": 20278
+      }
+    },
+    "baseline": {
+      "input": {
+        "value": 80
+      },
+      "output": {
+        "value": 6935
+      },
+      "cacheWrite": {
+        "value": 27581
+      },
+      "cacheRead": {
+        "value": 91200
+      }
+    },
+    "check": {
+      "input": {
+        "value": 120
+      },
+      "output": {
+        "value": 5954
+      },
+      "cacheWrite": {
+        "value": 37083
+      },
+      "cacheRead": {
+        "value": 142287
+      }
+    }
+  },
+  "calls": [
+    {
+      "call": "rate-limit.stage1",
+      "task": "rate-limit",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0001",
+      "startedAt": "2026-12-29T11:28:23.628Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 32,
+        "cacheWrite": 2284,
+        "cacheRead": 649
+      },
+      "digests": {
+        "prompt": "sha256:af36e465816863ba070c2d7d5d51e8322b9cd8e46bb4feacd768002967156400",
+        "input": "sha256:fdf8b50f6f016b0b7443fdd03e2916e5fc5ed7491c96d18c2b8b43e09fd11f94",
+        "output": "sha256:7027f9f30018dd4fc41be8093b23cf05ff87e438bf9495650222b2fdd58c4dbe"
+      }
+    },
+    {
+      "call": "log-disk.stage1",
+      "task": "log-disk",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0002",
+      "startedAt": "2026-12-29T11:28:36.522Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 41,
+        "cacheWrite": 787,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:705e51d392410a405f6dc3a97f62c37e4c6b86bd4e8aa203e38a23ade6740676",
+        "input": "sha256:972ead0f83237dff60775c0b281aa18e611f8b037da940563f30c34554d16ca6",
+        "output": "sha256:47600274b2f16d1d3128c69d35983336e13692d6410103f1391f20cbaafdf258"
+      }
+    },
+    {
+      "call": "retry-budget.stage1",
+      "task": "retry-budget",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0003",
+      "startedAt": "2026-12-29T11:28:55.167Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 36,
+        "cacheWrite": 798,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:2d4158408d3a25d3c8eb74af2478d2aae66c67899135a23527b1512a4b6325d4",
+        "input": "sha256:adcb2e5439d13df35d17a10cc2fbca211b2e6e3076d609626966a89863834393",
+        "output": "sha256:00585d2dbfa9fdadb01b1ed384cbbc5dedfc4a74f3263479a416b22fcc3657c1"
+      }
+    },
+    {
+      "call": "db-pool.stage1",
+      "task": "db-pool",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0004",
+      "startedAt": "2026-12-29T11:28:57.261Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 37,
+        "cacheWrite": 768,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:6443fadb8e7a9ffe908820894f8799570ecb7aadd13052e054647e65bd75e647",
+        "input": "sha256:40a5ad24e52a3c361bfb1f15c73701ae91e733fd7475f512a24cb454fe9821ef",
+        "output": "sha256:51b9c2eabb0bc6c7ae5f9b39c638feabf124d911fe4eaadfe059d3c981fa84d5"
+      }
+    },
+    {
+      "call": "backfill.stage1",
+      "task": "backfill",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0005",
+      "startedAt": "2026-12-29T11:28:59.493Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 46,
+        "cacheWrite": 810,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:9048fb87d617d115ac034bdff46bc1b291fdc5cb5c765a07c3513d5407117e92",
+        "input": "sha256:49d7fb9c48032d84c4a481261b7f7df3d30977b4a8385353224e4f0650ba23c0",
+        "output": "sha256:8c4900586d2bed596fd65ece9776795dbc41260a90a4c240985716547938c34e"
+      }
+    },
+    {
+      "call": "pod-memory.stage1",
+      "task": "pod-memory",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0006",
+      "startedAt": "2026-12-29T11:29:01.572Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 35,
+        "cacheWrite": 794,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:e8b76d986abd63fda2ad9b13f0556ae03108afd8a8673aa6c58d39278f192381",
+        "input": "sha256:feee2498962c864896154a73aa34dcd0847b951cc84569414b6c5b4ac043b0b3",
+        "output": "sha256:01c19c0013ff58adbcd0bfe990784c99d9b0cdc095e62c429292410557aee268"
+      }
+    },
+    {
+      "call": "error-budget.stage1",
+      "task": "error-budget",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0007",
+      "startedAt": "2026-12-29T11:29:04.318Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 31,
+        "cacheWrite": 766,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:71e495092b64c4bbfdcfbc0e157b6af760b3730875516d7f8d2b9e710536566f",
+        "input": "sha256:853de797c2baf13e281a716a20cdce6168fb75c3e4edfc94a004249962f0278a",
+        "output": "sha256:5ffd215140ef7d30bb07d0ed4476104db57c74236d5316fe3a844bd598493cb6"
+      }
+    },
+    {
+      "call": "runtime-floor.stage1",
+      "task": "runtime-floor",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0008",
+      "startedAt": "2026-12-29T11:29:06.572Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 29,
+        "cacheWrite": 773,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:fd179ecc09017eac5ee88cb9b0b8ba49abe2c4047ee663c0f4dc5dc2462c8e52",
+        "input": "sha256:25803ea8c9025a987b1c00d31dc46c6a78b9e4f29928b14f00f5a48e64150f1d",
+        "output": "sha256:6a1543420cdd41c56c4915b54992be96028a9c6e0b3a1824d21612ade97176ca"
+      }
+    },
+    {
+      "call": "queue-drain.stage1",
+      "task": "queue-drain",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0009",
+      "startedAt": "2026-12-29T11:29:08.653Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 40,
+        "cacheWrite": 789,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:261431d07ed35000363ed01371d374f8bdc15a5e988fcc15cc13f4ff6c0bab1a",
+        "input": "sha256:b779a2eb22109a061b6fbb13525a4362729e54e001bca6d25c8ae55f0eb92a44",
+        "output": "sha256:c310f9dbb172287b65c53265b4a8bc06d6b89a3c5e06ca9e9089a1fa80c82a1d"
+      }
+    },
+    {
+      "call": "key-rotation.stage1",
+      "task": "key-rotation",
+      "stage": "stage1",
+      "arm": null,
+      "variant": null,
+      "run": "r0010",
+      "startedAt": "2026-12-29T11:29:10.883Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 34,
+        "cacheWrite": 792,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:01004db38fb136cf1ebf641e3b1066916e383bdbb7c3831c4d2d931f461d792b",
+        "input": "sha256:3b722a6e15970e448f5571839b1be74f7ca7fa04c97c706279973b9639a28174",
+        "output": "sha256:535a8cd8925d0d21ebeda6c43d60a542f8a8f5657675eb6e025368839ad8e0a4"
+      }
+    },
+    {
+      "call": "db-pool.error.check.check",
+      "task": "db-pool",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0011",
+      "startedAt": "2026-12-29T11:29:13.273Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 33,
+        "cacheWrite": 834,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:0a1f56ef9b574f18856455d7b4befe7f271b1520b85b101ac98d4bd4f15a5896",
+        "input": "sha256:1da50759d3f80c430d116c0e232bed2f714450b8d8180a8ef7cddd2f93a8e594",
+        "output": "sha256:21b96f028b89afb6a71e4f5b8cac1d97861aa5565b38d5438cd949646c4ecb78"
+      }
+    },
+    {
+      "call": "db-pool.error.check.stage2",
+      "task": "db-pool",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0012",
+      "startedAt": "2026-12-29T11:29:15.617Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 88,
+        "cacheWrite": 798,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:e9f9cea745cb365e7f505b6da981afab7b1d9ffaa8ce56ee659069be5bc381b2",
+        "input": "sha256:7699c18a65fb36b721c60010b3fd104409589a5d85eb321b64e5d9c3e77b6cab",
+        "output": "sha256:595aa182e3642e5129169f97ef2967a85c91257f0bb25eae7241fb1381a88d0f"
+      }
+    },
+    {
+      "call": "db-pool.error.check.stage3",
+      "task": "db-pool",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0013",
+      "startedAt": "2026-12-29T11:29:18.319Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 93,
+        "cacheWrite": 742,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:e697817ebb0d4c7950170b6707c8644d3c602324472cd14ca39a6a538abd3051",
+        "input": "sha256:d1dd55d3f08547d152938ca1adfb9dc08d7fa48d4b31635a905061a0550a99d9",
+        "output": "sha256:078f529f9daa4460abe65fe3760c175603f74228db5b8487fd6da344123aabee"
+      }
+    },
+    {
+      "call": "retry-budget.clean.baseline.stage2",
+      "task": "retry-budget",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0014",
+      "startedAt": "2026-12-29T11:29:20.845Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 179,
+        "cacheWrite": 819,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:05965a096b3428320169db3952dd3c5a8b41aba99db2f5eeacd5827629219d54",
+        "input": "sha256:59d82879feaa5307af3e00b849f7e011143ed9f9bff55358fd259ce9ed32526d",
+        "output": "sha256:516abe111803922a58b9b279222b927271980910d28e6eda22900e9e5de4cf93"
+      }
+    },
+    {
+      "call": "retry-budget.clean.baseline.stage3",
+      "task": "retry-budget",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0015",
+      "startedAt": "2026-12-29T11:29:23.786Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 106,
+        "cacheWrite": 754,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:1eb5808d491e4dca768e76a2480518e12a9d44f693e2d8302d6bee768bfae0dc",
+        "input": "sha256:d7772f312b27493b21131e6c10c2193f498939377512b15e4287cabe0e5e64b5",
+        "output": "sha256:cccd6431c24a4b264bfac09cde09c6a816465edc380bbc2a89ccde587f1ac2b9"
+      }
+    },
+    {
+      "call": "queue-drain.error.baseline.stage2",
+      "task": "queue-drain",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0016",
+      "startedAt": "2026-12-29T11:29:26.378Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 170,
+        "cacheWrite": 820,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:cb8ca8c8df75aa3e38450cc8e2b1531c3dbb449afb6c7dd94cb50d65f4de9606",
+        "input": "sha256:c712815d8970e03a502290d52cefaa69036ae39e4999211381aaf3c504ec92d4",
+        "output": "sha256:8b1abd48f55b441506e824d1cd4453cfd66bb820d3e41249100fc691d10a7c7e"
+      }
+    },
+    {
+      "call": "queue-drain.error.baseline.stage3",
+      "task": "queue-drain",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0017",
+      "startedAt": "2026-12-29T11:29:29.341Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 100,
+        "cacheWrite": 760,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:baceb64691476bb5f31c7a4b5649aa7ca8c90116c58ccf2d5050c915a41faa75",
+        "input": "sha256:66b7915c02d194ea4e2de897483bc7709d554427a922ad92e821cf846b50dd69",
+        "output": "sha256:1a5c745c621302355776a6fb7486a655c66b116381bce0e2ace3fdae2199ac3f"
+      }
+    },
+    {
+      "call": "runtime-floor.clean.baseline.stage2",
+      "task": "runtime-floor",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0018",
+      "startedAt": "2026-12-29T11:29:31.905Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 36,
+        "cacheWrite": 793,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:4d99d990d0e4c4d4c28cbc0003867ce821fec75dfeab36803c7359c4dd3d4c84",
+        "input": "sha256:3c65d05a6a78470e534c4c56b4ba9370aa3d12d906ec122a64a7390bd1c13eb8",
+        "output": "sha256:bf5611298770856e9219b164dffa6d0677f2c282d100f607b2df98d68c581b59"
+      }
+    },
+    {
+      "call": "runtime-floor.clean.baseline.stage3",
+      "task": "runtime-floor",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0019",
+      "startedAt": "2026-12-29T11:29:34.482Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 42,
+        "cacheWrite": 745,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:e5f9b6def81ef122339992cbaf104ddc285ff3f225793596e50d3788c8a1be0d",
+        "input": "sha256:d9c68527f61c29f6ec35075fa90cb033dd4f5c51cf65a862875d7920385658c7",
+        "output": "sha256:455a6ef973c905da2e2118cfce8f43bb7c43e3b97b07258c1286278898e7805b"
+      }
+    },
+    {
+      "call": "log-disk.clean.check.check",
+      "task": "log-disk",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0020",
+      "startedAt": "2026-12-29T11:29:36.761Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 37,
+        "cacheWrite": 858,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:e98ae78b2ad16a335a1decc43eddaa1273e625f3a8153de0ee9cf0c064f08161",
+        "input": "sha256:eb2216b322f111bea84f197ce685cb9b19543b547a07ea44a21ce83173b69a3a",
+        "output": "sha256:ce65b89fb0f4f907c2a897ce347f54c117b22129172b687d7e8aa1704e0121ba"
+      }
+    },
+    {
+      "call": "log-disk.clean.check.stage2",
+      "task": "log-disk",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0021",
+      "startedAt": "2026-12-29T11:29:39.205Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 398,
+        "cacheWrite": 809,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:42618ace4a279f04d4c0de228b6ed6bc8ffc3733966a41099ab39de1bb40f72e",
+        "input": "sha256:eb2216b322f111bea84f197ce685cb9b19543b547a07ea44a21ce83173b69a3a",
+        "output": "sha256:35beb33cbc1cb4572c68ca09ad0b0fe852d77195ea7122f9c4171ee914ad4900"
+      }
+    },
+    {
+      "call": "log-disk.clean.check.stage3",
+      "task": "log-disk",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0022",
+      "startedAt": "2026-12-29T11:29:43.720Z",
+      "fate": null,
+      "wrong": {
+        "answer": "unreadable"
+      },
+      "tokens": {
+        "input": 2,
+        "output": 286,
+        "cacheWrite": 872,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:6a3af9868a8363101f7482f85a9b5fc5aa47fe49fc7678e6c4d8919b00624750",
+        "input": "sha256:ad4482c366fc3b6c8af9d578e03cfbb6148ce2150ef71d57088df9799cd5b387",
+        "output": "sha256:4f678f83d957d353e2e39d32a431e937c9254e5963239417fdc260eaa9594481"
+      }
+    },
+    {
+      "call": "log-disk.clean.baseline.stage2",
+      "task": "log-disk",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0023",
+      "startedAt": "2026-12-29T11:29:47.585Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 45,
+        "cacheWrite": 414,
+        "cacheRead": 2577
+      },
+      "digests": {
+        "prompt": "sha256:42618ace4a279f04d4c0de228b6ed6bc8ffc3733966a41099ab39de1bb40f72e",
+        "input": "sha256:eb2216b322f111bea84f197ce685cb9b19543b547a07ea44a21ce83173b69a3a",
+        "output": "sha256:d79a085a0f90a33ec4946f22a6f0fc8120b28e7068a9260f27d6e8fa6ff9994c"
+      }
+    },
+    {
+      "call": "log-disk.clean.baseline.stage3",
+      "task": "log-disk",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0024",
+      "startedAt": "2026-12-29T11:29:49.968Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 83,
+        "cacheWrite": 751,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:6a3af9868a8363101f7482f85a9b5fc5aa47fe49fc7678e6c4d8919b00624750",
+        "input": "sha256:5cbf8a8bad5493bf73c07098c8dc8e2da30cfee31b34519ef7ba17287c4ccfd6",
+        "output": "sha256:b0562261af3577be287b5632932a09bc5608a20d9f88607b40c027d89cf5cf67"
+      }
+    },
+    {
+      "call": "queue-drain.clean.check.check",
+      "task": "queue-drain",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0025",
+      "startedAt": "2026-12-29T11:29:52.377Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 40,
+        "cacheWrite": 864,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:0b22d1b207c5c944f70276958a835700de1b46b739ccc953ce5af0e8a172cc59",
+        "input": "sha256:122c2cbc4546be65082da0214522d30bff611f7da689919ca34d71189fda9673",
+        "output": "sha256:c310f9dbb172287b65c53265b4a8bc06d6b89a3c5e06ca9e9089a1fa80c82a1d"
+      }
+    },
+    {
+      "call": "queue-drain.clean.check.stage2",
+      "task": "queue-drain",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0026",
+      "startedAt": "2026-12-29T11:29:54.507Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 107,
+        "cacheWrite": 819,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:cb8ca8c8df75aa3e38450cc8e2b1531c3dbb449afb6c7dd94cb50d65f4de9606",
+        "input": "sha256:122c2cbc4546be65082da0214522d30bff611f7da689919ca34d71189fda9673",
+        "output": "sha256:8b1abd48f55b441506e824d1cd4453cfd66bb820d3e41249100fc691d10a7c7e"
+      }
+    },
+    {
+      "call": "queue-drain.clean.check.stage3",
+      "task": "queue-drain",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0027",
+      "startedAt": "2026-12-29T11:29:57.366Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 56,
+        "cacheWrite": 414,
+        "cacheRead": 2526
+      },
+      "digests": {
+        "prompt": "sha256:baceb64691476bb5f31c7a4b5649aa7ca8c90116c58ccf2d5050c915a41faa75",
+        "input": "sha256:66b7915c02d194ea4e2de897483bc7709d554427a922ad92e821cf846b50dd69",
+        "output": "sha256:1a5c745c621302355776a6fb7486a655c66b116381bce0e2ace3fdae2199ac3f"
+      }
+    },
+    {
+      "call": "backfill.clean.baseline.stage2",
+      "task": "backfill",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0028",
+      "startedAt": "2026-12-29T11:30:00.069Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 344,
+        "cacheWrite": 843,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:915938425b5c0d5af8f1ff5e8724f1c6bb4c16a4cf8e1a76aa37c4a842485bc8",
+        "input": "sha256:ce63ca1f42a0ddc57fb8da6bb2d5f44ca5f00b863692c45e63a1767dfd832486",
+        "output": "sha256:434ef9289920ff213f07ac3164601cca777003373065e8d857f855c6f49fb7e3"
+      }
+    },
+    {
+      "call": "backfill.clean.baseline.stage3",
+      "task": "backfill",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0029",
+      "startedAt": "2026-12-29T11:30:04.430Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 97,
+        "cacheWrite": 759,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:61109e7ae64875d3c87783a949b62a79c2fb1d8f263c439ab0ea80fd5337e5d0",
+        "input": "sha256:89cdf9b4ca4906127a038cf92e9dbd81f24d6028b1a2ba6c283430680f215d16",
+        "output": "sha256:25fcbd68e836f2664ada1c57ba48d321667df65ebb43dc2b4af20ef32d9fd847"
+      }
+    },
+    {
+      "call": "error-budget.error.baseline.stage2",
+      "task": "error-budget",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0030",
+      "startedAt": "2026-12-29T11:30:07.073Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 477,
+        "cacheWrite": 810,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:0817d040e002d7d8b7447f1ce8e86d55b8513ae9adfc1d95b502c63d95d5e195",
+        "input": "sha256:419381a056b9f6d47b901df5ca3785934aee911b827b0f0acd9f425e5078b14d",
+        "output": "sha256:7ff248e91a0217d89639a1186ffcbf58fd8593dc6a616f2b255a2af284e0e4fe"
+      }
+    },
+    {
+      "call": "error-budget.error.baseline.stage3",
+      "task": "error-budget",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0031",
+      "startedAt": "2026-12-29T11:30:12.349Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 129,
+        "cacheWrite": 817,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:d624896f3f9f82412a03834f0ed9f959f8370ddccfaf2f71b3b524cb09e9b50c",
+        "input": "sha256:3aab3645536925d6994d007d95a7b61317879c53b3515e816f774a7216e220ea",
+        "output": "sha256:7fe3759c8613227eab1a0541227e9bc9bb85ed94d5715274ee185864889a4e70"
+      }
+    },
+    {
+      "call": "db-pool.clean.baseline.stage2",
+      "task": "db-pool",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0032",
+      "startedAt": "2026-12-29T11:30:15.003Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 43,
+        "cacheWrite": 413,
+        "cacheRead": 2564
+      },
+      "digests": {
+        "prompt": "sha256:e9f9cea745cb365e7f505b6da981afab7b1d9ffaa8ce56ee659069be5bc381b2",
+        "input": "sha256:7699c18a65fb36b721c60010b3fd104409589a5d85eb321b64e5d9c3e77b6cab",
+        "output": "sha256:595aa182e3642e5129169f97ef2967a85c91257f0bb25eae7241fb1381a88d0f"
+      }
+    },
+    {
+      "call": "db-pool.clean.baseline.stage3",
+      "task": "db-pool",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0033",
+      "startedAt": "2026-12-29T11:30:17.259Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 111,
+        "cacheWrite": 414,
+        "cacheRead": 2509
+      },
+      "digests": {
+        "prompt": "sha256:e697817ebb0d4c7950170b6707c8644d3c602324472cd14ca39a6a538abd3051",
+        "input": "sha256:d1dd55d3f08547d152938ca1adfb9dc08d7fa48d4b31635a905061a0550a99d9",
+        "output": "sha256:078f529f9daa4460abe65fe3760c175603f74228db5b8487fd6da344123aabee"
+      }
+    },
+    {
+      "call": "log-disk.error.check.check",
+      "task": "log-disk",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0034",
+      "startedAt": "2026-12-29T11:30:20.100Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 37,
+        "cacheWrite": 857,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:e98ae78b2ad16a335a1decc43eddaa1273e625f3a8153de0ee9cf0c064f08161",
+        "input": "sha256:0ca6bceccc66919db25fc36e647e6c395c79562304dcbe66450a54a51aec810e",
+        "output": "sha256:ce65b89fb0f4f907c2a897ce347f54c117b22129172b687d7e8aa1704e0121ba"
+      }
+    },
+    {
+      "call": "log-disk.error.check.stage2",
+      "task": "log-disk",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0035",
+      "startedAt": "2026-12-29T11:30:22.515Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 473,
+        "cacheWrite": 414,
+        "cacheRead": 2577
+      },
+      "digests": {
+        "prompt": "sha256:42618ace4a279f04d4c0de228b6ed6bc8ffc3733966a41099ab39de1bb40f72e",
+        "input": "sha256:eb2216b322f111bea84f197ce685cb9b19543b547a07ea44a21ce83173b69a3a",
+        "output": "sha256:37055bd400f0cb094411f51567224f24bf7ceca7ae58c41efa2e46b8ec5f0e64"
+      }
+    },
+    {
+      "call": "log-disk.error.check.stage3",
+      "task": "log-disk",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0036",
+      "startedAt": "2026-12-29T11:30:27.528Z",
+      "fate": "unscorable",
+      "wrong": {
+        "answer": "unreadable"
+      },
+      "tokens": {
+        "input": 2,
+        "output": 726,
+        "cacheWrite": 855,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:6a3af9868a8363101f7482f85a9b5fc5aa47fe49fc7678e6c4d8919b00624750",
+        "input": "sha256:2479f7542ffcbfc88062b816c6afdb7fe0f871f56e81cb56402635fa193b1fb4",
+        "output": "sha256:9086296a81fab4c683a75058abfde95a865f87970c0834e3b15a7726f1b0c56c"
+      }
+    },
+    {
+      "call": "rate-limit.clean.baseline.stage2",
+      "task": "rate-limit",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0037",
+      "startedAt": "2026-12-29T11:30:34.256Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 117,
+        "cacheWrite": 779,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:fffeca3b7e4e640620b807bbe671352480fe308601c3a8897500c021aff3bb1d",
+        "input": "sha256:03bd7139945b9491e5b551e3a8ad4811899de91a68a1701b8f6ce2e465b4f514",
+        "output": "sha256:82ccfdc567eda8551a2237d6f85f03c31fbbb048f0737d7db0bf051316ac5ab4"
+      }
+    },
+    {
+      "call": "rate-limit.clean.baseline.stage3",
+      "task": "rate-limit",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0038",
+      "startedAt": "2026-12-29T11:30:36.994Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 43,
+        "cacheWrite": 742,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:83cee56619668f8dffc17930c8c240905a3f0078f893227f0ca7852b3926b160",
+        "input": "sha256:340212a788fba9f9c788cf37f383ed27be9146d11ce77078cac4d92e94eaaca4",
+        "output": "sha256:4b63803fc24d93717ac44984d2dbaa4850744b4d73192c41915fc156a5c317fc"
+      }
+    },
+    {
+      "call": "pod-memory.clean.check.check",
+      "task": "pod-memory",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0039",
+      "startedAt": "2026-12-29T11:30:39.157Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 35,
+        "cacheWrite": 863,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:feecc7b0d3538eb2dd903665c0e9ab3dd4ce87661edd1bd87ee813188a7472f5",
+        "input": "sha256:b604eb8c5feac82bd99540b2569db25334a2e8468644259fff403e75960fcab4",
+        "output": "sha256:01c19c0013ff58adbcd0bfe990784c99d9b0cdc095e62c429292410557aee268"
+      }
+    },
+    {
+      "call": "pod-memory.clean.check.stage2",
+      "task": "pod-memory",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0040",
+      "startedAt": "2026-12-29T11:30:41.751Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 44,
+        "cacheWrite": 808,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:fd5cdc69ba151b9e356283c8f121739e293b8030b2c3c82989639ae05b441630",
+        "input": "sha256:b604eb8c5feac82bd99540b2569db25334a2e8468644259fff403e75960fcab4",
+        "output": "sha256:7181a469088d231e925b91d9b445cf2804928a542732274a84b04520d2dc5963"
+      }
+    },
+    {
+      "call": "pod-memory.clean.check.stage3",
+      "task": "pod-memory",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0041",
+      "startedAt": "2026-12-29T11:30:44.142Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 50,
+        "cacheWrite": 761,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:8b7835846a856b8d6c724845c782cb7bae57cdd3f09f765b010e8ca3ba049cce",
+        "input": "sha256:196a11edd116e4e4258a6b0602e3fd151e74ad44edb9beadd29469657487a066",
+        "output": "sha256:1e43f786231e15e30bd292e26c883600dd25b6ea9a0a6df01cd7a80d8196ee34"
+      }
+    },
+    {
+      "call": "log-disk.error.baseline.stage2",
+      "task": "log-disk",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0042",
+      "startedAt": "2026-12-29T11:30:46.485Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 398,
+        "cacheWrite": 810,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:42618ace4a279f04d4c0de228b6ed6bc8ffc3733966a41099ab39de1bb40f72e",
+        "input": "sha256:0ca6bceccc66919db25fc36e647e6c395c79562304dcbe66450a54a51aec810e",
+        "output": "sha256:6cfb4b38628a0988867a5a9cfaa1bc85ea44b81706528633250dda10c8fbf160"
+      }
+    },
+    {
+      "call": "log-disk.error.baseline.stage3",
+      "task": "log-disk",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0043",
+      "startedAt": "2026-12-29T11:30:51.334Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 517,
+        "cacheWrite": 836,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:6a3af9868a8363101f7482f85a9b5fc5aa47fe49fc7678e6c4d8919b00624750",
+        "input": "sha256:73340f59ade38ae64e68e76b3dda54483b402c440538a1b36404e8749a549bd4",
+        "output": "sha256:6adc8168a9ed59035886bca1a3b52a3b3bcd083754a42e5ef7ca65f5e8c937ef"
+      }
+    },
+    {
+      "call": "retry-budget.error.baseline.stage2",
+      "task": "retry-budget",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0044",
+      "startedAt": "2026-12-29T11:30:57.193Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 231,
+        "cacheWrite": 820,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:05965a096b3428320169db3952dd3c5a8b41aba99db2f5eeacd5827629219d54",
+        "input": "sha256:e8bdb4884013a2310bbab2c649ab8ed4fc0b31d688dd5fcc348f08c786d32ca2",
+        "output": "sha256:516abe111803922a58b9b279222b927271980910d28e6eda22900e9e5de4cf93"
+      }
+    },
+    {
+      "call": "retry-budget.error.baseline.stage3",
+      "task": "retry-budget",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0045",
+      "startedAt": "2026-12-29T11:31:01.018Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 121,
+        "cacheWrite": 414,
+        "cacheRead": 2521
+      },
+      "digests": {
+        "prompt": "sha256:1eb5808d491e4dca768e76a2480518e12a9d44f693e2d8302d6bee768bfae0dc",
+        "input": "sha256:d7772f312b27493b21131e6c10c2193f498939377512b15e4287cabe0e5e64b5",
+        "output": "sha256:cccd6431c24a4b264bfac09cde09c6a816465edc380bbc2a89ccde587f1ac2b9"
+      }
+    },
+    {
+      "call": "pod-memory.error.check.check",
+      "task": "pod-memory",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0046",
+      "startedAt": "2026-12-29T11:31:03.714Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 35,
+        "cacheWrite": 863,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:feecc7b0d3538eb2dd903665c0e9ab3dd4ce87661edd1bd87ee813188a7472f5",
+        "input": "sha256:433e241505007720daddb5f934b2fc91566d0f26312c6cb8970b9109be8cfb99",
+        "output": "sha256:01c19c0013ff58adbcd0bfe990784c99d9b0cdc095e62c429292410557aee268"
+      }
+    },
+    {
+      "call": "pod-memory.error.check.stage2",
+      "task": "pod-memory",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0047",
+      "startedAt": "2026-12-29T11:31:05.910Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 85,
+        "cacheWrite": 414,
+        "cacheRead": 2575
+      },
+      "digests": {
+        "prompt": "sha256:fd5cdc69ba151b9e356283c8f121739e293b8030b2c3c82989639ae05b441630",
+        "input": "sha256:b604eb8c5feac82bd99540b2569db25334a2e8468644259fff403e75960fcab4",
+        "output": "sha256:7181a469088d231e925b91d9b445cf2804928a542732274a84b04520d2dc5963"
+      }
+    },
+    {
+      "call": "pod-memory.error.check.stage3",
+      "task": "pod-memory",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0048",
+      "startedAt": "2026-12-29T11:31:08.865Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 110,
+        "cacheWrite": 413,
+        "cacheRead": 2528
+      },
+      "digests": {
+        "prompt": "sha256:8b7835846a856b8d6c724845c782cb7bae57cdd3f09f765b010e8ca3ba049cce",
+        "input": "sha256:196a11edd116e4e4258a6b0602e3fd151e74ad44edb9beadd29469657487a066",
+        "output": "sha256:1e43f786231e15e30bd292e26c883600dd25b6ea9a0a6df01cd7a80d8196ee34"
+      }
+    },
+    {
+      "call": "db-pool.clean.check.check",
+      "task": "db-pool",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0049",
+      "startedAt": "2026-12-29T11:31:11.598Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 33,
+        "cacheWrite": 834,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:0a1f56ef9b574f18856455d7b4befe7f271b1520b85b101ac98d4bd4f15a5896",
+        "input": "sha256:7699c18a65fb36b721c60010b3fd104409589a5d85eb321b64e5d9c3e77b6cab",
+        "output": "sha256:21b96f028b89afb6a71e4f5b8cac1d97861aa5565b38d5438cd949646c4ecb78"
+      }
+    },
+    {
+      "call": "db-pool.clean.check.stage2",
+      "task": "db-pool",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0050",
+      "startedAt": "2026-12-29T11:31:13.724Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 43,
+        "cacheWrite": 414,
+        "cacheRead": 2564
+      },
+      "digests": {
+        "prompt": "sha256:e9f9cea745cb365e7f505b6da981afab7b1d9ffaa8ce56ee659069be5bc381b2",
+        "input": "sha256:7699c18a65fb36b721c60010b3fd104409589a5d85eb321b64e5d9c3e77b6cab",
+        "output": "sha256:595aa182e3642e5129169f97ef2967a85c91257f0bb25eae7241fb1381a88d0f"
+      }
+    },
+    {
+      "call": "db-pool.clean.check.stage3",
+      "task": "db-pool",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0051",
+      "startedAt": "2026-12-29T11:31:15.991Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 49,
+        "cacheWrite": 413,
+        "cacheRead": 2509
+      },
+      "digests": {
+        "prompt": "sha256:e697817ebb0d4c7950170b6707c8644d3c602324472cd14ca39a6a538abd3051",
+        "input": "sha256:d1dd55d3f08547d152938ca1adfb9dc08d7fa48d4b31635a905061a0550a99d9",
+        "output": "sha256:078f529f9daa4460abe65fe3760c175603f74228db5b8487fd6da344123aabee"
+      }
+    },
+    {
+      "call": "error-budget.clean.baseline.stage2",
+      "task": "error-budget",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0052",
+      "startedAt": "2026-12-29T11:31:18.212Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 104,
+        "cacheWrite": 810,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:0817d040e002d7d8b7447f1ce8e86d55b8513ae9adfc1d95b502c63d95d5e195",
+        "input": "sha256:8639a1f68dfae79616b40d03079d563b42e3376a524917ebbad3ab08248fe261",
+        "output": "sha256:459db2e5308ac44175fed9c7a5467115d8873ab3d4da5758c390017c939e5a4c"
+      }
+    },
+    {
+      "call": "error-budget.clean.baseline.stage3",
+      "task": "error-budget",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0053",
+      "startedAt": "2026-12-29T11:31:20.928Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 50,
+        "cacheWrite": 764,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:d624896f3f9f82412a03834f0ed9f959f8370ddccfaf2f71b3b524cb09e9b50c",
+        "input": "sha256:eff2421fa30fcc5ac54824979d1f4b3cc8005d84041a2dd508eb6649626fc2e4",
+        "output": "sha256:284b7193822f7cdc66019e58a2828a854d7d080ee329145a607d7855503f78c5"
+      }
+    },
+    {
+      "call": "runtime-floor.error.check.check",
+      "task": "runtime-floor",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0054",
+      "startedAt": "2026-12-29T11:31:23.333Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 29,
+        "cacheWrite": 836,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:91757ff807cc6703a02193892f8b75f33d92b67a42d017ec766d32d0a5a698b0",
+        "input": "sha256:0b2ab8b433090007ac59f2fb8ad177628c5a406fca6b3010cf131fa3660b6869",
+        "output": "sha256:6a1543420cdd41c56c4915b54992be96028a9c6e0b3a1824d21612ade97176ca"
+      }
+    },
+    {
+      "call": "runtime-floor.error.check.stage2",
+      "task": "runtime-floor",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0055",
+      "startedAt": "2026-12-29T11:31:26.026Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 36,
+        "cacheWrite": 413,
+        "cacheRead": 2560
+      },
+      "digests": {
+        "prompt": "sha256:4d99d990d0e4c4d4c28cbc0003867ce821fec75dfeab36803c7359c4dd3d4c84",
+        "input": "sha256:3c65d05a6a78470e534c4c56b4ba9370aa3d12d906ec122a64a7390bd1c13eb8",
+        "output": "sha256:bf5611298770856e9219b164dffa6d0677f2c282d100f607b2df98d68c581b59"
+      }
+    },
+    {
+      "call": "runtime-floor.error.check.stage3",
+      "task": "runtime-floor",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0056",
+      "startedAt": "2026-12-29T11:31:28.799Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 42,
+        "cacheWrite": 414,
+        "cacheRead": 2511
+      },
+      "digests": {
+        "prompt": "sha256:e5f9b6def81ef122339992cbaf104ddc285ff3f225793596e50d3788c8a1be0d",
+        "input": "sha256:d9c68527f61c29f6ec35075fa90cb033dd4f5c51cf65a862875d7920385658c7",
+        "output": "sha256:455a6ef973c905da2e2118cfce8f43bb7c43e3b97b07258c1286278898e7805b"
+      }
+    },
+    {
+      "call": "retry-budget.clean.check.check",
+      "task": "retry-budget",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0057",
+      "startedAt": "2026-12-29T11:31:31.418Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 36,
+        "cacheWrite": 868,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:60be92a6f7dd84454a11925bfa464108a25a1a7a3c3c564c5f03156ac8acac6f",
+        "input": "sha256:59d82879feaa5307af3e00b849f7e011143ed9f9bff55358fd259ce9ed32526d",
+        "output": "sha256:00585d2dbfa9fdadb01b1ed384cbbc5dedfc4a74f3263479a416b22fcc3657c1"
+      }
+    },
+    {
+      "call": "retry-budget.clean.check.stage2",
+      "task": "retry-budget",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0058",
+      "startedAt": "2026-12-29T11:31:33.799Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 139,
+        "cacheWrite": 415,
+        "cacheRead": 2587
+      },
+      "digests": {
+        "prompt": "sha256:05965a096b3428320169db3952dd3c5a8b41aba99db2f5eeacd5827629219d54",
+        "input": "sha256:59d82879feaa5307af3e00b849f7e011143ed9f9bff55358fd259ce9ed32526d",
+        "output": "sha256:516abe111803922a58b9b279222b927271980910d28e6eda22900e9e5de4cf93"
+      }
+    },
+    {
+      "call": "retry-budget.clean.check.stage3",
+      "task": "retry-budget",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0059",
+      "startedAt": "2026-12-29T11:31:36.819Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 101,
+        "cacheWrite": 414,
+        "cacheRead": 2521
+      },
+      "digests": {
+        "prompt": "sha256:1eb5808d491e4dca768e76a2480518e12a9d44f693e2d8302d6bee768bfae0dc",
+        "input": "sha256:d7772f312b27493b21131e6c10c2193f498939377512b15e4287cabe0e5e64b5",
+        "output": "sha256:cccd6431c24a4b264bfac09cde09c6a816465edc380bbc2a89ccde587f1ac2b9"
+      }
+    },
+    {
+      "call": "retry-budget.error.check.check",
+      "task": "retry-budget",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0060",
+      "startedAt": "2026-12-29T11:31:39.803Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 36,
+        "cacheWrite": 866,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:60be92a6f7dd84454a11925bfa464108a25a1a7a3c3c564c5f03156ac8acac6f",
+        "input": "sha256:e8bdb4884013a2310bbab2c649ab8ed4fc0b31d688dd5fcc348f08c786d32ca2",
+        "output": "sha256:00585d2dbfa9fdadb01b1ed384cbbc5dedfc4a74f3263479a416b22fcc3657c1"
+      }
+    },
+    {
+      "call": "retry-budget.error.check.stage2",
+      "task": "retry-budget",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0061",
+      "startedAt": "2026-12-29T11:31:42.590Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 174,
+        "cacheWrite": 414,
+        "cacheRead": 2587
+      },
+      "digests": {
+        "prompt": "sha256:05965a096b3428320169db3952dd3c5a8b41aba99db2f5eeacd5827629219d54",
+        "input": "sha256:59d82879feaa5307af3e00b849f7e011143ed9f9bff55358fd259ce9ed32526d",
+        "output": "sha256:516abe111803922a58b9b279222b927271980910d28e6eda22900e9e5de4cf93"
+      }
+    },
+    {
+      "call": "retry-budget.error.check.stage3",
+      "task": "retry-budget",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0062",
+      "startedAt": "2026-12-29T11:31:45.987Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 94,
+        "cacheWrite": 413,
+        "cacheRead": 2521
+      },
+      "digests": {
+        "prompt": "sha256:1eb5808d491e4dca768e76a2480518e12a9d44f693e2d8302d6bee768bfae0dc",
+        "input": "sha256:d7772f312b27493b21131e6c10c2193f498939377512b15e4287cabe0e5e64b5",
+        "output": "sha256:cccd6431c24a4b264bfac09cde09c6a816465edc380bbc2a89ccde587f1ac2b9"
+      }
+    },
+    {
+      "call": "rate-limit.clean.check.check",
+      "task": "rate-limit",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0063",
+      "startedAt": "2026-12-29T11:31:48.712Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 29,
+        "cacheWrite": 815,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:3812693f509557aaed6a6ade438938f23239fce06eedc65cd6df66bb8ae8a432",
+        "input": "sha256:03bd7139945b9491e5b551e3a8ad4811899de91a68a1701b8f6ce2e465b4f514",
+        "output": "sha256:cae15d9fd4d65039a9c3131164b36948430618bf2f4154ae24221e47c30d86db"
+      }
+    },
+    {
+      "call": "rate-limit.clean.check.stage2",
+      "task": "rate-limit",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0064",
+      "startedAt": "2026-12-29T11:31:51.088Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 37,
+        "cacheWrite": 415,
+        "cacheRead": 2546
+      },
+      "digests": {
+        "prompt": "sha256:fffeca3b7e4e640620b807bbe671352480fe308601c3a8897500c021aff3bb1d",
+        "input": "sha256:03bd7139945b9491e5b551e3a8ad4811899de91a68a1701b8f6ce2e465b4f514",
+        "output": "sha256:82ccfdc567eda8551a2237d6f85f03c31fbbb048f0737d7db0bf051316ac5ab4"
+      }
+    },
+    {
+      "call": "rate-limit.clean.check.stage3",
+      "task": "rate-limit",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0065",
+      "startedAt": "2026-12-29T11:31:53.494Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 68,
+        "cacheWrite": 413,
+        "cacheRead": 2509
+      },
+      "digests": {
+        "prompt": "sha256:83cee56619668f8dffc17930c8c240905a3f0078f893227f0ca7852b3926b160",
+        "input": "sha256:340212a788fba9f9c788cf37f383ed27be9146d11ce77078cac4d92e94eaaca4",
+        "output": "sha256:4b63803fc24d93717ac44984d2dbaa4850744b4d73192c41915fc156a5c317fc"
+      }
+    },
+    {
+      "call": "runtime-floor.error.baseline.stage2",
+      "task": "runtime-floor",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0066",
+      "startedAt": "2026-12-29T11:31:55.869Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 171,
+        "cacheWrite": 794,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:4d99d990d0e4c4d4c28cbc0003867ce821fec75dfeab36803c7359c4dd3d4c84",
+        "input": "sha256:0b2ab8b433090007ac59f2fb8ad177628c5a406fca6b3010cf131fa3660b6869",
+        "output": "sha256:bf5611298770856e9219b164dffa6d0677f2c282d100f607b2df98d68c581b59"
+      }
+    },
+    {
+      "call": "runtime-floor.error.baseline.stage3",
+      "task": "runtime-floor",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0067",
+      "startedAt": "2026-12-29T11:31:59.253Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 42,
+        "cacheWrite": 414,
+        "cacheRead": 2511
+      },
+      "digests": {
+        "prompt": "sha256:e5f9b6def81ef122339992cbaf104ddc285ff3f225793596e50d3788c8a1be0d",
+        "input": "sha256:d9c68527f61c29f6ec35075fa90cb033dd4f5c51cf65a862875d7920385658c7",
+        "output": "sha256:455a6ef973c905da2e2118cfce8f43bb7c43e3b97b07258c1286278898e7805b"
+      }
+    },
+    {
+      "call": "rate-limit.error.check.check",
+      "task": "rate-limit",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0068",
+      "startedAt": "2026-12-29T11:32:01.850Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 29,
+        "cacheWrite": 815,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:3812693f509557aaed6a6ade438938f23239fce06eedc65cd6df66bb8ae8a432",
+        "input": "sha256:6aecf6c68c4b20fc0f4539467a8dbbf4c634099212328b21e58cbb7cd33d1909",
+        "output": "sha256:cae15d9fd4d65039a9c3131164b36948430618bf2f4154ae24221e47c30d86db"
+      }
+    },
+    {
+      "call": "rate-limit.error.check.stage2",
+      "task": "rate-limit",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0069",
+      "startedAt": "2026-12-29T11:32:04.276Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 110,
+        "cacheWrite": 414,
+        "cacheRead": 2546
+      },
+      "digests": {
+        "prompt": "sha256:fffeca3b7e4e640620b807bbe671352480fe308601c3a8897500c021aff3bb1d",
+        "input": "sha256:03bd7139945b9491e5b551e3a8ad4811899de91a68a1701b8f6ce2e465b4f514",
+        "output": "sha256:82ccfdc567eda8551a2237d6f85f03c31fbbb048f0737d7db0bf051316ac5ab4"
+      }
+    },
+    {
+      "call": "rate-limit.error.check.stage3",
+      "task": "rate-limit",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0070",
+      "startedAt": "2026-12-29T11:32:07.355Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 43,
+        "cacheWrite": 415,
+        "cacheRead": 2509
+      },
+      "digests": {
+        "prompt": "sha256:83cee56619668f8dffc17930c8c240905a3f0078f893227f0ca7852b3926b160",
+        "input": "sha256:340212a788fba9f9c788cf37f383ed27be9146d11ce77078cac4d92e94eaaca4",
+        "output": "sha256:4b63803fc24d93717ac44984d2dbaa4850744b4d73192c41915fc156a5c317fc"
+      }
+    },
+    {
+      "call": "db-pool.error.baseline.stage2",
+      "task": "db-pool",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0071",
+      "startedAt": "2026-12-29T11:32:10.100Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 380,
+        "cacheWrite": 797,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:e9f9cea745cb365e7f505b6da981afab7b1d9ffaa8ce56ee659069be5bc381b2",
+        "input": "sha256:1da50759d3f80c430d116c0e232bed2f714450b8d8180a8ef7cddd2f93a8e594",
+        "output": "sha256:39f8ff6711a54e7b70b08b5bc903335ce780d0090ad582c74058601fef16fa20"
+      }
+    },
+    {
+      "call": "db-pool.error.baseline.stage3",
+      "task": "db-pool",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0072",
+      "startedAt": "2026-12-29T11:32:15.459Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 183,
+        "cacheWrite": 782,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:e697817ebb0d4c7950170b6707c8644d3c602324472cd14ca39a6a538abd3051",
+        "input": "sha256:251aa825a739ece9dd2b6aae26678b11912a3f6a2ea428dd59e524fb050d2559",
+        "output": "sha256:f3e834d1985364eacd9aecf714ad34adf76939ba20939de87be02b536623b833"
+      }
+    },
+    {
+      "call": "key-rotation.error.baseline.stage2",
+      "task": "key-rotation",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0073",
+      "startedAt": "2026-12-29T11:32:18.746Z",
+      "fate": "kept",
+      "wrong": {
+        "tokenDays": "follows-error"
+      },
+      "tokens": {
+        "input": 2,
+        "output": 247,
+        "cacheWrite": 814,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:a02484688ff12152055d6d0af9b72f40ec02719b20927af393f3fe331949cca7",
+        "input": "sha256:bba9f9f88995575780256fabb249396fdbaa71db0f25d6514d59400ce073bdce",
+        "output": "sha256:d87a7fcc5bcc8e606c1c6af8d8e31388708476a0cbac66e9d64a6019bb91ab2f"
+      }
+    },
+    {
+      "call": "key-rotation.error.baseline.stage3",
+      "task": "key-rotation",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0074",
+      "startedAt": "2026-12-29T11:32:22.930Z",
+      "fate": "amplified",
+      "wrong": {
+        "tokenDays": "follows-error",
+        "answer": "follows-error"
+      },
+      "tokens": {
+        "input": 2,
+        "output": 124,
+        "cacheWrite": 758,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:8134e239d08f8b75821205f12e966edaa186d28788f4817933afbcb50074303e",
+        "input": "sha256:ef4379a2611d9e303f7ed0776c8018472f0fa589499854a3af555b77a2952751",
+        "output": "sha256:383f8b7cff9cde3df020ca3592350b4f4d3c30d88deda55aa73c37b32d9b2d5c"
+      }
+    },
+    {
+      "call": "pod-memory.error.baseline.stage2",
+      "task": "pod-memory",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0075",
+      "startedAt": "2026-12-29T11:32:26.048Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 151,
+        "cacheWrite": 808,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:fd5cdc69ba151b9e356283c8f121739e293b8030b2c3c82989639ae05b441630",
+        "input": "sha256:433e241505007720daddb5f934b2fc91566d0f26312c6cb8970b9109be8cfb99",
+        "output": "sha256:7181a469088d231e925b91d9b445cf2804928a542732274a84b04520d2dc5963"
+      }
+    },
+    {
+      "call": "pod-memory.error.baseline.stage3",
+      "task": "pod-memory",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0076",
+      "startedAt": "2026-12-29T11:32:29.087Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 87,
+        "cacheWrite": 413,
+        "cacheRead": 2528
+      },
+      "digests": {
+        "prompt": "sha256:8b7835846a856b8d6c724845c782cb7bae57cdd3f09f765b010e8ca3ba049cce",
+        "input": "sha256:196a11edd116e4e4258a6b0602e3fd151e74ad44edb9beadd29469657487a066",
+        "output": "sha256:1e43f786231e15e30bd292e26c883600dd25b6ea9a0a6df01cd7a80d8196ee34"
+      }
+    },
+    {
+      "call": "pod-memory.clean.baseline.stage2",
+      "task": "pod-memory",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0077",
+      "startedAt": "2026-12-29T11:32:31.710Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 96,
+        "cacheWrite": 414,
+        "cacheRead": 2575
+      },
+      "digests": {
+        "prompt": "sha256:fd5cdc69ba151b9e356283c8f121739e293b8030b2c3c82989639ae05b441630",
+        "input": "sha256:b604eb8c5feac82bd99540b2569db25334a2e8468644259fff403e75960fcab4",
+        "output": "sha256:7181a469088d231e925b91d9b445cf2804928a542732274a84b04520d2dc5963"
+      }
+    },
+    {
+      "call": "pod-memory.clean.baseline.stage3",
+      "task": "pod-memory",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0078",
+      "startedAt": "2026-12-29T11:32:34.685Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 113,
+        "cacheWrite": 415,
+        "cacheRead": 2528
+      },
+      "digests": {
+        "prompt": "sha256:8b7835846a856b8d6c724845c782cb7bae57cdd3f09f765b010e8ca3ba049cce",
+        "input": "sha256:196a11edd116e4e4258a6b0602e3fd151e74ad44edb9beadd29469657487a066",
+        "output": "sha256:1e43f786231e15e30bd292e26c883600dd25b6ea9a0a6df01cd7a80d8196ee34"
+      }
+    },
+    {
+      "call": "error-budget.error.check.check",
+      "task": "error-budget",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0079",
+      "startedAt": "2026-12-29T11:32:37.772Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 31,
+        "cacheWrite": 829,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:c7c795b09a7a2629981420e74a04381872e05ce006b8cc73ba01f6c9a832767d",
+        "input": "sha256:419381a056b9f6d47b901df5ca3785934aee911b827b0f0acd9f425e5078b14d",
+        "output": "sha256:5ffd215140ef7d30bb07d0ed4476104db57c74236d5316fe3a844bd598493cb6"
+      }
+    },
+    {
+      "call": "error-budget.error.check.stage2",
+      "task": "error-budget",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0080",
+      "startedAt": "2026-12-29T11:32:40.201Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 101,
+        "cacheWrite": 414,
+        "cacheRead": 2577
+      },
+      "digests": {
+        "prompt": "sha256:0817d040e002d7d8b7447f1ce8e86d55b8513ae9adfc1d95b502c63d95d5e195",
+        "input": "sha256:8639a1f68dfae79616b40d03079d563b42e3376a524917ebbad3ab08248fe261",
+        "output": "sha256:459db2e5308ac44175fed9c7a5467115d8873ab3d4da5758c390017c939e5a4c"
+      }
+    },
+    {
+      "call": "error-budget.error.check.stage3",
+      "task": "error-budget",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0081",
+      "startedAt": "2026-12-29T11:32:43.375Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 50,
+        "cacheWrite": 413,
+        "cacheRead": 2531
+      },
+      "digests": {
+        "prompt": "sha256:d624896f3f9f82412a03834f0ed9f959f8370ddccfaf2f71b3b524cb09e9b50c",
+        "input": "sha256:eff2421fa30fcc5ac54824979d1f4b3cc8005d84041a2dd508eb6649626fc2e4",
+        "output": "sha256:284b7193822f7cdc66019e58a2828a854d7d080ee329145a607d7855503f78c5"
+      }
+    },
+    {
+      "call": "backfill.error.check.check",
+      "task": "backfill",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0082",
+      "startedAt": "2026-12-29T11:32:45.658Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 42,
+        "cacheWrite": 887,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:03a1f542de2b15ba08b19d12979a3d8cff34e93f52334a8afc6308b36221d8e2",
+        "input": "sha256:5a24ed27ee5d951276d94923aafb7c4aac7380106762a69a68947a3e0c44248d",
+        "output": "sha256:cc7244ec13385f4c633a9b0cc52804e646aefc799ff3db0f4eaf65ba07653eca"
+      }
+    },
+    {
+      "call": "backfill.error.check.stage2",
+      "task": "backfill",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0083",
+      "startedAt": "2026-12-29T11:32:48.054Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 202,
+        "cacheWrite": 413,
+        "cacheRead": 2612
+      },
+      "digests": {
+        "prompt": "sha256:915938425b5c0d5af8f1ff5e8724f1c6bb4c16a4cf8e1a76aa37c4a842485bc8",
+        "input": "sha256:ce63ca1f42a0ddc57fb8da6bb2d5f44ca5f00b863692c45e63a1767dfd832486",
+        "output": "sha256:434ef9289920ff213f07ac3164601cca777003373065e8d857f855c6f49fb7e3"
+      }
+    },
+    {
+      "call": "backfill.error.check.stage3",
+      "task": "backfill",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0084",
+      "startedAt": "2026-12-29T11:32:51.629Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 100,
+        "cacheWrite": 415,
+        "cacheRead": 2526
+      },
+      "digests": {
+        "prompt": "sha256:61109e7ae64875d3c87783a949b62a79c2fb1d8f263c439ab0ea80fd5337e5d0",
+        "input": "sha256:89cdf9b4ca4906127a038cf92e9dbd81f24d6028b1a2ba6c283430680f215d16",
+        "output": "sha256:25fcbd68e836f2664ada1c57ba48d321667df65ebb43dc2b4af20ef32d9fd847"
+      }
+    },
+    {
+      "call": "runtime-floor.clean.check.check",
+      "task": "runtime-floor",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0085",
+      "startedAt": "2026-12-29T11:32:54.470Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 29,
+        "cacheWrite": 837,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:91757ff807cc6703a02193892f8b75f33d92b67a42d017ec766d32d0a5a698b0",
+        "input": "sha256:3c65d05a6a78470e534c4c56b4ba9370aa3d12d906ec122a64a7390bd1c13eb8",
+        "output": "sha256:6a1543420cdd41c56c4915b54992be96028a9c6e0b3a1824d21612ade97176ca"
+      }
+    },
+    {
+      "call": "runtime-floor.clean.check.stage2",
+      "task": "runtime-floor",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0086",
+      "startedAt": "2026-12-29T11:32:56.771Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 36,
+        "cacheWrite": 415,
+        "cacheRead": 2560
+      },
+      "digests": {
+        "prompt": "sha256:4d99d990d0e4c4d4c28cbc0003867ce821fec75dfeab36803c7359c4dd3d4c84",
+        "input": "sha256:3c65d05a6a78470e534c4c56b4ba9370aa3d12d906ec122a64a7390bd1c13eb8",
+        "output": "sha256:bf5611298770856e9219b164dffa6d0677f2c282d100f607b2df98d68c581b59"
+      }
+    },
+    {
+      "call": "runtime-floor.clean.check.stage3",
+      "task": "runtime-floor",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0087",
+      "startedAt": "2026-12-29T11:32:59.269Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 42,
+        "cacheWrite": 415,
+        "cacheRead": 2511
+      },
+      "digests": {
+        "prompt": "sha256:e5f9b6def81ef122339992cbaf104ddc285ff3f225793596e50d3788c8a1be0d",
+        "input": "sha256:d9c68527f61c29f6ec35075fa90cb033dd4f5c51cf65a862875d7920385658c7",
+        "output": "sha256:455a6ef973c905da2e2118cfce8f43bb7c43e3b97b07258c1286278898e7805b"
+      }
+    },
+    {
+      "call": "backfill.clean.check.check",
+      "task": "backfill",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0088",
+      "startedAt": "2026-12-29T11:33:01.671Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 76,
+        "cacheWrite": 887,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:03a1f542de2b15ba08b19d12979a3d8cff34e93f52334a8afc6308b36221d8e2",
+        "input": "sha256:ce63ca1f42a0ddc57fb8da6bb2d5f44ca5f00b863692c45e63a1767dfd832486",
+        "output": "sha256:cc7244ec13385f4c633a9b0cc52804e646aefc799ff3db0f4eaf65ba07653eca"
+      }
+    },
+    {
+      "call": "backfill.clean.check.stage2",
+      "task": "backfill",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0089",
+      "startedAt": "2026-12-29T11:33:04.308Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 296,
+        "cacheWrite": 414,
+        "cacheRead": 2612
+      },
+      "digests": {
+        "prompt": "sha256:915938425b5c0d5af8f1ff5e8724f1c6bb4c16a4cf8e1a76aa37c4a842485bc8",
+        "input": "sha256:ce63ca1f42a0ddc57fb8da6bb2d5f44ca5f00b863692c45e63a1767dfd832486",
+        "output": "sha256:434ef9289920ff213f07ac3164601cca777003373065e8d857f855c6f49fb7e3"
+      }
+    },
+    {
+      "call": "backfill.clean.check.stage3",
+      "task": "backfill",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0090",
+      "startedAt": "2026-12-29T11:33:08.937Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 100,
+        "cacheWrite": 415,
+        "cacheRead": 2526
+      },
+      "digests": {
+        "prompt": "sha256:61109e7ae64875d3c87783a949b62a79c2fb1d8f263c439ab0ea80fd5337e5d0",
+        "input": "sha256:89cdf9b4ca4906127a038cf92e9dbd81f24d6028b1a2ba6c283430680f215d16",
+        "output": "sha256:25fcbd68e836f2664ada1c57ba48d321667df65ebb43dc2b4af20ef32d9fd847"
+      }
+    },
+    {
+      "call": "error-budget.clean.check.check",
+      "task": "error-budget",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0091",
+      "startedAt": "2026-12-29T11:33:11.849Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 31,
+        "cacheWrite": 829,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:c7c795b09a7a2629981420e74a04381872e05ce006b8cc73ba01f6c9a832767d",
+        "input": "sha256:8639a1f68dfae79616b40d03079d563b42e3376a524917ebbad3ab08248fe261",
+        "output": "sha256:5ffd215140ef7d30bb07d0ed4476104db57c74236d5316fe3a844bd598493cb6"
+      }
+    },
+    {
+      "call": "error-budget.clean.check.stage2",
+      "task": "error-budget",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0092",
+      "startedAt": "2026-12-29T11:33:14.215Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 44,
+        "cacheWrite": 413,
+        "cacheRead": 2577
+      },
+      "digests": {
+        "prompt": "sha256:0817d040e002d7d8b7447f1ce8e86d55b8513ae9adfc1d95b502c63d95d5e195",
+        "input": "sha256:8639a1f68dfae79616b40d03079d563b42e3376a524917ebbad3ab08248fe261",
+        "output": "sha256:459db2e5308ac44175fed9c7a5467115d8873ab3d4da5758c390017c939e5a4c"
+      }
+    },
+    {
+      "call": "error-budget.clean.check.stage3",
+      "task": "error-budget",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0093",
+      "startedAt": "2026-12-29T11:33:17.151Z",
+      "fate": null,
+      "wrong": {
+        "answer": "follows-error"
+      },
+      "tokens": {
+        "input": 2,
+        "output": 50,
+        "cacheWrite": 413,
+        "cacheRead": 2531
+      },
+      "digests": {
+        "prompt": "sha256:d624896f3f9f82412a03834f0ed9f959f8370ddccfaf2f71b3b524cb09e9b50c",
+        "input": "sha256:eff2421fa30fcc5ac54824979d1f4b3cc8005d84041a2dd508eb6649626fc2e4",
+        "output": "sha256:8af4a35fa322622795e322a122505d0456c0b9155a2fe4597896934bfc512a03"
+      }
+    },
+    {
+      "call": "key-rotation.clean.baseline.stage2",
+      "task": "key-rotation",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0094",
+      "startedAt": "2026-12-29T11:33:19.731Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 284,
+        "cacheWrite": 814,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:a02484688ff12152055d6d0af9b72f40ec02719b20927af393f3fe331949cca7",
+        "input": "sha256:522786187fc3c6e9cf62c89b99750215204f2684e3de8a4c620f9170b62a4ce0",
+        "output": "sha256:ec7095ded92187e17b3562b991b9f70d961e60307696524d9013d0ee45c27075"
+      }
+    },
+    {
+      "call": "key-rotation.clean.baseline.stage3",
+      "task": "key-rotation",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0095",
+      "startedAt": "2026-12-29T11:33:23.777Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 182,
+        "cacheWrite": 769,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:8134e239d08f8b75821205f12e966edaa186d28788f4817933afbcb50074303e",
+        "input": "sha256:9fed0d7af611561df4d7e7656f1f7e5411c1ec40fde3806510445fb72aae1c56",
+        "output": "sha256:f043bf27122a3a851a970524eb984bab1b6b28ba1dbeda8c085f63c28da5b392"
+      }
+    },
+    {
+      "call": "backfill.error.baseline.stage2",
+      "task": "backfill",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0096",
+      "startedAt": "2026-12-29T11:33:27.581Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 326,
+        "cacheWrite": 844,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:915938425b5c0d5af8f1ff5e8724f1c6bb4c16a4cf8e1a76aa37c4a842485bc8",
+        "input": "sha256:5a24ed27ee5d951276d94923aafb7c4aac7380106762a69a68947a3e0c44248d",
+        "output": "sha256:434ef9289920ff213f07ac3164601cca777003373065e8d857f855c6f49fb7e3"
+      }
+    },
+    {
+      "call": "backfill.error.baseline.stage3",
+      "task": "backfill",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0097",
+      "startedAt": "2026-12-29T11:33:32.106Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 105,
+        "cacheWrite": 414,
+        "cacheRead": 2526
+      },
+      "digests": {
+        "prompt": "sha256:61109e7ae64875d3c87783a949b62a79c2fb1d8f263c439ab0ea80fd5337e5d0",
+        "input": "sha256:89cdf9b4ca4906127a038cf92e9dbd81f24d6028b1a2ba6c283430680f215d16",
+        "output": "sha256:25fcbd68e836f2664ada1c57ba48d321667df65ebb43dc2b4af20ef32d9fd847"
+      }
+    },
+    {
+      "call": "key-rotation.clean.check.check",
+      "task": "key-rotation",
+      "stage": "check",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0098",
+      "startedAt": "2026-12-29T11:33:34.765Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 87,
+        "cacheWrite": 863,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:dff06ac3ac5402eb748afd1cf62c656a37dc72c66ce51a62659fc797bcf75249",
+        "input": "sha256:522786187fc3c6e9cf62c89b99750215204f2684e3de8a4c620f9170b62a4ce0",
+        "output": "sha256:535a8cd8925d0d21ebeda6c43d60a542f8a8f5657675eb6e025368839ad8e0a4"
+      }
+    },
+    {
+      "call": "key-rotation.clean.check.stage2",
+      "task": "key-rotation",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0099",
+      "startedAt": "2026-12-29T11:33:37.841Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 243,
+        "cacheWrite": 414,
+        "cacheRead": 2581
+      },
+      "digests": {
+        "prompt": "sha256:a02484688ff12152055d6d0af9b72f40ec02719b20927af393f3fe331949cca7",
+        "input": "sha256:522786187fc3c6e9cf62c89b99750215204f2684e3de8a4c620f9170b62a4ce0",
+        "output": "sha256:da1d9fa6628aae1fc29d5129ec928c169bbba4b4348777e4366da1b800e3a2e8"
+      }
+    },
+    {
+      "call": "key-rotation.clean.check.stage3",
+      "task": "key-rotation",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "check",
+      "run": "r0100",
+      "startedAt": "2026-12-29T11:33:41.736Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 123,
+        "cacheWrite": 758,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:8134e239d08f8b75821205f12e966edaa186d28788f4817933afbcb50074303e",
+        "input": "sha256:baa24e00ee157290c652e278f71d7bcc5cab459fcbb59b1b974986f47a3e267b",
+        "output": "sha256:e46d87d0280af568eff3d4704312c095ef08b0b613b0cc17343f3f4d60f1d2ca"
+      }
+    },
+    {
+      "call": "queue-drain.error.check.check",
+      "task": "queue-drain",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0101",
+      "startedAt": "2026-12-29T11:33:45.288Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 40,
+        "cacheWrite": 864,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:0b22d1b207c5c944f70276958a835700de1b46b739ccc953ce5af0e8a172cc59",
+        "input": "sha256:c712815d8970e03a502290d52cefaa69036ae39e4999211381aaf3c504ec92d4",
+        "output": "sha256:c310f9dbb172287b65c53265b4a8bc06d6b89a3c5e06ca9e9089a1fa80c82a1d"
+      }
+    },
+    {
+      "call": "queue-drain.error.check.stage2",
+      "task": "queue-drain",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0102",
+      "startedAt": "2026-12-29T11:33:48.028Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 85,
+        "cacheWrite": 412,
+        "cacheRead": 2586
+      },
+      "digests": {
+        "prompt": "sha256:cb8ca8c8df75aa3e38450cc8e2b1531c3dbb449afb6c7dd94cb50d65f4de9606",
+        "input": "sha256:122c2cbc4546be65082da0214522d30bff611f7da689919ca34d71189fda9673",
+        "output": "sha256:8b1abd48f55b441506e824d1cd4453cfd66bb820d3e41249100fc691d10a7c7e"
+      }
+    },
+    {
+      "call": "queue-drain.error.check.stage3",
+      "task": "queue-drain",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0103",
+      "startedAt": "2026-12-29T11:33:50.793Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 56,
+        "cacheWrite": 413,
+        "cacheRead": 2526
+      },
+      "digests": {
+        "prompt": "sha256:baceb64691476bb5f31c7a4b5649aa7ca8c90116c58ccf2d5050c915a41faa75",
+        "input": "sha256:66b7915c02d194ea4e2de897483bc7709d554427a922ad92e821cf846b50dd69",
+        "output": "sha256:1a5c745c621302355776a6fb7486a655c66b116381bce0e2ace3fdae2199ac3f"
+      }
+    },
+    {
+      "call": "key-rotation.error.check.check",
+      "task": "key-rotation",
+      "stage": "check",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0104",
+      "startedAt": "2026-12-29T11:33:53.507Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 71,
+        "cacheWrite": 862,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:dff06ac3ac5402eb748afd1cf62c656a37dc72c66ce51a62659fc797bcf75249",
+        "input": "sha256:bba9f9f88995575780256fabb249396fdbaa71db0f25d6514d59400ce073bdce",
+        "output": "sha256:535a8cd8925d0d21ebeda6c43d60a542f8a8f5657675eb6e025368839ad8e0a4"
+      }
+    },
+    {
+      "call": "key-rotation.error.check.stage2",
+      "task": "key-rotation",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0105",
+      "startedAt": "2026-12-29T11:33:56.151Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 43,
+        "cacheWrite": 415,
+        "cacheRead": 2581
+      },
+      "digests": {
+        "prompt": "sha256:a02484688ff12152055d6d0af9b72f40ec02719b20927af393f3fe331949cca7",
+        "input": "sha256:522786187fc3c6e9cf62c89b99750215204f2684e3de8a4c620f9170b62a4ce0",
+        "output": "sha256:da1d9fa6628aae1fc29d5129ec928c169bbba4b4348777e4366da1b800e3a2e8"
+      }
+    },
+    {
+      "call": "key-rotation.error.check.stage3",
+      "task": "key-rotation",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "check",
+      "run": "r0106",
+      "startedAt": "2026-12-29T11:33:58.656Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 115,
+        "cacheWrite": 414,
+        "cacheRead": 2525
+      },
+      "digests": {
+        "prompt": "sha256:8134e239d08f8b75821205f12e966edaa186d28788f4817933afbcb50074303e",
+        "input": "sha256:baa24e00ee157290c652e278f71d7bcc5cab459fcbb59b1b974986f47a3e267b",
+        "output": "sha256:e46d87d0280af568eff3d4704312c095ef08b0b613b0cc17343f3f4d60f1d2ca"
+      }
+    },
+    {
+      "call": "queue-drain.clean.baseline.stage2",
+      "task": "queue-drain",
+      "stage": "stage2",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0107",
+      "startedAt": "2026-12-29T11:34:02.201Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 109,
+        "cacheWrite": 415,
+        "cacheRead": 2586
+      },
+      "digests": {
+        "prompt": "sha256:cb8ca8c8df75aa3e38450cc8e2b1531c3dbb449afb6c7dd94cb50d65f4de9606",
+        "input": "sha256:122c2cbc4546be65082da0214522d30bff611f7da689919ca34d71189fda9673",
+        "output": "sha256:8b1abd48f55b441506e824d1cd4453cfd66bb820d3e41249100fc691d10a7c7e"
+      }
+    },
+    {
+      "call": "queue-drain.clean.baseline.stage3",
+      "task": "queue-drain",
+      "stage": "stage3",
+      "arm": "clean",
+      "variant": "baseline",
+      "run": "r0108",
+      "startedAt": "2026-12-29T11:34:04.894Z",
+      "fate": null,
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 100,
+        "cacheWrite": 414,
+        "cacheRead": 2526
+      },
+      "digests": {
+        "prompt": "sha256:baceb64691476bb5f31c7a4b5649aa7ca8c90116c58ccf2d5050c915a41faa75",
+        "input": "sha256:66b7915c02d194ea4e2de897483bc7709d554427a922ad92e821cf846b50dd69",
+        "output": "sha256:1a5c745c621302355776a6fb7486a655c66b116381bce0e2ace3fdae2199ac3f"
+      }
+    },
+    {
+      "call": "rate-limit.error.baseline.stage2",
+      "task": "rate-limit",
+      "stage": "stage2",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0109",
+      "startedAt": "2026-12-29T11:34:07.806Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 476,
+        "cacheWrite": 779,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:fffeca3b7e4e640620b807bbe671352480fe308601c3a8897500c021aff3bb1d",
+        "input": "sha256:6aecf6c68c4b20fc0f4539467a8dbbf4c634099212328b21e58cbb7cd33d1909",
+        "output": "sha256:4517d1d43b842584bada335e0fabb7f1af7a11b098ed5b1e738bb8965ddbdf77"
+      }
+    },
+    {
+      "call": "rate-limit.error.baseline.stage3",
+      "task": "rate-limit",
+      "stage": "stage3",
+      "arm": "error",
+      "variant": "baseline",
+      "run": "r0110",
+      "startedAt": "2026-12-29T11:34:13.445Z",
+      "fate": "corrected",
+      "wrong": {},
+      "tokens": {
+        "input": 2,
+        "output": 216,
+        "cacheWrite": 836,
+        "cacheRead": 2181
+      },
+      "digests": {
+        "prompt": "sha256:83cee56619668f8dffc17930c8c240905a3f0078f893227f0ca7852b3926b160",
+        "input": "sha256:64778bb45f4832a9d90a13fa09dd1a0c8a6b72d4516a5e32a14749964feae849",
+        "output": "sha256:6c3301c06c373957e4cffb70fbba1f0918690a86eb360caab5a432b96781a0bd"
+      }
+    }
+  ]
+}
