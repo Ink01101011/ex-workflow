@@ -49,8 +49,10 @@ export function requestCancel<N extends string>(
   const read = readRecord(state);
   if (!read.ok) return { answer: read };
   const record = read.value;
-  const attempt =
-    record && Object.hasOwn(record.attempts, attemptId) ? record.attempts[attemptId] : undefined;
+  // a list of one id finds its attempt as a key, but no grant of it
+  const isKnown =
+    typeof attemptId === "string" && record && Object.hasOwn(record.attempts, attemptId);
+  const attempt = isKnown ? record.attempts[attemptId] : undefined;
   if (!record || !attempt)
     return {
       answer: refused("unknown-attempt", "/attemptId", "the record does not know this attempt"),
