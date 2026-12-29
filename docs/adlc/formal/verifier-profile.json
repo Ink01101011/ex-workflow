@@ -1,0 +1,7 @@
+{
+  "id": "formal-model",
+  "version": 1,
+  "title": "Check the formal model of the lifecycle",
+  "applies": { "classes": ["bug-fix", "feature", "refactor"] },
+  "practices": [{ "kind": "check", "evidence": "formal-model" }]
+}
