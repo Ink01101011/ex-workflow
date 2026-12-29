@@ -1,7 +1,7 @@
 # Generative tests for each candidate (#31)
 
 Issue: [#31](https://github.com/Ink01101011/ex-workflow/issues/31), P1. Sister report: [counterexample search](counterexample-search.md) (#33), which uses the loop and the example described here.
-Status: proposed. Research against `d9e17c5` (`feat/adlc`), 2026-12-29. Nothing under `src/` changes, no model was run, and nothing here is approved for implementation. The [shared example](#shared-example) is described but not built, so #31 and #33 stay open until it exists.
+Status: proposed. Research against `d9e17c5` (`feat/adlc`), 2026-12-29. Nothing under `src/` changes, no model was run, and nothing here is approved for implementation. The [shared example](#shared-example) is built and asserts its outcomes; it shows the loop, not an effect on real work.
 
 ## Decision
 
@@ -117,7 +117,7 @@ Fix all numbers before the first candidate, inside the harness.
 
 ## Shared example
 
-For R31-2: `scripts/example-challenge-loop.ts`. It has no model, clock or network, uses fixed seeds and asserts every outcome. It serves #31 with a reference as oracle and #33 with invariants as oracle.
+Built: [`scripts/example-challenge-loop.ts`](../../scripts/example-challenge-loop.ts), run with `node --import tsx scripts/example-challenge-loop.ts`. It has no model, clock or network, uses fixed seeds and asserts every outcome. It serves #31 with a reference as oracle and #33 with invariants as oracle.
 
 **Domain.** A quota with limit 3 and the state `{ held, used }`. `reserve k` is allowed while `held + used + k <= 3`; `commit k` moves `k` from held to used, and `release k` gives it back, both only while `k <= held`. A refused operation changes nothing. `k` is 1 or 2, a trace has 5 operations, so the population is 6^5 = 7,776 traces and the true failure rate can be counted.
 
@@ -138,7 +138,9 @@ For R31-2: `scripts/example-challenge-loop.ts`. It has no model, clock or networ
 3. `c3`: a **kept test** is red before any new input is made.
 4. `c4`: three dry batches, 6 in total. The audit passes: 85 cases bound a rate above 5% over 4 candidates at 5% risk. The gate opens.
 
-Figures depend on the generator, so R31-2 counts them again and asserts its own.
+The script counts these figures again and asserts them.
+
+**A false pass, with seed 1.** The whole loop accepts `c2`: the search is dry and the audit of 85 cases is clean, although 60 of 7,776 traces are wrong. That is 0.8%, far below the 5% that the audit can exclude. So a passed audit bounds the rate and does not say that the candidate is right.
 
 **Independent tester.** The engine part runs in a wrapped Kanban flow with a tester role and actor other than the worker's. The tester gets the contract and the commit, not the coder's notes.
 
@@ -147,7 +149,7 @@ Figures depend on the generator, so R31-2 counts them again and asserts its own.
 | Case | Expected |
 | --- | --- |
 | A generator that only reserves | Misses the planted fault: `inconclusive`, gate refuses |
-| Sketch seed 1: `c2` is dry although 60 traces are wrong | Printed as a false "dry": the reason for the wording above |
+| Seed 1: `c2` is dry and passes the audit although 60 traces are wrong | Printed as LIMIT, a false "dry": the reason for the wording above |
 | The batch limit is reached | `inconclusive`, gate refuses |
 | A second seed on a red commit | The gate would accept it; the host's rule 1 refuses it |
 | The worker brings the evidence for the `review` row | Gate refuses |
@@ -188,5 +190,5 @@ For a pilot with real agents, **which is not needed for this decision and was no
 | --- | --- |
 | Validate against implementation, tests and docs before design approval | Met: [What is there already](#what-is-there-already) |
 | Define state transitions, roles, artifacts and stop conditions | Met: [The policy](#the-policy) |
-| One end-to-end example and measurable evaluation criteria | **Half met.** Criteria are here. The example is described, not built (R31-2) |
+| One end-to-end example and measurable evaluation criteria | Met: the example runs and asserts its outcomes; the criteria are in [How success is measured](#how-success-is-measured). The effect on real work is not measured |
 | Standalone methodology or composable policy | Met: composable policy, no engine change |

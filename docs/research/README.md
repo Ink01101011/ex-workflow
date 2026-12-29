@@ -26,7 +26,17 @@ Host-side research, against `05dc1b5` (1.4.0), 2026-12-02 (design spec, section 
 | Research | [#40](https://github.com/Ink01101011/ex-workflow/issues/40) | [Versioned team configurations](versioned-team-configurations.md) | Host-side versioned contract and identity; reuse Experimentation and `compareRuns`; no core change |
 | Research | [#50](https://github.com/Ink01101011/ex-workflow/issues/50) | [Trace-driven conditional procedures](trace-driven-procedures.md) | Host-side loop on existing records (`compareRuns`, Experimentation SHA, evidence, agreements); no engine change; real pilot pending |
 
-Both reports cover implementation/test/documentation fit, transitions, roles,
+ADLC research, against `d9e17c5` (`feat/adlc`), 2026-12-29. Research only; nothing under `src/` changes and no model was run. The examples use planted faults and measure no effect on real work.
+
+| Issue | Report | Recommendation |
+| --- | --- | --- |
+| [#31](https://github.com/Ink01101011/ex-workflow/issues/31) | [Generative tests](generative-tests.md) | Composable policy: a pinned generator as `check`, an independent review, and a loop that the host runs |
+| [#32](https://github.com/Ink01101011/ex-workflow/issues/32) | [Verification first](verification-first.md) | Composable policy: a `check` whose harness needs red on the base and green on the subject |
+| [#33](https://github.com/Ink01101011/ex-workflow/issues/33) | [Counterexample search](counterexample-search.md) | Composable policy: the loop of #31 with invariants in place of a reference |
+| [#53](https://github.com/Ink01101011/ex-workflow/issues/53) | [Handoff error propagation](handoff-error-propagation.md) | None yet: preregistered, not run |
+| [#54](https://github.com/Ink01101011/ex-workflow/issues/54) | [Clarification questions](clarification-questions.md) | None yet: preregistered, not run |
+
+The reports for #37 and #38 cover implementation/test/documentation fit, transitions, roles,
 artifacts, stop conditions, an end-to-end example, evaluation criteria and a
 standalone-versus-composition decision. No new methodology name, CLI command,
 schema field or public export is proposed for the initial pilot.
