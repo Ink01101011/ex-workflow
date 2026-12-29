@@ -381,6 +381,7 @@
       "variant": null,
       "run": "r0001",
       "startedAt": "2026-12-29T11:28:23.628Z",
+      "durationMs": 2063,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -403,6 +404,7 @@
       "variant": null,
       "run": "r0002",
       "startedAt": "2026-12-29T11:28:36.522Z",
+      "durationMs": 2234,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -425,6 +427,7 @@
       "variant": null,
       "run": "r0003",
       "startedAt": "2026-12-29T11:28:55.167Z",
+      "durationMs": 2091,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -447,6 +450,7 @@
       "variant": null,
       "run": "r0004",
       "startedAt": "2026-12-29T11:28:57.261Z",
+      "durationMs": 2230,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -469,6 +473,7 @@
       "variant": null,
       "run": "r0005",
       "startedAt": "2026-12-29T11:28:59.493Z",
+      "durationMs": 2076,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -491,6 +496,7 @@
       "variant": null,
       "run": "r0006",
       "startedAt": "2026-12-29T11:29:01.572Z",
+      "durationMs": 2742,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -513,6 +519,7 @@
       "variant": null,
       "run": "r0007",
       "startedAt": "2026-12-29T11:29:04.318Z",
+      "durationMs": 2251,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -535,6 +542,7 @@
       "variant": null,
       "run": "r0008",
       "startedAt": "2026-12-29T11:29:06.572Z",
+      "durationMs": 2077,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -557,6 +565,7 @@
       "variant": null,
       "run": "r0009",
       "startedAt": "2026-12-29T11:29:08.653Z",
+      "durationMs": 2226,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -579,6 +588,7 @@
       "variant": null,
       "run": "r0010",
       "startedAt": "2026-12-29T11:29:10.883Z",
+      "durationMs": 2386,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -601,6 +611,7 @@
       "variant": "check",
       "run": "r0011",
       "startedAt": "2026-12-29T11:29:13.273Z",
+      "durationMs": 2339,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -623,6 +634,7 @@
       "variant": "check",
       "run": "r0012",
       "startedAt": "2026-12-29T11:29:15.617Z",
+      "durationMs": 2697,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -645,6 +657,7 @@
       "variant": "check",
       "run": "r0013",
       "startedAt": "2026-12-29T11:29:18.319Z",
+      "durationMs": 2520,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -667,6 +680,7 @@
       "variant": "baseline",
       "run": "r0014",
       "startedAt": "2026-12-29T11:29:20.845Z",
+      "durationMs": 2935,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -689,6 +703,7 @@
       "variant": "baseline",
       "run": "r0015",
       "startedAt": "2026-12-29T11:29:23.786Z",
+      "durationMs": 2586,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -711,6 +726,7 @@
       "variant": "baseline",
       "run": "r0016",
       "startedAt": "2026-12-29T11:29:26.378Z",
+      "durationMs": 2957,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -733,6 +749,7 @@
       "variant": "baseline",
       "run": "r0017",
       "startedAt": "2026-12-29T11:29:29.341Z",
+      "durationMs": 2558,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -755,6 +772,7 @@
       "variant": "baseline",
       "run": "r0018",
       "startedAt": "2026-12-29T11:29:31.905Z",
+      "durationMs": 2570,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -777,6 +795,7 @@
       "variant": "baseline",
       "run": "r0019",
       "startedAt": "2026-12-29T11:29:34.482Z",
+      "durationMs": 2273,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -799,6 +818,7 @@
       "variant": "check",
       "run": "r0020",
       "startedAt": "2026-12-29T11:29:36.761Z",
+      "durationMs": 2432,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -821,6 +841,7 @@
       "variant": "check",
       "run": "r0021",
       "startedAt": "2026-12-29T11:29:39.205Z",
+      "durationMs": 4508,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -843,6 +864,7 @@
       "variant": "check",
       "run": "r0022",
       "startedAt": "2026-12-29T11:29:43.720Z",
+      "durationMs": 3857,
       "fate": null,
       "wrong": {
         "answer": "unreadable"
@@ -867,6 +889,7 @@
       "variant": "baseline",
       "run": "r0023",
       "startedAt": "2026-12-29T11:29:47.585Z",
+      "durationMs": 2374,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -889,6 +912,7 @@
       "variant": "baseline",
       "run": "r0024",
       "startedAt": "2026-12-29T11:29:49.968Z",
+      "durationMs": 2400,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -911,6 +935,7 @@
       "variant": "check",
       "run": "r0025",
       "startedAt": "2026-12-29T11:29:52.377Z",
+      "durationMs": 2122,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -933,6 +958,7 @@
       "variant": "check",
       "run": "r0026",
       "startedAt": "2026-12-29T11:29:54.507Z",
+      "durationMs": 2849,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -955,6 +981,7 @@
       "variant": "check",
       "run": "r0027",
       "startedAt": "2026-12-29T11:29:57.366Z",
+      "durationMs": 2694,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -977,6 +1004,7 @@
       "variant": "baseline",
       "run": "r0028",
       "startedAt": "2026-12-29T11:30:00.069Z",
+      "durationMs": 4351,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -999,6 +1027,7 @@
       "variant": "baseline",
       "run": "r0029",
       "startedAt": "2026-12-29T11:30:04.430Z",
+      "durationMs": 2633,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1021,6 +1050,7 @@
       "variant": "baseline",
       "run": "r0030",
       "startedAt": "2026-12-29T11:30:07.073Z",
+      "durationMs": 5266,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1043,6 +1073,7 @@
       "variant": "baseline",
       "run": "r0031",
       "startedAt": "2026-12-29T11:30:12.349Z",
+      "durationMs": 2643,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1065,6 +1096,7 @@
       "variant": "baseline",
       "run": "r0032",
       "startedAt": "2026-12-29T11:30:15.003Z",
+      "durationMs": 2233,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1087,6 +1119,7 @@
       "variant": "baseline",
       "run": "r0033",
       "startedAt": "2026-12-29T11:30:17.259Z",
+      "durationMs": 2828,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1109,6 +1142,7 @@
       "variant": "check",
       "run": "r0034",
       "startedAt": "2026-12-29T11:30:20.100Z",
+      "durationMs": 2399,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1131,6 +1165,7 @@
       "variant": "check",
       "run": "r0035",
       "startedAt": "2026-12-29T11:30:22.515Z",
+      "durationMs": 5000,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1153,6 +1188,7 @@
       "variant": "check",
       "run": "r0036",
       "startedAt": "2026-12-29T11:30:27.528Z",
+      "durationMs": 6716,
       "fate": "unscorable",
       "wrong": {
         "answer": "unreadable"
@@ -1177,6 +1213,7 @@
       "variant": "baseline",
       "run": "r0037",
       "startedAt": "2026-12-29T11:30:34.256Z",
+      "durationMs": 2725,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1199,6 +1236,7 @@
       "variant": "baseline",
       "run": "r0038",
       "startedAt": "2026-12-29T11:30:36.994Z",
+      "durationMs": 2150,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1221,6 +1259,7 @@
       "variant": "check",
       "run": "r0039",
       "startedAt": "2026-12-29T11:30:39.157Z",
+      "durationMs": 2572,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1243,6 +1282,7 @@
       "variant": "check",
       "run": "r0040",
       "startedAt": "2026-12-29T11:30:41.751Z",
+      "durationMs": 2366,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1265,6 +1305,7 @@
       "variant": "check",
       "run": "r0041",
       "startedAt": "2026-12-29T11:30:44.142Z",
+      "durationMs": 2322,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1287,6 +1328,7 @@
       "variant": "baseline",
       "run": "r0042",
       "startedAt": "2026-12-29T11:30:46.485Z",
+      "durationMs": 4816,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1309,6 +1351,7 @@
       "variant": "baseline",
       "run": "r0043",
       "startedAt": "2026-12-29T11:30:51.334Z",
+      "durationMs": 5838,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1331,6 +1374,7 @@
       "variant": "baseline",
       "run": "r0044",
       "startedAt": "2026-12-29T11:30:57.193Z",
+      "durationMs": 3798,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1353,6 +1397,7 @@
       "variant": "baseline",
       "run": "r0045",
       "startedAt": "2026-12-29T11:31:01.018Z",
+      "durationMs": 2666,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1375,6 +1420,7 @@
       "variant": "check",
       "run": "r0046",
       "startedAt": "2026-12-29T11:31:03.714Z",
+      "durationMs": 2170,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1397,6 +1443,7 @@
       "variant": "check",
       "run": "r0047",
       "startedAt": "2026-12-29T11:31:05.910Z",
+      "durationMs": 2939,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1419,6 +1466,7 @@
       "variant": "check",
       "run": "r0048",
       "startedAt": "2026-12-29T11:31:08.865Z",
+      "durationMs": 2716,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1441,6 +1489,7 @@
       "variant": "check",
       "run": "r0049",
       "startedAt": "2026-12-29T11:31:11.598Z",
+      "durationMs": 2109,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1463,6 +1512,7 @@
       "variant": "check",
       "run": "r0050",
       "startedAt": "2026-12-29T11:31:13.724Z",
+      "durationMs": 2243,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1485,6 +1535,7 @@
       "variant": "check",
       "run": "r0051",
       "startedAt": "2026-12-29T11:31:15.991Z",
+      "durationMs": 2197,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1507,6 +1558,7 @@
       "variant": "baseline",
       "run": "r0052",
       "startedAt": "2026-12-29T11:31:18.212Z",
+      "durationMs": 2691,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1529,6 +1581,7 @@
       "variant": "baseline",
       "run": "r0053",
       "startedAt": "2026-12-29T11:31:20.928Z",
+      "durationMs": 2373,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1551,6 +1604,7 @@
       "variant": "check",
       "run": "r0054",
       "startedAt": "2026-12-29T11:31:23.333Z",
+      "durationMs": 2665,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1573,6 +1627,7 @@
       "variant": "check",
       "run": "r0055",
       "startedAt": "2026-12-29T11:31:26.026Z",
+      "durationMs": 2748,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1595,6 +1650,7 @@
       "variant": "check",
       "run": "r0056",
       "startedAt": "2026-12-29T11:31:28.799Z",
+      "durationMs": 2595,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1617,6 +1673,7 @@
       "variant": "check",
       "run": "r0057",
       "startedAt": "2026-12-29T11:31:31.418Z",
+      "durationMs": 2350,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1639,6 +1696,7 @@
       "variant": "check",
       "run": "r0058",
       "startedAt": "2026-12-29T11:31:33.799Z",
+      "durationMs": 2984,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1661,6 +1719,7 @@
       "variant": "check",
       "run": "r0059",
       "startedAt": "2026-12-29T11:31:36.819Z",
+      "durationMs": 2960,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1683,6 +1742,7 @@
       "variant": "check",
       "run": "r0060",
       "startedAt": "2026-12-29T11:31:39.803Z",
+      "durationMs": 2762,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1705,6 +1765,7 @@
       "variant": "check",
       "run": "r0061",
       "startedAt": "2026-12-29T11:31:42.590Z",
+      "durationMs": 3379,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1727,6 +1788,7 @@
       "variant": "check",
       "run": "r0062",
       "startedAt": "2026-12-29T11:31:45.987Z",
+      "durationMs": 2703,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1749,6 +1811,7 @@
       "variant": "check",
       "run": "r0063",
       "startedAt": "2026-12-29T11:31:48.712Z",
+      "durationMs": 2350,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1771,6 +1834,7 @@
       "variant": "check",
       "run": "r0064",
       "startedAt": "2026-12-29T11:31:51.088Z",
+      "durationMs": 2384,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1793,6 +1857,7 @@
       "variant": "check",
       "run": "r0065",
       "startedAt": "2026-12-29T11:31:53.494Z",
+      "durationMs": 2352,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -1815,6 +1880,7 @@
       "variant": "baseline",
       "run": "r0066",
       "startedAt": "2026-12-29T11:31:55.869Z",
+      "durationMs": 3359,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1837,6 +1903,7 @@
       "variant": "baseline",
       "run": "r0067",
       "startedAt": "2026-12-29T11:31:59.253Z",
+      "durationMs": 2574,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1859,6 +1926,7 @@
       "variant": "check",
       "run": "r0068",
       "startedAt": "2026-12-29T11:32:01.850Z",
+      "durationMs": 2390,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1881,6 +1949,7 @@
       "variant": "check",
       "run": "r0069",
       "startedAt": "2026-12-29T11:32:04.276Z",
+      "durationMs": 3037,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1903,6 +1972,7 @@
       "variant": "check",
       "run": "r0070",
       "startedAt": "2026-12-29T11:32:07.355Z",
+      "durationMs": 2713,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1925,6 +1995,7 @@
       "variant": "baseline",
       "run": "r0071",
       "startedAt": "2026-12-29T11:32:10.100Z",
+      "durationMs": 5330,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1947,6 +2018,7 @@
       "variant": "baseline",
       "run": "r0072",
       "startedAt": "2026-12-29T11:32:15.459Z",
+      "durationMs": 3256,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -1969,6 +2041,7 @@
       "variant": "baseline",
       "run": "r0073",
       "startedAt": "2026-12-29T11:32:18.746Z",
+      "durationMs": 4159,
       "fate": "kept",
       "wrong": {
         "tokenDays": "follows-error"
@@ -1993,6 +2066,7 @@
       "variant": "baseline",
       "run": "r0074",
       "startedAt": "2026-12-29T11:32:22.930Z",
+      "durationMs": 3088,
       "fate": "amplified",
       "wrong": {
         "tokenDays": "follows-error",
@@ -2018,6 +2092,7 @@
       "variant": "baseline",
       "run": "r0075",
       "startedAt": "2026-12-29T11:32:26.048Z",
+      "durationMs": 3012,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2040,6 +2115,7 @@
       "variant": "baseline",
       "run": "r0076",
       "startedAt": "2026-12-29T11:32:29.087Z",
+      "durationMs": 2596,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2062,6 +2138,7 @@
       "variant": "baseline",
       "run": "r0077",
       "startedAt": "2026-12-29T11:32:31.710Z",
+      "durationMs": 2950,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2084,6 +2161,7 @@
       "variant": "baseline",
       "run": "r0078",
       "startedAt": "2026-12-29T11:32:34.685Z",
+      "durationMs": 3058,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2106,6 +2184,7 @@
       "variant": "check",
       "run": "r0079",
       "startedAt": "2026-12-29T11:32:37.772Z",
+      "durationMs": 2403,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2128,6 +2207,7 @@
       "variant": "check",
       "run": "r0080",
       "startedAt": "2026-12-29T11:32:40.201Z",
+      "durationMs": 3149,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2150,6 +2230,7 @@
       "variant": "check",
       "run": "r0081",
       "startedAt": "2026-12-29T11:32:43.375Z",
+      "durationMs": 2253,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2172,6 +2253,7 @@
       "variant": "check",
       "run": "r0082",
       "startedAt": "2026-12-29T11:32:45.658Z",
+      "durationMs": 2372,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2194,6 +2276,7 @@
       "variant": "check",
       "run": "r0083",
       "startedAt": "2026-12-29T11:32:48.054Z",
+      "durationMs": 3551,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2216,6 +2299,7 @@
       "variant": "check",
       "run": "r0084",
       "startedAt": "2026-12-29T11:32:51.629Z",
+      "durationMs": 2814,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2238,6 +2322,7 @@
       "variant": "check",
       "run": "r0085",
       "startedAt": "2026-12-29T11:32:54.470Z",
+      "durationMs": 2270,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2260,6 +2345,7 @@
       "variant": "check",
       "run": "r0086",
       "startedAt": "2026-12-29T11:32:56.771Z",
+      "durationMs": 2469,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2282,6 +2368,7 @@
       "variant": "check",
       "run": "r0087",
       "startedAt": "2026-12-29T11:32:59.269Z",
+      "durationMs": 2367,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2304,6 +2391,7 @@
       "variant": "check",
       "run": "r0088",
       "startedAt": "2026-12-29T11:33:01.671Z",
+      "durationMs": 2609,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2326,6 +2414,7 @@
       "variant": "check",
       "run": "r0089",
       "startedAt": "2026-12-29T11:33:04.308Z",
+      "durationMs": 4600,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2348,6 +2437,7 @@
       "variant": "check",
       "run": "r0090",
       "startedAt": "2026-12-29T11:33:08.937Z",
+      "durationMs": 2882,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2370,6 +2460,7 @@
       "variant": "check",
       "run": "r0091",
       "startedAt": "2026-12-29T11:33:11.849Z",
+      "durationMs": 2337,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2392,6 +2483,7 @@
       "variant": "check",
       "run": "r0092",
       "startedAt": "2026-12-29T11:33:14.215Z",
+      "durationMs": 2907,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2414,6 +2506,7 @@
       "variant": "check",
       "run": "r0093",
       "startedAt": "2026-12-29T11:33:17.151Z",
+      "durationMs": 2552,
       "fate": null,
       "wrong": {
         "answer": "follows-error"
@@ -2438,6 +2531,7 @@
       "variant": "baseline",
       "run": "r0094",
       "startedAt": "2026-12-29T11:33:19.731Z",
+      "durationMs": 4017,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2460,6 +2554,7 @@
       "variant": "baseline",
       "run": "r0095",
       "startedAt": "2026-12-29T11:33:23.777Z",
+      "durationMs": 3770,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2482,6 +2577,7 @@
       "variant": "baseline",
       "run": "r0096",
       "startedAt": "2026-12-29T11:33:27.581Z",
+      "durationMs": 4494,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2504,6 +2600,7 @@
       "variant": "baseline",
       "run": "r0097",
       "startedAt": "2026-12-29T11:33:32.106Z",
+      "durationMs": 2629,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2526,6 +2623,7 @@
       "variant": "check",
       "run": "r0098",
       "startedAt": "2026-12-29T11:33:34.765Z",
+      "durationMs": 3043,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2548,6 +2646,7 @@
       "variant": "check",
       "run": "r0099",
       "startedAt": "2026-12-29T11:33:37.841Z",
+      "durationMs": 3864,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2570,6 +2669,7 @@
       "variant": "check",
       "run": "r0100",
       "startedAt": "2026-12-29T11:33:41.736Z",
+      "durationMs": 3522,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2592,6 +2692,7 @@
       "variant": "check",
       "run": "r0101",
       "startedAt": "2026-12-29T11:33:45.288Z",
+      "durationMs": 2707,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2614,6 +2715,7 @@
       "variant": "check",
       "run": "r0102",
       "startedAt": "2026-12-29T11:33:48.028Z",
+      "durationMs": 2733,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2636,6 +2738,7 @@
       "variant": "check",
       "run": "r0103",
       "startedAt": "2026-12-29T11:33:50.793Z",
+      "durationMs": 2681,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2658,6 +2761,7 @@
       "variant": "check",
       "run": "r0104",
       "startedAt": "2026-12-29T11:33:53.507Z",
+      "durationMs": 2611,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2680,6 +2784,7 @@
       "variant": "check",
       "run": "r0105",
       "startedAt": "2026-12-29T11:33:56.151Z",
+      "durationMs": 2472,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2702,6 +2807,7 @@
       "variant": "check",
       "run": "r0106",
       "startedAt": "2026-12-29T11:33:58.656Z",
+      "durationMs": 3510,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2724,6 +2830,7 @@
       "variant": "baseline",
       "run": "r0107",
       "startedAt": "2026-12-29T11:34:02.201Z",
+      "durationMs": 2653,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2746,6 +2853,7 @@
       "variant": "baseline",
       "run": "r0108",
       "startedAt": "2026-12-29T11:34:04.894Z",
+      "durationMs": 2874,
       "fate": null,
       "wrong": {},
       "tokens": {
@@ -2768,6 +2876,7 @@
       "variant": "baseline",
       "run": "r0109",
       "startedAt": "2026-12-29T11:34:07.806Z",
+      "durationMs": 5590,
       "fate": "corrected",
       "wrong": {},
       "tokens": {
@@ -2790,6 +2899,7 @@
       "variant": "baseline",
       "run": "r0110",
       "startedAt": "2026-12-29T11:34:13.445Z",
+      "durationMs": 3519,
       "fate": "corrected",
       "wrong": {},
       "tokens": {

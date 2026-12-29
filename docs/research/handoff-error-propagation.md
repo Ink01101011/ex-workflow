@@ -130,7 +130,24 @@ Tokens as the client reported them.
 | `check` | 60 | 120 | 5954 | 37083 | 142287 | 185444 | 3091 |
 | All | 110 | 220 | 13250 | 74025 | 253765 | 341260 | 3102 |
 
-A chain costs 6290 tokens without the check and 9272 with it, 47 % more. The estimate was 12k a call and 1.3M in all; no stop was reached.
+A chain costs 6290 tokens without the check and 9272 with it, 47 % more. The estimate was 12k a call and 1.3M in all. The preregistration writes the stop as 1.98M tokens, the code stopped at 1.95M (1.5 times 1.3M), and neither was reached.
+
+### compareRuns and Experimentation
+
+Done after the run, with no model: [`endpoints.ts`](../../scripts/adlc-pilot/handoff-errors/endpoints.ts) reads the data file.
+
+**`compareRuns` (#34).** It gets the 40 endpoints with scenario `<task>.<arm>`, the clean scenarios as `mustPass`, and for each chain the tokens and durations of its own calls (stage 1 is shared and left out). Winner: none; reason: `must-pass regression: check (error-budget.clean, log-disk.clean)`; passed `baseline` 19 of 20, `check` 17 of 20; mean tokens 6290 and 9272. This agrees with `judge`. The two rules are not the same: `compareRuns` can name a winner for any higher pass rate, or for fewer tokens at an equal one, while `judge` asks for 2 net wins. On these records the difference decides nothing.
+
+**Experimentation.** The check is the one candidate. The preregistered rule is the `objective` at `freeze`, the run is `start` and `submit` (commit that made the calls, net wins 0 as the score, real cost), the analysis is `validate` by another role, and the decision is `compare`. `passed` is true only for `gain`. Result: candidate `failed`, experiment `stopped`, "no eligible candidate", nothing selected: the check is not adopted. The experiment's total cost is the 341,260 tokens of the pilot.
+
+It carried the decision, with these gaps, which are findings for ex-workflow:
+
+- No ceremony evaluates a preregistered rule. The rule is free text, the score does not gate, and the host hands in `passed`.
+- There is no baseline. Its 125,796 tokens and the 30,020 of stage 1 are booked as the cost of the validation.
+- There is no result "incomplete": `validate` takes `true` or `false` only, so `endpoints.ts` refuses before it starts.
+- "No gain" has no place of its own: the candidate is `failed`, as a broken one would be, and the reason is "no eligible candidate". The verdict survives only in the text of the evidence.
+- It is shaped for code. It asks for full commit SHAs and for an attestation that the workspace is isolated at the base SHA. The SHAs are those of the preregistration and of the code that ran; `pilot-store-53` with `isolated: true` is a stand-in for the store outside of the repository, and no such workspace was provisioned.
+- `validate` asks for `reproducible`. Here it says only that the records give the recorded verdict again, not that the model would answer the same.
 
 ### What it means for ex-workflow
 
@@ -152,6 +169,13 @@ jq -r '.planted[] | [.task, .key, .before, .after] | @tsv' $F
 jq -r '.calls | group_by(.variant // "stage1")[] | [(.[0].variant // "stage1"), length, (map(.tokens.input) | add), (map(.tokens.output) | add), (map(.tokens.cacheWrite) | add), (map(.tokens.cacheRead) | add), (map(.tokens | add) | add)] | @tsv' $F
 # calls with equal prompt and input whose output differs
 jq -c '.calls | group_by([.digests.prompt, .digests.input])[] | select((map(.digests.output) | unique | length) > 1) | map(.call)' $F
+```
+
+The `compareRuns` result and the Experimentation decision, and their tests:
+
+```sh
+node --import tsx scripts/adlc-pilot/handoff-errors/endpoints.ts
+node --import tsx --test scripts/adlc-pilot/handoff-errors/endpoints.test.ts
 ```
 
 From the store, which is not in the repository, this prints verdict, fates, endpoints and cost, and refuses a call whose prompt or input is not that of the code:
@@ -179,6 +203,7 @@ All under [`scripts/adlc-pilot/handoff-errors/`](../../scripts/adlc-pilot/handof
 | `parse.ts`, `score.ts` | `scoreStage`: the fate of the error in one output |
 | `plan.ts` | `callPlan`: the 110 calls in their fixed order (seed 53) |
 | `verdict.ts` | `judge`: gain, no gain or incomplete |
+| `endpoints.ts` | added after the run: the recorded endpoints in `compareRuns` and Experimentation |
 
 The tests need no model and no network. `pnpm test` looks only in `src` and `test`, so run them by name:
 
@@ -282,4 +307,4 @@ The sentences of "Pilot" and "Scope":
 | "Hold model, prompts, and tools fixed." | One model id in all 110 calls, no tools; `prompts.ts` was not changed after the first call. | met |
 | "Insert one synthetic factual error at a time in a test fixture, and compare stage-level correction and final task success." | `plant.ts` and its tests; the two tables above. | met |
 | "Test one targeted verification step against baseline." | Variants `check` and `baseline`, all 10 tasks, both arms. | met |
-| "Reuse Experimentation and compareRuns (#34) for endpoints." | `judge` (`verdict.ts`) decided. `compareRuns` takes such endpoints in a test, and was not run on the records of this pilot. | not met |
+| "Reuse Experimentation and compareRuns (#34) for endpoints." | "compareRuns and Experimentation": both run on the recorded endpoints (`endpoints.ts` and its test). | met, after the run; Experimentation with the gaps listed there |
