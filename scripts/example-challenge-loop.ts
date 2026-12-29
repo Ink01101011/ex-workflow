@@ -81,12 +81,19 @@ const quota =
   };
 const reference = quota();
 
+/** Right, and written apart from the reference, so that a full count of it can fail. */
+const rewritten: Step = (s, [name, k]) => {
+  const room = name === "reserve" ? LIMIT - s.held - s.used : s.held;
+  if (k > room) return { s, ok: false };
+  const held = s.held + (name === "reserve" ? k : -k);
+  return { s: { held, used: s.used + (name === "commit" ? k : 0) }, ok: true };
+};
 /** The coders, in the order they hand in. */
 const CANDIDATES: Record<string, Step> = {
   c1: quota("over-release", "stale-limit"),
   c2: quota("stale-limit"),
   c3: quota("over-release"),
-  c4: reference,
+  c4: rewritten,
 };
 
 // ---- the oracles: written from the contract, never from a candidate -------------------------------
@@ -103,8 +110,8 @@ interface Rule {
   /** did this step put the rule to the test? */
   reached: (x: Seen) => boolean;
   broken: (x: Seen) => boolean;
-  /** a known bad program that breaks the rule; the generator has to find it before it searches */
-  planted: Step;
+  /** the fault of a known bad program; the generator has to find it before it searches */
+  planted: Fault;
 }
 interface Oracle {
   /** the evidence kind of the `check` */
@@ -119,7 +126,7 @@ const BY_REFERENCE: Oracle = {
       id: "answers-as-the-reference",
       reached: () => true,
       broken: (x) => !same([x.after, x.ok], [x.want.s, x.want.ok]),
-      planted: quota("over-release"),
+      planted: "over-release",
     },
   ],
 };
@@ -130,25 +137,25 @@ const BY_INVARIANT: Oracle = {
       id: "held-not-negative",
       reached: (x) => x.op[0] !== "reserve",
       broken: (x) => x.after.held < 0,
-      planted: quota("over-release"),
+      planted: "over-release",
     },
     {
       id: "used-not-negative",
       reached: (x) => x.op[0] === "commit",
       broken: (x) => x.after.used < 0,
-      planted: quota("commit-takes-used"),
+      planted: "commit-takes-used",
     },
     {
       id: "within-limit",
       reached: (x) => x.op[0] === "reserve",
       broken: (x) => x.after.held + x.after.used > LIMIT,
-      planted: quota("no-limit"),
+      planted: "no-limit",
     },
     {
       id: "refused-changes-nothing",
       reached: (x) => !x.ok,
       broken: (x) => !x.ok && !same(x.before, x.after),
-      planted: quota("dirty-refusal"),
+      planted: "dirty-refusal",
     },
   ],
 };
@@ -284,7 +291,7 @@ function blindTo(rules: readonly Rule[], { seed, ops, limits }: Setting): string
       const seen = new Set<number>();
       return !Array.from({ length: limits.dry }, (_, b) =>
         draw(seed * 1000 + 900 + b, limits.batch, ops, seen),
-      ).some((traces) => traces.some((t) => judge(rule.planted, t, [rule])));
+      ).some((traces) => traces.some((t) => judge(quota(rule.planted), t, [rule])));
     })
     .map((rule) => rule.id);
 }
@@ -309,6 +316,8 @@ class Host {
   /** A second copy, where the coder cannot write. */
   private readonly safe: string[] = [];
   private readonly red = new Set<string>();
+  /** Commits that ended without a verdict: a person answers, or a new commit does. */
+  private readonly undecided = new Set<string>();
   private candidates = 0;
   readonly spent = { batches: 0 };
 
@@ -321,11 +330,15 @@ class Host {
     const commit = commitOf(name);
     const say = (state: Verdict["state"], stage: Verdict["stage"], why: string): Verdict => {
       if (state === "returned") this.red.add(commit);
+      if (state === "stopped") this.undecided.add(commit);
       return { state, stage, why };
     };
     // a find ends the search on its commit for good: no second seed
     if (this.red.has(commit))
       return say("refused", "admission", "the commit is red; only a new one can answer");
+    // and after any end without a verdict nothing runs again by itself
+    if (this.undecided.has(commit))
+      return say("refused", "admission", "no verdict on this commit: ask a person, or a new one");
     if (++this.candidates > this.setting.limits.candidates)
       return say("stopped", "admission", "candidate limit");
     try {
@@ -370,11 +383,30 @@ const ITEM = "QUOTA";
 const REGRESSION = "regression-test";
 const INDEPENDENCE = "test-generation";
 
-/** The digest of what the loop is made of. Kept tests are its input, not a part of it. */
-const harnessOf = (oracle: Oracle): Digest =>
-  digestOf({ oracle: oracle.kind, rules: oracle.rules.map((r) => r.id), limits: LIMITS, OPS });
+/** What decides, apart from the rules and the setting. Kept tests are its input, not a part of it. */
+const CODE = {
+  domain: [LIMIT, LENGTH, OPS, AUDIT],
+  reference: [quota, reference, same],
+  generator: [random, traceOf, draw],
+  shortening: [shorten],
+  runner: [steps, judge, search, blindTo, Host],
+  audit: [missed, auditSize],
+};
+const textOf = (part: unknown) => (typeof part === "function" ? String(part) : part);
+/**
+ * A digest over the text of the functions, which is good enough for an example. It does not see a
+ * value that a function reads from outside itself unless that value is listed here, nor the runtime.
+ */
+function harnessOf(oracle: Oracle, { seed, ops, limits }: Setting, code = CODE): Digest {
+  return digestOf({
+    oracle: oracle.kind,
+    rules: oracle.rules.map((r) => [r.id, textOf(r.reached), textOf(r.broken), r.planted]),
+    code: Object.entries(code).map(([name, parts]) => [name, parts.map(textOf)]),
+    setting: { seed, ops, limits },
+  });
+}
 
-function bindingOf(oracle: Oracle): ProfileBinding {
+function bindingOf(oracle: Oracle, pinned: Setting): ProfileBinding {
   const rows: Practice[] = [
     { kind: "check", evidence: oracle.kind },
     { kind: "check", evidence: REGRESSION },
@@ -393,7 +425,10 @@ function bindingOf(oracle: Oracle): ProfileBinding {
     active: ["challenge-loop@1"],
     start: ["dev"],
     gates: [{ id: "release", stage: "review" }],
-    harness: { [oracle.kind]: [harnessOf(oracle)], [REGRESSION]: [harnessOf(oracle)] },
+    harness: {
+      [oracle.kind]: [harnessOf(oracle, pinned)],
+      [REGRESSION]: [harnessOf(oracle, pinned)],
+    },
     reviewers: ["tester"],
     trustedHosts: [HOST],
   };
@@ -432,7 +467,14 @@ interface Worker {
   actor: string;
 }
 const TESTER: Worker = { role: "tester", actor: "agent-tester" };
+const CODER_NOTES = "why the coder thinks that it is right";
 type Result = "succeeded" | "failed" | "inconclusive";
+interface Run {
+  ref: AttemptRef;
+  identity: AttemptIdentity;
+  /** the last event before the run was started */
+  seq: number;
+}
 
 /** One item in a wrapped Kanban flow. */
 class Job {
@@ -442,11 +484,16 @@ class Job {
   private brief: Brief | undefined;
   private attempts = 0;
   private candidate = "";
+  private readonly pinned: Digest;
+  /** The last dispatch envelope: what the worker of that run was handed. */
+  handed: DispatchEnvelope | undefined;
   author: Worker = { role: "", actor: "agent-coder" };
 
-  constructor(oracle: Oracle) {
+  /** `pinned`: the setting whose harness the binding of this site names. */
+  constructor(oracle: Oracle, pinned: Setting = MAIN) {
     this.oracle = oracle;
-    this.binding = bindingOf(oracle);
+    this.binding = bindingOf(oracle, pinned);
+    this.pinned = harnessOf(oracle, pinned);
     const plain = kanban();
     const roles = [
       ...plain.defaultRoles(plain.validateConfig(board)),
@@ -502,24 +549,37 @@ class Job {
       NOW,
     ).state;
   }
-  /** The coder hands in; the host records the commit, and the item waits at the gate. */
-  deliver(name: string): void {
+  /**
+   * The coder hands in; the host records the commit, and the item waits at the gate. `early` names
+   * runs that are dispatched before the commit is recorded.
+   */
+  deliver(name: string, early: string[] = []): Run[] {
     this.candidate = name;
     this.start();
     this.author = { role: this.item.role!, actor: "agent-coder" };
     this.dispatch(this.author);
-    this.handOff({ produced: [{ kind: "diff", ref: name }] });
+    this.handOff({ produced: [{ kind: "diff", ref: name }], notes: CODER_NOTES });
     this.start();
+    const runs = early.map((kind) => this.dispatch(TESTER, [kind]));
     const by = { role: this.item.role!, actor: "agent-host" };
     const subject = { item: ITEM, ...this.artifact(), stage: "delivered" as const };
     this.state = must(recordSubject(this.state, { ...subject, hostId: HOST, by }, [HOST], NOW));
     const data = { level: "low", factors: [] };
     const risk = { kind: "risk-assessment", ref: "risk", by: "assessor", data };
     this.state = addEvidence(this.state, ITEM, risk, NOW);
+    return runs;
   }
   /** Accepted evidence of one kind from a run of its own. A check carries the harness digest. */
-  report(kind: string, result: Result, who: Worker = TESTER): void {
-    const { ref, identity } = this.dispatch(who, [kind]);
+  report(
+    kind: string,
+    result: Result,
+    {
+      who = TESTER,
+      digest = this.pinned,
+      run,
+    }: { who?: Worker; digest?: Digest; run?: Run | undefined } = {},
+  ): void {
+    const { ref, identity, seq } = run ?? this.dispatch(who, [kind]);
     // the input of the run is the contract and the commit, nothing that the coder wrote
     const inputDigest = digestOf([this.item.acceptance, this.artifact().commit]);
     const contractVersion = 1;
@@ -528,11 +588,15 @@ class Job {
       kind: "dispatch",
       identity,
       revisions: {
-        workflowRevision: `seq:${this.state.events.at(-1)!.seq}`,
+        workflowRevision: `seq:${seq}`,
         profileRevision: "example",
         inputDigest,
       },
-      brief: this.brief!,
+      // the brief of the item holds what the coder wrote; another worker gets it without that
+      brief:
+        identity.role === this.author.role
+          ? this.brief!
+          : { ...this.brief!, priorHandoffs: [], upstream: [] },
       reservation: {
         key: `${ref.runId}/${ref.dispatchId}/${ref.attemptId}`,
         tokens: 0,
@@ -541,7 +605,7 @@ class Job {
       grants: [],
       issuedAt: NOW,
     };
-    const harness = kind === INDEPENDENCE ? {} : { harnessDigest: harnessOf(this.oracle) };
+    const harness = kind === INDEPENDENCE ? {} : { harnessDigest: digest };
     const report: ExecutionReport = {
       contractVersion,
       kind: "execution-report",
@@ -575,15 +639,22 @@ class Job {
     const attempt = { ref, state: "running" as const, at: NOW };
     const context = { dispatch, attempt, trustedHosts: [HOST] };
     this.state = must(acceptExecution(this.state, report, context, NOW)).state;
+    this.handed = dispatch;
   }
-  /** What the host brings for one verdict of its loop. */
-  bring({ state, stage }: Verdict): void {
+  /** What the host brings for one verdict of its loop, with the digest of what it ran. */
+  bring({ state, stage }: Verdict, host: Host): void {
     if (state === "refused") return;
-    if (state === "stopped") return this.report(this.oracle.kind, "inconclusive");
-    if (stage === "regression") return this.report(REGRESSION, "failed");
-    this.report(REGRESSION, "succeeded");
-    this.report(this.oracle.kind, state === "passed" ? "succeeded" : "failed");
-    if (state === "passed" && this.oracle === BY_REFERENCE) this.report(INDEPENDENCE, "succeeded");
+    const digest = harnessOf(host.oracle, host.setting);
+    const check = (kind: string, result: Result) => this.report(kind, result, { digest });
+    if (state === "stopped") return check(this.oracle.kind, "inconclusive");
+    if (stage === "regression") return check(REGRESSION, "failed");
+    check(REGRESSION, "succeeded");
+    check(this.oracle.kind, state === "passed" ? "succeeded" : "failed");
+    if (state === "passed" && this.oracle === BY_REFERENCE) check(INDEPENDENCE, "succeeded");
+  }
+  /** What the brief of the item holds, the notes of the coder among it. */
+  get briefOfItem(): Brief {
+    return this.brief!;
   }
   /** Why the gate refuses the item now; undefined when it let it pass. */
   gate(): string | undefined {
@@ -601,13 +672,14 @@ class Job {
   private artifact() {
     return { commit: commitOf(this.candidate), artifactDigest: digestOf(this.candidate) };
   }
-  private dispatch(worker: Worker, kinds?: string[]) {
+  private dispatch(worker: Worker, kinds?: string[]): Run {
     const attemptId = `a-${++this.attempts}`;
     const ref: AttemptRef = { runId: "run-1", dispatchId: "d-1", itemId: ITEM, attemptId };
     const input = { attempt: ref, worker, ...(kinds ? { kinds } : {}) };
+    const seq = this.state.events.at(-1)!.seq;
     this.state = must(recordDispatch(this.state, input, NOW));
     const identity: AttemptIdentity = { ...ref, ...worker };
-    return { ref, identity };
+    return { ref, identity, seq };
   }
 }
 
@@ -653,7 +725,7 @@ for (const [oracle, rules] of [
     const verdict = host.judge(name, candidate);
     log.push([name, verdict.state, verdict.stage, verdict.why, host.spent.batches]);
     console.log(`  ${name}: ${verdict.state} at ${verdict.stage}: ${verdict.why}`);
-    job.bring(verdict);
+    job.bring(verdict, host);
     const refused = job.gate();
     if (verdict.state === "passed") assert.equal(refused, undefined);
     else {
@@ -683,7 +755,7 @@ function once(name: string, candidate: Step, oracle: Oracle, setting: Setting = 
   const job = new Job(oracle);
   job.deliver(name);
   const verdict = host.judge(name, candidate);
-  job.bring(verdict);
+  job.bring(verdict, host);
   return { host, job, verdict, refused: job.gate() };
 }
 function stopped(what: string, run: ReturnType<typeof once>, why: RegExp) {
@@ -726,15 +798,34 @@ console.log("  no commit in any input: used-not-negative is not reached, so it i
 const short: Setting = { ...MAIN, limits: { ...LIMITS, batches: LIMITS.dry - 1 } };
 stopped("the batch limit", once("c4", reference, BY_REFERENCE, short), /batch limit/);
 
-// a find that does not happen again, and a run that breaks
+// a find that does not happen again, and a run that breaks: each misbehaves once
 let calls = 0;
 const flaky: Step = (s, op) =>
   ++calls === 1 ? { s: { held: -1, used: 0 }, ok: true } : reference(s, op);
-stopped("a flaky candidate", once("flaky", flaky, BY_INVARIANT), /does not happen again/);
-const crashes: Step = () => {
-  throw new Error("boom");
+let runs = 0;
+const crashes: Step = (s, op) => {
+  if (++runs === 1) throw new Error("boom");
+  return reference(s, op);
 };
-stopped("a candidate that crashes", once("crashes", crashes, BY_REFERENCE), /broke/);
+for (const [what, candidate, oracle, why] of [
+  ["a flaky candidate", flaky, BY_INVARIANT, /does not happen again/],
+  ["a candidate that crashes", crashes, BY_REFERENCE, /broke/],
+] as const) {
+  const run = once(what, candidate, oracle);
+  stopped(what, run, why);
+  const retry = run.host.judge(what, candidate);
+  assert.deepEqual([retry.state, retry.stage], ["refused", "admission"]);
+  assert.match(retry.why, /ask a person/);
+  run.job.bring(retry, run.host);
+  assert.match(run.job.gate()!, /says inconclusive/);
+  console.log("    judged again, it is refused; the gate still refuses");
+  // a host that forgot would run it again, and the gate takes the later run
+  run.job.bring(new Host(oracle).judge(what, candidate), new Host(oracle));
+  assert.equal(run.job.gate(), undefined);
+  console.log(
+    "    LIMIT: the gate takes a later good run on it; only the host's memory refuses it",
+  );
+}
 
 // the same find on the next candidate
 const twice = once("c1", c1, BY_REFERENCE);
@@ -743,7 +834,7 @@ twice.job.deliver("c3");
 const again = twice.host.judge("c3", CANDIDATES["c3"]!);
 assert.deepEqual([again.state, again.stage], ["stopped", "regression"]);
 assert.match(again.why, /ask a person/);
-twice.job.bring(again);
+twice.job.bring(again, twice.host);
 assert.match(twice.job.gate()!, /says inconclusive/);
 console.log(`  c3 right after c1: ${again.why}; the gate refuses`);
 
@@ -765,37 +856,163 @@ assert.match(audited.refused!, /"generated-tests" says failed/);
 console.log("  dry, then a failed audit: returned; the coder is told only that it failed");
 
 // a second seed on a red commit
+/** A later place in the batches of seed 7, where 3 batches miss the fault of c2. */
+const SECOND = 5;
 const red = new Host(BY_REFERENCE);
 const redJob = new Job(BY_REFERENCE);
 redJob.deliver("c2");
 const first = red.judge("c2", c2);
 assert.deepEqual([first.state, first.stage], ["returned", "search"]);
-redJob.bring(first);
+redJob.bring(first, red);
 assert.match(redJob.gate()!, /says failed/);
 const second = red.judge("c2", c2);
 assert.deepEqual([second.state, second.stage], ["refused", "admission"]);
 console.log(`  a second seed on a red commit: the host refuses (${second.why})`);
 
-// seed 1 calls the same commit dry, and its audit misses the fault too: dry is not correct
-const lucky = new Host(BY_REFERENCE, { ...MAIN, seed: 1 });
-assert.equal(lucky.judge("c1", c1).state, "returned");
-const falseDry = lucky.judge("c2", c2);
-assert.deepEqual([falseDry.state, falseDry.stage], ["passed", "audit"]);
-assert.equal(lucky.spent.batches, 1 + LIMITS.dry);
-assert.equal(wrong(c2, BY_REFERENCE), 60);
-console.log("  LIMIT: seed 1 calls c2 dry and audits it clean, a FALSE dry: 60 traces are wrong");
-
-// only the host stands between that run and the gate
-redJob.bring(falseDry);
+// the same pinned harness draws other batches the second time, and can be dry then
+const forgot = new Host(BY_REFERENCE);
+forgot.spent.batches = SECOND;
+const lucky = forgot.judge("c2", c2);
+assert.deepEqual([lucky.state, lucky.stage], ["passed", "audit"]);
+redJob.bring(lucky, forgot);
 assert.equal(redJob.gate(), undefined);
 console.log("  LIMIT: the gate accepts that second run; only the host's rule refuses it");
+
+// a site that pins seed 1: c2 is dry and its audit is clean too. Dry is not correct
+const one: Setting = { ...MAIN, seed: 1 };
+const seedOne = new Host(BY_REFERENCE, one);
+const oneJob = new Job(BY_REFERENCE, one);
+oneJob.deliver("c1");
+oneJob.bring(seedOne.judge("c1", c1), seedOne);
+assert.match(oneJob.gate()!, /says failed/);
+oneJob.rework("fix it");
+oneJob.deliver("c2");
+const falseDry = seedOne.judge("c2", c2);
+assert.deepEqual([falseDry.state, falseDry.stage], ["passed", "audit"]);
+assert.equal(seedOne.spent.batches, 1 + LIMITS.dry);
+assert.equal(wrong(c2, BY_REFERENCE), 60);
+oneJob.bring(falseDry, seedOne);
+assert.equal(oneJob.gate(), undefined);
+console.log("  LIMIT: seed 1 passes c2 at the gate, a FALSE dry: 60 of its traces are wrong");
+
+// how often: seeds 1 to 500, c1 then c2
+for (const oracle of [BY_REFERENCE, BY_INVARIANT]) {
+  const ends: Record<string, number> = {};
+  for (let seed = 1; seed <= 500; seed++) {
+    const host = new Host(oracle, { ...MAIN, seed });
+    host.judge("c1", c1);
+    const { state, stage } = host.judge("c2", c2);
+    ends[`${state} at ${stage}`] = (ends[`${state} at ${stage}`] ?? 0) + 1;
+  }
+  assert.deepEqual(ends, {
+    "passed at audit": 105,
+    "returned at search": 311,
+    "returned at audit": 77,
+    // seeds whose find on c1 is red on c2 as well
+    "stopped at regression": 7,
+  });
+}
+// 120 searched and 85 audited inputs, each draw without replacement, all miss the 60 wrong traces
+const chance = missed(60, LIMITS.batch * LIMITS.dry) * missed(60, AUDIT);
+assert.equal(chance.toFixed(3), "0.202");
+console.log(
+  "  LIMIT: of seeds 1 to 500, 105 pass c2 through search and audit, with either oracle;",
+);
+console.log(`  the exact chance that both miss its 60 wrong traces is ${chance.toFixed(3)}`);
+
+// a switched-off check makes another harness, and the gate pins the good one
+assert.notEqual(harnessOf(limitOff, MAIN), harnessOf(BY_INVARIANT, MAIN));
+const off = new Job(BY_INVARIANT);
+off.deliver("c2");
+for (const kind of [REGRESSION, limitOff.kind])
+  off.report(kind, "succeeded", { digest: harnessOf(limitOff, MAIN) });
+assert.match(off.gate()!, /"counterexample-search" ran on a harness that is not pinned/);
+console.log("  evidence of the harness with the limit rule off: the gate refuses it (not pinned)");
+// and so does every other part that decides
+const pinned = harnessOf(BY_INVARIANT, MAIN);
+const [firstRule, ...otherRules] = BY_INVARIANT.rules;
+const changed: Digest[] = [
+  { reached: () => false },
+  { broken: () => false },
+  { planted: "shy-release" as const },
+].map((part) =>
+  harnessOf({ ...BY_INVARIANT, rules: [{ ...firstRule!, ...part }, ...otherRules] }, MAIN),
+);
+for (const part of Object.keys(CODE))
+  changed.push(harnessOf(BY_INVARIANT, MAIN, { ...CODE, [part]: [() => part] }));
+for (const setting of [
+  { ...MAIN, seed: 8 },
+  { ...MAIN, ops: OPS.slice(1) },
+  { ...MAIN, limits: { ...LIMITS, dry: 1 } },
+])
+  changed.push(harnessOf(BY_INVARIANT, setting));
+assert.equal(new Set([pinned, ...changed]).size, changed.length + 1);
+console.log(
+  `  ${changed.length} changes of a rule, the code or the setting: ${changed.length} other digests`,
+);
+
+// the gate does not ask who ran a check, nor whether the run started after the commit
+const own = new Job(BY_INVARIANT);
+own.deliver("c2");
+for (const kind of [REGRESSION, BY_INVARIANT.kind])
+  own.report(kind, "succeeded", { who: own.author });
+assert.equal(own.gate(), undefined);
+console.log("  LIMIT: checks brought by the author pass the gate; the host must dispatch them");
+console.log("    to a worker that is not the author");
+const early = new Job(BY_INVARIANT);
+const sent = early.deliver("c2", [REGRESSION, BY_INVARIANT.kind]);
+early.report(REGRESSION, "succeeded", { run: sent[0] });
+early.report(BY_INVARIANT.kind, "succeeded", { run: sent[1] });
+assert.equal(early.gate(), undefined);
+console.log("  LIMIT: runs dispatched before the commit was recorded pass the gate; the host");
+console.log("    must record the commit first and dispatch after it");
+
+// the tester is handed the brief without what the coder wrote
+const told = new Job(BY_REFERENCE);
+told.deliver("c1");
+assert.ok(JSON.stringify(told.briefOfItem).includes(CODER_NOTES), "the brief of the item has it");
+told.report(REGRESSION, "succeeded");
+assert.ok(!JSON.stringify(told.handed).includes(CODER_NOTES), "the tester is not handed it");
+// and the host tells the engine what each run was sent for
+const book = told.state.ext?.["adlc-evidence"] as {
+  items: Record<string, { dispatches: { worker: Worker; kinds?: string[] }[] }>;
+};
+assert.deepEqual(
+  book.items[ITEM]!.dispatches.filter((d) => d.worker.role === TESTER.role).map((d) => d.kinds),
+  [[REGRESSION]],
+);
+console.log("  the tester's brief holds no notes of the coder; its run names its evidence kind");
+
+// inputs: none twice, and a generator that runs out is not dry
+const seen = new Set<number>();
+const drawn = draw(1, LIMITS.batch, onlyReserves.ops, seen);
+assert.equal(new Set(drawn.map(show)).size, drawn.length, "no input twice");
+assert.ok(drawn.length < LIMITS.batch, "only 32 traces of reserves exist");
+assert.deepEqual(search(reference, BY_REFERENCE.rules, onlyReserves, { batches: 0 }), {
+  end: "stopped",
+  why: "the generator has too few new inputs",
+});
+console.log("  a generator with too few new inputs is stopped, not dry");
+// a rule about reserves, and one about refusals, on inputs that never put it to the test
+const noReserve: Setting = { ...MAIN, ops: OPS.filter(([n]) => n !== "reserve") };
+const yesMan: Step = (s) => ({ s, ok: true });
+for (const [candidate, setting, rule] of [
+  [reference, noReserve, "within-limit"],
+  [yesMan, MAIN, "refused-changes-nothing"],
+] as const) {
+  assert.deepEqual(search(candidate, BY_INVARIANT.rules, setting, { batches: 0 }), {
+    end: "stopped",
+    why: `batch limit; not dry: ${rule}`,
+  });
+  console.log(`  ${rule} is not reached, so it is not dry`);
+}
 
 // the worker brings the evidence of the review row
 const self = new Job(BY_REFERENCE);
 self.deliver("c4");
 self.report(REGRESSION, "succeeded");
 self.report("generated-tests", "succeeded");
-self.report(INDEPENDENCE, "succeeded", self.author);
+self.report(INDEPENDENCE, "succeeded", { who: self.author });
 assert.match(self.gate()!, /is not independent of the authors/);
 console.log("  the coder vouches for the tests: the gate refuses (not independent)");
 
@@ -807,7 +1024,7 @@ cut.job.deliver("c2");
 const without = cut.host.judge("c2", c2);
 assert.deepEqual([without.state, without.stage], ["stopped", "regression"]);
 assert.match(without.why, /missing from the list/);
-cut.job.bring(without);
+cut.job.bring(without, cut.host);
 assert.match(cut.job.gate()!, /says inconclusive/);
 console.log(`  a kept test is deleted: the harness refuses the list (${without.why})`);
 
@@ -825,5 +1042,10 @@ assert.deepEqual(
   ["returned", "search"],
 );
 console.log(`  the reference finds it: ${seenByReference.verdict.why}`);
-console.log("LIMIT: the gate trusts the host for the digest, the seed, the order and the rounds");
+console.log("LIMIT: the gate trusts the host to compute the digest of what it ran, to keep the");
+console.log("  order of the runs and to count the rounds");
+console.log(
+  "LIMIT: the digest is over the text of the functions: enough for an example, not for a",
+);
+console.log("  value read from outside them, or for the runtime");
 console.log("LIMIT: no model ran, so no limit on tokens or time is shown");
