@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.2 (2026-12-29)
+
+One fix to how gates and blockers work together. Update if you approve gates of items that can also be blocked. The design is in the spec, section 38.
+
+**Fixed**
+
+- Approving a gate no longer moves an item past an open blocker. `decide` and `exwf decide` refuse the approval with `gate-unmet` and name the blockers. The decision stays open: clear the blockers, then approve again. Before, `exwf next` started the next stage of the item, or the item became `done`.
+- Rejecting a gate that sends the item back leaves the item `blocked` there while a blocker is open. It was `todo`, so `exwf next` could start it.
+
+**Compatibility:** a state written by any earlier release loads unchanged, and an item that an earlier release already moved on stays where it is. No change to `state.json`, the schema documents, the event kinds, the error codes, the exports or the commands. Behaviour change: a host that approves the gate of a blocked item gets an error where it got a moved item. `VERSION` is `1.5.2`.
+
 ## 1.5.1 (2026-12-26)
 
 A security and reliability release. Update if you run `exwf`, or the file adapter, in a repository that somebody else prepared. The design is in the spec, sections 35 to 37.

@@ -1728,3 +1728,14 @@ Date: 2026-12-26. Input: a review of 1.5.0. `state.json`, the schema, the export
 | Role manifests | `loadState` refuses a manifest whose role id is `human` or `system` (section 35) and names the file. The other id rules still do not apply to a manifest (section 26). When the state holds such a role already, it loads as before and the core refuses the role's work. |
 
 **Out of scope:** a heartbeat for the lock; programs that may write to `.workflow/` and do so against the user.
+
+## 38. An approval waits for the open blockers
+
+Found while the integrated runtime was reviewed (#62). An item may be asked about at a gate and be blocked at the same time: a blocker raised while the question is open, or a question raised on a blocked item. Until 1.5.1 an approval moved such an item to its next stage as `todo`, where `next()` started it, or to `done`. The blocker stayed open and held nothing.
+
+`decide` now refuses an approval that would move an item with an open blocker: `gate-unmet`, rule `gate`, with the ids of the blockers in `fix`. Nothing is stored and the decision stays open. When the last blocker is cleared the item waits for the decision again, and the same answer is accepted.
+
+- A rejection is accepted. One that sends the item back (`return-to`) leaves it `blocked` in that stage while a blocker is open, where it was `todo`; when the last one is cleared it is `todo` there, without a role.
+- An answer that comes after the item went on is only recorded, as before (33.13).
+- Rejected: to move the item and block it in the next stage. After the last gate there is no next stage, and the item would be `done` with its blocker open; units that depend on it would start.
+- A person who sets a blocked item to work by hand (`moveItem`) still may. A state in which an earlier release moved the item on loads and stays as it is.
