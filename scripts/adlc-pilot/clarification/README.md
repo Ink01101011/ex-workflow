@@ -31,3 +31,18 @@ To join with the pilot kit: `call` sends the prompt as `prompt` with an empty `i
 arm as `variant` and the case id as `scenario`, and returns the output of a valid run or
 `undefined`. One scored run is up to four calls, so the join has to add the token figures of
 those calls into one record before `compareRuns`; a record for each call would distort it.
+
+## Run it
+
+```sh
+P=scripts/adlc-pilot/clarification/run.ts
+node --import tsx $P plan                      # the 20 driven runs and the limits; starts nothing
+node --import tsx $P run --model <full id> --store <folder> --max-calls 1
+node --import tsx $P report --store <folder>   # JSON; starts nothing
+node --import tsx --test scripts/adlc-pilot/clarification/run.test.ts   # stand-in only
+```
+
+The options, exit codes and the lock are those of `../handoff-errors/README.md`; `--max-calls`
+counts calls, not driven runs, and a driven run goes on where it stopped. Stops: `budget` (1.5M
+tokens kept), `per-call` (the first two driven runs cost more than 18k tokens a call) and
+`unknown-cost`.
