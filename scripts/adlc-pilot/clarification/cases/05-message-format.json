@@ -15,31 +15,55 @@
     "version-field": "Add a format version to each message."
   },
   "decisive": {
-    "answer": "Yes. The producer may be stopped for ten minutes; the queue then empties in under a minute, and nothing is kept for replay.",
+    "answer": "The producer may be stopped for ten minutes; the queue then empties in under a minute, and nothing is kept for replay.",
     "match": [
-      [
-        "message",
-        "long"
-      ],
-      [
-        "queue",
-        "clear"
-      ],
       [
         "stop",
         "produc"
       ],
       [
         "pause",
-        "producer"
+        "produc"
+      ],
+      [
+        "halt",
+        "produc"
+      ],
+      [
+        "produc",
+        "downtime"
       ],
       [
         "stop",
-        "producer"
+        "send"
       ],
       [
-        "producer",
-        "downtime"
+        "pause",
+        "send"
+      ],
+      [
+        "stop",
+        "publish"
+      ],
+      [
+        "pause",
+        "event"
+      ],
+      [
+        "delay",
+        "event"
+      ],
+      [
+        "delay",
+        "order"
+      ],
+      [
+        "delay",
+        "message"
+      ],
+      [
+        "without",
+        "event"
       ],
       [
         "drain"
@@ -50,13 +74,17 @@
       ],
       [
         "queue",
-        "empty"
-      ],
-      [
-        "downtime"
+        "clear"
       ],
       [
         "backlog"
+      ],
+      [
+        "unprocessed"
+      ],
+      [
+        "in",
+        "flight"
       ],
       [
         "retain"
@@ -68,11 +96,8 @@
         "replay"
       ],
       [
-        "in",
-        "flight"
-      ],
-      [
-        "unprocessed"
+        "message",
+        "long"
       ],
       [
         "how",
@@ -80,19 +105,37 @@
         "message"
       ],
       [
+        "downtime"
+      ],
+      [
         "outage"
       ],
       [
-        "maintenance",
-        "window"
+        "maintenance"
       ]
     ]
   },
+  "tells": [
+    "minute",
+    "replay"
+  ],
+  "shared": [
+    "stopped"
+  ],
   "distractor": {
     "answer": "The broker is RabbitMQ.",
     "match": [
       [
+        "which",
         "broker"
+      ],
+      [
+        "what",
+        "broker"
+      ],
+      [
+        "broker",
+        "technolog"
       ],
       [
         "rabbit"
@@ -224,7 +267,7 @@
     "deploy-producer"
   ],
   "counterfactual": {
-    "answer": "No. The producer may not stop, and messages are kept for replay for 14 days.",
+    "answer": "The producer may not stop, and messages are kept for replay for 14 days.",
     "plan": [
       "consumer-read-both",
       "run-tests",

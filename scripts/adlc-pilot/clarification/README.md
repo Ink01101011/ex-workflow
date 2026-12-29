@@ -22,10 +22,13 @@ node --import tsx scripts/adlc-pilot/clarification/cli.ts score 01-rename-column
 | `prompt.ts` | `buildPrompt(case, arm, asked, turn)`, arms `baseline` and `explain` |
 | `drive-run.ts` | `driveRun(case, arm, call)`: the turns of one run; `call` is injected |
 | `check-cases.ts` | `caseFaults(case)`, `setFaults(cases)` |
+| `gives-away.ts` | `givenAway(case)`: titles and steps that give the decisive fact away |
+| `held-out.json`, `development.json` | questions as people ask them; `measure.ts` counts the matcher on them |
 
 A case is rejected when one plan could be right under both values of the decisive fact, when
 the reference plan is not feasible, when the other plan is, when the brief contains the
-decisive answer, or when a sample question gets the wrong topic.
+decisive answer, when a title or a step gives it away, when a fixed answer starts with yes or
+no, or when a sample question gets the wrong topic.
 
 To join with the pilot kit: `call` sends the prompt as `prompt` with an empty `input`, the
 arm as `variant` and the case id as `scenario`, and returns the output of a valid run or

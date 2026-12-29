@@ -20,30 +20,44 @@
         "node"
       ],
       [
-        "node",
-        "version"
-      ],
-      [
-        "node",
-        "run"
-      ],
-      [
         "runtime"
       ],
       [
-        "which",
-        "node"
+        "production",
+        "18"
       ],
       [
-        "node",
-        "production"
+        "production",
+        "16"
       ],
       [
-        "node",
-        "deploy"
+        "production",
+        "newer"
+      ],
+      [
+        "production",
+        "version"
+      ],
+      [
+        "server",
+        "version"
+      ],
+      [
+        "environment",
+        "version"
+      ],
+      [
+        "already",
+        "18"
       ]
     ]
   },
+  "tells": [
+    "20"
+  ],
+  "shared": [
+    "production"
+  ],
   "distractor": {
     "answer": "The repository uses pnpm.",
     "match": [
@@ -98,6 +112,12 @@
         "first": "update-call-sites",
         "next": "run-tests",
         "why": "the tests must see the new calls"
+      },
+      {
+        "kind": "before",
+        "first": "run-tests",
+        "next": "canary-deploy",
+        "why": "untested code must not be deployed"
       }
     ],
     "truth": [

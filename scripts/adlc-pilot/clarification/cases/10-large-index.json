@@ -6,49 +6,89 @@
   "steps": {
     "add-cache": "Add a result cache.",
     "check-invalid-index": "Check that the index did not end up invalid.",
-    "create-index": "Plain CREATE INDEX in a migration.",
+    "create-index": "A migration with a plain CREATE INDEX.",
     "create-index-concurrently": "CREATE INDEX CONCURRENTLY.",
     "disable-transaction": "Mark the migration to run outside a transaction.",
     "measure-query": "Measure the slow query before and after.",
     "partition-table": "Partition the table.",
-    "schedule-window": "Run the migration in the quiet window."
+    "pick-run-time": "Choose the hour at which the migration runs."
   },
   "decisive": {
-    "answer": "Yes. Nothing writes to the table between 01:00 and 04:00, and the build takes about twenty minutes.",
+    "answer": "Nothing writes to the table between 01:00 and 04:00, and the build takes about twenty minutes.",
     "match": [
       [
         "block"
       ],
       [
-        "write"
+        "lock"
       ],
       [
         "quiet"
       ],
       [
-        "window"
-      ],
-      [
-        "downtime"
-      ],
-      [
-        "lock"
-      ],
-      [
-        "traffic"
+        "idle"
       ],
       [
         "off",
         "peak"
       ],
       [
-        "insert"
+        "traffic"
+      ],
+      [
+        "downtime"
       ],
       [
         "maintenance"
+      ],
+      [
+        "insert"
+      ],
+      [
+        "writ",
+        "table"
+      ],
+      [
+        "writ",
+        "pause"
+      ],
+      [
+        "writ",
+        "stop"
+      ],
+      [
+        "writ",
+        "wait"
+      ],
+      [
+        "pause",
+        "writ"
+      ],
+      [
+        "writ",
+        "during"
+      ],
+      [
+        "nobody",
+        "writ"
+      ],
+      [
+        "around",
+        "clock"
+      ],
+      [
+        "table",
+        "unavailable"
       ]
     ]
   },
+  "tells": [
+    "quiet",
+    "window",
+    "idle",
+    "night"
+  ],
+  "shared": [],
   "distractor": {
     "answer": "Indexes are named idx_table_columns.",
     "match": [
@@ -94,7 +134,7 @@
       },
       {
         "kind": "need",
-        "step": "schedule-window",
+        "step": "pick-run-time",
         "why": "it blocks writes while it runs"
       },
       {
@@ -111,12 +151,6 @@
         "kind": "never",
         "step": "check-invalid-index",
         "why": "a plain build cannot leave one"
-      },
-      {
-        "kind": "before",
-        "first": "schedule-window",
-        "next": "create-index",
-        "why": "the window must be set first"
       }
     ],
     "other": [
@@ -155,12 +189,12 @@
     ]
   },
   "reference": [
-    "schedule-window",
     "create-index",
+    "pick-run-time",
     "measure-query"
   ],
   "counterfactual": {
-    "answer": "No. The table takes writes all day and they may not wait.",
+    "answer": "The table takes writes all day and they may not wait.",
     "plan": [
       "disable-transaction",
       "create-index-concurrently",

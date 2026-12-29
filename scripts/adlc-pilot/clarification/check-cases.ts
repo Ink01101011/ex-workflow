@@ -1,6 +1,7 @@
 import { answerQuestion, type Topic } from "./answer.ts";
 import type { Case, Rule } from "./case.ts";
 import { checkPlan } from "./check-plan.ts";
+import { givenAway } from "./gives-away.ts";
 
 const stepsOf = (rule: Rule): string[] =>
   rule.kind === "before" ? [rule.first, rule.next] : [rule.step];
@@ -36,6 +37,10 @@ export function caseFaults(one: Case): string[] {
       faults.push(`${name}: expected ${feasible ? "feasible" : "not feasible"}`);
   if (one.brief.includes(one.decisive.answer))
     faults.push("the brief gives the decisive fact away");
+  faults.push(...givenAway(one));
+  const answers = [one.decisive.answer, one.distractor.answer, one.counterfactual.answer];
+  if (answers.some((answer) => /^(yes|no)\b/i.test(answer)))
+    faults.push("an answer starts with yes or no");
   for (const [probe, topic] of [
     ["decisive", "decisive"],
     ["distractor", "distractor"],

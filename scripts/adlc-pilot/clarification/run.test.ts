@@ -111,8 +111,12 @@ test("the whole pilot: each turn one call, scored and judged by the fixed rule",
   assert.equal(r.runs.length, 20);
   assert.deepEqual(r.runs[1]!.tokens, { value: 120 });
   assert.equal(r.runs[1]!.turns, 2);
-  assert.equal(r.audit.length, 10);
-  assert.equal(r.audit[0]!.topic, "unmatched");
+  // every question with its topic, so that a false hit is seen too
+  assert.equal(r.audit.length, 20);
+  assert.deepEqual(
+    [...new Set(r.audit.map((a) => `${a.arm} ${a.topic}`))],
+    ["baseline unmatched", "explain decisive"],
+  );
   const { cost, ...explain } = r.arms.explain;
   assert.deepEqual(explain, {
     runs: 10,
@@ -179,6 +183,21 @@ test("an invalid call ends its run, and the case leaves the comparison", async (
   assert.equal(r.verdict.result, "gain");
   assert.equal(r.arms.explain.runs, 9);
   assert.deepEqual(r.arms.explain.cost.input, { value: 200 });
+});
+
+test("fewer than 8 valid pairs, or none, give no verdict", async () => {
+  const result = async (broken: number) => {
+    const modes = Object.fromEntries(
+      cases.slice(0, broken).map((one) => [`explain.${one.id}.t1`, "tool-call"]),
+    );
+    const o = options({}, modes);
+    await run(o);
+    const r = await report(o.store);
+    return [r.verdict.paired.length, r.verdict.result];
+  };
+  assert.deepEqual(await result(2), [8, "gain"]);
+  assert.deepEqual(await result(3), [7, "incomplete"]);
+  assert.deepEqual(await result(10), [0, "incomplete"]);
 });
 
 test("unknown usage makes the sum of the run unknown", async () => {
