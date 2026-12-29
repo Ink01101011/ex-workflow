@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -246,7 +247,12 @@ test("unknown usage stops until a person sets a charge", async () => {
   assert.deepEqual([dear.stop, dear.started], ["per-call", 0]);
 });
 
-test("a wrong option refuses and starts nothing", async () => {
+test("a wrong option refuses and starts nothing", async (t) => {
+  // a store inside the repository would stay behind if its guard were gone
+  const inside = new URL("kept", import.meta.url);
+  const forget = () => rmSync(inside, { recursive: true, force: true });
+  forget();
+  t.after(forget);
   for (const [bad, why] of [
     [{ maxCalls: 0 }, /maxCalls/],
     [{ maxCalls: 1.5 }, /maxCalls/],
@@ -254,14 +260,16 @@ test("a wrong option refuses and starts nothing", async () => {
     [{ store: "" }, /no store/],
     [{ allow: ["everything"] }, /no stop is named/],
     [{ unknownRunTokens: Number.NaN }, /unknownRunTokens/],
-    [{ store: fileURLToPath(new URL("kept", import.meta.url)) }, /inside the repository/],
+    [{ store: fileURLToPath(inside) }, /inside the repository/],
     [{ store: fileURLToPath(new URL("../../..", import.meta.url)) }, /inside the repository/],
   ] as const) {
-    const out = await run(options(bad));
+    const o = options(bad);
+    const out = await run(o);
     assert.deepEqual([out.ended, out.started], ["refused", 0], String(why));
     assert.match(out.reason!, why);
+    assert.ok(!existsSync(join(o.store, "pilot.json")) || "store" in bad, String(why));
   }
-  assert.ok(!existsSync(new URL("kept", import.meta.url)));
+  assert.ok(!existsSync(inside));
 });
 
 test("a store of another model, pilot or prompt, or with stray runs, refuses", async () => {
@@ -294,6 +302,36 @@ test("a store of another model, pilot or prompt, or with stray runs, refuses", a
   writeFileSync(join(o.store, "calls", ids[1]!), readFileSync(key, "utf8"));
   await refusedWith({ maxCalls: 1 }, /another prompt or input/);
   await assert.rejects(report(o.store), /another prompt or input/);
+});
+
+test("a store that cannot be read refuses, for a kept call and for a new one", async (t) => {
+  const o = options({ maxCalls: 1 });
+  await run(o);
+  const manifest = join(o.store, "runs", "r0001", "manifest.json");
+  chmodSync(manifest, 0o000);
+  t.after(() => chmodSync(manifest, 0o600));
+  const unreadable = async () => {
+    const out = await run(o);
+    assert.deepEqual([out.ended, out.started], ["refused", 0]);
+    assert.match(out.reason!, /cannot be read/);
+  };
+  await unreadable();
+  await assert.rejects(report(o.store), /cannot be read/);
+  // the first call as one that was interrupted: the next start still reads the store
+  writeFileSync(join(o.store, "calls", ids[0]!), "");
+  await unreadable();
+});
+
+test("an error on the way refuses and gives the store back", async () => {
+  const o = options({ maxCalls: 1 });
+  const out = await run({
+    ...o,
+    command: () => {
+      throw new Error("boom");
+    },
+  });
+  assert.deepEqual(out, { ended: "refused", started: 0, reason: "boom" });
+  assert.equal((await run(o)).started, 1);
 });
 
 test("a start that the kit refuses leaves no mark", async () => {

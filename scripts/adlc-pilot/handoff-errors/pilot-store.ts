@@ -107,8 +107,12 @@ export function readCall(store: string, spec: CallSpec): CallState {
   const file = join(store, "calls", spec.key);
   if (!existsSync(file)) return { state: "missing" };
   const runId = readFileSync(file, "utf8");
-  const runs = readRuns(store);
-  const run = runs.ok ? runs.value.find((r) => r.manifest.runId === runId) : undefined;
+  let run: KeptRun | undefined;
+  if (runId !== "") {
+    const runs = readRuns(store);
+    if (!runs.ok) return refuse(runs.reason);
+    run = runs.value.find((r) => r.manifest.runId === runId);
+  }
   if (!run) {
     const reasons = ["the call was started and no run of it is known"];
     return { state: "invalid", run: null, reasons };

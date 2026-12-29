@@ -69,6 +69,14 @@ const runsIn = (store: string): KeptRun[] => {
 const count = (store: string): number =>
   existsSync(join(store, "runs")) ? readdirSync(join(store, "runs")).length : 0;
 
+test("the file is a command line", () => {
+  const script = fileURLToPath(new URL("run.ts", import.meta.url));
+  const out = execFileSync(process.execPath, ["--import", "tsx", script, "plan"], {
+    encoding: "utf8",
+  });
+  assert.equal(JSON.parse(out).maxCallsInAll, 80);
+});
+
 test("20 runs in the preregistered order", () => {
   const order = runOrder().map(({ one, arm }) => `${arm}.${one.id.slice(0, 2)}`);
   assert.equal(order.length, 20);
