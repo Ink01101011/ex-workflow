@@ -5,7 +5,7 @@ Status: proposed. Research against `d9e17c5` (`feat/adlc`), 2026-12-29. Nothing 
 
 ## Decision
 
-**A composable policy that shares the loop of #31, and no engine change now.** The difference is the question, not the process:
+**Recommended: a composable policy that shares the loop of #31, and no engine change now.** The difference is the question, not the process:
 
 | | #31 generative tests | #33 counterexample search |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Use #33 when there is no reference. Use both when wrong answers matter as well a
 
 ## What the sources say
 
-The paper the issue cites, [arXiv 2610.02952v1](https://arxiv.org/html/2610.02952v1) (what was opened is listed in the [sister report](generative-tests.md#what-the-source-says)), is about generated tests. It gives this issue three things: shortening of failing inputs that keeps the same failure (section 3.1, appendix B), finds kept as regression tests (section 2.3), and a tester that is adversarial in its aim (section 3.2). It compares each candidate with a **reference implementation**. It does not test a search for broken invariants without one, so its figures are no evidence for #33.
+The paper the issue cites, [arXiv 2610.02952v1](https://arxiv.org/html/2610.02952v1) (what was opened is listed in the [sister report](generative-tests.md#what-the-source-says)), is about generated tests. It gives this issue three things: shortening of failing inputs that keeps the same failure (section 3.1, appendix B; its own experiment kept **any** disagreement, section 6, so this was not tried there), finds kept as regression tests (section 2.3), and a tester that is adversarial in its aim (section 3.2). It compares each candidate with a **reference implementation**. It does not test a search for broken invariants without one, so its figures are no evidence for #33.
 
 It names counterexample-guided inductive synthesis as the older form of the idea (section 1.2). Those works were not opened, and no claim rests on them.
 
@@ -75,9 +75,9 @@ The states of the [shared loop](generative-tests.md#states), with one more betwe
 
 The rules of the [sister report](generative-tests.md#stop-rule), and:
 
-1. **Dry is counted for each rule.** *D* batches without a find count for a rule only when the inputs reached it. A trace with no `release` in it says nothing about a rule on releases. A rule that was not reached is `inconclusive`.
+1. **Dry is counted for each rule.** *D* batches without a find count for a rule only when the inputs reached it. A trace with no `release` in it says nothing about a rule on releases. A rule that was not reached is `inconclusive`. The example calls a rule reached when **one** trace in a batch of 40 puts it to the test, which is a weak demand: a rule can then be dry after three such traces. A real host fixes a minimum of inputs for each rule.
 2. **An agent is dry** after *R* rounds without a confirmed claim, with *R* and its token limit fixed before. This is weaker than a dry generator, because nobody knows the share of inputs it tried. Write it as "R rounds, no confirmed claim", never as a rate.
-3. **After a find**, go on with the other rules on the same commit if the budget allows it, so that one rework repairs more than one break. The commit stays refused.
+3. **The first confirmed find ends the search on that commit, for every rule**, as in #31. A rework may then repair one break and leave another, which costs a round. In return there is one rule for both, and nothing runs again on a red commit.
 
 ## Shared example
 
@@ -89,11 +89,11 @@ The [example](generative-tests.md#shared-example) runs the same candidates with 
 | `c2` | "held and used stay within the limit" breaks; shortened to 4 operations |
 | `c3` | The kept counterexample is red at once |
 | `c4` | Dry for each rule; the gate opens |
-| `shy-release` | **The search is dry although 858 of 7,776 traces answer wrongly**; the reference of #31 finds it. The example must assert both |
+| `shy-release` | **The search is dry although 858 of 7,776 traces answer wrongly**; the reference of #31 finds it. The example asserts both |
 
 In the example both oracles gave the same finds for `c1` to `c4`, because these two faults break a rule. That is a property of the chosen faults, not a sign that invariants are enough.
 
-One case more for the harness: with the check of the limit rule switched off, its planted break is missed, and the run must end `inconclusive`.
+One case more for the harness: with the check of the limit rule switched off, its planted break is missed, and the run ends `inconclusive`. Evidence of that harness is also refused at the gate, because its digest is not the pinned one.
 
 ## How success is measured
 
@@ -103,8 +103,9 @@ One case more for the harness: with the check of the limit rule switched off, it
 | Planted faults that break a rule, found | Both, with the main seed |
 | Counterexamples that replay, and break the same rule after shortening | All |
 | Kept counterexamples green on the accepted candidate | All |
-| Unconfirmed claims that caused a rework | 0 |
 | Unreached rules reported as dry | 0 |
+
+The example has no `claimed` state, because its challenger is a program. With an agent, count also the unconfirmed claims that caused a rework; the line is 0.
 
 For real work, also report confirmed claims against all claims, tokens for each confirmed find, and breaks found after acceptance. A pilot was not run and is not needed for this decision. If the pilot of [#31](generative-tests.md#how-success-is-measured) is approved, a fourth arm (invariants only, with an agent) adds 6 runs, about 0.9M tokens on the same weak base. It is scored on planted faults the challenger has not seen. It has a gain when it finds at least one fault more than the seeded search in 2 of 3 tasks.
 
@@ -121,5 +122,5 @@ For real work, also report confirmed claims against all claims, tokens for each 
 | --- | --- |
 | Validate against implementation, tests and docs before design approval | Met: [What is there already](#what-is-there-already) |
 | Define state transitions, roles, artifacts and stop conditions | Met: [The policy](#the-policy), with the shared parts in the sister report |
-| One end-to-end example and measurable evaluation criteria | Met: [`scripts/example-challenge-loop.ts`](../../scripts/example-challenge-loop.ts) runs both oracles and asserts the outcomes. Not in it: going on with the other rules after a find, a coder who disputes a rule, and an agent as challenger |
-| Standalone methodology or composable policy | Met: composable policy, sharing the loop of #31 |
+| One end-to-end example and measurable evaluation criteria | Met: [`scripts/example-challenge-loop.ts`](../../scripts/example-challenge-loop.ts) runs both oracles and asserts the outcomes. Not in it: the `claimed` state, a coder who disputes a rule, and an agent as challenger |
+| Standalone methodology or composable policy | Recommended: composable policy, sharing the loop of #31. Accepting it is the owner's decision |

@@ -5,11 +5,11 @@ Status: proposed. Research against `d9e17c5` (`feat/adlc`), 2026-12-29. Nothing 
 
 ## Decision
 
-**A composable policy, not a methodology, and no engine change now.** The rows exist: `check` `generated-tests` and `check` `regression-test`, in a profile. The loop that makes the tests belongs to the host. When a model writes the tests, add one `review` row, because a `check` does not ask who brought it.
+**Recommended: a composable policy, not a methodology, and no engine change now.** The rows exist: `check` `generated-tests` and `check` `regression-test`, in a profile. The loop that makes the tests belongs to the host. When a model writes the tests, add one `review` row, because a `check` does not ask who brought it.
 
 - **Not standalone.** The loop adds no planning, role or stage. It is work, a gate that refuses, `rework`, and the gate again, and each methodology with a guarded gate has that ([D1-spec](../adlc/specs/D1-spec.md) section 7). A methodology of its own would take the policy away from teams on Scrum or Kanban.
 - **Not nothing.** Without the row, nobody has to show that a candidate met inputs its author had not seen.
-- **Start with a seeded property generator, not with a testing agent.** The paper found no detectable difference between the two (below), and a pinned generator needs no trust in a second agent. Use an agent where nobody can write a generator.
+- **Start with a seeded property generator, not with a testing agent.** This is a judgement on cost and trust, not a finding of the paper: a pinned generator costs no tokens for each batch and needs no trust in a second agent. The paper saw no detectable difference between testing agents and a **fixed** property set, which does not say that they are equal, and it did not test what is advised here, new seeds for each candidate. Use an agent where nobody can write a generator.
 
 ## What the source says
 
@@ -22,9 +22,9 @@ What its experiment found (one key-value store with 61 commands, 30 blocks, 4 co
 | Finding | Figure | What it means here |
 | --- | --- | --- |
 | Tests made again each round against LLM tests made once | Mean failure rate 0.274 and 0.279 against 0.405; difference −0.131, 95% interval −0.228 to −0.050. The median difference is only −0.044: three blocks carry much of the mean | For the issue's idea, with a smaller typical effect than the mean shows |
-| The same against a **fixed** property-based set | −0.024 and −0.019; both intervals include 0 | **Against** "an agent must make new tests for each candidate". That set came from the generator of the evaluation, so it is a strong baseline |
+| The same against a **fixed** property-based set | −0.024 and −0.019; both intervals include 0 | **Against** the need for a testing agent, but no proof that both are equal. The set was drawn once, from the generator of the evaluation, so it is a strong baseline. A property generator with **new** seeds for each candidate was not tested |
 | Tester sees the source or not | −0.005, interval −0.044 to +0.034 | No reason to show the tester the source |
-| Why regeneration helped | Four added conditions; no single step is detectable | The gain cannot be put down to regeneration, to more tests or to history |
+| Why regeneration helped | The set made once asked for 400 traces, the others for 600, and in 4 of 30 blocks it had no valid generated test. With equal numbers the difference is −0.047, interval −0.121 to +0.037. Four conditions added after the first results, so exploratory; no single step is detectable | The gain cannot be put down to regeneration, to more tests or to history |
 | How good the code became | 1 of 150 trajectories reached a failure rate of 0.01 or less; 13 of 600 candidates were within 5% | The loop improves code. It does not make it acceptable by itself |
 
 It is one task and one author's preprint. It says nothing about cost for a team, nor about code without a reference implementation.
@@ -37,15 +37,15 @@ It is one task and one author's preprint. It says nothing about cost for a team,
 | A generator that the coder cannot change | The digest of the harness is pinned in the binding ([`profile-binding.ts`](../../src/interface/profile-binding.ts) lines 24 and 208); another or no digest is refused (test N39) | Yes, if the host computes it honestly |
 | **Another agent** makes the tests | A `check` asks for host, result and harness, not who ran it ([`trusted-evidence.ts`](../../src/interface/trusted-evidence.ts) lines 280 to 288). Evidence brought by the item's own worker passes | **No** for a `check`; yes for a `review` (lines 301 to 312) |
 | Tests made **after** the candidate was fixed | The log holds the positions of dispatch and subject ([`evidence-book.ts`](../../src/common/adlc/evidence-book.ts) line 77), but no rule compares them. A run dispatched before the subject was recorded passes | **Not asked.** It can be audited from the log |
-| The seed | No field. It can be part of the text in `ref`, which the gate does not read | **Not asked** |
+| The seed | No field. It can be text in `ref`, which the gate does not read, or part of the harness digest, as in the example; then it is known before the commit | **Not asked** |
 | A find blocks | A `failed` or `inconclusive` result is refused (lines 185 to 194; test N50) | Yes |
 | A find cannot be run away | The run dispatched last decides (line 223; test N51: "a later pass repairs it"). **A second run on the same commit with a luckier seed opens the gate** | **No.** The host has to forbid it |
 | Finds stay as tests | `check` `regression-test`: red on the base, green on the subject ([D1-spec](../adlc/specs/D1-spec.md) line 157). The engine does not see the base (line 661) | Yes, with the base defined as below |
-| A limit on rounds | `rework` has no maximum ([`complete.ts`](../../src/core/complete.ts) lines 234 to 238). Only a budget holds new starts ([`planner.ts`](../../src/core/planner.ts) line 310). Investigation has `maxRounds`, for hypotheses | **No.** The host counts |
+| A limit on rounds | `rework` has no maximum ([`complete.ts`](../../src/core/complete.ts) lines 234 to 238). A budget holds new starts only while an iteration is open that has one ([`planner.ts`](../../src/core/planner.ts) lines 249 and 250). Kanban opens no iteration, so there **nothing in the engine limits rework**. Investigation has `maxRounds`, for hypotheses | **No.** The host counts |
 
-The bold rows were also tried on `d9e17c5` with the fake host of [`profiles.fixtures.ts`](../../src/interface/profiles.fixtures.ts) in Kanban: the author's own evidence, the early dispatch, and the green run after a red one on the same commit all passed. The example should turn them into assertions.
+The bold rows were also tried on `d9e17c5` with the fake host of [`profiles.fixtures.ts`](../../src/interface/profiles.fixtures.ts) in Kanban: the author's own evidence, the early dispatch, and the green run after a red one on the same commit all passed. The [example](#shared-example) asserts all three at the gate and prints them as LIMIT, with the host's rule that refuses each.
 
-So the guess "a `check` with a pinned generator, seed and candidate SHA" holds for generator and SHA, and not for the seed.
+So the guess "a `check` with a pinned generator, seed and candidate SHA" holds for generator and SHA. The seed can be pinned too, as part of the harness, but then it is known before the commit. **Pin the rule that draws the seed, not the seed** ([stop rule](#stop-rule)).
 
 ## The policy
 
@@ -72,14 +72,14 @@ The third row is only for tests written by a model. Its reviewer is the testing 
 | Coder (the item's worker) | Makes the candidate; gets shortened finds | See the audit cases; change generator, reference or kept tests |
 | Tester (seeded generator or another agent) | Proposes inputs for a commit, never expected outputs | Edit the candidate |
 | Oracle (reference or fixed contract) | Decides right or wrong | Be written from the candidate |
-| Host | Fixes the commit, picks seeds, runs, shortens, keeps finds, counts rounds, reports | Report a limit as a pass |
+| Host | Records the commit, then draws the seed by the pinned rule, dispatches to somebody who is not the author, runs, shortens, keeps finds, counts rounds, reports | Report a limit as a pass |
 | Reviewer or person | Answers when a limit ends the loop, and when a find is disputed | Be the coder |
 
 ### Artifacts
 
 | Artifact | Holds | Carried by |
 | --- | --- | --- |
-| Harness | Generator, oracle, runner, shortening, limits | `harnessDigest`; pinned in the binding |
+| Harness | All that decides: oracle and rules, generator, runner, shortening, limits, and the rule for the seed. A harness with one rule switched off must have another digest | `harnessDigest`; pinned in the binding |
 | Batch record | Commit, seed, inputs asked, valid, repeated, failed | A file; its digest in the evidence `ref` |
 | Kept tests | Each shortened find with the commit it was found on. **Input of the harness, not part of its digest**: otherwise each find would need a new binding. Stored where the coder cannot write, or compared with such a copy | `ref` of `regression-test` |
 | Audit record | Population, size, seed; private to the host | `ref`, without the cases |
@@ -102,16 +102,18 @@ These are states of the host's loop, not of the engine.
 | audit | No failure in the sample | passed | `generated-tests` `succeeded`; the gate judges it |
 | audit | A failure | returned | `failed`; tell the coder only that it failed |
 | returned | A **new** commit | candidate | The old evidence is stale |
-| any | A limit is reached, or the oracle is disputed | stopped | `inconclusive`, verdict `escalate` |
+| any | A limit is reached, a find does not happen again, the run breaks, or the oracle is disputed | stopped | `inconclusive`, verdict `escalate` |
+| stopped | A person answers, or a **new** commit comes | as the person says, or candidate | Nothing runs again on that commit by itself |
 
 ### Stop rule
 
-Fix all numbers before the first candidate, inside the harness.
+Fix all numbers before the first candidate, inside the harness. The seed is drawn **after** the commit is recorded, by a fixed rule that leaves the host no choice and that the coder cannot work out, for example from the commit id and a secret of the host. The harness pins that rule.
 
-1. **A find ends the search on that commit for good.** Only another commit can answer it. No second seed on a red commit.
+1. **A find ends the search on that commit for good.** The first confirmed find ends it, for every rule and oracle. Only another commit can answer it, which counts as a new candidate. No second seed on a red commit.
 2. **Dry**: *D* batches in a row of *n* new valid inputs without a find, kept tests green. Repeated and invalid inputs do not count, or a poor generator would look dry.
 3. **Limits** for candidates, batches, and tokens or time. The first one reached ends the loop as `inconclusive`. A limit is never a pass; the gate refuses it.
 4. **The same find on two candidates in a row**, or a coder who disputes the oracle: stop and ask a person. The contract may be wrong.
+5. **After any end without a verdict** (a limit, a flaky find, a crash, a blind harness) nothing runs again on that commit by itself. A person answers, or a new commit comes. The host has to remember it: the gate takes a later good run.
 
 **Dry is not correct.** It says that this generator found nothing in this many tries. An error rate can be claimed only from the audit: a uniform sample, drawn after the commit, from a population listed before. With 500 cases and one candidate, 54 clean cases bound a failure rate above 5% at 5% risk; with 2,000 cases and 4 rounds it takes 83 (paper, sections 4.5 and 6.3; both recomputed for this report). Where the inputs cannot be listed, skip the audit and claim no rate.
 
@@ -121,7 +123,7 @@ Built: [`scripts/example-challenge-loop.ts`](../../scripts/example-challenge-loo
 
 **Domain.** A quota with limit 3 and the state `{ held, used }`. `reserve k` is allowed while `held + used + k <= 3`; `commit k` moves `k` from held to used, and `release k` gives it back, both only while `k <= held`. A refused operation changes nothing. `k` is 1 or 2, a trace has 5 operations, so the population is 6^5 = 7,776 traces and the true failure rate can be counted.
 
-**Planted faults**, counted over all traces with a sketch:
+**Planted faults**, counted over all traces by the script:
 
 | Fault | Wrong traces, reference | Wrong traces, invariants | For |
 | --- | ---: | ---: | --- |
@@ -131,27 +133,35 @@ Built: [`scripts/example-challenge-loop.ts`](../../scripts/example-challenge-loo
 
 **Candidates**, in fixed order: `c1` has the first two faults; `c2` still has `stale-limit`; `c3` repairs that and brings `over-release` back; `c4` is right.
 
-**Run**: batches of 40, dry after 3, at most 12 batches in all. In the sketch, with seed 7:
+**Run**: batches of 40, dry after 3, at most 12 batches in all. With seed 7:
 
 1. `c1`: found in the first batch, shortened to `release 2`, kept.
 2. `c2`: found after one dry batch, shortened to `reserve 1, reserve 2, commit 2, reserve 1`, kept.
 3. `c3`: a **kept test** is red before any new input is made.
 4. `c4`: three dry batches, 6 in total. The audit passes: 85 cases bound a rate above 5% over 4 candidates at 5% risk. The gate opens.
 
-The script counts these figures again and asserts them.
+The script counts these figures again and asserts them. `c4` is a program of its own, not the reference, so "0 wrong traces" can fail.
 
 **A false pass, with seed 1.** The whole loop accepts `c2`: the search is dry and the audit of 85 cases is clean, although 60 of 7,776 traces are wrong. That is 0.8%, far below the 5% that the audit can exclude. So a passed audit bounds the rate and does not say that the candidate is right.
 
-**Independent tester.** The engine part runs in a wrapped Kanban flow with a tester role and actor other than the worker's. The tester gets the contract and the commit, not the coder's notes.
+Seed 1 is no rare bad luck. Of seeds 1 to 500, **105 pass `c2`** through search and audit; 311 return it at the search, 77 at the audit, and 7 stop because the find on `c1` is red on `c2` as well. The exact chance that 120 searched and 85 audited cases all miss the 60 wrong traces is 0.202.
 
-**It must also show failure**, each as an assertion:
+**Independent tester.** The engine part runs in a wrapped Kanban flow with a tester role and actor other than the worker's. The tester gets the contract and the commit, not the coder's notes. The brief of the item does hold them, in `priorHandoffs`, so the host empties `priorHandoffs` and `upstream` before it hands the brief over.
 
-| Case | Expected |
+**The seed is pinned in the example**, so whoever reads the binding knows the audit before the commit. The script prints this as LIMIT; a real host follows the [stop rule](#stop-rule).
+
+**It also shows failure**, each as an assertion. A LIMIT is what the gate lets through, not a pass of the work:
+
+| Case | Asserted |
 | --- | --- |
 | A generator that only reserves | Misses the planted fault: `inconclusive`, gate refuses |
 | Seed 1: `c2` is dry and passes the audit although 60 traces are wrong | Printed as LIMIT, a false "dry": the reason for the wording above |
 | The batch limit is reached | `inconclusive`, gate refuses |
-| A second seed on a red commit | The gate would accept it; the host's rule 1 refuses it |
+| A second seed on a red commit | LIMIT: the gate accepts it; the host's rule 1 refuses it |
+| A flaky candidate, or one that crashes | `inconclusive`, gate refuses. Judged again, the host refuses (rule 5). LIMIT: the gate accepts a later good run |
+| A harness with the limit rule switched off | Has another digest; the gate refuses its evidence as not pinned |
+| Checks brought by the author | LIMIT: the gate accepts them; the host dispatches checks to somebody else |
+| Runs dispatched before the commit was recorded | LIMIT: the gate accepts them; the host records the commit first |
 | The worker brings the evidence for the `review` row | Gate refuses |
 | A kept test is deleted | The harness refuses the list |
 
@@ -191,4 +201,4 @@ For a pilot with real agents, **which is not needed for this decision and was no
 | Validate against implementation, tests and docs before design approval | Met: [What is there already](#what-is-there-already) |
 | Define state transitions, roles, artifacts and stop conditions | Met: [The policy](#the-policy) |
 | One end-to-end example and measurable evaluation criteria | Met: the example runs and asserts its outcomes; the criteria are in [How success is measured](#how-success-is-measured). The effect on real work is not measured |
-| Standalone methodology or composable policy | Met: composable policy, no engine change |
+| Standalone methodology or composable policy | Recommended: composable policy, no engine change. Accepting it is the owner's decision |
