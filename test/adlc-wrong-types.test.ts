@@ -391,9 +391,13 @@ const ROWS: Row[] = [
     name: "tightenPolicy",
     input: { profiles: [example("release")] },
     call: (x) => entry.tightenPolicy({ actions: {} }, x.profiles),
-    reader: true,
     paths: [
-      `profiles.0.practices.${example("release").practices.findIndex((p) => p.kind === "action")}.action`,
+      "profiles.0.id",
+      "profiles.0.version",
+      ...["kind", "action", "issuer", "use", "maxTtlMs"].map(
+        (key) =>
+          `profiles.0.practices.${example("release").practices.findIndex((p) => p.kind === "action")}.${key}`,
+      ),
     ],
     throws: true,
   },
@@ -459,16 +463,16 @@ const value = <T>(r: { ok: true; value: T } | { ok: false }): T => {
   return r.value;
 };
 
-/** T-1 with a running attempt that asks for a grant, and the same with the grant issued. */
-async function launched() {
+/** T-1 with its first attempt: running, or queued when the options ask for a start grant. */
+async function launchState(given: typeof options): Promise<State> {
   const m = plainKanban() as unknown as Methodology<unknown, string>;
   const by = "service-request-manager";
   let s = init({ methodology: m, config: {}, now: at(0) }).state;
   s = addItem(s, { id: "T-1", title: "one", acceptance: ["A"] }, by, at(0));
   s = m.ceremonies["replenishment"]!(s, { by, now: at(0), items: ["T-1"] }).state;
   let n = 0;
-  const running = planLaunch(s, {
-    options,
+  return planLaunch(s, {
+    options: given,
     facts: await fakeHost().facts(),
     holder: "h-1",
     places: 1,
@@ -477,6 +481,10 @@ async function launched() {
     newId: (kind) => `${kind}-${++n}`,
     sha256,
   }).state!;
+}
+/** The running attempt asks for an effect grant, and the same with the grant issued. */
+async function launched() {
+  const running = await launchState(options);
   const [attempt] = Object.values(value(readRecord(running))!.attempts);
   const { ref, actor, inputDigest, profileRevision, lease } = attempt!;
   const store = memoryStore(running);
@@ -589,8 +597,6 @@ const RUNTIME: RuntimeRow[] = [
       (p as unknown as { clock: { advance(ms: number): void } }).clock.advance(3_600_000);
       return runtime.recoverIntegrated(p, options, x.holder);
     },
-    // no key: a lease of a holder that is no text ends by the clock
-    reader: true,
     paths: ["holder"],
   },
   {
@@ -624,6 +630,162 @@ for (const row of RUNTIME)
       }
     assert.deepEqual(got, []);
   });
+
+// ---- every call that takes an id, in every state in which it takes another path
+
+const START = { action: "agent.start", resource: "agent:x" };
+const starting = optionsFixture({
+  policy: { actions: { "agent.start": { issuer: "human", use: "once", maxTtlMs: 3_600_000 } } },
+  startGrant: () => START,
+});
+const after = async (from: State, call: (ports: HostPorts) => Promise<unknown>) => {
+  const store = memoryStore(from);
+  const answer = (await call(portsOn(store))) as { ok: boolean };
+  assert.ok(answer.ok, JSON.stringify(answer));
+  return (await store.load()).state;
+};
+const stop = { by: "kk", reason: "stop" };
+const queued = await launchState(starting);
+const [first] = Object.values(value(readRecord(queued))!.attempts);
+const yes = { decision: "approve" as const, by: "human", note: "ok" };
+const start = { ...yes, pendingId: queued.pending[0]!.id, actor: "kk", expiresAt: at(900) };
+const cancelled = await after(L.issued, (p) => {
+  const { attemptId } = L;
+  return runtime.cancelAttempt(p, options, attemptId, stop);
+});
+const asking = await after(queued, (p) =>
+  runtime.cancelAttempt(p, starting, first!.ref.attemptId, stop),
+);
+const STATES: Record<string, { from: State; options: any }> = {
+  "the start waits for its grant": { from: queued, options: starting },
+  "the start is approved": {
+    from: await after(queued, (p) => runtime.answerPending(p, starting, start)),
+    options: starting,
+  },
+  "the run works": { from: L.running, options },
+  "the run waits for an effect grant": { from: L.asked, options },
+  "the run has its effect grant": { from: L.issued, options },
+  "the run is asked to stop": { from: cancelled, options },
+  "the run has ended, and a person is asked": { from: asking, options: starting },
+  "the run has ended, and the person has answered": {
+    from: await after(asking, (p) =>
+      runtime.answerPending(p, starting, { ...yes, pendingId: asking.pending[0]!.id }),
+    ),
+    options: starting,
+  },
+  "the item waits at its gate": { from: WAITING.s, options: promoting },
+};
+/** Each call with a good input for the state, and the path of the refusal for each id. */
+function callsOn({ from, options: o }: { from: State; options: any }) {
+  const [attempt] = Object.values(value(readRecord(from))?.attempts ?? {});
+  const ref = attempt?.ref ?? L.effect.request.attempt;
+  const grantId = value(authorizationsOf(from)).at(-1)?.grantId ?? "g-1";
+  const pendingId = from.pending[0]?.id ?? "p1";
+  const word = { ...yes, pendingId, ...(from === WAITING.s ? {} : { actor: "kk" }) };
+  const effect = { ...L.effect, grantId, request: { ...L.effect.request, attempt: ref } };
+  const made = { commit: COMMIT, artifactDigest: sha("x"), stage: "delivered", hostId: "host-1" };
+  const by = { role: "worker", actor: "agent-7" };
+  const list: [string, (p: HostPorts, x: any) => Promise<unknown>, Loose, Loose][] = [
+    [
+      "cancelAttempt",
+      (p, x) => runtime.cancelAttempt(p, o, x.id, stop),
+      { id: ref.attemptId },
+      { id: "/attemptId" },
+    ],
+    [
+      "revokeGrant",
+      (p, x) => runtime.revokeGrant(p, o, x.id, stop),
+      { id: grantId },
+      { id: "/grantId" },
+    ],
+    [
+      "requestEffect",
+      (p, x) => runtime.requestEffect(p, o, x),
+      { attemptId: ref.attemptId, ...PUSH, by: "host" },
+      { attemptId: "/attemptId" },
+    ],
+    [
+      "authorizeEffect",
+      (p, x) => runtime.authorizeEffect(p, o, x),
+      effect,
+      { grantId: "/grantId", "request.attempt.attemptId": "/request/attempt/attemptId" },
+    ],
+    ...(["approve", "reject"] as const).map((decision): (typeof list)[number] => [
+      `answerPending, ${decision}`,
+      (p, x) => runtime.answerPending(p, o, x),
+      { ...word, decision, ...(decision === "approve" ? { expiresAt: at(900) } : {}) },
+      { pendingId: "/pendingId" },
+    ]),
+    [
+      "verifyAgain",
+      (p, x) => runtime.verifyAgain(p, o, x),
+      { item: "T-1", role: "auditor", by: "human" },
+      { item: "/item" },
+    ],
+    [
+      "recordArtifact",
+      (p, x) => runtime.recordArtifact(p, o, x),
+      { item: "T-1", ...made, by },
+      { item: "/item" },
+    ],
+    [
+      "recoverIntegrated",
+      (p, x) => {
+        (p as unknown as { clock: { advance(ms: number): void } }).clock.advance(3_600_000);
+        return runtime.recoverIntegrated(p, o, x.holder);
+      },
+      { holder: "h-2" },
+      { holder: "/holder" },
+    ],
+  ];
+  return list;
+}
+const WHOLE = new Set([
+  "authorizeEffect",
+  "answerPending, approve",
+  "answerPending, reject",
+  "recordArtifact",
+]);
+const taken: Record<string, Set<string>> = {};
+for (const [when, on] of Object.entries(STATES))
+  test(`X85: ${when}: an id of another type is refused at its path, and writes nothing`, async () => {
+    const got: string[] = [];
+    for (const [name, call, input, ids] of callsOn(on)) {
+      const good = (await call(portsOn(memoryStore(on.from)), input)) as { ok: boolean };
+      if (good.ok) (taken[name] ??= new Set()).add(when);
+      for (const [path, expected] of Object.entries(ids))
+        for (const [what, bad] of wrong(at1(input, path))) {
+          const store = memoryStore(on.from);
+          const say = (why: string) => got.push(`${name}, ${path} as ${what}: ${why}`);
+          try {
+            const answer = (await call(portsOn(store), put(input, path, bad))) as Loose;
+            const at = answer.ok ? "accepted" : answer.refusals.map((x: Loose) => x.path).join();
+            // in one input of plain data, an object that is none refuses the whole of it
+            const whole = typeof bad === "object" && !Array.isArray(bad) && WHOLE.has(name);
+            if (at !== (whole ? "/" : expected)) say(at);
+          } catch (e) {
+            say(`threw ${String(e)}`);
+          }
+          if (!isDeepStrictEqual((await store.load()).state, on.from)) say("wrote");
+        }
+    }
+    assert.deepEqual(got, []);
+  });
+
+test("X85: each of these calls is taken in the states where it does something", () => {
+  const count = Object.fromEntries(Object.entries(taken).map(([name, on]) => [name, on.size]));
+  assert.deepEqual(count, {
+    cancelAttempt: 8,
+    revokeGrant: 7,
+    requestEffect: 3,
+    authorizeEffect: 1,
+    "answerPending, approve": 4,
+    "answerPending, reject": 4,
+    verifyAgain: 1,
+    recordArtifact: 9,
+    recoverIntegrated: 9,
+  });
+});
 
 test("NE8, NE27: the refusal names the field", () => {
   const paths = (x: { ok: boolean; rejections?: { path: string }[] }) =>

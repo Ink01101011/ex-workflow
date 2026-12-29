@@ -5,7 +5,7 @@ import type { AttemptRef, ContractId } from "../common/adlc/types.ts";
 import { boundPorts } from "./bounded.ts";
 import { recordSeal } from "./charge.ts";
 import { nextSeal } from "./fence.ts";
-import { takeOver } from "./lease.ts";
+import { badHolder, takeOver } from "./lease.ts";
 import { ATTEMPT_MS } from "./limits.ts";
 import { askCancel, isLetGo, observeAttempt, readAndIngest, shareWaits } from "./observe.ts";
 import type { IntegratedOptions } from "./options.ts";
@@ -93,6 +93,8 @@ export async function recoverIntegrated<N extends string>(
   options: IntegratedOptions<N>,
   holder: ContractId,
 ): Promise<Answer<Hold[]>> {
+  const bad = badHolder(holder);
+  if (bad) return bad;
   // a host that hangs is one that cannot be reached
   const { ports } = boundPorts(given, (options.leaseMs ?? LEASE_MS) / 3);
   shareWaits(given.runner, ports.runner);

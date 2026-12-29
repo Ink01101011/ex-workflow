@@ -2150,3 +2150,20 @@ test("X68: a blocker of one item does not hide why the others do not start", asy
   );
   assert.equal(b.store.writes, 0);
 });
+
+test("X84: a host that gives no name for the holder: the loop starts, renews and writes nothing", async () => {
+  // a person is asked for the start
+  const b = bench(board(), { options: grantFor("worker") });
+  const { status, pending } = await run(b);
+  assert.deepEqual([status, pending.length], ["waiting", 1]);
+  const before = await load(b);
+  const calls = b.h.calls.length;
+  for (const holder of [["h-1"], 7, undefined, "", "a b"]) {
+    const next = (kind: "run" | "dispatch" | "attempt" | "holder") =>
+      kind === "holder" ? (holder as never) : b.ports.ids.next(kind);
+    const r = await run(b, undefined, { ...b.ports, ids: { next } });
+    assert.deepEqual([r.status, r.skipped, codes(r)], ["idle", [], ["invalid-shape /holder"]]);
+    assert.deepEqual(r.pending, pending);
+  }
+  assert.deepEqual([await load(b), b.h.calls.length], [before, calls]);
+});

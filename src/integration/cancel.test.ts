@@ -333,3 +333,21 @@ test("an error of the store goes to the caller, and the host is told nothing", a
   await assert.rejects(cancelAttempt(ports, b.options, b.id, ask), /no disk/);
   assert.equal(cancels(b).length, 0);
 });
+
+test("X85: an id in a list ends no attempt, before its start or after, and its question stays open", async () => {
+  for (const options of [granted, plain]) {
+    const b = await dispatched(options);
+    const before = await load(b);
+    for (const id of [[b.id], { toString: () => b.id }, 7, undefined, null]) {
+      const answer = await cancelAttempt(b.ports, options, id as never, ask);
+      assert.deepEqual(codes(answer), ["unknown-attempt /attemptId"]);
+      const decision = requestCancel(before, id as never, ask, at(5));
+      assert.deepEqual(
+        [codes(decision.answer), decision.state],
+        [["unknown-attempt /attemptId"], undefined],
+      );
+    }
+    assert.deepEqual([await load(b), cancels(b).length], [before, 0]);
+    value(await cancelAttempt(b.ports, options, b.id, ask));
+  }
+});

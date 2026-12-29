@@ -322,7 +322,7 @@ reviews?: { kind: string; from: RiskLevel }[];                     // further in
 
 ### Actions
 
-`tightenPolicy(base, profiles)` returns an `AuthorizationPolicy`: for each action named by an `action` row of any profile in the binding, the stricter of `actionRule(base, action)` and the row, by the table of section 4. An action the base does not list is already at its strictest (`human`, `once`, 15 minutes: probe `d`), so a profile can only shorten it. It works for the job, not for one item: the policy of C5 belongs to the job, and a rule that is too strict for one item costs a question.
+`tightenPolicy(base, profiles)` returns an `AuthorizationPolicy`: for each action named by an `action` row of any profile in the binding, the stricter of `actionRule(base, action)` and the row, by the table of section 4. An action the base does not list is already at its strictest (`human`, `once`, 15 minutes: probe `d`), so a profile can only shorten it. It works for the job, not for one item: the policy of C5 belongs to the job, and a rule that is too strict for one item costs a question. Each profile is read with `readProfile` first. One that does not read is `invalid-input` with its place (`/profiles/1/practices/3/use`): no row is dropped without a word. So `"push "` is refused, as in every profile: it looks like `push` and would make another action stricter.
 
 ### Passes that nobody confirmed
 
@@ -458,7 +458,7 @@ Each names a way to weaken a guardrail. The test is red without its guard.
 | N34 | A `check` with no harness in the binding | Refused when the plan is recorded | D1-4 |
 | N35 | `experimentation`: the ceremony `start` | Refused | D1-4 |
 | N36 | A completion with the unwrapped methodology, `moveItem` past the gate, a pass from before the first plan | Listed by `profilePasses`; a good pass under an earlier plan is not | D1-4 |
-| N37 | A profile with a looser rule for an action than the policy, or one for an action the policy does not list | The stricter rule holds | D1-4 |
+| N37 | A profile with a looser rule for an action than the policy, or one for an action the policy does not list; a profile that does not read | The stricter rule holds; `invalid-input` with its place | D1-4, E-T |
 | N38 | A worker's `produced` names the kind of a `check` | Does not count | D1-4 |
 | N39 | Runtime: a plan book and no guard; other trusted hosts in guard and options | Refused, nothing starts | D1-5 |
 | N40 | Runtime: the binding changes after a clean look at the passes | Old passes are looked at again | D1-5 |
