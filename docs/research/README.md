@@ -35,6 +35,9 @@ ADLC research, against `d9e17c5` (`feat/adlc`), 2026-12-29. Research only; nothi
 | [#33](https://github.com/Ink01101011/ex-workflow/issues/33) | [Counterexample search](counterexample-search.md) | Composable policy: the loop of #31 with invariants in place of a reference |
 | [#53](https://github.com/Ink01101011/ex-workflow/issues/53) | [Handoff error propagation](handoff-error-propagation.md) | None yet: preregistered, not run |
 | [#54](https://github.com/Ink01101011/ex-workflow/issues/54) | [Clarification questions](clarification-questions.md) | None yet: preregistered, not run |
+| [#55](https://github.com/Ink01101011/ex-workflow/issues/55) | [Technique propagation](technique-propagation.md) | None yet: preregistered, not run |
+| [#58](https://github.com/Ink01101011/ex-workflow/issues/58) | [Distributed ownership](distributed-ownership.md) | None yet: preregistered, not run |
+| [#64](https://github.com/Ink01101011/ex-workflow/issues/64) | [Playbook pilot](adlc-playbook-pilot.md) | None yet: preregistered, not run; its budget is not approved |
 
 The reports for #37 and #38 cover implementation/test/documentation fit, transitions, roles,
 artifacts, stop conditions, an end-to-end example, evaluation criteria and a
