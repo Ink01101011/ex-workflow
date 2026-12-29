@@ -15,6 +15,9 @@ const BUNDLES = {
   schema: ".size-measure/measure-schema.mjs",
   "core+registry": ".size-measure/measure-registry.mjs",
   "core+policies": ".size-measure/measure-policies.mjs",
+  // the entry with the chunk it shares: what a host that takes only this one loads
+  "integrated, whole": ".size-measure/measure-integrated.mjs",
+  "profiles, whole": ".size-measure/measure-profiles.mjs",
 };
 const ROWS = [
   "dist/index.mjs",
@@ -39,7 +42,9 @@ const ROWS = [
   "dist/policies/index.mjs",
   "core+policies",
   "dist/integrated/index.mjs",
+  "integrated, whole",
   "dist/profiles/index.mjs",
+  "profiles, whole",
 ];
 // these had no budget before this check; a new entry does not join them without being named here
 const UNBUDGETED = ["./adapters", "./cli", "./types"];
@@ -89,6 +94,8 @@ for (const [name, entry] of [
   ["measure-schema", "scripts/measure-schema-entry.ts"],
   ["measure-registry", "scripts/measure-registry-entry.ts"],
   ["measure-policies", "scripts/measure-policies-entry.ts"],
+  ["measure-integrated", "scripts/measure-integrated-entry.ts"],
+  ["measure-profiles", "scripts/measure-profiles-entry.ts"],
 ]) {
   await build({
     entry: { [name]: entry },
