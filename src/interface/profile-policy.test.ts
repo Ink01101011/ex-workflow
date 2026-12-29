@@ -71,3 +71,43 @@ test("a base that is no policy is invalid-input", () => {
       e.message.startsWith("tightenPolicy"),
   );
 });
+
+test("N37: a profile that does not read is invalid-input, with its place: no row is dropped", () => {
+  const strict: Rule = { issuer: "human", use: "once", maxTtlMs: 1000 };
+  const good = profile("a", ["push", strict]);
+  const row = good.practices[1] as unknown as Record<string, unknown>;
+  const said = (profiles: unknown) => {
+    try {
+      tightenPolicy(policy({ push: loose }), profiles as never);
+      return "taken";
+    } catch (e) {
+      assert.ok(e instanceof WorkflowError && e.code === "invalid-input", String(e));
+      return e.message;
+    }
+  };
+  assert.equal(said([good]), "taken");
+  for (const [over, path] of [
+    [{ kind: "Action" }, "/kind"],
+    [{ kind: ["action"] }, "/kind"],
+    [{ use: "onec" }, "/use"],
+    [{ issuer: "Human" }, "/issuer"],
+    [{ maxTtlMs: "1000" }, "/maxTtlMs"],
+    [{ action: ["push"] }, "/action"],
+    [{ action: "" }, "/action"],
+    // it looks like "push" and would bind another action
+    [{ action: "push " }, "/action"],
+    [{ action: "push\u200b" }, "/action"],
+  ] as const) {
+    const bad = { ...good, practices: [good.practices[0], { ...row, ...over }] };
+    assert.ok(said([good, bad]).includes(` /profiles/1/practices/1${path} `), said([good, bad]));
+  }
+  for (const practices of [7, undefined, {}, []])
+    assert.ok(
+      said([{ ...good, practices }]).includes(" /profiles/0/practices "),
+      String(practices),
+    );
+  for (const none of [7, null, "x", ["push"]])
+    assert.ok(said([none]).includes(" /profiles/0"), String(none));
+  for (const profiles of [7, undefined, null, {}, "ab"])
+    assert.ok(said(profiles).includes(" /profiles "), String(profiles));
+});

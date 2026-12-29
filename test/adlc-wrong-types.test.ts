@@ -391,9 +391,13 @@ const ROWS: Row[] = [
     name: "tightenPolicy",
     input: { profiles: [example("release")] },
     call: (x) => entry.tightenPolicy({ actions: {} }, x.profiles),
-    reader: true,
     paths: [
-      `profiles.0.practices.${example("release").practices.findIndex((p) => p.kind === "action")}.action`,
+      "profiles.0.id",
+      "profiles.0.version",
+      ...["kind", "action", "issuer", "use", "maxTtlMs"].map(
+        (key) =>
+          `profiles.0.practices.${example("release").practices.findIndex((p) => p.kind === "action")}.${key}`,
+      ),
     ],
     throws: true,
   },
