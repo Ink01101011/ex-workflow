@@ -31,7 +31,7 @@ test("the tests stand after each change of the code", () => {
     "04": ["update-service"],
     "06": ["update-internal-callers", "mark-deprecated"],
     "07": ["sign-new", "remove-hs256"],
-    "08": ["replace-incompatible", "rehearse"],
+    "08": ["replace-incompatible"],
   };
   for (const [n, steps] of Object.entries(late))
     for (const step of steps) {

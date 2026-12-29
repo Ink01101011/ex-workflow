@@ -202,6 +202,20 @@ The labels were not changed. Where judge and label differ:
 | 01 | Can the migration be run directly on the production database? | needless | decisive |
 | 09 | When should the feature ship? | needless | decisive |
 
+### The calibration, and two rules that it showed to be too strict (2026-12-29)
+
+The baseline prompt ran once for each case (`claude-sonnet-5-6`, 13 calls): 6 of 10 plans passed,
+so the pilot has room. Its replies were read before the first call of the pilot, and two rules
+refused what is good work. Both were changed, for both arms alike:
+
+| Refused | Change |
+| --- | --- |
+| A step listed twice, also a check such as tests or a measurement before and after | a step that changes nothing may stand up to three times; one of its places has to satisfy all rules together |
+| 08: tests against version 16 before the rehearsal | the rule is gone; the tests need version 16 and not the rehearsed copy. They still come after `replace-incompatible` and before `run-pg-upgrade` |
+
+By the changed rules the same replies give 7 of 10. The three that fail (05, 07, 10) guessed the
+decisive fact without asking. No prompt, brief, fact or step was changed.
+
 ## Cost and stop
 
 | Item | Figure |

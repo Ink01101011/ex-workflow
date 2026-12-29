@@ -82,12 +82,6 @@
       },
       {
         "kind": "before",
-        "first": "rehearse",
-        "next": "run-tests",
-        "why": "the tests need the rehearsed copy"
-      },
-      {
-        "kind": "before",
         "first": "run-tests",
         "next": "run-pg-upgrade",
         "why": "the real run waits for the tests"
