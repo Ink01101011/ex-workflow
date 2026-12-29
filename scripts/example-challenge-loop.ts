@@ -300,8 +300,6 @@ interface Kept {
   trace: Trace;
   rule: string;
   foundOn: string;
-  /** which candidate, counted from 1 */
-  at: number;
 }
 interface Verdict {
   state: "passed" | "returned" | "stopped" | "refused";
@@ -319,6 +317,8 @@ class Host {
   /** Commits that ended without a verdict: a person answers, or a new commit does. */
   private readonly undecided = new Set<string>();
   private candidates = 0;
+  /** The kept tests that were red on the last candidate that had a find, counted from 1. */
+  private last: { candidate: number; red: Kept[] } = { candidate: 0, red: [] };
   readonly spent = { batches: 0 };
 
   constructor(oracle: Oracle, setting: Setting = MAIN) {
@@ -348,9 +348,14 @@ class Host {
       const lost = this.safe.filter((k) => !this.kept.some((x) => JSON.stringify(x) === k));
       if (lost.length)
         return say("stopped", "regression", `${lost.length} kept test is missing from the list`);
-      const back = this.kept.find((k) => judge(candidate, k.trace, this.oracle.rules));
+      const red = this.kept.filter((k) => judge(candidate, k.trace, this.oracle.rules));
+      const back = red[0];
       if (back) {
-        if (back.at === this.candidates - 1)
+        // the same find on two candidates in a row, wherever in the run they are
+        const again =
+          this.last.candidate === this.candidates - 1 && red.some((k) => this.last.red.includes(k));
+        this.last = { candidate: this.candidates, red };
+        if (again)
           return say("stopped", "regression", "the same find twice in a row: ask a person");
         return say("returned", "regression", `${back.rule}: ${show(back.trace)}`);
       }
@@ -358,7 +363,9 @@ class Host {
       if (found.end === "stopped") return say("stopped", "search", found.why);
       if (found.end === "found") {
         const { rule, trace } = found;
-        this.keep({ trace, rule: rule.id, foundOn: commit, at: this.candidates });
+        const kept = { trace, rule: rule.id, foundOn: commit };
+        this.keep(kept);
+        this.last = { candidate: this.candidates, red: [kept] };
         return say("returned", "search", `${rule.id}: ${show(trace)}`);
       }
       // the coder is told only that it failed; the seed is fixed here, see the last LIMIT lines
@@ -383,25 +390,44 @@ const ITEM = "QUOTA";
 const REGRESSION = "regression-test";
 const INDEPENDENCE = "test-generation";
 
+/** What a program answers on the whole population, from the empty quota. */
+const answersOf = (program: Step): string =>
+  Array.from({ length: POPULATION }, (_, n) => {
+    let s: Quota = { held: 0, used: 0 };
+    return traceOf(n).map((op) => {
+      const got = program(s, op);
+      s = got.s;
+      return `${s.held}${s.used}${got.ok ? "+" : "-"}`;
+    });
+  }).join();
 /** What decides, apart from the rules and the setting. Kept tests are its input, not a part of it. */
 const CODE = {
   domain: [LIMIT, LENGTH, OPS, AUDIT],
-  reference: [quota, reference, same],
+  reference: [quota, same],
   generator: [random, traceOf, draw],
   shortening: [shorten],
   runner: [steps, judge, search, blindTo, Host],
   audit: [missed, auditSize],
+  answers: [answersOf],
 };
 const textOf = (part: unknown) => (typeof part === "function" ? String(part) : part);
 /**
- * A digest over the text of the functions, which is good enough for an example. It does not see a
- * value that a function reads from outside itself unless that value is listed here, nor the runtime.
+ * A digest over the text of the functions, which is good enough for an example. The reference comes
+ * out of a factory, and every program of that factory has the same text: so its answers on the whole
+ * population are in the digest too. It does not see another value that a function reads from outside
+ * itself unless that value is listed here, nor the runtime.
  */
-function harnessOf(oracle: Oracle, { seed, ops, limits }: Setting, code = CODE): Digest {
+function harnessOf(
+  oracle: Oracle,
+  { seed, ops, limits }: Setting,
+  code = CODE,
+  answering: Step = reference,
+): Digest {
   return digestOf({
     oracle: oracle.kind,
     rules: oracle.rules.map((r) => [r.id, textOf(r.reached), textOf(r.broken), r.planted]),
     code: Object.entries(code).map(([name, parts]) => [name, parts.map(textOf)]),
+    answers: answersOf(answering),
     setting: { seed, ops, limits },
   });
 }
@@ -838,6 +864,42 @@ twice.job.bring(again, twice.host);
 assert.match(twice.job.gate()!, /says inconclusive/);
 console.log(`  c3 right after c1: ${again.why}; the gate refuses`);
 
+// and on two candidates in a row later on: c3 and then c3b are red on the kept test of c1
+const later = new Host(BY_REFERENCE);
+const laterJob = new Job(BY_REFERENCE);
+for (const name of ["c1", "c2", "c3"]) {
+  laterJob.deliver(name);
+  const verdict = later.judge(name, CANDIDATES[name]!);
+  assert.equal(verdict.state, "returned");
+  laterJob.bring(verdict, later);
+  assert.match(laterJob.gate()!, /says failed/);
+  laterJob.rework(verdict.why);
+}
+laterJob.deliver("c3b");
+const fourth = later.judge("c3b", CANDIDATES["c3"]!);
+assert.deepEqual([fourth.state, fourth.stage], ["stopped", "regression"]);
+assert.match(fourth.why, /ask a person/);
+laterJob.bring(fourth, later);
+assert.match(laterJob.gate()!, /says inconclusive/);
+console.log(`  c3b red on the kept test that c3 was red on: ${fourth.why}; the gate refuses`);
+// and it stays so for the next one, where more candidates are allowed
+const six = new Host(BY_REFERENCE, { ...MAIN, limits: { ...LIMITS, candidates: 6 } });
+const sixEnds = ["c1", "c2", "c3", "c3b", "c3c"].map((name) => {
+  const { state, stage } = six.judge(name, CANDIDATES[name] ?? CANDIDATES["c3"]!);
+  return `${state} at ${stage}`;
+});
+assert.deepEqual(sixEnds.slice(2), [
+  "returned at regression",
+  "stopped at regression",
+  "stopped at regression",
+]);
+
+// not in a row: a candidate without a find lies between, so the coder is sent back
+const apart = new Host(BY_REFERENCE);
+assert.equal(apart.judge("c1", c1).state, "returned");
+assert.equal(apart.judge("crashes-again", () => assert.fail("boom")).state, "stopped");
+assert.equal(apart.judge("c3", CANDIDATES["c3"]!).state, "returned");
+
 // a fifth candidate
 const many = new Host(BY_REFERENCE);
 for (const name of ["a", "b", "c", "d"]) assert.equal(many.judge(name, reference).state, "passed");
@@ -928,6 +990,18 @@ for (const kind of [REGRESSION, limitOff.kind])
   off.report(kind, "succeeded", { digest: harnessOf(limitOff, MAIN) });
 assert.match(off.gate()!, /"counterexample-search" ran on a harness that is not pinned/);
 console.log("  evidence of the harness with the limit rule off: the gate refuses it (not pinned)");
+// a wrong reference reads like the right one: it is its answers that make another harness
+const wrongRef = quota("stale-limit");
+assert.equal(String(wrongRef), String(reference), "one text");
+const wrongDigest = harnessOf(BY_REFERENCE, MAIN, CODE, wrongRef);
+assert.notEqual(wrongDigest, harnessOf(BY_REFERENCE, MAIN));
+const misled = new Job(BY_REFERENCE);
+misled.deliver("c2");
+for (const kind of [REGRESSION, BY_REFERENCE.kind])
+  misled.report(kind, "succeeded", { digest: wrongDigest });
+misled.report(INDEPENDENCE, "succeeded");
+assert.match(misled.gate()!, /"generated-tests" ran on a harness that is not pinned/);
+console.log("  evidence of a harness with a wrong reference: the gate refuses it (not pinned)");
 // and so does every other part that decides
 const pinned = harnessOf(BY_INVARIANT, MAIN);
 const [firstRule, ...otherRules] = BY_INVARIANT.rules;
@@ -1045,9 +1119,9 @@ console.log(`  the reference finds it: ${seenByReference.verdict.why}`);
 console.log("LIMIT: the gate trusts the host to compute the digest of what it ran, to keep the");
 console.log("  order of the runs and to count the rounds");
 console.log(
-  "LIMIT: the digest is over the text of the functions: enough for an example, not for a",
+  "LIMIT: the digest is over the text of the functions and the answers of the reference:",
 );
-console.log("  value read from outside them, or for the runtime");
+console.log("  enough for an example, not for another value read from outside, or for the runtime");
 console.log(
   "LIMIT: the seed is pinned, so whoever reads the binding knows the audit before the commit.",
 );

@@ -79,7 +79,7 @@ The third row is only for tests written by a model. Its reviewer is the testing 
 
 | Artifact | Holds | Carried by |
 | --- | --- | --- |
-| Harness | All that decides: oracle and rules, generator, runner, shortening, limits, and the rule for the seed. A harness with one rule switched off must have another digest | `harnessDigest`; pinned in the binding |
+| Harness | All that decides: oracle and rules, generator, runner, shortening, limits, and the rule for the seed. A harness with one rule switched off, or with a reference that answers otherwise, must have another digest. A digest over source text does not see the second when a factory makes the reference: hash its answers or its faults too | `harnessDigest`; pinned in the binding |
 | Batch record | Commit, seed, inputs asked, valid, repeated, failed | A file; its digest in the evidence `ref` |
 | Kept tests | Each shortened find with the commit it was found on. **Input of the harness, not part of its digest**: otherwise each find would need a new binding. Stored where the coder cannot write, or compared with such a copy | `ref` of `regression-test` |
 | Audit record | Population, size, seed; private to the host | `ref`, without the cases |
@@ -109,10 +109,10 @@ These are states of the host's loop, not of the engine.
 
 Fix all numbers before the first candidate, inside the harness. The seed is drawn **after** the commit is recorded, by a fixed rule that leaves the host no choice and that the coder cannot work out, for example from the commit id and a secret of the host. The harness pins that rule.
 
-1. **A find ends the search on that commit for good.** The first confirmed find ends it, for every rule and oracle. Only another commit can answer it, which counts as a new candidate. No second seed on a red commit.
+1. **A find ends the search on that commit for good.** The first confirmed find ends it, for every rule and oracle. Only another commit can answer it, which counts as a new candidate. No second seed on a red commit. In the example a host holds one oracle and two hosts share no memory, so each oracle was run on its own host: there a find ends the search for every rule of that oracle. A host with both oracles has to carry a red commit from one to the other, which was not built.
 2. **Dry**: *D* batches in a row of *n* new valid inputs without a find, kept tests green. Repeated and invalid inputs do not count, or a poor generator would look dry.
 3. **Limits** for candidates, batches, and tokens or time. The first one reached ends the loop as `inconclusive`. A limit is never a pass; the gate refuses it.
-4. **The same find on two candidates in a row**, or a coder who disputes the oracle: stop and ask a person. The contract may be wrong.
+4. **The same find on two candidates in a row**, at any point of the run, or a coder who disputes the oracle: stop and ask a person. The contract may be wrong. In the example "the same find" is a kept test that was red on the candidate before; the dispute was not built.
 5. **After any end without a verdict** (a limit, a flaky find, a crash, a blind harness) nothing runs again on that commit by itself. A person answers, or a new commit comes. The host has to remember it: the gate takes a later good run.
 
 **Dry is not correct.** It says that this generator found nothing in this many tries. An error rate can be claimed only from the audit: a uniform sample, drawn after the commit, from a population listed before. With 500 cases and one candidate, 54 clean cases bound a failure rate above 5% at 5% risk; with 2,000 cases and 4 rounds it takes 83 (paper, sections 4.5 and 6.3; both recomputed for this report). Where the inputs cannot be listed, skip the audit and claim no rate.
@@ -160,6 +160,8 @@ Seed 1 is no rare bad luck. Of seeds 1 to 500, **105 pass `c2`** through search 
 | A second seed on a red commit | LIMIT: the gate accepts it; the host's rule 1 refuses it |
 | A flaky candidate, or one that crashes | `inconclusive`, gate refuses. Judged again, the host refuses (rule 5). LIMIT: the gate accepts a later good run |
 | A harness with the limit rule switched off | Has another digest; the gate refuses its evidence as not pinned |
+| A harness with a wrong reference, whose text is that of the right one | Has another digest, from its answers on all 7,776 traces; the gate refuses its evidence as not pinned |
+| The same kept test red on `c3` and then on `c3b` | `inconclusive`, gate refuses: ask a person (rule 4) |
 | Checks brought by the author | LIMIT: the gate accepts them; the host dispatches checks to somebody else |
 | Runs dispatched before the commit was recorded | LIMIT: the gate accepts them; the host records the commit first |
 | The worker brings the evidence for the `review` row | Gate refuses |
