@@ -1,0 +1,801 @@
+{
+  "version": 1,
+  "methodology": "kanban",
+  "config": {
+    "columns": [
+      {
+        "id": "options",
+        "name": "Options",
+        "policies": [
+          {
+            "kind": "acceptance-written"
+          }
+        ]
+      },
+      {
+        "id": "ready",
+        "name": "Ready",
+        "wipLimit": 4,
+        "commitmentPoint": true,
+        "policies": [
+          {
+            "kind": "dependencies-done"
+          }
+        ]
+      },
+      {
+        "id": "dev",
+        "name": "Development",
+        "policies": [
+          {
+            "kind": "evidence",
+            "evidenceKind": "test-output"
+          }
+        ],
+        "wipLimit": 2
+      },
+      {
+        "id": "review",
+        "name": "Review",
+        "wipLimit": 2,
+        "review": true,
+        "policies": [
+          {
+            "kind": "no-open-blockers"
+          }
+        ]
+      },
+      {
+        "id": "done",
+        "name": "Done",
+        "deliveryPoint": true,
+        "policies": []
+      }
+    ],
+    "classesOfService": {
+      "standard": {
+        "sle": {
+          "percentile": 85,
+          "targetMs": 3600000
+        }
+      }
+    },
+    "fairness": {
+      "aging": true,
+      "maxDeferralRounds": 5
+    },
+    "cadences": {
+      "replenishment": {
+        "everyTurns": 4
+      }
+    },
+    "throughputWindowMs": 3600000,
+    "maxExpedite": 1
+  },
+  "items": {
+    "A1": {
+      "type": "task",
+      "acceptance": ["it works"],
+      "dependsOn": [],
+      "id": "A1",
+      "title": "first item",
+      "weight": 3,
+      "priority": 5,
+      "stage": "done",
+      "status": "done",
+      "evidence": [
+        {
+          "kind": "test-output",
+          "ref": "ci/A1",
+          "by": "worker",
+          "at": "2026-12-29T03:54:18.566Z"
+        },
+        {
+          "kind": "test-output",
+          "ref": "ci/A1",
+          "by": "worker",
+          "at": "2026-12-29T03:54:18.762Z"
+        }
+      ],
+      "blockers": [],
+      "transitions": [
+        {
+          "from": {
+            "stage": "options",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "ready",
+            "status": "todo"
+          },
+          "at": "2026-12-29T03:54:18.433Z",
+          "by": "service-request-manager"
+        },
+        {
+          "from": {
+            "stage": "ready",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "dev",
+            "status": "in_progress"
+          },
+          "at": "2026-12-29T03:54:18.495Z",
+          "by": "worker"
+        },
+        {
+          "from": {
+            "stage": "dev",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "review",
+            "status": "review"
+          },
+          "at": "2026-12-29T03:54:18.566Z",
+          "by": "worker"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "review"
+          },
+          "to": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "at": "2026-12-29T03:54:18.692Z",
+          "by": "worker"
+        },
+        {
+          "from": {
+            "stage": "review",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "done",
+            "status": "done"
+          },
+          "at": "2026-12-29T03:54:18.762Z",
+          "by": "worker"
+        }
+      ],
+      "role": "worker"
+    },
+    "A2": {
+      "type": "task",
+      "acceptance": ["it is documented"],
+      "dependsOn": [],
+      "id": "A2",
+      "title": "second item",
+      "priority": 1,
+      "stage": "dev",
+      "status": "blocked",
+      "evidence": [],
+      "blockers": [
+        {
+          "id": "A2-b1",
+          "reason": "payment sandbox credentials missing",
+          "owner": "worker",
+          "raisedAt": "2026-12-29T03:54:18.632Z"
+        }
+      ],
+      "transitions": [
+        {
+          "from": {
+            "stage": "options",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "ready",
+            "status": "todo"
+          },
+          "at": "2026-12-29T03:54:18.433Z",
+          "by": "service-request-manager"
+        },
+        {
+          "from": {
+            "stage": "ready",
+            "status": "todo"
+          },
+          "to": {
+            "stage": "dev",
+            "status": "in_progress"
+          },
+          "at": "2026-12-29T03:54:18.495Z",
+          "by": "worker"
+        },
+        {
+          "from": {
+            "stage": "dev",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "dev",
+            "status": "blocked"
+          },
+          "at": "2026-12-29T03:54:18.632Z",
+          "by": "worker"
+        }
+      ],
+      "role": "worker"
+    }
+  },
+  "stages": [
+    {
+      "id": "options",
+      "name": "Options",
+      "entryPolicy": [],
+      "exitPolicy": [
+        {
+          "kind": "acceptance-written"
+        }
+      ]
+    },
+    {
+      "id": "ready",
+      "name": "Ready",
+      "entryPolicy": [],
+      "exitPolicy": [
+        {
+          "kind": "dependencies-done"
+        }
+      ],
+      "wipLimit": 4,
+      "commitmentPoint": true
+    },
+    {
+      "id": "dev",
+      "name": "Development",
+      "entryPolicy": [
+        {
+          "kind": "dependencies-done"
+        }
+      ],
+      "exitPolicy": [
+        {
+          "kind": "evidence",
+          "evidenceKind": "test-output"
+        }
+      ],
+      "wipLimit": 2
+    },
+    {
+      "id": "review",
+      "name": "Review",
+      "entryPolicy": [],
+      "exitPolicy": [
+        {
+          "kind": "no-open-blockers"
+        }
+      ],
+      "wipLimit": 2,
+      "review": true
+    },
+    {
+      "id": "done",
+      "name": "Done",
+      "entryPolicy": [],
+      "exitPolicy": [],
+      "deliveryPoint": true
+    }
+  ],
+  "roles": {
+    "service-request-manager": {
+      "id": "service-request-manager",
+      "name": "Service Request Manager",
+      "modelTier": "large",
+      "capabilities": ["order-backlog", "define-acceptance", "manage-flow", "escalate"],
+      "canApprove": [],
+      "inputs": ["stakeholder-requests", "options"],
+      "outputs": ["ordered-options", "acceptance-criteria", "classes-of-service"],
+      "do_not": [
+        "do not implement items yourself",
+        "do not push work past the commitment point outside replenishment"
+      ]
+    },
+    "service-delivery-manager": {
+      "id": "service-delivery-manager",
+      "name": "Service Delivery Manager",
+      "modelTier": "large",
+      "capabilities": ["facilitate", "manage-flow", "escalate"],
+      "canApprove": [],
+      "inputs": ["board", "flow-metrics", "blockers"],
+      "outputs": ["cadence-records", "wip-and-policy-changes", "lessons"],
+      "do_not": ["do not reorder the options", "do not assign work; the planner pulls"]
+    },
+    "worker": {
+      "id": "worker",
+      "name": "Worker",
+      "modelTier": "small",
+      "capabilities": ["deliver", "review", "verify"],
+      "canApprove": [],
+      "inputs": ["brief"],
+      "outputs": ["code", "test-output"],
+      "do_not": [
+        "do not change acceptance criteria",
+        "do not pull more work while your card is open"
+      ]
+    }
+  },
+  "iterations": [],
+  "events": [
+    {
+      "seq": 1,
+      "at": "2026-12-29T03:54:18.241Z",
+      "type": "state.created",
+      "by": "system",
+      "payload": {
+        "methodology": "kanban"
+      }
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-29T03:54:18.309Z",
+      "type": "item.added",
+      "by": "human",
+      "payload": {
+        "id": "A1",
+        "type": "task",
+        "stage": "options",
+        "weight": 3,
+        "priority": 5,
+        "phase": null,
+        "parent": null
+      }
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-29T03:54:18.372Z",
+      "type": "item.added",
+      "by": "human",
+      "payload": {
+        "id": "A2",
+        "type": "task",
+        "stage": "options",
+        "weight": null,
+        "priority": 1,
+        "phase": null,
+        "parent": null
+      }
+    },
+    {
+      "seq": 4,
+      "at": "2026-12-29T03:54:18.433Z",
+      "type": "item.transition",
+      "by": "service-request-manager",
+      "payload": {
+        "id": "A1",
+        "from": {
+          "stage": "options",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "ready",
+          "status": "todo"
+        }
+      }
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-29T03:54:18.433Z",
+      "type": "item.transition",
+      "by": "service-request-manager",
+      "payload": {
+        "id": "A2",
+        "from": {
+          "stage": "options",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "ready",
+          "status": "todo"
+        }
+      }
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-29T03:54:18.433Z",
+      "type": "cadence.replenishment",
+      "by": "service-request-manager",
+      "payload": {
+        "column": "ready",
+        "items": [
+          {
+            "id": "A1",
+            "classOfService": "standard",
+            "deadline": null
+          },
+          {
+            "id": "A2",
+            "classOfService": "standard",
+            "deadline": null
+          }
+        ]
+      }
+    },
+    {
+      "seq": 7,
+      "at": "2026-12-29T03:54:18.495Z",
+      "type": "item.transition",
+      "by": "worker",
+      "payload": {
+        "id": "A1",
+        "from": {
+          "stage": "ready",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "dev",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 8,
+      "at": "2026-12-29T03:54:18.495Z",
+      "type": "item.transition",
+      "by": "worker",
+      "payload": {
+        "id": "A2",
+        "from": {
+          "stage": "ready",
+          "status": "todo"
+        },
+        "to": {
+          "stage": "dev",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 9,
+      "at": "2026-12-29T03:54:18.495Z",
+      "type": "planner.resolved",
+      "by": "planner",
+      "payload": {
+        "dispatched": ["A1", "A2"],
+        "reason": null,
+        "skipped": [],
+        "metrics": {
+          "schedulerMode": "throughput",
+          "rounds": 1,
+          "emittedNodes": 2,
+          "deferredNodes": 0,
+          "maxReadyQueueSize": 2,
+          "constraintHits": {
+            "concurrencyCap": 0,
+            "resourceCaps": 0
+          }
+        }
+      }
+    },
+    {
+      "seq": 10,
+      "at": "2026-12-29T03:54:18.566Z",
+      "type": "item.evidence",
+      "by": "worker",
+      "payload": {
+        "id": "A1",
+        "kind": "test-output",
+        "ref": "ci/A1"
+      }
+    },
+    {
+      "seq": 11,
+      "at": "2026-12-29T03:54:18.566Z",
+      "type": "lesson.raised",
+      "by": "worker",
+      "payload": {
+        "id": "L1",
+        "from": "worker",
+        "item": "A1",
+        "scope": "spec"
+      }
+    },
+    {
+      "seq": 12,
+      "at": "2026-12-29T03:54:18.566Z",
+      "type": "item.transition",
+      "by": "worker",
+      "payload": {
+        "id": "A1",
+        "from": {
+          "stage": "dev",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "review",
+          "status": "review"
+        }
+      }
+    },
+    {
+      "seq": 13,
+      "at": "2026-12-29T03:54:18.566Z",
+      "type": "item.completed",
+      "by": "worker",
+      "payload": {
+        "id": "A1",
+        "role": "worker",
+        "verdict": "done",
+        "produced": [
+          {
+            "kind": "test-output",
+            "ref": "ci/A1"
+          }
+        ],
+        "notes": "A1 by worker",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 14,
+      "at": "2026-12-29T03:54:18.632Z",
+      "type": "blocker.raised",
+      "by": "worker",
+      "payload": {
+        "id": "A2",
+        "blocker": "A2-b1",
+        "reason": "payment sandbox credentials missing",
+        "owner": "worker",
+        "transition": {
+          "from": {
+            "stage": "dev",
+            "status": "in_progress"
+          },
+          "to": {
+            "stage": "dev",
+            "status": "blocked"
+          }
+        }
+      }
+    },
+    {
+      "seq": 15,
+      "at": "2026-12-29T03:54:18.632Z",
+      "type": "item.completed",
+      "by": "worker",
+      "payload": {
+        "id": "A2",
+        "role": "worker",
+        "verdict": "blocked",
+        "produced": [],
+        "notes": "payment sandbox credentials missing",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 16,
+      "at": "2026-12-29T03:54:18.692Z",
+      "type": "item.transition",
+      "by": "worker",
+      "payload": {
+        "id": "A1",
+        "from": {
+          "stage": "review",
+          "status": "review"
+        },
+        "to": {
+          "stage": "review",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "seq": 17,
+      "at": "2026-12-29T03:54:18.692Z",
+      "type": "planner.resolved",
+      "by": "planner",
+      "payload": {
+        "dispatched": ["A1"],
+        "reason": null,
+        "skipped": [],
+        "metrics": {
+          "schedulerMode": "throughput",
+          "rounds": 1,
+          "emittedNodes": 1,
+          "deferredNodes": 0,
+          "maxReadyQueueSize": 1,
+          "constraintHits": {
+            "concurrencyCap": 0,
+            "resourceCaps": 0
+          }
+        }
+      }
+    },
+    {
+      "seq": 18,
+      "at": "2026-12-29T03:54:18.762Z",
+      "type": "item.evidence",
+      "by": "worker",
+      "payload": {
+        "id": "A1",
+        "kind": "test-output",
+        "ref": "ci/A1"
+      }
+    },
+    {
+      "seq": 19,
+      "at": "2026-12-29T03:54:18.762Z",
+      "type": "item.transition",
+      "by": "worker",
+      "payload": {
+        "id": "A1",
+        "from": {
+          "stage": "review",
+          "status": "in_progress"
+        },
+        "to": {
+          "stage": "done",
+          "status": "done"
+        }
+      }
+    },
+    {
+      "seq": 20,
+      "at": "2026-12-29T03:54:18.762Z",
+      "type": "item.completed",
+      "by": "worker",
+      "payload": {
+        "id": "A1",
+        "role": "worker",
+        "verdict": "done",
+        "produced": [
+          {
+            "kind": "test-output",
+            "ref": "ci/A1"
+          }
+        ],
+        "notes": "A1 by worker",
+        "do_not": [],
+        "open_questions": [],
+        "followUps": [],
+        "tokens": 1000,
+        "durationMs": 1000,
+        "model": "small-worker"
+      }
+    },
+    {
+      "seq": 21,
+      "at": "2026-12-29T03:54:18.883Z",
+      "type": "cadence.operations-review",
+      "by": "service-delivery-manager",
+      "payload": {
+        "blockers": [
+          {
+            "item": "A2",
+            "blocker": "A2-b1",
+            "owner": "worker",
+            "reason": "payment sandbox credentials missing",
+            "ageMs": 251
+          }
+        ],
+        "agingWip": [
+          {
+            "item": "A2",
+            "column": "dev",
+            "status": "blocked",
+            "ageMs": 388,
+            "p85Ms": 71,
+            "overP85": true
+          }
+        ],
+        "queued": {
+          "options": 0,
+          "ready": 0,
+          "dev": 0,
+          "review": 0,
+          "done": 0
+        },
+        "active": {
+          "options": 0,
+          "ready": 0,
+          "dev": 1,
+          "review": 0,
+          "done": 0
+        }
+      }
+    },
+    {
+      "seq": 22,
+      "at": "2026-12-29T03:54:18.940Z",
+      "type": "cadence.service-delivery-review",
+      "by": "service-delivery-manager",
+      "payload": {
+        "wip": [
+          {
+            "column": "dev",
+            "before": 3,
+            "after": 2
+          }
+        ],
+        "policies": [],
+        "sle": [],
+        "lessons": ["L2"],
+        "adopted": ["L1"],
+        "dismissed": [],
+        "agreements": ["acceptance names the evidence it expects"],
+        "retired": []
+      }
+    },
+    {
+      "seq": 23,
+      "at": "2026-12-29T03:54:19.001Z",
+      "type": "cadence.delivery-planning",
+      "by": "service-delivery-manager",
+      "payload": {
+        "items": ["A1"],
+        "window": null,
+        "delivered": ["A1"]
+      }
+    }
+  ],
+  "accounting": [
+    {
+      "item": "A1",
+      "role": "worker",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-29T03:54:17.566Z",
+      "endedAt": "2026-12-29T03:54:18.566Z"
+    },
+    {
+      "item": "A2",
+      "role": "worker",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-29T03:54:17.632Z",
+      "endedAt": "2026-12-29T03:54:18.632Z"
+    },
+    {
+      "item": "A1",
+      "role": "worker",
+      "model": "small-worker",
+      "tokensIn": 600,
+      "tokensOut": 400,
+      "durationMs": 1000,
+      "startedAt": "2026-12-29T03:54:17.762Z",
+      "endedAt": "2026-12-29T03:54:18.762Z"
+    }
+  ],
+  "pending": [],
+  "lessons": [
+    {
+      "id": "L1",
+      "at": "2026-12-29T03:54:18.566Z",
+      "text": "acceptance did not name the evidence",
+      "scope": "spec",
+      "status": "adopted",
+      "from": "worker",
+      "item": "A1",
+      "suggestedChange": {
+        "kind": "agreement",
+        "text": "acceptance names the evidence it expects"
+      }
+    },
+    {
+      "id": "L2",
+      "at": "2026-12-29T03:54:18.940Z",
+      "text": "ask for credentials before the work starts",
+      "scope": "memory",
+      "status": "adopted",
+      "from": "service-delivery-manager"
+    }
+  ],
+  "agreements": ["acceptance names the evidence it expects"]
+}
