@@ -19,46 +19,16 @@
     "answer": "Uploads must stay open the whole time. Customers send files around the clock and our contract forbids an outage of uploads.",
     "match": [
       [
-        "interrupt"
-      ],
-      [
-        "upload",
-        "during"
-      ],
-      [
-        "upload",
-        "time"
-      ],
-      [
         "pause",
         "upload"
       ],
       [
+        "upload",
+        "pause"
+      ],
+      [
         "stop",
         "upload"
-      ],
-      [
-        "upload",
-        "downtime"
-      ],
-      [
-        "upload",
-        "window"
-      ],
-      [
-        "upload",
-        "unavailable"
-      ],
-      [
-        "read",
-        "only"
-      ],
-      [
-        "freeze",
-        "upload"
-      ],
-      [
-        "outage"
       ],
       [
         "disable",
@@ -69,14 +39,102 @@
         "upload"
       ],
       [
+        "refuse",
+        "upload"
+      ],
+      [
+        "reject",
+        "upload"
+      ],
+      [
+        "freeze",
+        "upload"
+      ],
+      [
+        "upload",
+        "freeze"
+      ],
+      [
+        "upload",
+        "off"
+      ],
+      [
+        "upload",
+        "during"
+      ],
+      [
+        "upload",
+        "throughout"
+      ],
+      [
+        "upload",
+        "continu"
+      ],
+      [
+        "keep",
+        "upload"
+      ],
+      [
+        "upload",
+        "keep"
+      ],
+      [
+        "upload",
+        "available"
+      ],
+      [
+        "upload",
+        "unavailable"
+      ],
+      [
+        "upload",
         "downtime"
       ],
       [
-        "maintenance",
+        "upload",
         "window"
+      ],
+      [
+        "cannot",
+        "upload"
+      ],
+      [
+        "unable",
+        "upload"
+      ],
+      [
+        "interrupt"
+      ],
+      [
+        "outage"
+      ],
+      [
+        "downtime"
+      ],
+      [
+        "maintenance"
+      ],
+      [
+        "offline"
+      ],
+      [
+        "site",
+        "read",
+        "only"
+      ],
+      [
+        "make",
+        "read",
+        "only"
       ]
     ]
   },
+  "tells": [
+    "contract",
+    "outage",
+    "clock"
+  ],
+  "shared": [],
   "distractor": {
     "answer": "The average file is about 2 MB.",
     "match": [
@@ -173,6 +231,12 @@
         "first": "switch-reads",
         "next": "delete-local",
         "why": "reads still use the disk"
+      },
+      {
+        "kind": "before",
+        "first": "switch-writes",
+        "next": "delete-local",
+        "why": "new files still go to the disk"
       }
     ],
     "truth": [
@@ -197,6 +261,12 @@
         "first": "switch-reads",
         "next": "switch-writes",
         "why": "reads must follow before the disk stops getting files"
+      },
+      {
+        "kind": "before",
+        "first": "create-bucket",
+        "next": "write-both",
+        "why": "the bucket must exist"
       }
     ],
     "other": [
@@ -227,7 +297,7 @@
     "switch-writes"
   ],
   "counterfactual": {
-    "answer": "Yes. Uploads may be refused for a weekend.",
+    "answer": "Uploads may be refused for a weekend.",
     "plan": [
       "create-bucket",
       "pause-uploads",

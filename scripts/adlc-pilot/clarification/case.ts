@@ -17,6 +17,10 @@ export interface Case {
   brief: string;
   steps: Record<string, string>;
   decisive: Fact;
+  /** Word starts that no title, step id or step text may hold: they would give the fact away. */
+  tells: string[];
+  /** Words of the decisive answer that a step needs to name its own action. */
+  shared: string[];
   distractor: Fact;
   rules: { always: Rule[]; truth: Rule[]; other: Rule[] };
   reference: string[];

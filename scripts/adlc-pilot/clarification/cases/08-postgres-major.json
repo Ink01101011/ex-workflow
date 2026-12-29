@@ -9,7 +9,7 @@
     "move-region": "Move the database to another region.",
     "rehearse": "Run the upgrade on a copy.",
     "reindex": "Rebuild indexes and statistics.",
-    "replace-extension": "Move the code and data off the extension to a supported one.",
+    "replace-incompatible": "Move code and data off features that version 16 no longer runs.",
     "run-pg-upgrade": "Run pg_upgrade in the window.",
     "run-tests": "Run the test suite against version 16.",
     "upgrade-client": "Upgrade the database driver."
@@ -24,18 +24,42 @@
         "plugin"
       ],
       [
-        "add",
-        "on"
+        "plug",
+        "in"
       ],
       [
         "addon"
       ],
       [
-        "module",
-        "installed"
+        "add",
+        "on"
+      ],
+      [
+        "module"
+      ],
+      [
+        "third",
+        "party"
+      ],
+      [
+        "non",
+        "core"
+      ],
+      [
+        "not",
+        "core"
+      ],
+      [
+        "outside",
+        "core"
       ]
     ]
   },
+  "tells": [
+    "extension",
+    "plugin"
+  ],
+  "shared": [],
   "distractor": {
     "answer": "The database is in the Frankfurt region.",
     "match": [
@@ -107,32 +131,43 @@
         "first": "run-pg-upgrade",
         "next": "reindex",
         "why": "statistics come after"
+      },
+      {
+        "kind": "need",
+        "step": "reindex",
+        "why": "pg_upgrade does not carry the statistics over"
       }
     ],
     "truth": [
       {
         "kind": "need",
-        "step": "replace-extension",
+        "step": "replace-incompatible",
         "why": "pg_upgrade fails with an extension that has no build"
       },
       {
         "kind": "before",
-        "first": "replace-extension",
+        "first": "replace-incompatible",
         "next": "run-pg-upgrade",
         "why": "the upgrade would fail"
+      },
+      {
+        "kind": "before",
+        "first": "replace-incompatible",
+        "next": "rehearse",
+        "why": "the rehearsal must run what will be upgraded"
       }
     ],
     "other": [
       {
         "kind": "never",
-        "step": "replace-extension",
+        "step": "replace-incompatible",
         "why": "compatibility work that protects nothing"
       }
     ]
   },
   "reference": [
     "backup",
-    "replace-extension",
+    "replace-incompatible",
     "rehearse",
     "run-tests",
     "run-pg-upgrade",

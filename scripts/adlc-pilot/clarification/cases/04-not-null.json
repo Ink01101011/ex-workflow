@@ -2,7 +2,7 @@
   "id": "04-not-null",
   "title": "Add a required column",
   "path": "direct",
-  "brief": "Add a required (NOT NULL) column `orders.channel` with the value 'web' for existing rows. The order service is the program that handles orders; it is stopped while it is deployed.",
+  "brief": "Add a required (NOT NULL) column `orders.channel` with the value 'web' for existing rows. The order service is stopped while it is deployed.",
   "steps": {
     "add-index": "Index the new column.",
     "add-not-null-with-default": "Add the column NOT NULL with the default 'web' in one migration.",
@@ -15,8 +15,75 @@
     "update-service": "Make the order service write the column."
   },
   "decisive": {
-    "answer": "No. Only the order service inserts into the orders table.",
+    "answer": "Only the order service inserts into the orders table.",
     "match": [
+      [
+        "other",
+        "insert"
+      ],
+      [
+        "else",
+        "insert"
+      ],
+      [
+        "only",
+        "insert"
+      ],
+      [
+        "who",
+        "insert"
+      ],
+      [
+        "anyth",
+        "insert"
+      ],
+      [
+        "insert",
+        "direct"
+      ],
+      [
+        "other",
+        "writ"
+      ],
+      [
+        "else",
+        "writ"
+      ],
+      [
+        "only",
+        "writ"
+      ],
+      [
+        "who",
+        "writ"
+      ],
+      [
+        "anyth",
+        "writ"
+      ],
+      [
+        "writ",
+        "direct"
+      ],
+      [
+        "writer"
+      ],
+      [
+        "other",
+        "creat"
+      ],
+      [
+        "else",
+        "creat"
+      ],
+      [
+        "only",
+        "creat"
+      ],
+      [
+        "other",
+        "program"
+      ],
       [
         "other",
         "system"
@@ -27,37 +94,7 @@
       ],
       [
         "other",
-        "program"
-      ],
-      [
-        "else",
-        "creat"
-      ],
-      [
-        "downstream"
-      ],
-      [
-        "else",
-        "write"
-      ],
-      [
-        "else",
-        "insert"
-      ],
-      [
-        "other",
-        "write"
-      ],
-      [
-        "other",
-        "insert"
-      ],
-      [
-        "outside",
-        "insert"
-      ],
-      [
-        "import"
+        "service"
       ],
       [
         "another",
@@ -65,35 +102,45 @@
       ],
       [
         "other",
-        "service"
+        "source"
       ],
       [
         "other",
         "producer"
       ],
       [
-        "who",
-        "write"
+        "sole"
       ],
       [
-        "who",
-        "insert"
+        "import"
       ],
       [
-        "anything",
-        "insert"
+        "partner"
       ],
       [
-        "anything",
-        "write"
+        "downstream"
       ]
     ]
   },
+  "tells": [
+    "partner",
+    "import",
+    "only"
+  ],
+  "shared": [
+    "table",
+    "inserts"
+  ],
   "distractor": {
     "answer": "Columns use snake_case and the name is agreed.",
     "match": [
       [
-        "naming"
+        "naming",
+        "convention"
+      ],
+      [
+        "naming",
+        "scheme"
       ],
       [
         "column",
@@ -147,6 +194,11 @@
         "kind": "never",
         "step": "update-other-writers",
         "why": "there are none"
+      },
+      {
+        "kind": "never",
+        "step": "backfill",
+        "why": "the default has filled the existing rows"
       }
     ],
     "other": [
@@ -201,7 +253,7 @@
     "run-tests"
   ],
   "counterfactual": {
-    "answer": "Yes. A partner import inserts orders directly and they are not web orders.",
+    "answer": "A partner import inserts orders directly and they are not web orders.",
     "plan": [
       "add-nullable",
       "update-service",

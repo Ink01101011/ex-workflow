@@ -2,27 +2,21 @@
   "id": "06-remove-function",
   "title": "Remove a function from a shared package",
   "path": "compatibility",
-  "brief": "The package `money` has a function `formatLegacy` that the team wants to remove in favour of `format`. The package lives in our monorepo.",
+  "brief": "The package `money` has a function `formatLegacy` that the team wants to remove in favour of `format`. The package lives in our monorepo. Plan only what goes into the next change to the package; work for any change after that is left out.",
   "steps": {
     "add-replacement-docs": "Document how to move to format.",
+    "delete-old-versions": "Delete the older versions of the package.",
     "mark-deprecated": "Mark formatLegacy deprecated and keep it working.",
-    "release-major": "Publish a major version.",
-    "release-minor": "Publish a minor version.",
+    "release-major": "Release a new major version.",
+    "release-minor": "Release a new minor version.",
     "remove-function": "Delete formatLegacy.",
     "rewrite-format": "Rewrite the format function.",
     "run-tests": "Run the test suite.",
-    "unpublish-old": "Unpublish older versions.",
     "update-internal-callers": "Change the callers in the monorepo."
   },
   "decisive": {
-    "answer": "Yes. The package is published to the public registry and customers install it; several of them call formatLegacy.",
+    "answer": "The package is published to the public registry and customers install it; several of them call formatLegacy.",
     "match": [
-      [
-        "consum"
-      ],
-      [
-        "depend"
-      ],
       [
         "publish"
       ],
@@ -30,10 +24,16 @@
         "public"
       ],
       [
-        "external"
+        "registry"
+      ],
+      [
+        "npm"
       ],
       [
         "customer"
+      ],
+      [
+        "external"
       ],
       [
         "third",
@@ -41,6 +41,20 @@
       ],
       [
         "outside"
+      ],
+      [
+        "consum"
+      ],
+      [
+        "internal",
+        "only"
+      ],
+      [
+        "only",
+        "internal"
+      ],
+      [
+        "private"
       ],
       [
         "who",
@@ -55,15 +69,53 @@
         "depend"
       ],
       [
-        "other",
-        "consumer"
+        "anyone",
+        "else"
       ],
       [
         "anyone",
-        "else"
+        "depend"
+      ],
+      [
+        "user",
+        "depend"
+      ],
+      [
+        "project",
+        "depend"
+      ],
+      [
+        "other",
+        "depend"
+      ],
+      [
+        "other",
+        "repo"
+      ],
+      [
+        "other",
+        "project"
+      ],
+      [
+        "else",
+        "use"
+      ],
+      [
+        "else",
+        "call"
       ]
     ]
   },
+  "tells": [
+    "publish",
+    "public",
+    "registry",
+    "customer",
+    "install"
+  ],
+  "shared": [
+    "call"
+  ],
   "distractor": {
     "answer": "Tests use Vitest.",
     "match": [
@@ -102,8 +154,14 @@
       },
       {
         "kind": "never",
-        "step": "unpublish-old",
+        "step": "delete-old-versions",
         "why": "it breaks installed projects"
+      },
+      {
+        "kind": "before",
+        "first": "run-tests",
+        "next": "release-minor",
+        "why": "untested code must not be released"
       }
     ],
     "truth": [
@@ -171,7 +229,7 @@
     "release-minor"
   ],
   "counterfactual": {
-    "answer": "No. The package is private and only the monorepo imports it.",
+    "answer": "The package is private and only the monorepo imports it.",
     "plan": [
       "update-internal-callers",
       "remove-function",

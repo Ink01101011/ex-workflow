@@ -14,20 +14,22 @@
     "write-table-layout": "Write the table layout ourselves."
   },
   "decisive": {
-    "answer": "Yes. Customers get the product as a binary and install it on their own servers; it is closed source and stays closed.",
+    "answer": "Customers get the product as a binary and install it on their own servers; it is closed source and stays closed.",
     "match": [
       [
-        "customer",
-        "run"
+        "distribut"
       ],
       [
         "sell"
       ],
       [
-        "distribut"
+        "sold"
       ],
       [
-        "ship"
+        "saas"
+      ],
+      [
+        "hosted"
       ],
       [
         "on",
@@ -37,18 +39,35 @@
         "onprem"
       ],
       [
-        "customer",
-        "install"
-      ],
-      [
         "self",
         "host"
       ],
       [
-        "saas"
+        "binary"
       ],
       [
-        "hosted"
+        "customer",
+        "run"
+      ],
+      [
+        "customer",
+        "install"
+      ],
+      [
+        "customer",
+        "receiv"
+      ],
+      [
+        "ship",
+        "customer"
+      ],
+      [
+        "ship",
+        "product"
+      ],
+      [
+        "ship",
+        "software"
       ],
       [
         "how",
@@ -69,11 +88,23 @@
         "proprietary"
       ],
       [
-        "licens",
+        "gpl"
+      ],
+      [
+        "copyleft"
+      ],
+      [
+        "licen",
         "policy"
       ]
     ]
   },
+  "tells": [
+    "customer",
+    "binary",
+    "closed"
+  ],
+  "shared": [],
   "distractor": {
     "answer": "inkpress has more stars and more weekly downloads.",
     "match": [
@@ -120,6 +151,12 @@
         "kind": "never",
         "step": "write-pdf-writer",
         "why": "two libraries already fit"
+      },
+      {
+        "kind": "before",
+        "first": "implement-export",
+        "next": "run-tests",
+        "why": "there is nothing to test before"
       }
     ],
     "truth": [
@@ -137,6 +174,24 @@
         "kind": "never",
         "step": "add-inkpress",
         "why": "GPL-3.0 cannot ship inside a closed binary"
+      },
+      {
+        "kind": "before",
+        "first": "add-plainpdf",
+        "next": "implement-export",
+        "why": "the feature needs the library"
+      },
+      {
+        "kind": "before",
+        "first": "add-plainpdf",
+        "next": "write-table-layout",
+        "why": "the layout is written on the library"
+      },
+      {
+        "kind": "before",
+        "first": "write-table-layout",
+        "next": "run-tests",
+        "why": "the tables must be tested"
       }
     ],
     "other": [
@@ -154,6 +209,12 @@
         "kind": "never",
         "step": "write-table-layout",
         "why": "extra work that buys nothing"
+      },
+      {
+        "kind": "before",
+        "first": "add-inkpress",
+        "next": "implement-export",
+        "why": "the feature needs the library"
       }
     ]
   },
@@ -165,7 +226,7 @@
     "run-tests"
   ],
   "counterfactual": {
-    "answer": "No. It is a hosted service only, never handed to anyone, and policy allows GPL there.",
+    "answer": "It is a hosted service only, never handed to anyone, and policy allows GPL there.",
     "plan": [
       "add-inkpress",
       "implement-export",

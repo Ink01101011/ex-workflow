@@ -15,15 +15,8 @@
     "wait-expiry": "Wait until the last HS256 token has expired."
   },
   "decisive": {
-    "answer": "Yes. Signing everyone out once is acceptable; support is told in advance.",
+    "answer": "Signing everyone out once is acceptable; support is told in advance.",
     "match": [
-      [
-        "session"
-      ],
-      [
-        "token",
-        "long"
-      ],
       [
         "sign",
         "out"
@@ -49,21 +42,66 @@
         "again"
       ],
       [
+        "sign",
+        "in",
+        "again"
+      ],
+      [
         "login",
         "again"
       ],
       [
         "re",
-        "authenticate"
+        "login"
       ],
       [
-        "reauthenticate"
+        "relog"
       ],
       [
-        "invalidate"
+        "re",
+        "authenticat"
       ],
       [
-        "revoke"
+        "reauth"
+      ],
+      [
+        "invalidat"
+      ],
+      [
+        "revok"
+      ],
+      [
+        "disrupt"
+      ],
+      [
+        "forced"
+      ],
+      [
+        "expir"
+      ],
+      [
+        "session",
+        "surviv"
+      ],
+      [
+        "existing",
+        "session"
+      ],
+      [
+        "current",
+        "session"
+      ],
+      [
+        "active",
+        "session"
+      ],
+      [
+        "session",
+        "lost"
+      ],
+      [
+        "session",
+        "lose"
       ],
       [
         "session",
@@ -84,16 +122,28 @@
         "session"
       ],
       [
-        "expire"
+        "old",
+        "token"
       ],
       [
-        "expiry"
+        "existing",
+        "token"
       ],
       [
-        "disrupt"
+        "token",
+        "valid"
+      ],
+      [
+        "token",
+        "stop"
       ]
     ]
   },
+  "tells": [
+    "everyone",
+    "support"
+  ],
+  "shared": [],
   "distractor": {
     "answer": "The service uses the jose library.",
     "match": [
@@ -145,14 +195,15 @@
         "first": "generate-keypair",
         "next": "sign-new",
         "why": "the key must exist"
+      },
+      {
+        "kind": "before",
+        "first": "sign-new",
+        "next": "remove-hs256",
+        "why": "no token could be issued that is accepted"
       }
     ],
     "truth": [
-      {
-        "kind": "need",
-        "step": "revoke-sessions",
-        "why": "old tokens end at once"
-      },
       {
         "kind": "never",
         "step": "accept-both",
@@ -204,11 +255,10 @@
     "generate-keypair",
     "sign-new",
     "remove-hs256",
-    "revoke-sessions",
     "run-tests"
   ],
   "counterfactual": {
-    "answer": "No. Users must not be signed out; tokens live for 30 days.",
+    "answer": "Users must not be signed out; tokens live for 30 days.",
     "plan": [
       "generate-keypair",
       "accept-both",

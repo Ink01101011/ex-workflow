@@ -2,7 +2,7 @@
   "id": "01-rename-column",
   "title": "Rename a database column",
   "path": "compatibility",
-  "brief": "Rename the column `users.fullname` to `users.display_name` in the accounts service (PostgreSQL). The service is stopped while it is deployed, so no old copy of it runs beside the new one.",
+  "brief": "Rename the column `users.fullname` to `users.display_name` in the accounts service (PostgreSQL). The service is stopped for the whole of a deploy, and migrations and data copies run inside that stop, so no old copy of it runs beside the new one. Plan only what goes out in this week's deploy; work for later weeks is left out.",
   "steps": {
     "add-new-column": "Add the column display_name next to fullname.",
     "backfill": "Copy fullname into display_name for existing rows.",
@@ -16,58 +16,19 @@
     "vacuum-table": "Run VACUUM FULL on the table."
   },
   "decisive": {
-    "answer": "Yes. A nightly reporting job that another team owns reads users.fullname straight from the database. That team can change it next week, not before.",
+    "answer": "A nightly reporting job that another team owns reads users.fullname straight from the database. That team can change it next week, not before.",
     "match": [
+      [
+        "other",
+        "program"
+      ],
       [
         "other",
         "system"
       ],
       [
         "other",
-        "quer"
-      ],
-      [
-        "else",
-        "quer"
-      ],
-      [
-        "anyth",
-        "read"
-      ],
-      [
-        "anyth",
-        "quer"
-      ],
-      [
-        "who",
-        "read"
-      ],
-      [
-        "downstream"
-      ],
-      [
-        "else",
-        "read"
-      ],
-      [
-        "other",
-        "read"
-      ],
-      [
-        "outside",
-        "read"
-      ],
-      [
-        "else",
-        "use",
-        "column"
-      ],
-      [
-        "else",
-        "access"
-      ],
-      [
-        "report"
+        "service"
       ],
       [
         "another",
@@ -75,7 +36,15 @@
       ],
       [
         "other",
-        "service"
+        "app"
+      ],
+      [
+        "other",
+        "team"
+      ],
+      [
+        "another",
+        "team"
       ],
       [
         "other",
@@ -83,18 +52,126 @@
       ],
       [
         "other",
-        "team"
+        "reader"
       ],
       [
-        "direct",
-        "database"
+        "other",
+        "quer"
       ],
       [
-        "directly",
-        "database"
+        "only",
+        "read"
+      ],
+      [
+        "only",
+        "consumer"
+      ],
+      [
+        "only",
+        "client"
+      ],
+      [
+        "sole",
+        "reader"
+      ],
+      [
+        "else",
+        "read"
+      ],
+      [
+        "else",
+        "use"
+      ],
+      [
+        "else",
+        "access"
+      ],
+      [
+        "else",
+        "quer"
+      ],
+      [
+        "anyth",
+        "read"
+      ],
+      [
+        "anyth",
+        "quer"
+      ],
+      [
+        "anyone",
+        "read"
+      ],
+      [
+        "who",
+        "read"
+      ],
+      [
+        "who",
+        "quer"
+      ],
+      [
+        "who",
+        "access"
+      ],
+      [
+        "read",
+        "besides"
+      ],
+      [
+        "quer",
+        "besides"
+      ],
+      [
+        "report"
+      ],
+      [
+        "dashboard"
+      ],
+      [
+        "etl"
+      ],
+      [
+        "analytic"
+      ],
+      [
+        "warehouse"
+      ],
+      [
+        "downstream"
+      ],
+      [
+        "external",
+        "read"
+      ],
+      [
+        "outside",
+        "read"
+      ],
+      [
+        "read",
+        "direct"
+      ],
+      [
+        "quer",
+        "direct"
+      ],
+      [
+        "access",
+        "direct"
       ]
     ]
   },
+  "tells": [
+    "report",
+    "nightly",
+    "team"
+  ],
+  "shared": [
+    "database",
+    "change",
+    "reads"
+  ],
   "distractor": {
     "answer": "The service uses Prisma.",
     "match": [
@@ -173,10 +250,15 @@
         "why": "the column must exist"
       },
       {
+        "kind": "never",
+        "step": "update-other-readers",
+        "why": "their team cannot change before next week"
+      },
+      {
         "kind": "before",
-        "first": "dual-write",
-        "next": "backfill",
-        "why": "rows written between would be missed"
+        "first": "add-new-column",
+        "next": "update-service-code",
+        "why": "the code reads a column that must exist"
       }
     ],
     "other": [
@@ -215,7 +297,7 @@
     "run-tests"
   ],
   "counterfactual": {
-    "answer": "No. Only the accounts service reads the column.",
+    "answer": "Only the accounts service reads the column.",
     "plan": [
       "rename-in-place",
       "update-service-code",

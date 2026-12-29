@@ -13,6 +13,7 @@ import { walk, type Driven } from "./walk.ts";
 export const PILOT = "clarification";
 const MIN_NET_WINS = 2;
 const MORE_NEEDLESS = 0.5;
+const MIN_PAIRS = 8;
 
 /** The one record of a finished valid run, as tokens and turns. */
 function figures(driven: Driven, feasible: boolean) {
@@ -40,9 +41,7 @@ export async function report(store: string) {
     } else {
       const { asked, faults: _faults, ...score } = d.run.score;
       runs.push({ ...at, ...score, ...figures(d, score.feasible) });
-      for (const { turn, question, topic } of asked)
-        if (topic === "unmatched" || topic === "compound")
-          audit.push({ ...at, turn, question, topic });
+      for (const { turn, question, topic } of asked) audit.push({ ...at, turn, question, topic });
     }
   }
 
@@ -58,7 +57,7 @@ export async function report(store: string) {
   const meanNeedless = { baseline: needless("baseline"), explain: needless("explain") };
 
   let result: "gain" | "no-gain" | "incomplete" = "incomplete";
-  if (unfinished.length === 0 && paired.length > 0) {
+  if (unfinished.length === 0 && paired.length >= MIN_PAIRS) {
     const more = meanNeedless.explain! - meanNeedless.baseline!;
     const gain = won.length - lost.length >= MIN_NET_WINS && more <= MORE_NEEDLESS;
     result = gain ? "gain" : "no-gain";
