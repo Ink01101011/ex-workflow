@@ -15,6 +15,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
+// the names of an entry are listed once; test/api-surface.test.ts holds the list equal to the source
+const SURFACE = JSON.parse(readFileSync("test/api-surface.json", "utf8")).entries;
+
 function verify(
   label,
   core,
@@ -201,22 +204,7 @@ for (const ext of ["mjs", "cjs"]) {
   if (holds("drive")) throw new Error(`dist/drive/index.${ext} loads the import code`);
 }
 // C3-spec section 14: the integrated entry in both formats, and no other entry loads code of it
-const INTEGRATED = [
-  "CONTRACT_VERSION",
-  "answerPending",
-  "authorizeEffect",
-  "cancelAttempt",
-  "fileStore",
-  "nodeClock",
-  "nodeDigest",
-  "nodeIds",
-  "recordArtifact",
-  "recoverIntegrated",
-  "requestEffect",
-  "revokeGrant",
-  "runIntegrated",
-  "verifyAgain",
-];
+const INTEGRATED = SURFACE["./integrated"];
 for (const [ext, core, integrated] of [
   ["mjs", await import(url("dist/index.mjs")), await import(url("dist/integrated/index.mjs"))],
   ["cjs", require("./../dist/index.cjs"), require("./../dist/integrated/index.cjs")],
@@ -370,22 +358,7 @@ await mixedJob(both.esm[2], both.cjs[0], both.cjs[1]);
 await mixedJob(both.cjs[2], both.esm[0], both.esm[1]);
 
 // D1-spec section 8 and P14: the profiles entry
-const PROFILES = [
-  "acceptExecution",
-  "planOf",
-  "planView",
-  "profileGuard",
-  "profilePasses",
-  "profileSchema",
-  "readProfile",
-  "recordDispatch",
-  "recordPlan",
-  "recordSubject",
-  "resolvePlan",
-  "resolvedPlanSchema",
-  "tightenPolicy",
-  "withProfiles",
-];
+const PROFILES = SURFACE["./profiles"];
 /** A host without the runtime: one item from its plan to a gate that opens on accepted evidence. */
 function gateOpens(name, { core, kanban, profiles }) {
   const names = Object.keys(profiles).sort().join();

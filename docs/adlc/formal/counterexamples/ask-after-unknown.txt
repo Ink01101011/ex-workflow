@@ -1,0 +1,9 @@
+$ node scripts/check-formal.mjs --broken ask-after-unknown
+Lifecycle.cfg with:
+  Off = {"ask-after-unknown"}
+NoRetryWithoutAPerson does not hold after:
+  1. Dispatch(r1,i1,1,x)
+  2. Decide(1,"start")
+  3. Launch(r1,1)
+  4. EndUnknown(r1,1)
+  5. Dispatch(r1,i1,2,x)

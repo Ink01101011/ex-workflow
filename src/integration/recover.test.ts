@@ -645,3 +645,15 @@ test("recovery never starts a run", async () => {
     value(await recover({ ...w.ports, runner }, "h-1"));
   }
 });
+
+test("X84: a recovery for a holder that is no name is refused, and nothing is asked or written", async () => {
+  const w = await world(SCENARIOS[Object.keys(SCENARIOS)[0]!]!, memory);
+  const before = (await w.store.load()).state;
+  const calls = w.h.calls.length;
+  for (const holder of [["h-2"], { toString: () => "h-2" }, 7, undefined, null, "", "a b", "-x"]) {
+    const answer = await recover(w.ports, holder as never);
+    assert.deepEqual(codesOf(answer), ["invalid-shape /holder"], String(holder));
+  }
+  assert.deepEqual([(await w.store.load()).state, w.h.calls.length], [before, calls]);
+  assert.ok((await recover(w.ports, "h-2")).ok);
+});

@@ -1,8 +1,82 @@
 import { statSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { build } from "tsup";
 
-const TARGET = 40_960; // core + scrum, minified, single bundle, before gzip
 const file = "size-budget.json";
+
+// every row, in the order of the report: the file of a package entry, or a bundle measured below
+const BUNDLES = {
+  "core+scrum": ".size-measure/measure.mjs",
+  "core+kanban": ".size-measure/measure-kanban.mjs",
+  "core+waterfall": ".size-measure/measure-waterfall.mjs",
+  "core+investigation": ".size-measure/measure-investigation.mjs",
+  "core+experimentation": ".size-measure/measure-experimentation.mjs",
+  "core+drive": ".size-measure/measure-drive.mjs",
+  "core+drive-import": ".size-measure/measure-drive-import.mjs",
+  schema: ".size-measure/measure-schema.mjs",
+  "core+registry": ".size-measure/measure-registry.mjs",
+  "core+policies": ".size-measure/measure-policies.mjs",
+};
+const ROWS = [
+  "dist/index.mjs",
+  "dist/scrum/index.mjs",
+  "dist/kanban/index.mjs",
+  "core+scrum",
+  "core+kanban",
+  "dist/waterfall/index.mjs",
+  "core+waterfall",
+  "dist/schema/index.mjs",
+  "dist/investigation/index.mjs",
+  "core+investigation",
+  "dist/experimentation/index.mjs",
+  "core+experimentation",
+  "dist/drive/index.mjs",
+  "core+drive",
+  "dist/drive-import/index.mjs",
+  "core+drive-import",
+  "schema",
+  "dist/registry/index.mjs",
+  "core+registry",
+  "dist/policies/index.mjs",
+  "core+policies",
+  "dist/integrated/index.mjs",
+  "dist/profiles/index.mjs",
+];
+// these had no budget before this check; a new entry does not join them without being named here
+const UNBUDGETED = ["./adapters", "./cli", "./types"];
+
+const current = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+
+/** What the budget and the entries of the package do not agree on. */
+function disagreements() {
+  const found = [];
+  const rows = Object.keys(current).filter((k) => k !== "note" && k !== "measured");
+  const files = new Set();
+  for (const [name, target] of Object.entries(
+    JSON.parse(readFileSync("package.json", "utf8")).exports,
+  )) {
+    const path = target?.import?.default?.replace(/^\.\//, "");
+    if (!path) found.push(`entry "${name}" names no file to import`);
+    else {
+      files.add(path);
+      if (!UNBUDGETED.includes(name) && !rows.includes(path))
+        found.push(`entry "${name}" has no row "${path}" in ${file}`);
+    }
+  }
+  for (const row of rows)
+    if (!ROWS.includes(row)) found.push(`row "${row}" is not measured`);
+    else if (!BUNDLES[row] && !files.has(row)) found.push(`row "${row}" has no entry`);
+  for (const row of ROWS)
+    if (!rows.includes(row)) found.push(`"${row}" is measured and has no row in ${file}`);
+  return found;
+}
+
+const wrong = disagreements();
+if (wrong.length) {
+  console.error(wrong.join("\n"));
+  process.exit(1);
+}
+// the check above alone, without the builds
+if (process.argv.includes("--entries")) process.exit(0);
 
 for (const [name, entry] of [
   ["measure", "scripts/measure-entry.ts"],
@@ -34,38 +108,11 @@ for (const [name, entry] of [
   });
 }
 
-const measured = {
-  "dist/index.mjs": statSync("dist/index.mjs").size,
-  "dist/scrum/index.mjs": statSync("dist/scrum/index.mjs").size,
-  "dist/kanban/index.mjs": statSync("dist/kanban/index.mjs").size,
-  "core+scrum": statSync(".size-measure/measure.mjs").size,
-  "core+kanban": statSync(".size-measure/measure-kanban.mjs").size,
-  "dist/waterfall/index.mjs": statSync("dist/waterfall/index.mjs").size,
-  "core+waterfall": statSync(".size-measure/measure-waterfall.mjs").size,
-  "dist/schema/index.mjs": statSync("dist/schema/index.mjs").size,
-  "dist/investigation/index.mjs": statSync("dist/investigation/index.mjs").size,
-  "core+investigation": statSync(".size-measure/measure-investigation.mjs").size,
-  "dist/experimentation/index.mjs": statSync("dist/experimentation/index.mjs").size,
-  "core+experimentation": statSync(".size-measure/measure-experimentation.mjs").size,
-  "dist/drive/index.mjs": statSync("dist/drive/index.mjs").size,
-  "core+drive": statSync(".size-measure/measure-drive.mjs").size,
-  "dist/drive-import/index.mjs": statSync("dist/drive-import/index.mjs").size,
-  "core+drive-import": statSync(".size-measure/measure-drive-import.mjs").size,
-  schema: statSync(".size-measure/measure-schema.mjs").size,
-  "dist/registry/index.mjs": statSync("dist/registry/index.mjs").size,
-  "core+registry": statSync(".size-measure/measure-registry.mjs").size,
-  "dist/policies/index.mjs": statSync("dist/policies/index.mjs").size,
-  "core+policies": statSync(".size-measure/measure-policies.mjs").size,
-  "dist/integrated/index.mjs": statSync("dist/integrated/index.mjs").size,
-  "dist/profiles/index.mjs": statSync("dist/profiles/index.mjs").size,
-};
-const current = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+const measured = Object.fromEntries(ROWS.map((k) => [k, statSync(BUNDLES[k] ?? k).size]));
 // the note lives in size-budget.json (hand-edited per phase); --write keeps it instead of overwriting it
 const NOTE = current.note ?? "budgets set at measured size (owner decision); ratchets down only";
 const budgets = {};
-for (const k of Object.keys(measured)) {
-  budgets[k] = current[k] ?? (k.startsWith("core+") ? TARGET : measured[k]);
-}
+for (const k of ROWS) budgets[k] = current[k];
 
 let failed = false;
 for (const [k, size] of Object.entries(measured)) {

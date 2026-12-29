@@ -1,0 +1,10 @@
+$ node scripts/check-formal.mjs --broken seal
+Lifecycle.cfg with:
+  Off = {"seal"}
+OneCharge does not hold after:
+  1. Dispatch(r1,i1,1,x)
+  2. Decide(1,"start")
+  3. Launch(r1,1)
+  4. EndUnstarted(r1,1)
+  5. Send(1)
+  6. HostStart(1)

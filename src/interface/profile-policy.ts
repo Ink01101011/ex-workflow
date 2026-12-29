@@ -5,8 +5,10 @@ import {
   authorizationPolicy,
   type AuthorizationPolicy,
 } from "../common/adlc/authorization-policy.ts";
-import type { Checked } from "../common/adlc/types.ts";
+import { rejection } from "../common/adlc/checked.ts";
+import type { Checked, Rejection } from "../common/adlc/types.ts";
 import { combine, type Share } from "../common/profiles/combine.ts";
+import { readProfile } from "../common/profiles/read.ts";
 import type { Practice, Profile } from "../common/profiles/types.ts";
 import { failInput } from "../core/errors.ts";
 
@@ -20,6 +22,20 @@ function must<T>(read: Checked<T>): T {
   return failInput(`tightenPolicy: ${why}`, "correct the policy or the profiles");
 }
 
+/** Every profile as a checked copy: a row that is none would be dropped without a word. */
+function readAll(profiles: unknown): Profile[] {
+  if (!Array.isArray(profiles))
+    return must({ ok: false, rejections: [rejection("invalid-shape", "/profiles", "no list")] });
+  const out: Profile[] = [];
+  const bad: Rejection[] = [];
+  for (let i = 0; i < profiles.length; i++) {
+    const read = readProfile(profiles[i]);
+    if (read.ok) out.push(read.value);
+    else bad.push(...read.rejections.map((r) => ({ ...r, path: `/profiles/${i}${r.path}` })));
+  }
+  return must(bad.length ? { ok: false, rejections: bad } : { ok: true, value: out });
+}
+
 /**
  * `base` with the stricter of its rule and every row for each action a profile names. The policy
  * belongs to the job, so all profiles of the binding count, also those of another item.
@@ -29,7 +45,7 @@ export function tightenPolicy(
   profiles: readonly Profile[],
 ): AuthorizationPolicy {
   const policy = must(authorizationPolicy(base));
-  const rows = profiles.map((p) => actionsOf(p.practices));
+  const rows = readAll(profiles).map((p) => actionsOf(p.practices));
   const named = [...new Set(rows.flat().map((r) => r.action))];
   const now = named.map(
     (action): Action => ({ kind: "action", action, ...actionRule(policy, action) }),
